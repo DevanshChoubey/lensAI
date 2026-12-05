@@ -8,6 +8,7 @@
 
 mod metrics_source;
 mod migrate;
+mod pods_columns;
 
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
 
@@ -301,6 +302,7 @@ fn parse(text: &str) -> State {
         "assistant",
         "security",
         metrics_source::TABLE,
+        pods_columns::TABLE,
     ] {
         if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
             unknown(&mut issues, table, "", found);
@@ -343,6 +345,7 @@ fn parse(text: &str) -> State {
         },
         lock_after: read_enum(&doc, "security", "lock_after", d.lock_after, &mut issues),
         metrics_sources: metrics_source::read(&doc, &mut issues),
+        pods_columns: pods_columns::read(&doc, &mut issues),
     };
     State {
         settings,
@@ -573,7 +576,8 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
         (&old.lock_after, &new.lock_after),
         key_item::<LockAfter>,
     )?;
-    metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)
+    metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)?;
+    pods_columns::write(doc, &old.pods_columns, &new.pods_columns)
 }
 
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {

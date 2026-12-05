@@ -8,8 +8,8 @@ use super::filter::{Level, LevelHit};
 use crate::theme::Palette;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
-    Align, CornerRadius, FontId, Label, Layout, Rect, RichText, Sense, Shape, Stroke, TextWrapMode,
-    Ui, UiBuilder, vec2,
+    Align, CornerRadius, FontId, Label, Layout, Rect, Response, RichText, Sense, Shape, Stroke,
+    TextWrapMode, Ui, UiBuilder, vec2,
 };
 
 /// Height of one line of text: 12 px monospace at the mock's 1.6 line height (`.logs`), in whole
@@ -30,12 +30,96 @@ const LEVEL_COLUMN: f32 = 64.0;
 const TEXT_INSET: f32 = 6.0;
 
 /// A level's colour (`.lv.*`).
-fn level_color(level: Level, p: &Palette) -> egui::Color32 {
+fn level_color(level: Option<Level>, p: &Palette) -> egui::Color32 {
     match level {
-        Level::Fatal | Level::Error => p.bad,
-        Level::Warn => p.warn,
-        Level::Info | Level::Debug => p.ink_3,
+        Some(Level::Fatal | Level::Error) => p.bad,
+        Some(Level::Warn) => p.warn,
+        Some(Level::Info | Level::Debug) | None => p.ink_3,
     }
+}
+
+/// How many bytes of a row's text are its time, pod and container.
+fn lead(row: &Row) -> usize {
+    match row {
+        Row::Line {
+            shown: Some(shown), ..
+        } => shown.lead,
+        Row::Line { shown: None, .. } | Row::Dropped(_) => 0,
+    }
+}
+
+/// A row's text as what stands before the level, the level word, the message and the level.
+/// `None` is a line that is only a message.
+fn parts(row: &Row) -> Option<(&str, &str, &str, Option<Level>)> {
+    let (text, lead) = (row.text(), lead(row));
+    match row {
+        Row::Line {
+            level: Some(hit), ..
+        } => Some((
+            text.get(..hit.range.start)?,
+            text.get(hit.range.clone())?,
+            text.get(hit.range.end..)?,
+            Some(hit.level),
+        )),
+        Row::Line { .. } if lead > 0 => Some((text.get(..lead)?, "", text.get(lead..)?, None)),
+        Row::Line { .. } | Row::Dropped(_) => None,
+    }
+}
+
+/// Appends what stands before the level, dim, with the pod's name in its own colour.
+fn lead_into(
+    job: &mut LayoutJob,
+    before: &str,
+    (row, p): (&Row, &Palette),
+    format: impl Fn(egui::Color32) -> TextFormat,
+) {
+    let pod = match row {
+        Row::Line {
+            shown: Some(shown), ..
+        } => shown.pod.as_ref(),
+        Row::Line { shown: None, .. } | Row::Dropped(_) => None,
+    };
+    let cut = pod.and_then(|(at, colour)| {
+        let (start, end) = (at.start, at.end);
+        Some((
+            before.get(..start)?,
+            before.get(start..end)?,
+            before.get(end..)?,
+            *colour,
+        ))
+    });
+    let Some((time, name, rest, colour)) = cut else {
+        job.append(before, 0.0, format(p.ink_3));
+        return;
+    };
+    job.append(time, 0.0, format(p.ink_3));
+    job.append(name, 0.0, format(p.series_color(colour)));
+    job.append(rest, 0.0, format(p.ink_3));
+}
+
+/// Only a JSON line takes a click.
+fn sense(row: &Row) -> Sense {
+    if row.json().is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    }
+}
+
+/// The opened JSON line under its row (the mock's `.jx24`).
+pub(super) fn draw_open(ui: &mut Ui, p: &Palette, text: &str) {
+    egui::Frame::new()
+        .outer_margin(egui::Margin::symmetric(24, 4))
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .fill(p.sheet_2)
+        .corner_radius(CornerRadius::same(6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let text = RichText::new(text)
+                .font(FontId::monospace(12.0))
+                .color(p.ink);
+            ui.add(Label::new(text).wrap().selectable(true));
+        });
 }
 
 /// The width of one monospace glyph at the log font (the same for every glyph).
@@ -53,18 +137,20 @@ pub(super) fn glyph_width(ui: &Ui) -> f32 {
     reason = "wrapping geometry in points (rule A8); the count is floored and at least 1"
 )]
 pub(super) fn estimated_lines(row: &Row, width: f32, glyph: f32) -> usize {
-    let Row::Line { line, level } = row else {
+    let Row::Line { level, .. } = row else {
         return 1;
     };
+    let (text, lead) = (row.text(), lead(row));
     let inner = width - 2.0 * (SIDE + TEXT_INSET);
-    let before = level
-        .as_ref()
-        .and_then(|hit| line.text.get(..hit.range.start));
+    let before = match level {
+        Some(hit) => text.get(..hit.range.start),
+        None => text.get(..lead).filter(|lead| !lead.is_empty()),
+    };
     let start = message_x(before, glyph, inner).unwrap_or(0.0);
     let per_line = (((inner - start) / glyph).floor().max(1.0)) as usize;
     let message = match level {
-        Some(hit) => line.text.len().saturating_sub(hit.range.end),
-        None => line.text.len(),
+        Some(hit) => text.len().saturating_sub(hit.range.end),
+        None => text.len().saturating_sub(lead),
     };
     message.div_ceil(per_line).max(1)
 }
@@ -148,12 +234,12 @@ fn paint_tint(ui: &Ui, p: &Palette, inset: Rect, level: Option<&LevelHit>, hover
 }
 
 /// One row on one line: a line cut at the right edge with an ellipsis, or the dropped marker.
-pub(super) fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
+pub(super) fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) -> Response {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
+        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), sense(row));
     match row {
         Row::Dropped(n) => draw_marker(ui, p, rect, *n),
-        Row::Line { line, level } => {
+        Row::Line { level, .. } => {
             let inset = Rect::from_min_max(rect.min + vec2(SIDE, 0.0), rect.max - vec2(SIDE, 0.0));
             paint_tint(ui, p, inset, level.as_ref(), response.hovered());
             ui.scope_builder(
@@ -161,7 +247,7 @@ pub(super) fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
                     .max_rect(inset.shrink2(vec2(TEXT_INSET, 0.0)))
                     .layout(Layout::left_to_right(Align::Center)),
                 |ui| {
-                    let job = line_job(ui, &line.text, level.as_ref(), p);
+                    let job = line_job(ui, row, p);
                     ui.add(
                         Label::new(job)
                             .selectable(false)
@@ -171,24 +257,23 @@ pub(super) fn draw_row(ui: &mut Ui, p: &Palette, row: &Row) {
             );
         }
     }
+    response
 }
 
 /// One row wrapped over as many lines as it needs, the message continuing under its first
-/// letter (the mock's `grid-template-columns` and `white-space:pre-wrap`). Returns the row's
-/// height.
+/// letter (the mock's `grid-template-columns` and `white-space:pre-wrap`).
 #[expect(
     clippy::float_arithmetic,
     reason = "wrapping geometry in points (rule A8)"
 )]
-pub(super) fn draw_wrapped_row(ui: &mut Ui, p: &Palette, row: &Row) -> f32 {
-    let Row::Line { line, level } = row else {
-        draw_row(ui, p, row);
-        return ROW_HEIGHT;
+pub(super) fn draw_wrapped_row(ui: &mut Ui, p: &Palette, row: &Row) -> Response {
+    let Row::Line { level, .. } = row else {
+        return draw_row(ui, p, row);
     };
     let width = ui.available_width();
     let inner = width - 2.0 * (SIDE + TEXT_INSET);
     let glyph = glyph_width(ui);
-    let (prefix, message, x) = split(&line.text, level.as_ref(), p, ui, glyph, inner);
+    let (prefix, message, x) = split(row, p, ui, glyph, inner);
     let prefix = prefix.map(|job| ui.fonts_mut(|f| f.layout_job(job)));
     let message = ui.fonts_mut(|f| f.layout_job(wrapped(message, (inner - x).max(glyph))));
     let lines_h = message
@@ -196,9 +281,9 @@ pub(super) fn draw_wrapped_row(ui: &mut Ui, p: &Palette, row: &Row) -> f32 {
         .y
         .max(prefix.as_ref().map_or(0.0, |g| g.size().y));
     let height = lines_h + (ROW_HEIGHT - LINE_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense(row));
     // Painted text is not in the accessibility tree by itself: say what the row reads.
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &line.text));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, row.text()));
     let inset = Rect::from_min_max(rect.min + vec2(SIDE, 0.0), rect.max - vec2(SIDE, 0.0));
     paint_tint(ui, p, inset, level.as_ref(), response.hovered());
     let top = inset.min + vec2(TEXT_INSET, (ROW_HEIGHT - LINE_HEIGHT) / 2.0);
@@ -206,7 +291,7 @@ pub(super) fn draw_wrapped_row(ui: &mut Ui, p: &Palette, row: &Row) -> f32 {
         ui.painter().galley(top, prefix, p.ink);
     }
     ui.painter().galley(top + vec2(x, 0.0), message, p.ink);
-    height
+    response
 }
 
 /// The message as a job that wraps at `width`, breaking inside a word when it must (a JSON line
@@ -237,28 +322,20 @@ fn format(color: egui::Color32) -> TextFormat {
 /// A line split for the wrapped layout: the dim timestamp and coloured level word (if there is a
 /// level), the message job, and the x the message starts at.
 fn split(
-    text: &str,
-    level: Option<&LevelHit>,
+    row: &Row,
     p: &Palette,
     ui: &Ui,
     glyph: f32,
     inner: f32,
 ) -> (Option<LayoutJob>, LayoutJob, f32) {
     let memory = egui::Id::new("pod-logs-wrapped-message-x");
-    let parts = level.and_then(|hit| {
-        Some((
-            text.get(..hit.range.start)?,
-            text.get(hit.range.clone())?,
-            text.get(hit.range.end..)?,
-            hit.level,
-        ))
-    });
+    let text = row.text();
     let mut message = LayoutJob::default();
-    if let Some((before, word, after, level)) = parts {
+    if let Some((before, word, after, level)) = parts(row) {
         let x = message_x(Some(before), glyph, inner).unwrap_or(0.0);
         ui.data_mut(|d| d.insert_temp(memory, x));
         let mut prefix = LayoutJob::default();
-        prefix.append(before, 0.0, format(p.ink_3));
+        lead_into(&mut prefix, before, (row, p), format);
         prefix.append(word, 0.0, format(level_color(level, p)));
         message.append(after.trim_start(), 0.0, format(p.ink));
         (Some(prefix), message, x)
@@ -285,7 +362,8 @@ fn chars(s: &str) -> f32 {
     clippy::float_arithmetic,
     reason = "column geometry in points (rule A8)"
 )]
-fn line_job(ui: &Ui, text: &str, level: Option<&LevelHit>, p: &Palette) -> LayoutJob {
+fn line_job(ui: &Ui, row: &Row, p: &Palette) -> LayoutJob {
+    let text = row.text();
     let font = FontId::monospace(12.0);
     let format = |color| TextFormat {
         font_id: font.clone(),
@@ -294,21 +372,13 @@ fn line_job(ui: &Ui, text: &str, level: Option<&LevelHit>, p: &Palette) -> Layou
     };
     let memory = egui::Id::new("pod-logs-message-x");
     let mut job = LayoutJob::default();
-    let parts = level.and_then(|hit| {
-        Some((
-            text.get(..hit.range.start)?,
-            text.get(hit.range.clone())?,
-            text.get(hit.range.end..)?,
-            hit.level,
-        ))
-    });
-    if let Some((before, word, after, level)) = parts {
+    if let Some((before, word, after, level)) = parts(row) {
         let glyph = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
         let word_width = glyph * chars(word);
         ui.data_mut(|d| {
             d.insert_temp(memory, glyph * chars(before) + LEVEL_COLUMN);
         });
-        job.append(before, 0.0, format(p.ink_3));
+        lead_into(&mut job, before, (row, p), format);
         job.append(word, 0.0, format(level_color(level, p)));
         // The message starts at the same x on every row: the spaces that already separate it from
         // the level word count towards the column.
@@ -336,8 +406,10 @@ mod tests {
             line: Arc::new(lensai_core::LogLine {
                 seq: 1,
                 text: text.to_owned(),
+                from: None,
             }),
             level,
+            shown: None,
         }
     }
 

@@ -8,12 +8,14 @@ use super::convert::pod_phase;
 use super::kube_error::call;
 use super::reads::read_value;
 use crate::backend::BoxFuture;
+use crate::workload_logs::LogPod;
 use lensai_core::{
     ClaimPhase, ObjectRef, PodOwnerKind, PvcFacts, QueryError, QueryResult, ResourceKind, Target,
     WorkloadOwners, WorkloadPod, WorkloadResolution,
 };
 use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::apps::v1::{DaemonSet, Deployment, ReplicaSet, StatefulSet};
+use lensai_kube::k8s_openapi::api::batch::v1::Job;
 use lensai_kube::k8s_openapi::api::core::v1::{PersistentVolumeClaim, Pod};
 use lensai_kube::k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
 use lensai_kube::kube::Api;
@@ -243,6 +245,64 @@ pub(super) fn workload_pods(
             pods: owned_pods(owner_kind, &uid_refs, &facts),
         })
     })
+}
+
+/// The pods a workload controls with their containers, for its merged log stream. A `Job` owns its
+/// pods itself.
+pub(super) fn workload_log_pods(
+    cache: Arc<ClientCache>,
+    workload: &ObjectRef,
+) -> BoxFuture<Result<Vec<LogPod>, QueryError>> {
+    let workload = workload.clone();
+    Box::pin(async move {
+        let target = target_of(&workload);
+        let Some(namespace) = workload.namespace.clone() else {
+            return Err(query_error(&target, "a workload needs a namespace"));
+        };
+        let client = cache
+            .get(&workload.context.0)
+            .await
+            .map_err(|m| query_error(&target, &m))?;
+        let (kind, uids) = if workload.kind == ResourceKind::Job {
+            let api: Api<Job> = Api::namespaced(client.clone(), &namespace);
+            let uid = uid_of(api, &workload.name, &target).await.map_err(|e| *e)?;
+            ("Job", BTreeSet::from([uid]))
+        } else {
+            match owners_of(&client, &namespace, &workload, &target).await {
+                Ok((kind, _, uids)) => (kind.as_str(), uids),
+                Err(result) => return Err(error_of(*result, &target)),
+            }
+        };
+        let pods_api: Api<Pod> = Api::namespaced(client, &namespace);
+        let pods = call(pods_api.list(&ListParams::default()))
+            .await
+            .map_err(|e| e.to_query_error(&target))?;
+        Ok(log_pods(kind, &uids, &pods.items))
+    })
+}
+
+/// The pods among `pods` whose controller is one of `uids`.
+pub(super) fn log_pods(kind: &str, uids: &BTreeSet<String>, pods: &[Pod]) -> Vec<LogPod> {
+    pods.iter()
+        .filter(|pod| controller(&pod.metadata).is_some_and(|(k, u)| k == kind && uids.contains(u)))
+        .map(|pod| LogPod {
+            name: pod.metadata.name.clone().unwrap_or_default(),
+            created: pod
+                .metadata
+                .creation_timestamp
+                .as_ref()
+                .and_then(|t| super::convert::system_time(t.0)),
+            containers: super::ops::containers_of(pod),
+        })
+        .collect()
+}
+
+fn error_of<T>(result: QueryResult<T>, target: &Target) -> QueryError {
+    match result {
+        QueryResult::Error(error) => error,
+        QueryResult::Unsupported { reason } => query_error(target, &reason),
+        QueryResult::Value(_) => query_error(target, "the workload could not be read"),
+    }
 }
 
 /// A claim's phase, requested size and bound volume.

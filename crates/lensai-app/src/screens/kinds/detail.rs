@@ -4,12 +4,13 @@
 //! the panel maps cells to widgets and links to clicks.
 //!
 //! Edit opens the Edit YAML screen, and a Service's Forward opens the New forward dialog for it.
-//! Left out, not faked: the mock's Delete, Run now and Suspend buttons. None of them is in the action set yet, and a button that does nothing is
-//! worse than none (rule A4).
+//! Logs, Scale, Restart and Delete are the engine's for the kind ([`crate::jobs`]). Left out, not
+//! faked: the mock's Run now and Suspend buttons, which are not in the action set yet.
 
 use super::cell;
 use super::words::nav_item;
 use super::{DetailRead, RowKey};
+use crate::jobs::{self, Job};
 use crate::screens::events::{Target, link_for_object};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::object_details;
@@ -148,8 +149,9 @@ fn head(
             });
             if let Some(target) = key.object() {
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    jobs::buttons(ui, theme, &target, &[Job::Logs, Job::Scale, Job::Restart]);
                     let button = |label: &str| {
                         Button::new(RichText::new(label).color(p.ink))
                             .fill(p.sheet)
@@ -166,9 +168,11 @@ fn head(
                             .on_hover_text(FORWARD_HINT)
                             .clicked()
                     {
-                        *event = Some(Event::Forward(target));
+                        *event = Some(Event::Forward(target.clone()));
                     }
+                    jobs::buttons(ui, theme, &target, &[Job::Delete]);
                 });
+                jobs::note(ui, theme, &target, &[Job::Scale, Job::Restart, Job::Delete]);
             }
         });
 }
@@ -225,7 +229,6 @@ fn body(
             let details = object_details::read(ui.ctx(), api, ctx.view.now, &read.target);
             value(ui, ctx, &snapshot.value, &details, event);
             object_details::show_in(ui, ctx, &read.target.context, &details);
-            not_built(ui, ctx);
         }
         Some(QueryResult::Unsupported { reason }) => card(
             ui,
@@ -333,20 +336,6 @@ fn gone(ui: &mut Ui, theme: &Theme, key: &RowKey) {
                      Nothing is shown from before.",
                 )
                 .color(p.ink_3),
-            )
-            .wrap(),
-        );
-    });
-}
-
-/// What the pane cannot do yet.
-fn not_built(ui: &mut Ui, ctx: &ContentCtx<'_>) {
-    section(ui, &ctx.theme, |ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new("Delete and the kind's other actions are not built yet.")
-                    .size(12.0)
-                    .color(ctx.theme.palette.ink_3),
             )
             .wrap(),
         );

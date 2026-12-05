@@ -527,6 +527,7 @@ impl Running {
     pub(super) fn ops_step(&mut self) {
         if let Some(OpsEnd::Done) = self.confirm.take_ops_end() {
             self.w11.refresh(self.clock.now());
+            self.w24.change_done();
         }
     }
 

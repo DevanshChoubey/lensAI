@@ -12,7 +12,7 @@ fn ctx(name: &str) -> ContextId {
 }
 
 /// Every kind, so a test can walk the whole table.
-const ALL: [ChangeKind; 36] = [
+const ALL: [ChangeKind; 40] = [
     ChangeKind::Read,
     ChangeKind::Logs,
     ChangeKind::PortForward,
@@ -49,6 +49,10 @@ const ALL: [ChangeKind; 36] = [
     ChangeKind::HelmUninstall,
     ChangeKind::ExternalSecretCreate,
     ChangeKind::ExternalSecretForceSync,
+    ChangeKind::ObjectDelete,
+    ChangeKind::ScaleStatefulSet,
+    ChangeKind::FileCopy,
+    ChangeKind::DebugContainer,
 ];
 
 #[test]
@@ -95,6 +99,11 @@ fn the_not_offered_list_holds_every_kind_a11_and_the_mock_name() {
         ChangeKind::HelmRollback,
         ChangeKind::HelmUninstall,
         ChangeKind::KarpenterProtect,
+        // derived: A11's "pod and node shell" covers any command in a pod; the approved Wave 24
+        // mock offers no delete on production.
+        ChangeKind::ObjectDelete,
+        ChangeKind::FileCopy,
+        ChangeKind::DebugContainer,
     ] {
         assert_eq!(kind.class(), ProductionClass::NotOffered, "{kind:?}");
     }

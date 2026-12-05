@@ -12,7 +12,8 @@ publish = false
 jiff.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-serde_json.workspace = true
+# `raw_value`: a JSON log line's numbers are shown as written, never parsed (rule A8).
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
 # Already in the lockfile through lensai-registry's and lensai-plugin-host's tests (same

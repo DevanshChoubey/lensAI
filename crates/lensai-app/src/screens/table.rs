@@ -179,6 +179,18 @@ impl TableEvents {
         }
     }
 
+    /// The same for objects of a custom kind, which can be deleted and have no page.
+    pub(super) fn custom_menus(
+        &mut self,
+        object: &dyn Fn(usize) -> Option<lensai_core::GatedPatchTarget>,
+    ) {
+        for (row, response) in std::mem::take(&mut self.rows) {
+            if let Some(target) = object(row) {
+                menu::custom(&response, &target);
+            }
+        }
+    }
+
     /// The same for the rows of the Namespaces list; `name` is a row's namespace.
     pub(super) fn namespace_menus(&mut self, name: &dyn Fn(usize) -> Option<String>) {
         for (row, response) in std::mem::take(&mut self.rows) {
@@ -216,7 +228,7 @@ pub(super) fn visible_columns(columns: &[Column], width: f32) -> Vec<usize> {
 
 /// The width of each shown column: fixed ones as given, the flexible one gets the rest.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn widths(columns: &[Column], shown: &[usize], total: f32) -> Vec<f32> {
+pub(super) fn widths(columns: &[Column], shown: &[usize], total: f32) -> Vec<f32> {
     let fixed: f32 = shown
         .iter()
         .filter_map(|i| columns.get(*i))

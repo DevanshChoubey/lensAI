@@ -5,6 +5,7 @@
 
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_long};
 use super::{RowKey, list};
+use crate::jobs::{self, Job};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
 use crate::screens::object_details;
 use crate::screens::pill::pill;
@@ -135,7 +136,9 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                 let Some(target) = list::target_of(ctx, row) else {
                     return;
                 };
-                if ui.add(action_button(theme, "Scale")).clicked() {
+                jobs::buttons(ui, theme, &target, &[Job::Logs]);
+                let allowed = jobs::allowed(ui.ctx());
+                if allowed && ui.add(action_button(theme, "Scale")).clicked() {
                     *event = Some(Event::Confirm(
                         Action::ScaleDeployment {
                             replicas: row.desired,
@@ -143,13 +146,17 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                         target.clone(),
                     ));
                 }
-                if ui.add(action_button(theme, "Restart")).clicked() {
+                if allowed && ui.add(action_button(theme, "Restart")).clicked() {
                     *event = Some(Event::Confirm(Action::RestartDeployment, target.clone()));
                 }
                 if ui.add(action_button(theme, "Edit")).clicked() {
-                    *event = Some(Event::Edit(target));
+                    *event = Some(Event::Edit(target.clone()));
                 }
+                jobs::buttons(ui, theme, &target, &[Job::Delete]);
             });
+            if let Some(target) = list::target_of(ctx, row) {
+                jobs::note(ui, theme, &target, &[Job::Scale, Job::Restart, Job::Delete]);
+            }
         });
 }
 

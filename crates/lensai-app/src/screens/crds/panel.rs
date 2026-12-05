@@ -13,7 +13,10 @@ use crate::screens::table::{self, Column, TableSpec};
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2};
-use lensai_core::{Access, Cell, CrdKind, CustomList, KindRow, QueryResult, ResultScope};
+use lensai_core::{
+    Access, Cell, ContextId, CrdKind, CustomList, GatedPatchTarget, KindRow, QueryResult,
+    ResultScope,
+};
 
 use crate::screens::Feed;
 
@@ -270,7 +273,7 @@ fn instances(
                     );
                     ui.add_space(8.0);
                 }
-                table(ui, ctx, state, list);
+                table(ui, ctx, state, (crd, list));
             }
         }
     }
@@ -320,12 +323,22 @@ fn columns(list: &CustomList) -> Vec<Column> {
         .collect()
 }
 
-/// The table, sorted by `Cell::sort_key`, and a note naming any column there was no room for.
-fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList) {
-    let p = ctx.theme.palette;
-    let columns = columns(list);
+fn target_of(crd: &CrdKind, row: &KindRow, context: &ContextId) -> GatedPatchTarget {
+    GatedPatchTarget {
+        context: context.clone(),
+        group: crd.group.clone(),
+        version: crd.version.clone(),
+        kind: crd.kind.clone(),
+        plural: crd.plural.clone(),
+        namespace: row.namespace.clone(),
+        name: row.name.clone(),
+    }
+}
+
+/// Names the columns there is no room for.
+fn no_room(ui: &mut Ui, p: &theme::Palette, list: &CustomList, columns: &[Column]) {
     let hidden: Vec<&str> = {
-        let shown = table::visible_columns(&columns, ui.available_width());
+        let shown = table::visible_columns(columns, ui.available_width());
         list.columns
             .iter()
             .enumerate()
@@ -345,6 +358,18 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
         );
         ui.add_space(6.0);
     }
+}
+
+/// The table, sorted by `Cell::sort_key`, and a note naming any column there was no room for.
+fn table(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    state: &mut State,
+    (crd, list): (&CrdKind, &CustomList),
+) {
+    let p = ctx.theme.palette;
+    let columns = columns(list);
+    no_room(ui, &p, list, &columns);
     let shown = list::visible(&list.rows, "", state.sort);
     let step = std::mem::take(&mut state.keys.step);
     move_selection(ui, state, &shown, step);
@@ -357,7 +382,7 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
     let key_of = |row: &KindRow| -> RowKey { (row.namespace.clone(), row.name.clone()) };
     let now = ctx.view.now;
     let selected = state.selected.clone();
-    let events = table::show_titled(
+    let mut events = table::show_titled(
         ui,
         &ctx.theme,
         &spec,
@@ -395,6 +420,10 @@ fn table(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, list: &CustomList
             }
         },
     );
+    events.custom_menus(&|row| {
+        let (row, context) = shown.get(row).copied().zip(ctx.view.current)?;
+        Some(target_of(crd, row, context))
+    });
     if let Some(column) = events.header_clicked {
         state.sort = state.sort.clicked(column);
     }
