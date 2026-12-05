@@ -377,4 +377,23 @@ users:
         let token = "apiVersion: v1\nkind: Config\nusers:\n- name: u\n  user: {token: static}\n";
         assert!(!is_kubecortex_managed_oidc(&auth_of(token)));
     }
+
+    #[test]
+    fn a_context_lensai_added_through_the_oidc_form_is_still_managed() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI. Existing users must not
+        // lose anything: a kubeconfig lensAI wrote carries the old marker `LENSAI_MANAGED_OIDC`,
+        // and its context keeps the managed sign-in.
+        let marked = r#"apiVersion: v1
+kind: Config
+users:
+- name: u
+  user:
+    exec:
+      command: kubelogin
+      args: [get-token, --oidc-issuer-url=https://idp.example.com, --oidc-client-id=k8s]
+      env:
+      - {name: LENSAI_MANAGED_OIDC, value: "1"}
+"#;
+        assert!(is_kubecortex_managed_oidc(&auth_of(marked)));
+    }
 }

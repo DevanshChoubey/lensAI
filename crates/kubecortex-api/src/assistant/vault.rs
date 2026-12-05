@@ -434,6 +434,26 @@ mod tests {
     }
 
     #[test]
+    fn a_key_under_the_lensai_service_is_found_copied_and_removed_with_the_rest() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI. Existing users must not
+        // lose anything: the key saved by lensAI under `lensai` is read, copied to `kubecortex` with
+        // the old item kept, and a remove clears it too (rule D7).
+        let fake = Fake::with("lensai", "sk-test-lensai-0006");
+        fake.items
+            .borrow_mut()
+            .insert("lens-oss".to_owned(), "sk-test-older-0006".to_owned());
+        assert_eq!(load_from(&fake), Ok(Some("sk-test-lensai-0006".to_owned())));
+        assert_eq!(
+            fake.items.borrow().get("kubecortex").map(String::as_str),
+            Some("sk-test-lensai-0006")
+        );
+        assert!(fake.has("lensai"), "the old item is kept");
+        assert_eq!(remove_from(&fake), Ok(()));
+        assert!(!fake.has("kubecortex") && !fake.has("lensai") && !fake.has("lens-oss"));
+        assert_eq!(load_from(&fake), Ok(None));
+    }
+
+    #[test]
     fn with_no_keychain_no_key_can_be_saved_and_none_is_kept() {
         // provenance: derived from Wave 7 decision O3 (docs/plans/decisions.md): "no key can be
         // saved and none is kept in memory" without a keychain.

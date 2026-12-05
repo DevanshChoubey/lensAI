@@ -117,7 +117,8 @@ pub use production::{
 };
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{
-    CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, SettingsError, SettingsStore, settings_path,
+    APP_ID_DIR_NAME, CONFIG_DIR_NAME, DirMigration, DirOutcome, LEGACY_CONFIG_DIR_NAME,
+    SettingsError, SettingsStore, migrate_dir, migrate_renamed_dirs, settings_path,
 };
 pub use terminal::{
     DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecError, ExecRequest, LocalEnv, LocalTerminalConfig,

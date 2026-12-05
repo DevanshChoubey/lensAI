@@ -92,6 +92,11 @@ pub(super) fn legacy_leftover_selector() -> String {
     format!("{MANAGED_BY_LABEL}={LEGACY_MANAGED_BY_VALUE},{LEGACY_NODE_SHELL_LABEL}")
 }
 
+/// The selectors for debug pods older builds made, one per earlier name.
+pub(super) fn legacy_leftover_selectors() -> Vec<String> {
+    vec![legacy_leftover_selector()]
+}
+
 /// The pod's node-shell label value under the current pair of labels, else the pre-rename pair.
 /// Each pair counts only whole: the managed-by value and the node-shell label of the same name.
 fn node_label(pod: &Pod) -> Option<&String> {
@@ -523,9 +528,36 @@ mod tests {
                 "{mixed}"
             );
         }
-        assert_eq!(
-            legacy_leftover_selector(),
-            "app.kubernetes.io/managed-by=lens-oss,lens-oss/node-shell"
+        assert!(
+            legacy_leftover_selectors()
+                .contains(&"app.kubernetes.io/managed-by=lens-oss,lens-oss/node-shell".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_pod_lensai_made_still_counts_as_ours_and_is_listed() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI. Existing users must not
+        // lose anything: debug pods lensAI made carry `app.kubernetes.io/managed-by=lensai` and
+        // `lensai/node-shell=<node>`, so they are still found and can be cleaned. A mix of the
+        // lensai and kubecortex labels was never written, so it is not ours.
+        let old = serde_json::json!({"app.kubernetes.io/managed-by": "lensai",
+                                     "lensai/node-shell": "node-c"});
+        let pod = pod_with("kube-system", &old);
+        assert!(is_node_shell_pod(&pod));
+        let found = leftover_of(&ContextId("ctx-a".to_owned()), &pod).expect("leftover");
+        assert_eq!(found.node, "node-c");
+        for mixed in [
+            serde_json::json!({"app.kubernetes.io/managed-by": "kubecortex", "lensai/node-shell": "node-c"}),
+            serde_json::json!({"app.kubernetes.io/managed-by": "lensai", "kubecortex/node-shell": "node-c"}),
+        ] {
+            assert!(
+                !is_node_shell_pod(&pod_with("kube-system", &mixed)),
+                "{mixed}"
+            );
+        }
+        assert!(
+            legacy_leftover_selectors()
+                .contains(&"app.kubernetes.io/managed-by=lensai,lensai/node-shell".to_owned())
         );
     }
 

@@ -10,8 +10,12 @@ mod ai_cli_tools;
 mod metrics_source;
 mod migrate;
 mod pods_columns;
+mod rename_dirs;
 
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
+pub use rename_dirs::{
+    APP_ID_DIR_NAME, DirMigration, DirOutcome, migrate_dir, migrate_renamed_dirs,
+};
 
 use kubecortex_core::{
     AssistantSettings, Density, LockAfter, LogsToModel, ProviderKind, ReduceMotion, SettingValue,

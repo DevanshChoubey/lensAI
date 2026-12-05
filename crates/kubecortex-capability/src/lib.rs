@@ -5,6 +5,7 @@ mod annotations;
 pub mod audit;
 mod error;
 mod predicate;
+pub mod renamed_env;
 pub mod settings;
 pub mod status;
 mod text;
