@@ -71,7 +71,7 @@ impl Dock {
 
     /// The AI tabs, for tests: each tab's id, title and kubeconfig file (`None` when nothing was
     /// started).
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn ai_tabs(&self) -> Vec<(TabId, String, Option<std::path::PathBuf>)> {
         self.tabs
             .iter()

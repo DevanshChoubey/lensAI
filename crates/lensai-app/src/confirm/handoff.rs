@@ -113,7 +113,7 @@ impl Handoff {
     }
 
     /// Whether the starter prompt is still being read; the dialog grows when it arrives.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn reading(&self) -> bool {
         self.starter.is_some()
     }
