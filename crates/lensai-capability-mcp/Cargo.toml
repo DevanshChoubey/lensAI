@@ -2,7 +2,7 @@
 name = "lensai-capability-mcp"
 description = "Bridges the capability registry to the Model Context Protocol (stdio and HTTP)."
 # MIT licensed: see LICENSE-MIT in this crate.
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 license = "MIT"
 repository.workspace = true
