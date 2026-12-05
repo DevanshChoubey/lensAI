@@ -7214,15 +7214,24 @@ function uxDeepLinksAfterRender(){
    - The rail is gone. The window is the sidebar and the content.
    - No new cluster list anywhere: the card at the top of the sidebar (click it or press C), Alt+1..9, Ctrl K and the
      grouped tabs already switch clusters. The switcher's list is unchanged.
-   - Home and the SRE twin (with its open-incident count) sit under "Go to" in the sidebar. Settings, Theme and who you are signed in as move to a slim row pinned to
-     the bottom of the sidebar. The Assistant stays in the top bar (it was in both places).
+   - Settings, Theme and who you are signed in as move to a slim row pinned to the bottom of the sidebar. The Assistant
+     stays in the top bar (it was in both places).
+   - 2026-12-06, owner (PR 56 review): Home and the SRE twin are not in the sidebar until those screens exist in the
+     app. When they do, they go under "Go to" (the twin with its open-incident count). Not drawn disabled meanwhile.
+   - 2026-12-06, owner (PR 56 review): the sidebar is shown on every screen, so there is always a click way to a
+     cluster and to Settings (this replaces Wave 19 U11, "Home and Settings drop the cluster sidebar"):
+       - No cluster open: the card reads "No cluster open" over "Pick one"; clicking it (or C) opens the same switcher.
+         The links that need a cluster are hidden, not greyed out. Go to, the bottom row and the macOS strip stay.
+         Still no cluster list in the sidebar.
+       - Settings: the card names the open cluster as on any screen.
    - Window buttons: Minimise, Maximise, Close in one rounded pill at the right end of the top bar (Linux and Windows,
      drawn by the app). macOS keeps the system's own buttons, at the top left of the sidebar above the cluster card.
    Mock-only state:
      rail   off | on     no rail (default) or the rail as before
      wos    linux | mac  which window buttons to draw
+     w28ctx open | none  a cluster is open (default) or none is (the launch screen)
    ===================================================================== */
-Object.assign(S, {rail:"off", wos:"linux"});
+Object.assign(S, {rail:"off", wos:"linux", w28ctx:"open"});
 const w28On = () => S.rail !== "on";
 document.head.insertAdjacentHTML("beforeend", `<style id="w28css">
 body.w28 .win{grid-template-columns:232px 1fr}
@@ -7242,6 +7251,12 @@ body.w28 .wctl-r button{width:34px;height:28px;border-radius:9px;color:var(--ink
 body.w28 .wctl-r button .ph{font-size:15px}
 body.w28 .wctl-r button:hover{background:var(--sheet-3)}
 body.w28 .wctl-r button.c:hover{background:var(--bad);color:var(--on-bad)}
+/* PR 56 review: the sidebar stays on Home and Settings (outranks U11's w19-nosb) */
+html.ux19.w19-nosb body.w28 .win{grid-template-columns:232px 1fr}
+html.ux19.w19-nosb body.w28 #nav{visibility:visible;overflow:auto;padding:10px 10px 0 10px}
+body.w28 .nav-ctx.none .swatch{background:var(--none,var(--line-2))}
+body.w28 .nav-ctx.none ~ .nav-foot{margin-top:auto;order:2}
+body.w28 .nav-ctx.none ~ .sb19{order:1}
 </style>`);
 const _w22BodyW28 = w22Body;
 w22Body = function(){ _w22BodyW28(); document.body.classList.toggle("w28", w28On()); if (w28On()) S.wctl = S.wos==="mac" ? "left" : "right"; };
@@ -7250,7 +7265,13 @@ renderNav = function(){
   _renderNavW28();
   if (!w28On()) return;
   const nav = $("#nav"), find = nav.querySelector(".nav-find");
-  if (find) find.insertAdjacentHTML("afterend", `<a data-go="home" aria-current="${S.screen==="home"?"page":"false"}">${ic("house")}<span class="lbl">Home, across clusters</span></a><a data-go="twin" title="Twin: ${TW_STATE[S.twin][1].toLowerCase()}  W" aria-current="${TWIN.includes(S.screen)?"page":"false"}">${ic("heartbeat")}<span class="lbl">SRE twin</span><span class="count ${idleTw()||!twOpen().some(i=>i.sev==="high")?"":"bad"}">${twOpen().length}</span></a>`);
+  /* PR 56 review: Home and the SRE twin wait for their screens; with no cluster open the card says so and the
+     links that need a cluster are hidden */
+  if (S.w28ctx==="none"){
+    const card = nav.querySelector(".nav-ctx");
+    if (card) card.outerHTML = `<div class="nav-ctx none" data-act="ctxsw" title="Switch context (C)" role="button" aria-haspopup="listbox"><div style="min-width:0"><div class="name"><span class="swatch"></span><span class="nm">No cluster open</span></div><div class="meta">Pick one</div></div>${ic("caret-up-down")}</div>`;
+    nav.querySelectorAll(".nav-group, a[data-go]").forEach(el=>el.remove());
+  }
   if (S.wos==="mac") nav.insertAdjacentHTML("afterbegin", `<div class="wctl" aria-label="Window"><button class="c" data-act="w22win" title="Close" aria-label="Close">${ic("x")}</button><button class="m" data-act="w22win" title="Minimise" aria-label="Minimise">${ic("minus")}</button><button class="z" data-act="w22win" title="Full screen" aria-label="Full screen">${ic("arrows-out-simple")}</button></div>`);
   const b = (attrs, icon, label, cur, tip) => `<button ${attrs} title="${tip}" aria-label="${tip}" aria-current="${!!cur}">${ic(icon)}${label?`<span>${label}</span>`:""}</button>`;
   nav.insertAdjacentHTML("beforeend", `<div class="nav-foot">`
@@ -7263,7 +7284,7 @@ const _mockbarW28 = renderMockbar;
 renderMockbar = function(){
   _mockbarW28();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
-  $("#mockbar").insertAdjacentHTML("beforeend", sel("rail",[["off","W28: no cluster rail"],["on","W28: cluster rail (before)"]]) + sel("wos",[["linux","W28: Linux/Windows window pill"],["mac","W28: macOS system buttons"]]));
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("rail",[["off","W28: no cluster rail"],["on","W28: cluster rail (before)"]]) + sel("wos",[["linux","W28: Linux/Windows window pill"],["mac","W28: macOS system buttons"]]) + sel("w28ctx",[["open","W28: a cluster open"],["none","W28: no cluster open"]]));
 };
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
