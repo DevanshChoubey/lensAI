@@ -23,6 +23,7 @@
 //!   did not return is a number made up (the mock's counts are sample data).
 
 mod groups;
+mod instance;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -242,7 +243,13 @@ pub(crate) fn show(
     });
     let event = split.pane_ui(ui, &theme, ("Custom resource", "Close details"), |ui| {
         let feed = feed.as_ref().map(|(_, feed)| feed);
-        panel::show(ui, ctx, state, &crd, feed);
+        let (above, below) = instance::split(ui, state.selected.is_some());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(above), |ui| {
+            panel::show(ui, ctx, state, &crd, feed);
+        });
+        if let Some(room) = below {
+            instance::show(ui, ctx, state, (feeds.api, &crd), room);
+        }
     });
     if let Some(event) = event {
         if event == side_pane::Event::Close {

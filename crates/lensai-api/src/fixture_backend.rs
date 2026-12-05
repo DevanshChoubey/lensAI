@@ -33,6 +33,7 @@ mod demo_sections;
 mod demo_wave5;
 mod demo_workloads;
 mod details;
+mod details_custom;
 mod esync;
 mod esync_demo;
 mod faults;
@@ -673,10 +674,13 @@ impl ClusterBackend for FixtureBackend {
         })
     }
 
-    fn object_details(&self, of: &ObjectRef) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
-        let result = match self.scenario_for(of) {
-            Ok(scenario) => details::object_details(scenario, of),
-            Err(error) => QueryResult::Error(*error),
+    fn object_details(
+        &self,
+        of: &lensai_core::DetailsTarget,
+    ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
+        let result = match self.scenario(of.context()) {
+            Some(scenario) => details::object_details(scenario, of),
+            None => QueryResult::Error(unknown_context_error(details::target(of))),
         };
         let hold = self.held();
         Box::pin(async move {

@@ -33,40 +33,70 @@ fn add(a: u64, b: u64) -> Amount {
         .ok_or_else(|| "the sum is too large".to_owned())
 }
 
-/// One container's figure. While a pod is resized in place, what is allocated can be more than
-/// what is asked for; the larger one is what the node holds for it (provenance: pending, the
-/// scheduler's rule from memory).
-fn of_container(unit: ShareUnit, which: &str, c: &Value, statuses: &[Value]) -> Amount {
-    let mut most = amount(unit, obj(obj(c, "resources"), which))?.unwrap_or(0);
-    if which == "requests"
-        && let Some(s) = statuses
-            .iter()
-            .find(|s| str_of(s, "name") == str_of(c, "name"))
-    {
-        for held in [
-            obj(s, "allocatedResources"),
-            obj(obj(s, "resources"), "requests"),
-        ] {
-            most = most.max(amount(unit, held)?.unwrap_or(0));
-        }
+/// What counts of `asked` while something is resized in place: what the node still holds for it can
+/// be more than it asks for, and what it can never be given does not count. This is the scheduler's
+/// rule (Kubernetes v1.34.0, `component-helpers/resource/helpers.go`, `determineContainerReqs`).
+/// `held` is the status that says what the node holds; without its `resources` only `asked` counts.
+fn effective(unit: ShareUnit, asked: &Value, held: &Value, pod: &Value) -> Amount {
+    let asked = amount(unit, asked)?.unwrap_or(0);
+    let given = obj(held, "resources");
+    if given.is_null() {
+        return Ok(asked);
     }
-    Ok(most)
+    let given = amount(unit, obj(given, "requests"))?.unwrap_or(0);
+    let allocated = amount(unit, obj(held, "allocatedResources"))?.unwrap_or(0);
+    let held = given.max(allocated);
+    Ok(if infeasible(pod) {
+        held
+    } else {
+        held.max(asked)
+    })
+}
+
+/// Whether the node can never give the pod the size it was changed to (`IsPodResizeInfeasible`).
+fn infeasible(pod: &Value) -> bool {
+    items(obj(pod, "status"), "conditions")
+        .iter()
+        .find(|c| str_of(c, "type") == Some("PodResizePending"))
+        .is_some_and(|c| str_of(c, "reason") == Some("Infeasible"))
+}
+
+/// One container's figure. A resize changes what its requests count for; limits are the spec's.
+fn of_container(unit: ShareUnit, which: &str, c: &Value, (pod, held): (&Value, &str)) -> Amount {
+    let asked = obj(obj(c, "resources"), which);
+    let status = items(obj(pod, "status"), held)
+        .iter()
+        .find(|s| str_of(s, "name") == str_of(c, "name"));
+    match status {
+        Some(status) if which == "requests" => effective(unit, asked, status, pod),
+        Some(_) | None => Ok(amount(unit, asked)?.unwrap_or(0)),
+    }
 }
 
 /// What a pod asks for in all. Its init containers run one after another before its own
 /// containers start, and sidecars stay beside both, so the pod needs the larger of the two sums
 /// (Kubernetes documentation, "Sidecar containers", resource sharing), plus its overhead.
-/// Resources set for the whole pod count instead of its containers' (`PodSpec.resources`).
+/// Resources set for the whole pod count instead of its containers' (`PodSpec.resources`), by the
+/// same rule while they are resized (v1.35.0, `PodRequests`).
 pub(super) fn of_pod(unit: ShareUnit, which: &str, pod: &Value) -> Amount {
     let (spec, status) = (obj(pod, "spec"), obj(pod, "status"));
     let overhead = amount(unit, obj(spec, "overhead"))?.unwrap_or(0);
-    if let Some(whole) = amount(unit, obj(obj(spec, "resources"), which))? {
-        return add(whole, overhead);
+    let whole = obj(obj(spec, "resources"), which);
+    if let Some(limit) = amount(unit, whole)? {
+        let counted = if which == "requests" {
+            effective(unit, whole, status, pod)?
+        } else {
+            limit
+        };
+        return add(counted, overhead);
     }
     let (mut sidecars, mut start) = (0, 0);
     for c in items(spec, "initContainers") {
-        let own = of_container(unit, which, c, items(status, "initContainerStatuses"))?;
-        if is_sidecar(c) {
+        let sidecar = is_sidecar(c);
+        // Nothing is resized while a container that runs once runs, so its status never counts.
+        let held = if sidecar { "initContainerStatuses" } else { "" };
+        let own = of_container(unit, which, c, (pod, held))?;
+        if sidecar {
             sidecars = add(sidecars, own)?;
             start = start.max(sidecars);
         } else {
@@ -75,10 +105,8 @@ pub(super) fn of_pod(unit: ShareUnit, which: &str, pod: &Value) -> Amount {
     }
     let mut running = sidecars;
     for c in items(spec, "containers") {
-        running = add(
-            running,
-            of_container(unit, which, c, items(status, "containerStatuses"))?,
-        )?;
+        let own = of_container(unit, which, c, (pod, "containerStatuses"))?;
+        running = add(running, own)?;
     }
     add(running.max(start), overhead)
 }

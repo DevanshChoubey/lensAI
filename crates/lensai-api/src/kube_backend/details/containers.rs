@@ -34,7 +34,7 @@ pub(super) fn container(
     of: &ObjectRef,
     c: &Value,
     status: Option<&Value>,
-    init: bool,
+    field: &str,
 ) -> ContainerSpec {
     let sidecar = is_sidecar(c);
     let mut facts = Vec::new();
@@ -102,17 +102,21 @@ pub(super) fn container(
         more.len().to_string(),
         DetailsPart::Facts(more),
     );
+    // The pod's pane says above its own containers when each started and how often it did.
+    let own = field == "containers";
     let restarts = match status.and_then(|s| int(s, "restartCount")) {
+        Some(_) if own => String::new(),
         None => String::new(),
         Some(1) => "1 restart".to_owned(),
         Some(n) => format!("{n} restarts"),
     };
-    let facts = status.map_or_else(Vec::new, status_facts);
+    let mut facts = status.map_or_else(Vec::new, status_facts);
+    facts.retain(|f| !own || !["Restarts", "Started"].contains(&f.label.as_str()));
     fold("Status", restarts, DetailsPart::Facts(facts));
     ContainerSpec {
         name: str_of(c, "name").unwrap_or_default().to_owned(),
         image: str_of(c, "image").unwrap_or_default().to_owned(),
-        state: status.and_then(|s| state(s, !init || sidecar)),
+        state: status.and_then(|s| state(s, field != "initContainers" || sidecar)),
         parts,
     }
 }
@@ -382,7 +386,7 @@ pub(super) fn containers(
             let own = items(status, statuses)
                 .iter()
                 .find(|s| str_of(s, "name") == str_of(c, "name"));
-            container(of, c, own, field == "initContainers")
+            container(of, c, own, field)
         })
         .collect()
 }

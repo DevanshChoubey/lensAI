@@ -200,7 +200,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Reads one object in full, as a pane's folding sections (Wave 25). No Secret value (D7).
     fn object_details(
         &self,
-        _target: &ObjectRef,
+        _target: &lensai_core::DetailsTarget,
     ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
         not_wired()
     }

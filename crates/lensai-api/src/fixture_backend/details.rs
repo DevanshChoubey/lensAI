@@ -4,10 +4,11 @@
 
 use super::{Scenario, Step, fixture_epoch};
 use crate::actions::target_of;
-use crate::kube_backend::details::{PodsRead, Related, Usage, build};
+use crate::kube_backend::details::{PodsRead, Related, USERS, Usage, UsersRead, build, custom};
 use lensai_core::{
-    Cell, ContainerDetail, ContainerState, Freshness, KindRow, NodeRow, ObjectDetails, ObjectRef,
-    PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult, ResourceKind, ResultScope, Snapshot,
+    Cell, ContainerDetail, ContainerState, DetailsTarget, Freshness, KindRow, NodeRow,
+    ObjectDetails, ObjectRef, PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult,
+    ResourceKind, ResultScope, Snapshot, Target,
 };
 use lensai_kube::k8s_openapi::jiff::Timestamp;
 use serde_json::{Value, json};
@@ -33,14 +34,14 @@ fn rows<T>(steps: &[Step<T>]) -> (Vec<&T>, Vec<String>) {
     last
 }
 
-fn time(at: Option<SystemTime>) -> Value {
+pub(super) fn time(at: Option<SystemTime>) -> Value {
     at.and_then(|t| Timestamp::try_from(t).ok())
         .map_or(Value::Null, |t| json!(t.to_string()))
 }
 
 /// An API word as the server sends it: these enums are named after their values, and one the app
 /// does not know keeps its text.
-fn word(value: &impl serde::Serialize) -> Value {
+pub(super) fn word(value: &impl serde::Serialize) -> Value {
     let known = json!(value);
     match known.as_object().and_then(|other| other.values().next()) {
         Some(text) => text.clone(),
@@ -49,10 +50,10 @@ fn word(value: &impl serde::Serialize) -> Value {
 }
 
 /// A made-up uid, the same each time for the same object.
-fn uid(kind: ResourceKind, name: &str) -> String {
+pub(super) fn uid(kind: &str, name: &str) -> String {
     let n = name
         .bytes()
-        .fold(u64::from(kind.as_str().len().to_le_bytes()[0]), |h, b| {
+        .fold(u64::from(kind.len().to_le_bytes()[0]), |h, b| {
             h.wrapping_mul(1_099_511_628_211) ^ u64::from(b)
         });
     format!(
@@ -76,7 +77,7 @@ fn meta(of: &ObjectRef, app: &str, created: Option<SystemTime>) -> Value {
     json!({
         "name": of.name,
         "namespace": of.namespace,
-        "uid": uid(of.kind, &of.name),
+        "uid": uid(of.kind.as_str(), &of.name),
         "resourceVersion": super::FIXTURE_RESOURCE_VERSION,
         "creationTimestamp": time(created),
         "labels": {"app": app, "app.kubernetes.io/managed-by": "Helm"},
@@ -88,7 +89,7 @@ fn meta(of: &ObjectRef, app: &str, created: Option<SystemTime>) -> Value {
 }
 
 /// A container with one of everything a pane draws.
-fn container(name: &str, image: &str) -> Value {
+fn container(app: &str, name: &str, image: &str) -> Value {
     json!({
         "name": name,
         "image": image,
@@ -100,7 +101,7 @@ fn container(name: &str, image: &str) -> Value {
         "ports": [{"containerPort": 8080, "protocol": "TCP", "name": "http"}],
         "env": [
             {"name": "LOG_LEVEL", "value": "info"},
-            {"name": "DB_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "payments-db", "key": "password"}}},
+            {"name": "DB_PASSWORD", "valueFrom": {"secretKeyRef": {"name": format!("{app}-db"), "key": "password"}}},
             {"name": "POD_IP", "valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}
         ],
         "envFrom": [{"configMapRef": {"name": "gateway-config"}}],
@@ -117,6 +118,7 @@ fn pod_spec(containers: &[Value], node: Option<&str>) -> Value {
         "nodeName": node,
         "containers": containers,
         "volumes": [{"name": "config", "configMap": {"name": "gateway-config"}}],
+        "imagePullSecrets": [{"name": "registry-pull"}],
         "serviceAccountName": "default",
         "restartPolicy": "Always",
         "terminationGracePeriodSeconds": 30,
@@ -188,7 +190,7 @@ fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
     let containers = detail.map_or_else(|| containers_of(row), |d| d.containers.clone());
     let specs: Vec<Value> = containers
         .iter()
-        .map(|c| container(&c.name, &c.image))
+        .map(|c| container(app_of(&row.name), &c.name, &c.image))
         .collect();
     let statuses: Vec<Value> = containers
         .iter()
@@ -309,7 +311,7 @@ fn kind_json(of: &ObjectRef, row: &KindRow) -> Value {
     let metadata = meta(of, &of.name, row.created);
     let template = json!({
         "metadata": {"labels": {"app": of.name}},
-        "spec": pod_spec(&[container(&of.name, &format!("registry.example.com/{}:1.0.0", of.name))], None)
+        "spec": pod_spec(&[container(&of.name, &of.name, &format!("registry.example.com/{}:1.0.0", of.name))], None)
     });
     let mut object = match of.kind {
         ResourceKind::StatefulSet => json!({"spec": {
@@ -394,7 +396,11 @@ fn object(scenario: &Scenario, of: &ObjectRef) -> Option<Value> {
                 .0
                 .into_iter()
                 .find(|d| here(&d.namespace, &d.name))?;
-            let specs: Vec<Value> = row.images.iter().map(|i| container(&row.name, i)).collect();
+            let specs: Vec<Value> = row
+                .images
+                .iter()
+                .map(|i| container(&row.name, &row.name, i))
+                .collect();
             let conditions: Vec<Value> = row
                 .conditions
                 .iter()
@@ -474,6 +480,41 @@ fn replica_sets(pods: &[&PodRow]) -> Vec<Value> {
         .collect()
 }
 
+/// The namespace's pods and workloads, for a Secret or a `ConfigMap`.
+fn users(scenario: &Scenario, of: &ObjectRef) -> UsersRead {
+    let mut read = UsersRead::default();
+    if !matches!(of.kind, ResourceKind::Secret | ResourceKind::ConfigMap) {
+        return read;
+    }
+    for kind in USERS {
+        let names: Vec<(Option<&String>, &String)> = if kind == ResourceKind::Pod {
+            let pods = rows(&scenario.pods).0.into_iter();
+            pods.map(|p| (Some(&p.namespace), &p.name)).collect()
+        } else if kind == ResourceKind::Deployment {
+            let all = rows(&scenario.deployments).0.into_iter();
+            all.map(|d| (Some(&d.namespace), &d.name)).collect()
+        } else {
+            let steps = scenario.kinds.get(&kind).map_or(&[][..], Vec::as_slice);
+            let all = rows(steps).0.into_iter();
+            all.map(|r| (r.namespace.as_ref(), &r.name)).collect()
+        };
+        for (namespace, name) in names {
+            let user = ObjectRef {
+                context: of.context.clone(),
+                namespace: namespace.cloned(),
+                kind,
+                name: name.clone(),
+            };
+            if user.namespace == of.namespace
+                && let Some(found) = object(scenario, &user)
+            {
+                read.objects.push((kind, found));
+            }
+        }
+    }
+    read
+}
+
 /// The objects around one, from the scenario's pods. A pod belongs to the workload its name
 /// starts with, which holds in a fixture.
 fn related(scenario: &Scenario, of: &ObjectRef) -> Related {
@@ -518,6 +559,7 @@ fn related(scenario: &Scenario, of: &ObjectRef) -> Related {
         }
     }
     Related {
+        users: users(scenario, of),
         // A fixture that could not read some namespaces may miss any workload's pods in them.
         pods: Ok(PodsRead {
             pods: json,
@@ -536,8 +578,27 @@ fn related(scenario: &Scenario, of: &ObjectRef) -> Related {
     }
 }
 
-/// An object in full. One with no row is an error, as a deleted object is.
-pub(super) fn object_details(scenario: &Scenario, of: &ObjectRef) -> QueryResult<ObjectDetails> {
+/// What a message about the object names.
+pub(super) fn target(of: &DetailsTarget) -> Target {
+    match of {
+        DetailsTarget::Object(of) => target_of(of),
+        DetailsTarget::Custom(of) => custom::target(of),
+    }
+}
+
+/// An object in full.
+pub(super) fn object_details(
+    scenario: &Scenario,
+    of: &DetailsTarget,
+) -> QueryResult<ObjectDetails> {
+    match of {
+        DetailsTarget::Object(of) => built_in(scenario, of),
+        DetailsTarget::Custom(of) => super::details_custom::custom_details(scenario, of),
+    }
+}
+
+/// An object of a built-in kind. One with no row is an error, as a deleted object is.
+fn built_in(scenario: &Scenario, of: &ObjectRef) -> QueryResult<ObjectDetails> {
     let Some(object) = object(scenario, of) else {
         return QueryResult::Error(QueryError {
             kind: QueryErrorKind::Other,
@@ -596,7 +657,7 @@ mod tests {
         let mut seen = 0;
         for n in rows(&scenario.nodes).0 {
             let node = of(ResourceKind::Node, None, &n.name);
-            let QueryResult::Value(found) = object_details(scenario, &node) else {
+            let QueryResult::Value(found) = built_in(scenario, &node) else {
                 panic!("{} has no details", n.name);
             };
             for part in found.value.sections.iter().flat_map(|s| &s.parts) {
@@ -615,7 +676,7 @@ mod tests {
         }
         assert!(seen > 0);
         for target in &all {
-            let found = object_details(scenario, target);
+            let found = built_in(scenario, target);
             assert!(
                 matches!(found, QueryResult::Value(_)),
                 "{target:?}: {found:?}"

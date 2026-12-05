@@ -23,10 +23,10 @@ use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 /// Tall enough for a whole pane.
-const TALL: egui::Vec2 = egui::vec2(1440.0, 2400.0);
+pub(super) const TALL: egui::Vec2 = egui::vec2(1440.0, 2400.0);
 
 /// A list, one of its rows, and sections the mock has for the kind.
-const PANES: [(&str, &str, &[&str]); 18] = [
+pub(super) const PANES: [(&str, &str, &[&str]); 18] = [
     (
         "Pods",
         "checkout-api-7d9f8c6b5-2xkqp",
@@ -55,7 +55,7 @@ const PANES: [(&str, &str, &[&str]); 18] = [
     ("Roles and bindings", "payments-readers", &[]),
 ];
 
-fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
+pub(super) fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
     let mut h = over(FixtureBackend::demo(), buttons, size);
     open_context(&mut h, egui::Key::Num2);
     h
@@ -81,12 +81,12 @@ fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H 
 }
 
 /// A section's heading in the pane.
-fn heading<'a>(h: &'a H, title: &'a str) -> Option<Node<'a>> {
+pub(super) fn heading<'a>(h: &'a H, title: &'a str) -> Option<Node<'a>> {
     h.query_all_by_role_and_label(Role::Button, title).next()
 }
 
 /// Opens the pane of `row` in the list `title`.
-fn open(h: &mut H, title: &str, row: &str) {
+pub(super) fn open(h: &mut H, title: &str, row: &str) {
     go(h, title);
     see(h, row);
     h.get_all_by_label(row).next().expect("the row").click();
@@ -129,7 +129,7 @@ fn a_containers_environment_shows_plain_values_and_only_names_the_secret() {
     h.get_by_label("info");
     h.get_by_label("DB_PASSWORD");
     see(&mut h, "from Secret");
-    h.get_by_label("payments-db");
+    h.get_by_label("checkout-api-db");
 }
 
 // derived: the owner's decision of 2026-12-05, "sections the user opens or closes stay that way on
@@ -191,7 +191,7 @@ fn a_read_that_failed_says_why() {
         let mut h = Harness::builder().build_ui(move |ui| {
             if crate::test_support::ready(ui.ctx()) {
                 let clock = (UNIX_EPOCH, ClockZone::Utc);
-                super::show(ui, &Theme::light(), clock, 16, (&of, &read));
+                super::show_pod(ui, &Theme::light(), clock, (&of.context, &read));
             }
         });
         h.run_steps(4);

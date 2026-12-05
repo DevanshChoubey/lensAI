@@ -297,9 +297,7 @@ fn the_detail_of_the_unreachable_node_shows_its_unknown_condition_and_taint() {
     select_and_open(&mut h, N4);
     // Since Wave 25 the whole node is read: its conditions table has the reason and the message.
     wait_until(&mut h, "the whole node", |h| has_label(h, "Not set:"));
-    h.get_all_by_label_contains("NodeStatusUnknown")
-        .next()
-        .expect("the reason of the unknown condition");
+    h.get_by_label("NodeStatusUnknown: Kubelet stopped posting node status.");
     h.get_by_label("node.kubernetes.io/unreachable");
     h.get_by_label("NoExecute");
 }

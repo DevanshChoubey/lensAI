@@ -1,7 +1,7 @@
 //! Kubernetes fields as words (Wave 25). Every field has some rendering, so a field the app has
 //! no words for is still listed (rules A1, A9).
 
-use super::obj;
+use super::{Place, obj};
 use lensai_core::{DetailsFact, DetailsSection, DetailsValue, ObjectRef, ResourceKind};
 use lensai_core::{DetailsPart, Tone};
 use lensai_kube::k8s_openapi::serde_json::{Map, Value};
@@ -213,14 +213,26 @@ pub(super) fn reference(
     name: &str,
     after: String,
 ) -> DetailsValue {
+    let place = (&of.context, of.namespace.as_ref());
+    reference_in(place, kind, before, name, after)
+}
+
+/// The same, from where the object that names it is.
+pub(super) fn reference_in(
+    (context, namespace): Place<'_>,
+    kind: ResourceKind,
+    before: &str,
+    name: &str,
+    after: String,
+) -> DetailsValue {
     let namespace = if kind.is_namespaced() {
-        of.namespace.clone()
+        namespace.cloned()
     } else {
         None
     };
     let target =
         (!name.is_empty() && kind.is_namespaced() == namespace.is_some()).then(|| ObjectRef {
-            context: of.context.clone(),
+            context: context.clone(),
             namespace,
             kind,
             name: name.to_owned(),

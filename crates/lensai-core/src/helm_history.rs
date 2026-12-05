@@ -83,6 +83,7 @@ mod tests {
             },
             history,
             notes: String::new(),
+            details: crate::ObjectDetails::default(),
         }
     }
 

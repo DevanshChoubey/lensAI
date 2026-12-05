@@ -111,7 +111,7 @@ pub(super) fn show(ui: &mut Ui, look: Look<'_>, pods: &DetailsPods) {
             }
         },
     );
-    let of = |row: usize| pods.pods.get(row).map(|pod| object(pod, &look.of.context));
+    let of = |row: usize| pods.pods.get(row).map(|pod| object(pod, look.context));
     events.menus(NavItem::Pods, &of, count);
     if let Some(pod) = events.row_clicked.and_then(of) {
         parts::go(ui, NavItem::Pods, pod);

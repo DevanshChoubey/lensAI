@@ -8,7 +8,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
@@ -316,6 +316,9 @@ fn pane(
     if let Some(d) = common::detail_value(ui, &theme, detail, "resource") {
         conditions(ui, ctx, d);
     }
+    let what = (r.kind.group(), r.kind.kind_name());
+    let named = (r.namespace.as_deref(), r.name.as_str());
+    more::custom(ui, ctx, feed, what, named, more::CONDITIONS);
 }
 
 fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {

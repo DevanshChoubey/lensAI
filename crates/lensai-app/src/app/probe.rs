@@ -245,7 +245,7 @@ impl ClusterBackend for Probe {
     }
     fn object_details(
         &self,
-        target: &ObjectRef,
+        target: &lensai_core::DetailsTarget,
     ) -> BoxFuture<QueryResult<lensai_core::ObjectDetails>> {
         self.inner.object_details(target)
     }

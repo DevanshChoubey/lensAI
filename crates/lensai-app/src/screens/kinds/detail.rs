@@ -224,7 +224,7 @@ fn body(
             states::partial_notice(ui, theme, "details", &snapshot.scope);
             let details = object_details::read(ui.ctx(), api, ctx.view.now, &read.target);
             value(ui, ctx, &snapshot.value, &details, event);
-            object_details::show_in(ui, ctx, &read.target, &details);
+            object_details::show_in(ui, ctx, &read.target.context, &details);
             not_built(ui, ctx);
         }
         Some(QueryResult::Unsupported { reason }) => card(

@@ -6,6 +6,7 @@ use super::pods::{conditions, key, pods_section};
 use super::text::{
     SectionExt, and_rest, fact, heading, inline, quantity, rest, section, text, value_or_empty,
 };
+use super::used_by::used_by;
 use super::{Related, int, items, obj, parse_time, requests, str_of};
 use lensai_core::{
     DetailsFact, DetailsPart, DetailsSection, DetailsValue, ObjectRef, ResourceKind, ShareUnit,
@@ -37,13 +38,16 @@ pub(super) fn sections(
         | ResourceKind::Job
         | ResourceKind::CronJob => workload(of, object, related, missing),
         ResourceKind::Service => service(object, related, missing, not_set),
-        ResourceKind::ConfigMap => config_map(object),
+        ResourceKind::ConfigMap => config_map(object, used_by(of, related, missing)),
         ResourceKind::RoleBinding | ResourceKind::ClusterRoleBinding => {
             binding(object, related, missing)
         }
         ResourceKind::PersistentVolumeClaim => claim(object, related, missing),
         // Read as metadata alone: everything else in a Secret is or describes its values.
-        ResourceKind::Secret => Sections::default(),
+        ResourceKind::Secret => Sections {
+            first: vec![used_by(of, related, missing)],
+            then: Vec::new(),
+        },
         // The pane already draws these as tables, from the same object.
         ResourceKind::Ingress => general(object, &["rules", "tls"], "Settings"),
         ResourceKind::HorizontalPodAutoscaler => {
@@ -524,7 +528,7 @@ fn endpoints(slices: &[Value], related: &Related, missing: &mut Vec<String>) -> 
     s
 }
 
-fn config_map(object: &Value) -> Sections {
+fn config_map(object: &Value, used_by: DetailsSection) -> Sections {
     let mut data = super::text::pairs(obj(object, "data"), false);
     data.extend(
         obj(object, "binaryData")
@@ -552,7 +556,7 @@ fn config_map(object: &Value) -> Sections {
         )
     };
     Sections {
-        first: vec![keys.opened()],
+        first: vec![keys.opened(), used_by],
         then: settings.first.into_iter().chain(settings.then).collect(),
     }
 }

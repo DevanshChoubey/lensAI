@@ -3,9 +3,50 @@
 //! has no words for is still listed; the UI only draws it (rule C5). Holds no Secret value
 //! (rule D7): a value that comes from a Secret is a reference.
 
-use crate::{ObjectRef, PodPhase, PodRow, Tone};
+use crate::{ContextId, ObjectRef, PodPhase, PodRow, Tone};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
+
+/// One object of a kind a custom resource definition adds. The kind's version and plural are the
+/// server's to say, so a pane needs only what is on screen.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CustomRef {
+    /// The context.
+    pub context: ContextId,
+    /// The API group, for example `argoproj.io`.
+    pub group: String,
+    /// The kind, for example `Application`.
+    pub kind: String,
+    /// The namespace; `None` for a cluster-scoped kind.
+    pub namespace: Option<String>,
+    /// The object's name.
+    pub name: String,
+}
+
+/// The object a pane shows in full.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum DetailsTarget {
+    /// An object of a built-in kind.
+    Object(ObjectRef),
+    /// An object of a custom kind: what every object has, never its `spec` (rule D7).
+    Custom(CustomRef),
+}
+
+impl DetailsTarget {
+    /// The context the object is in.
+    pub fn context(&self) -> &ContextId {
+        match self {
+            Self::Object(of) => &of.context,
+            Self::Custom(of) => &of.context,
+        }
+    }
+}
+
+impl From<&ObjectRef> for DetailsTarget {
+    fn from(of: &ObjectRef) -> Self {
+        Self::Object(of.clone())
+    }
+}
 
 /// An object in full, as sections.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -113,8 +113,9 @@ pub use nodes::{
 };
 pub use object::{ObjectRef, ResourceKind};
 pub use object_details::{
-    ContainerSpec, DetailsFact, DetailsPart, DetailsPod, DetailsPods, DetailsSection, DetailsValue,
-    ObjectDetails, ResourceShare, ShareUnit, pod_status_is_failing, pod_tone,
+    ContainerSpec, CustomRef, DetailsFact, DetailsPart, DetailsPod, DetailsPods, DetailsSection,
+    DetailsTarget, DetailsValue, ObjectDetails, ResourceShare, ShareUnit, pod_status_is_failing,
+    pod_tone,
 };
 pub use operators::{
     ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,

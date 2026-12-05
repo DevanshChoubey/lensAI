@@ -3,7 +3,7 @@
 
 use super::read::{owned, usage_of};
 use super::text::heading;
-use super::{PodsRead, Related, build, requests};
+use super::{PodsRead, Related, UsersRead, build, release, requests};
 use lensai_core::{
     ContextId, DetailsPart, DetailsSection, DetailsValue, ObjectDetails, ObjectRef, ResourceKind,
     ShareUnit, Tone,
@@ -24,7 +24,7 @@ fn details(kind: ResourceKind, object: &Value, related: &Related) -> (ObjectDeta
     build(&of(kind, name), object, related)
 }
 
-fn section<'a>(d: &'a ObjectDetails, title: &str) -> &'a DetailsSection {
+pub(super) fn section<'a>(d: &'a ObjectDetails, title: &str) -> &'a DetailsSection {
     let titles: Vec<&str> = d.sections.iter().map(|s| s.title.as_str()).collect();
     d.sections
         .iter()
@@ -32,7 +32,7 @@ fn section<'a>(d: &'a ObjectDetails, title: &str) -> &'a DetailsSection {
         .unwrap_or_else(|| panic!("no {title} in {titles:?}"))
 }
 
-fn text_of(d: &impl serde::Serialize) -> String {
+pub(super) fn text_of(d: &impl serde::Serialize) -> String {
     to_string(d).expect("serializes")
 }
 
@@ -156,6 +156,84 @@ fn a_pod_asks_for_the_larger_of_starting_and_running() {
     assert_eq!(
         requests::of_pod(ShareUnit::Millicores, "requests", &whole),
         Ok(1000)
+    );
+}
+
+// provenance: derived from the scheduler's rule (Kubernetes v1.34.0, read 2026-12-05):
+// `staging/src/k8s.io/component-helpers/resource/helpers.go`, `determineContainerReqs` takes
+// `max(container.Resources.Requests, cs.Resources.Requests, cs.AllocatedResources)`, and leaves
+// out what the spec asks for when `IsPodResizeInfeasible`; `AggregateContainerRequests` looks at a
+// status only when `cs.Resources != nil`, and never for an init container that is not a sidecar.
+// `pkg/scheduler/framework/types.go` calls it with `UseStatusResources`.
+#[test]
+fn a_pod_resized_in_place_counts_what_the_scheduler_counts() {
+    let cpu = |amount: &str| json!({"cpu": amount});
+    let pod = |asked: &str, status: Value, conditions: Value| {
+        let mut pod = pod(
+            "api",
+            "Running",
+            json!({"containers": [{"name": "api",
+            "resources": {"requests": cpu(asked)}}]}),
+        );
+        pod["status"]["containerStatuses"] = json!([status]);
+        pod["status"]["conditions"] = conditions;
+        requests::of_pod(ShareUnit::Millicores, "requests", &pod)
+    };
+    let held = json!({"name": "api", "resources": {"requests": cpu("300m")},
+        "allocatedResources": cpu("400m")});
+    let waiting = |reason: &str| {
+        json!([{"type": "PodResizePending", "status": "True",
+        "reason": reason}])
+    };
+    // Being made smaller: the node still holds the old amount.
+    assert_eq!(pod("100m", held.clone(), json!([])), Ok(400));
+    // Being made larger: the new amount already counts ...
+    assert_eq!(pod("900m", held.clone(), waiting("Deferred")), Ok(900));
+    // ... unless the node can never give it.
+    assert_eq!(pod("900m", held, waiting("Infeasible")), Ok(400));
+    // No `resources` in the status: only the spec counts.
+    let old = json!({"name": "api", "allocatedResources": cpu("400m")});
+    assert_eq!(pod("100m", old, json!([])), Ok(100));
+}
+
+// provenance: the same source as the test above.
+#[test]
+fn only_a_sidecars_status_counts_among_init_containers() {
+    let pod = |policy: Value| {
+        let mut pod = pod(
+            "api",
+            "Running",
+            json!({"containers": [],
+            "initContainers": [{"name": "first", "restartPolicy": policy,
+                "resources": {"requests": {"cpu": "100m"}}}]}),
+        );
+        pod["status"]["initContainerStatuses"] = json!([{"name": "first",
+            "resources": {"requests": {"cpu": "300m"}}}]);
+        requests::of_pod(ShareUnit::Millicores, "requests", &pod)
+    };
+    assert_eq!(pod(Value::Null), Ok(100));
+    assert_eq!(pod(json!("Always")), Ok(300));
+}
+
+// provenance: derived from Kubernetes v1.35.0, `component-helpers/resource/helpers.go` (read
+// 2026-12-05): `PodRequests` puts the pod's own resources through the same rule.
+#[test]
+fn resources_of_the_whole_pod_follow_the_same_rule() {
+    let mut pod = pod(
+        "api",
+        "Running",
+        json!({"containers": [],
+        "resources": {"requests": {"cpu": "100m"}}}),
+    );
+    assert_eq!(
+        requests::of_pod(ShareUnit::Millicores, "requests", &pod),
+        Ok(100)
+    );
+    pod["status"]["resources"] = json!({"requests": {"cpu": "200m"}});
+    pod["status"]["allocatedResources"] = json!({"cpu": "150m"});
+    assert_eq!(
+        requests::of_pod(ShareUnit::Millicores, "requests", &pod),
+        Ok(200)
     );
 }
 
@@ -381,4 +459,99 @@ fn field_names_read_as_words() {
     ] {
         assert_eq!(heading(field), words);
     }
+}
+
+// provenance: derived from the approved mock (a Secret's "Used by" names the Deployment, not its
+// pods) and the API types: a Deployment's pods belong to a `ReplicaSet` named after it and their
+// `pod-template-hash`. A pod nothing listed made is listed itself.
+#[test]
+fn a_config_maps_users_are_named_once_with_how_they_use_it() {
+    let uses = json!({"containers": [{"name": "c", "env": [{"name": "A",
+        "valueFrom": {"configMapKeyRef": {"name": "settings", "key": "a"}}}]}],
+        "volumes": [{"name": "v", "projected": {"sources": [{"configMap": {"name": "settings"}}]}}]});
+    let mut made = pod("web-5d4f-x1", "Running", uses.clone());
+    made["metadata"]["labels"] = json!({"pod-template-hash": "5d4f"});
+    made["metadata"]["ownerReferences"] = json!([{"kind": "ReplicaSet", "name": "web-5d4f",
+        "controller": true}]);
+    let alone = pod("debug", "Running", uses.clone());
+    let other = pod(
+        "other",
+        "Running",
+        json!({"volumes": [{"configMap": {"name": "settings-2"}}]}),
+    );
+    let web = json!({"metadata": {"name": "web"}, "spec": {"template": {"spec": uses}}});
+    let users = UsersRead {
+        objects: vec![
+            (ResourceKind::Pod, made),
+            (ResourceKind::Pod, alone),
+            (ResourceKind::Pod, other),
+            (ResourceKind::Deployment, web),
+        ],
+        missing: Vec::new(),
+    };
+    let related = Related {
+        users,
+        ..Related::default()
+    };
+    let (found, missing) = details(
+        ResourceKind::ConfigMap,
+        &json!({"metadata": {"name": "settings"}}),
+        &related,
+    );
+    let used = section(&found, "Used by");
+    assert_eq!((used.gist.as_str(), missing.len()), ("2", 0));
+    let [DetailsPart::Facts(facts)] = used.parts.as_slice() else {
+        panic!("{used:?}");
+    };
+    let named: Vec<(&str, &str, &str)> = facts
+        .iter()
+        .flat_map(|f| f.lines.iter().map(move |l| (f.label.as_str(), l)))
+        .filter_map(|(kind, line)| match line {
+            DetailsValue::Ref { name, after, .. } => Some((kind, name.as_str(), after.as_str())),
+            _ => None,
+        })
+        .collect();
+    let how = " (environment, volume)";
+    assert_eq!(named, [("Deployment", "web", how), ("Pod", "debug", how)]);
+}
+
+#[test]
+fn an_unused_config_map_says_so_and_an_unread_one_does_not() {
+    // derived: rule A1, none and unknown are not the same.
+    let none = details(ResourceKind::ConfigMap, &json!({}), &Related::default()).0;
+    assert_eq!(section(&none, "Used by").gist, "0");
+    let users = UsersRead {
+        objects: Vec::new(),
+        missing: vec!["Pods: forbidden".to_owned()],
+    };
+    let related = Related {
+        users,
+        ..Related::default()
+    };
+    let unread = details(ResourceKind::ConfigMap, &json!({}), &related).0;
+    assert_eq!(section(&unread, "Used by").gist, "unknown");
+}
+
+// derived: rule D7. Chart.yaml is the chart's own text; a URL in it can still hold a password.
+#[test]
+fn a_releases_details_screen_addresses_that_hold_a_password() {
+    let chart = json!({"name": "web", "version": "1.2.3",
+        "sources": ["https://bob:hunter2@git.example.com/web", "https://example.com/web"],
+        "dependencies": [{"name": "redis", "repository": "https://u:hunter2@charts.example.com"}]});
+    let info = json!({"first_deployed": "2026-01-02T03:04:05Z", "deleted": "0001-01-01T00:00:00Z"});
+    let found = release::build(
+        &info,
+        &chart,
+        &json!({"owner": "helm"}),
+        "sh.helm.release.v1.web.v2",
+    );
+    let shown = text_of(&found);
+    assert!(
+        !shown.contains("hunter2") && shown.contains("https://example.com/web"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("First deployed") && !shown.contains("\"Deleted\""),
+        "{shown}"
+    );
 }

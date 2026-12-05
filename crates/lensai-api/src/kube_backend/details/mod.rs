@@ -5,24 +5,30 @@
 //! read is named, never drawn as empty (A1); no Secret value and no copy of one passes (D7).
 
 mod containers;
+pub(crate) mod custom;
 mod kinds;
 mod pod_spec;
 mod pods;
 mod read;
+pub(crate) mod release;
 mod requests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_read;
 mod text;
+mod used_by;
 
 use super::convert::parse_time;
 use super::net_json::{int, items, obj, text as str_of};
 use lensai_core::{
-    DetailsPart, DetailsSection, DetailsValue, ObjectDetails, ObjectRef, ResourceKind,
+    ContextId, DetailsPart, DetailsSection, DetailsValue, ObjectDetails, ObjectRef, ResourceKind,
 };
 use lensai_kube::k8s_openapi::serde_json::Value;
 pub(super) use read::object_details;
 use std::collections::BTreeMap;
-use text::{SectionExt, fact, known_kind, pairs, reference, rest, section, text};
+use text::{SectionExt, fact, known_kind, pairs, reference_in, rest, section, text};
+pub(crate) use used_by::{USERS, UsersRead};
 
 /// The pods a pane lists.
 #[derive(Debug, Clone, Default)]
@@ -46,6 +52,8 @@ pub(crate) struct Related {
     pub(crate) others: Result<Vec<Value>, String>,
     /// The role a binding grants.
     pub(crate) role: Result<Value, String>,
+    /// What may use a Secret or a `ConfigMap`.
+    pub(crate) users: UsersRead,
 }
 
 impl Default for Related {
@@ -55,6 +63,7 @@ impl Default for Related {
             usage: Ok(Usage::new()),
             others: Ok(Vec::new()),
             role: Ok(Value::Null),
+            users: UsersRead::default(),
         }
     }
 }
@@ -94,7 +103,7 @@ pub(crate) fn build(
     if reports.contains(&of.kind) && !all.iter().any(|s| s.title == "Conditions") {
         not_set.push("conditions".to_owned());
     }
-    all.push(identity(of, meta));
+    all.push(identity((&of.context, of.namespace.as_ref()), meta));
     if items(meta, "finalizers").is_empty() {
         not_set.push("finalizers".to_owned());
     }
@@ -117,8 +126,11 @@ fn user_pairs(title: &str, pairs: Vec<lensai_core::DetailsFact>) -> Option<Detai
     })
 }
 
+/// Where an object is: its context and namespace.
+type Place<'a> = (&'a ContextId, Option<&'a String>);
+
 /// The object's own facts, from `metadata`.
-fn identity(of: &ObjectRef, meta: &Value) -> DetailsSection {
+fn identity(place: Place<'_>, meta: &Value) -> DetailsSection {
     let mut facts = Vec::new();
     for (label, key) in [
         ("Created", "creationTimestamp"),
@@ -131,7 +143,7 @@ fn identity(of: &ObjectRef, meta: &Value) -> DetailsSection {
     }
     let owners: Vec<DetailsValue> = items(meta, "ownerReferences")
         .iter()
-        .map(|o| owner(of, o))
+        .map(|o| owner(place, o))
         .collect();
     if !owners.is_empty() {
         facts.push(fact("Owned by", owners));
@@ -152,10 +164,16 @@ fn identity(of: &ObjectRef, meta: &Value) -> DetailsSection {
     section("Object", "", vec![DetailsPart::Facts(facts)])
 }
 
-fn owner(of: &ObjectRef, o: &Value) -> DetailsValue {
+fn owner(place: Place<'_>, o: &Value) -> DetailsValue {
     let word = |k| str_of(o, k).unwrap_or_default();
     match known_kind(word("apiVersion"), word("kind")) {
-        Some(kind) => reference(of, kind, &format!("{kind} "), word("name"), String::new()),
+        Some(kind) => reference_in(
+            place,
+            kind,
+            &format!("{kind} "),
+            word("name"),
+            String::new(),
+        ),
         None => text(format!("{} {}", word("kind"), word("name"))),
     }
 }
