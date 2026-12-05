@@ -47,6 +47,9 @@ const TOOLBAR_ROOM: f32 = 640.0;
 /// The checkbox column's width: the box and the cell padding either side.
 const CHECK_WIDTH: f32 = 38.0;
 
+/// The least the name keeps beside a pane.
+const NAME_BESIDE_PANE: f32 = 160.0;
+
 /// More restarts than this are drawn in the failing colour (the mock's `p.rs>5`).
 const MANY_RESTARTS: u32 = 5;
 
@@ -579,7 +582,15 @@ fn column_plan(
     if !narrowed {
         bulk.widths.apply(&mut columns);
     }
-    let hidden = table::drop_by_priority(&mut columns, &DROP_ORDER, width);
+    let mut hidden = Vec::new();
+    if let Some((last, first)) = DROP_ORDER.split_last() {
+        hidden = table::drop_by_priority(&mut columns, first, width);
+        if narrowed && let Some(name) = columns.get_mut(NAME) {
+            // The name has its middle cut and leaves room for the status.
+            name.min_width = NAME_BESIDE_PANE;
+        }
+        hidden.extend(table::drop_by_priority(&mut columns, &[*last], width));
+    }
     ColumnPlan { columns, hidden }
 }
 
