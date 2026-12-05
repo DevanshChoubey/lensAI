@@ -37,6 +37,8 @@ mod production;
 mod reveal;
 mod settings;
 mod terminal;
+#[cfg(all(test, unix))]
+mod test_program;
 mod topology;
 mod twin;
 
