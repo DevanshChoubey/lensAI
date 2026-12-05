@@ -13,12 +13,12 @@ Done when:
 - **Every figure says where it came from** (metrics-server or Prometheus, with the sample time).
   Sources are never merged or averaged.
 - **Nothing a model writes is ever sent as PromQL.** The assistant, MCP and the twin ask for a named
-  query from a closed enum (phase 3); the PromQL lives in one table in `lensai-api`.
+  query from a closed enum (phase 3); the PromQL lives in one table in `kubecortex-api`.
 - **Every failure is its own state** (A1): not checked, forbidden by RBAC, refused by an auth proxy,
   control plane cannot reach the pod, unreachable, exporter missing, off. Never an empty chart.
-- **lensAI never requires installing a metrics stack.** Without Prometheus the app shows
+- **KubeCortex AI never requires installing a metrics stack.** Without Prometheus the app shows
   metrics-server's "now" figures, labelled, and says history needs a Prometheus the cluster already
-  runs. lensAI installs nothing, offers no install button and downloads nothing for metrics.
+  runs. KubeCortex AI installs nothing, offers no install button and downloads nothing for metrics.
 
 ## Owner decisions (2026-12-01)
 
@@ -27,7 +27,7 @@ Done when:
    (`/api/v1/namespaces/<ns>/services/<svc>:<port>/proxy/`).
 2. **Port-forward when the control plane cannot reach the pod (decided, nothing open):** when the
    service proxy answers but the API server cannot reach the Prometheus pod
-   (`ControlPlaneCannotReach`), lensAI **asks with one click** before using a port-forward. It never
+   (`ControlPlaneCannotReach`), KubeCortex AI **asks with one click** before using a port-forward. It never
    switches by itself. The choice is stored per context in the `MetricsSource` setting
    (`transport: PortForward`), so after that one click the context keeps using the port-forward.
    This replaces the design's "port-forward fallback: off, later phase": the transport type and the
@@ -35,7 +35,7 @@ Done when:
    phase 1, no longer phase 5.
 3. **AI, MCP and the twin use named queries only** (a closed enum). Model-written PromQL is never
    accepted. The dormant `k8s.prometheusQuery` entry in the in-process agent's allowlist
-   (`crates/lensai-llm/src/invoker.rs`) is removed and fenced (phase 0).
+   (`crates/kubecortex-llm/src/invoker.rs`) is removed and fenced (phase 0).
 4. **First user-visible step: pod charts** (1 h of CPU, memory and restarts on pod detail). AI tools
    come in phase 3.
 5. **Charts are drawn in egui by us.** No `egui_plot`, no new crate.
@@ -94,24 +94,24 @@ Decided for phase 2 (owner, 2026-12-01, with the Wave 17 mock):
 23. **No PVC near-full notice yet**; it comes later with `PvcNearFull` (decision 9).
 24. **(The VPA filter question is handled in another change.)**
 25. **GiB is shown with tenths.** Used is rounded up; free, available and capacity are rounded
-    down, so a figure never shows more room than there is. lensAI applies the same direction to
+    down, so a figure never shows more room than there is. KubeCortex AI applies the same direction to
     the node's "memory available" in MiB (a room figure); listed for the owner to confirm.
 
 ## Networking failures this handles, and how each is diagnosed
 
-The service proxy is two hops: lensAI to the API server (the connection every other screen uses),
+The service proxy is two hops: KubeCortex AI to the API server (the connection every other screen uses),
 then the API server to the Prometheus pod's IP and port. Each hop fails differently, and each
 failure is a distinct `MetricsSourceStatus` (A1). Classification reads the **body shape first**, then
 the status code: a Prometheus envelope (`{"status": "error", "errorType": ...}`) is Prometheus's own
 answer even on a 503 (its query timeout); a Kubernetes `Status` object is the API server speaking;
 anything else came from whatever sits behind the proxy.
 
-| What happened | What lensAI sees | Status | What the user can do |
+| What happened | What KubeCortex AI sees | Status | What the user can do |
 |---|---|---|---|
 | The user may not use `services/proxy` | 403 with a `Status` object, reason `Forbidden` | `ProxyForbidden { detail, port_forward }` | Ask for `get` on `services/proxy` in that namespace. If a `SelfSubjectAccessReview` allows `pods/portforward`, one click: "Use port-forward instead" (decision 12). |
 | The API server cannot reach the pod: CNI overlay not routable from the control plane (Calico or a custom CNI on EKS), private GKE without the firewall rule from the control plane to the node port, a security group or NetworkPolicy blocking control plane to node:9090 | 503 (or 500) `Status` whose message reads "error trying to reach service: dial tcp ...: i/o timeout / connection refused / no route to host" | `ControlPlaneCannotReach { detail, port_forward }` | If the `pods/portforward` review allows it, one click: "Use a port-forward instead" (API server to kubelet to pod, which does not need the control plane on the pod network). Stored per context. |
 | No ready pod behind the Service | 503 `Status`, "no endpoints available for service" | `Unreachable { detail }` | Check the Prometheus pods. |
-| An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refuses the caller | 401 or 403 whose body is not a `Status` object | `BackendAuthRefused` | Grant the user the proxy's permission, or point lensAI at the unprotected port. |
+| An auth proxy in front of Prometheus (kube-rbac-proxy, oauth2-proxy) refuses the caller | 401 or 403 whose body is not a `Status` object | `BackendAuthRefused` | Grant the user the proxy's permission, or point KubeCortex AI at the unprotected port. |
 | The API server itself refuses the credentials | 401 `Status` | not a metrics state: the context's normal `AuthExpired` | Sign in again. |
 | Prometheus answers with an error | Prometheus envelope, `status: "error"` (any HTTP code) | a query error with `errorType` and `error`, not a source state | Depends on the error (bad query is a bug in our table; timeout: try a shorter range). |
 | The answer is too large or too slow | more than 4 MiB, or more than 10 s | a query error (`BodyTooLarge`, `Timeout`) | Shorter range. |
@@ -123,7 +123,7 @@ expected values are `pending` until observed on a real cluster (open item 4).
 
 ## Types (phase 0)
 
-**lensai-core `metrics`** (new module):
+**kubecortex-core `metrics`** (new module):
 
 - `MetricQuery`: closed enum. Pod/container: `CpuUsage`, `MemoryWorkingSet` (cAdvisor), `Restarts`,
   `OomKills`, `LastTerminatedReason` (kube-state-metrics), `NetRx`, `NetTx`, `FsRead`, `FsWrite`.
@@ -151,14 +151,14 @@ expected values are `pending` until observed on a real cluster (open item 4).
 - `quantity::parse_sample_scaled(text, scale)`: exact decimal-string to integer, rounded up, no f64;
   `NaN` and the infinities are a distinct `NonFinite` result; SI suffixes are refused.
 
-**lensai-kube `prometheus`**: typed `thiserror` errors; sample values kept as validated decimal
+**kubecortex-kube `prometheus`**: typed `thiserror` errors; sample values kept as validated decimal
 strings (no f64 in the API); non-finite or unparseable samples make the answer partial; a forbidden or
 failed Service list is an error, never "none found"; a range query with the provider limits (range
 5 min to 7 d, step at least 15 s, at most 250 points; every series returned, the caller picks the
 8 to draw); a 4 MiB body cap and a 10 s
 timeout; the proxy failure classification above.
 
-**lensai-api `metrics`**: `queries.rs` holds the named-query PromQL table, one module, each query
+**kubecortex-api `metrics`**: `queries.rs` holds the named-query PromQL table, one module, each query
 declaring the series and labels it needs; the capability-probe query builder
 (`count by (__name__)` over the needed metrics) and its verdict (`Unsupported { "kube-state-metrics
 not scraped: <metric> has no series" }`); the conversion from decimal strings to integer series; the
@@ -170,7 +170,7 @@ and a `MetricTarget`, never a PromQL string, answering `not wired yet` by defaul
 
 - cAdvisor queries filter `container!="",container!="POD"`. A node-exporter join needs a `node`
   label; it is never inferred from `instance`.
-- Label values are escaped as the provider templates do (`lensai-plugin-host` `render`): a backslash
+- Label values are escaped as the provider templates do (`kubecortex-plugin-host` `render`): a backslash
   and a double quote get a backslash; inside a regex matcher the value is first quoted as Go's
   `regexp.QuoteMeta` does. A value with a control character is refused, not sent.
 - Ranges: 15 m, 1 h, 6 h, 24 h, 7 d; `step = max(15 s, range / 250)` rounded up to the ladder
@@ -215,7 +215,7 @@ and a `MetricTarget`, never a PromQL string, answering `not wired yet` by defaul
 |---|---|
 | Response format edge cases: error inside a 200, scalar, `NaN`, infinities, exponent values (`1e+00`), empty matrix, warnings | `derived` from the Prometheus HTTP API page, https://prometheus.io/docs/prometheus/latest/querying/api/, read 2026-12-01. The page names `NaN`, `Inf` and `-Inf` and shows `"1e+00"`; the literal `+Inf` spelling is not on it, so that one spelling is `pending`. |
 | Decimal parser: exact values, rounding up, overflow, refusal of SI suffixes | `derived`, worked by hand in the test; proptest over integer parts. |
-| Range limits and step | `derived` from `lensai-registry/src/extensions/providers.rs:37-45` and the design's step rule, worked in the test. |
+| Range limits and step | `derived` from `kubecortex-registry/src/extensions/providers.rs:37-45` and the design's step rule, worked in the test. |
 | `Status` object, 403 Forbidden, 401 Unauthorized | `derived` from the Kubernetes API conventions (`kubernetes/community` `api-conventions.md`, read 2026-12-01). |
 | 503 "error trying to reach service ...", "no endpoints available" | `pending` (not documented on the pages read; observe on a real cluster). |
 | Named-query PromQL: the cAdvisor filter, the `node` label requirement, escaping, every variant built | `derived` from the design. Metric and label names (cAdvisor, kube-state-metrics, node-exporter, kubelet) are `pending` until checked against each exporter's docs or a recording. |
@@ -233,7 +233,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   `_ =>`. **A6:** provenance above. **A7:** series sorted by labels. **A8:** no floats; integer
   units, rounded up. **A10:** the model only names a query.
 - **B2, B3, B6:** no panics in library code, `thiserror` errors, documented public items.
-- **C2, C3, C5, C8:** lensai-app talks to `lensai-api` only; no new trait; units and statuses come
+- **C2, C3, C5, C8:** kubecortex-app talks to `kubecortex-api` only; no new trait; units and statuses come
   from the engine; trait changes through `docs/interface-requests.md`.
 - **D5:** response bodies are untrusted: capped at 4 MiB, parsed without panics. **D6:** detection
   only when a metrics screen opens; nothing installed, nothing downloaded.
@@ -254,8 +254,8 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 8. ~~`FilteredToolInvoker::call_tool` passthrough~~: done. A name off the allowlist (and every
    `NEVER_MODEL_FACING` name) is refused before dispatch with `LlmError::ToolNotAllowed { name }`,
    which the agent loop feeds back to the model as a failed result.
-9. ~~`k8s.prometheusQuery` registered~~: done. The capability is deleted from lensai-kube and no
-   longer registered, so neither lensai-capability-mcp nor the palette can expose it; a registry
+9. ~~`k8s.prometheusQuery` registered~~: done. The capability is deleted from kubecortex-kube and no
+   longer registered, so neither kubecortex-capability-mcp nor the palette can expose it; a registry
    test pins that no capability's id, summary or input schema takes PromQL. `topology.rs` keeps
    its fixed instant queries as an internal Rust call (`prometheus::instant_query`). App metric
    providers (`extensions.queryProvider`) are not free PromQL: the template is the installed
@@ -264,30 +264,30 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 
 ## Phase 0 as built
 
-- **Commits** (branch `wave16/prometheus-p0`): the plan; lensai-core types and the exact sample
-  parser; the lensai-llm fence; lensai-kube's Prometheus client; lensai-api's query table, probe,
+- **Commits** (branch `wave16/prometheus-p0`): the plan; kubecortex-core types and the exact sample
+  parser; the kubecortex-llm fence; kubecortex-kube's Prometheus client; kubecortex-api's query table, probe,
   conversion and `ClusterBackend` methods; the phase 1 mock decisions folded in.
-- **lensai-core:** `metrics` (types above, `STEP_LADDER`, `PortForwardAccess`) and
+- **kubecortex-core:** `metrics` (types above, `STEP_LADDER`, `PortForwardAccess`) and
   `quantity::parse_sample_scaled`.
-- **lensai-kube `prometheus`:** `discover`, `instant_query`, `range_query` with `RangeRequest`;
+- **kubecortex-kube `prometheus`:** `discover`, `instant_query`, `range_query` with `RangeRequest`;
   `classify_response` and `ProxyFailure`; `escape_label_value`, `quote_meta`. Values stay validated
   decimal text (`Decimal`); timestamps are read through `serde_json::Number::to_string`.
-- **lensai-api `metrics`:** `promql(query, target, range)` (the only `PromQL` builder),
+- **kubecortex-api `metrics`:** `promql(query, target, range)` (the only `PromQL` builder),
   `required_series`, `probe_promql`, `probe_verdict` / `ProbeVerdict`, `convert_range` /
   `MetricAnswer` (highest-peak cut, gaps, `scope()`), `present_names`, `classify_failure` /
   `FailureVerdict` (an API-server 401 is `ContextAuthExpired`, not a source state).
 - **Fences:** `FilteredToolInvoker` refuses unlisted names at dispatch; `k8s.prometheusQuery` is
-  gone from lensai-kube and the registry (catalog snapshot regenerated); tests pin both, and the
+  gone from kubecortex-kube and the registry (catalog snapshot regenerated); tests pin both, and the
   assistant and MCP tool lists.
   `ClusterBackend::{prometheus_query_range, prometheus_probe}` default to `not wired yet`; the
   fixture inherits that.
 - **Deviations from the design:**
-  - lensai-kube keeps its own copies of the range limits (300 s to 7 d, step at least 15 s, at most
+  - kubecortex-kube keeps its own copies of the range limits (300 s to 7 d, step at least 15 s, at most
     250 points): the registry's are private and the registry depends on kube.
   - `Configured` carries the endpoint; `Detected` is never empty (`NoneFound`); `MetricPoint` is in
     Unix milliseconds (`at_millis`); `MetricRange` is an enum of the five ranges.
   - `MetricsSource::External` is not added (phase 4).
-  - The 8-series cut moved from lensai-kube to lensai-api, because the highest peak needs exact
+  - The 8-series cut moved from kubecortex-kube to kubecortex-api, because the highest peak needs exact
     values (decision 14); the kube parser test that cut by label order now asserts every series is
     kept.
   - Pod network queries are not container-filtered (counters belong to the pod sandbox) and use
@@ -296,17 +296,17 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 
 ## Phase 1 as built
 
-- **Commits** (branch `wave16/prometheus-p1`): lensai-kube buildinfo and the port-forward
-  transport; lensai-core's source view, per-context setting and chart model; lensai-api's
+- **Commits** (branch `wave16/prometheus-p1`): kubecortex-kube buildinfo and the port-forward
+  transport; kubecortex-core's source view, per-context setting and chart model; kubecortex-api's
   detection, source check, port-forward and fixture states; the app's pod Metrics tab, charts and
   Settings > Context; mock states the build reaches; kittests.
-- **lensai-api:** `metrics_open` (detection or the check of a set Service, once, on the first
+- **kubecortex-api:** `metrics_open` (detection or the check of a set Service, once, on the first
   metrics screen), `metrics_check`, `set_metrics_source`, `metrics_use_candidate`,
   `metrics_use_port_forward` (only when the status offers it), `metrics_use_proxy`,
   `pod_metrics_history`, `pod_usage_now`; `build_chart` turns a range answer into a `ChartModel`
   (runs, gaps with their reason, header, ticks, hidden series). The fixture scripts each source
   state (`PromScenario`, `with_gaps`, `with_debug_containers`).
-- **lensai-app:** the pod detail's Metrics tab (`screens/pod_detail/metrics_tab.rs`), charts
+- **kubecortex-app:** the pod detail's Metrics tab (`screens/pod_detail/metrics_tab.rs`), charts
   painted with egui (`screens/charts`: geometry is a pure function with unit tests; f32 is layout
   only), and Settings > Context (`screens/settings/context_pane.rs`) with one card per
   `MetricsSourceStatus`.
@@ -317,7 +317,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
   - "Chosen at" for a port-forward and "Set by you at" are not shown: the setting stores no time.
     The reason a port-forward was chosen holds only within the session.
   - The port-forward's "runs only while a metrics screen is open" is not claimed.
-  - Mock phrases with no backing field (kube-rbac-proxy, the port name lensAI tried, "0 of 1 pods
+  - Mock phrases with no backing field (kube-rbac-proxy, the port name KubeCortex AI tried, "0 of 1 pods
     are ready", "a SelfSubjectAccessReview agrees" on the plain 403) were dropped; the cards use
     the API server's message as reported.
   - "Choose a Service" with nothing found is disabled with its reason (a typed Service is later).
@@ -340,7 +340,7 @@ kube-state-metrics missing, several candidates, both sources present and disagre
 ## Phase 2 as built
 
 Branch `wave17/prometheus-p2`. Each mock state (`design/mock/NOTES.md`, Wave 17) and the kittest
-that reaches it over `FixtureBackend`. Tests live in `crates/lensai-app/src/screens/metrics/`
+that reaches it over `FixtureBackend`. Tests live in `crates/kubecortex-app/src/screens/metrics/`
 (`tests_node.rs`, `tests_workload.rs`, `tests_claim.rs`, `tests_pod.rs`, `tests_extra.rs` for the o-states
 added while building, approved by the owner 2026-12-01); s01 is in `screens/settings/tests_context.rs`.
 

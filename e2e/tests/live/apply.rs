@@ -1,7 +1,7 @@
-use lensai_api::Confirmation;
-use lensai_core::{ApplyOutcome, ObjectRef, QueryResult, ResourceKind};
-use lensai_e2e::scenario::PAYMENTS;
-use lensai_e2e::{Harness, await_ticket, text_of};
+use kubecortex_api::Confirmation;
+use kubecortex_core::{ApplyOutcome, ObjectRef, QueryResult, ResourceKind};
+use kubecortex_e2e::scenario::PAYMENTS;
+use kubecortex_e2e::{Harness, await_ticket, text_of};
 
 fn config_map(h: &Harness, name: &str) -> ObjectRef {
     ObjectRef {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lensAI mock</title>
+<title>KubeCortex AI mock</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
 <style>
-/* ---------- tokens (mirror these in lensai-app theme.rs) ---------- */
+/* ---------- tokens (mirror these in kubecortex-app theme.rs) ---------- */
 :root{
   --chrome:#F5F6F8;     /* window chrome: rail, sidebar, tab bar */
   --sheet:#FFFFFF;      /* working surfaces */
@@ -883,7 +883,7 @@ const CONTEXTS = [
   {id:"prod-payments", short:"PP", name:"prod-payments", full:"arn:aws:eks:eu-west-1:111122223333:cluster/prod-payments", region:"eu-west-1", dist:"EKS 1.34", color:"#A3166F", state:"connected", protected:true, file:"~/.kube/config"},
   {id:"edge-lab", short:"EL", name:"edge-lab", dist:"unknown", color:"#9A5C06", state:"auth", protected:false, file:"~/.kube/edge.yaml"},
 ];
-/* Context display. The engine (lensai-core context_display.rs) turns a machine context name into the name shown:
+/* Context display. The engine (kubecortex-core context_display.rs) turns a machine context name into the name shown:
    an EKS ARN becomes the cluster name with the region as the second line, gke_<project>_<location>_<cluster>
    becomes the cluster, and so on. `full` is the kubeconfig name, shown on hover and in the switcher. The badge colour
    is one of 8 slots chosen by FNV-1a(name, 0x1f, region) mod 8; a slot already taken moves to the next free one. */
@@ -1156,7 +1156,7 @@ S.term==="noshell"
 ? `<div class="noshell"><div class="ns-h">This container has no shell</div>
 <div class="ns-p">Tried /bin/sh, /bin/bash, /busybox/sh and /bin/ash in container <b>api</b>. None exists in this image (distroless and scratch images have no shell). Nothing was run.</div>
 <div class="ns-c"><code>kubectl --context staging-eu -n checkout debug -it checkout-api-7d9f8c6b5-2xkqp --image=busybox:1.36 --target=api</code><button class="btn" data-act="noshellcopy">Copy command</button><button class="btn" data-go="logs">Open logs</button></div>
-<div class="ns-n">It adds a debug container to the pod, so it changes the pod. lensAI does not start one for you.</div></div>`
+<div class="ns-n">It adds a debug container to the pod, so it changes the pod. KubeCortex AI does not start one for you.</div></div>`
 : S.term==="ended"
 ? `/app $ wget -qO- localhost:8080/healthz
 <span class="g">{"status":"ok","db":"ok","payments":"degraded"}</span>
@@ -1514,7 +1514,7 @@ SCREENS.logs = () => header("Logs: checkout-api", `<a data-go="deployments">Depl
   <div class="logs ${S.logwrap===false?"nowrap":""}" style="flex:1;overflow:auto;border-top:1px solid var(--line);padding-top:6px">${logLines().join("")}</div></div>`;
 
 SCREENS.terminals = () => { S.dock = true; return header("Terminals", "Tools", "") + `<div class="vb"><div class="vb-main">
-  ${S.term==="leftover"?`<div class="notice warn" style="margin-bottom:12px"><div><div class="tt">A node-shell pod was left from an earlier session</div><code>lens-node-shell-ip-10-4-2-57</code> in kube-system on staging-eu, created 2 days ago and still privileged on ip-10-4-2-57. lensAI does not delete it without asking.
+  ${S.term==="leftover"?`<div class="notice warn" style="margin-bottom:12px"><div><div class="tt">A node-shell pod was left from an earlier session</div><code>lens-node-shell-ip-10-4-2-57</code> in kube-system on staging-eu, created 2 days ago and still privileged on ip-10-4-2-57. KubeCortex AI does not delete it without asking.
     <div style="margin-top:8px"><button class="btn danger" data-confirm="delete-shell-pod" data-name="lens-node-shell-ip-10-4-2-57" data-ns="kube-system">Delete pod</button></div></div></div>`:""}
   <div class="muted" style="margin-bottom:12px;max-width:70ch">Terminals live in the dock at the bottom of the window, so they stay open while you move between screens. Each one is bound to the context it was opened in, and its tab carries that context's colour.</div>
   <table class="t"><thead><tr><th>Session</th><th>Kind</th><th>Context</th><th>Started</th><th></th></tr></thead><tbody>
@@ -1578,7 +1578,7 @@ function helmBanner(){
   const t = {
     rolled:["ok","Rolled back "+i.name,`Helm created revision ${i.newRev} from revision ${i.to} and returned once the objects were submitted. Pod readiness is not checked here: watch the Deployment on the Deployments screen. The release was read again from Helm storage.`],
     gone:["ok","Uninstalled "+i.name,`Helm removed the release and its ${i.count} stored revisions. The release was read again from Helm storage and is gone. Objects marked to keep, and claims created from volume templates, are still in the cluster.`],
-    moved:["bad","Nothing was changed: "+i.name+" moved",`You confirmed at revision ${i.from}. When lensAI checked just before running Helm, the release was at revision ${i.newRev}, so it did not run Helm. Look at what revision ${i.newRev} changed, then start the action again.`],
+    moved:["bad","Nothing was changed: "+i.name+" moved",`You confirmed at revision ${i.from}. When KubeCortex AI checked just before running Helm, the release was at revision ${i.newRev}, so it did not run Helm. Look at what revision ${i.newRev} changed, then start the action again.`],
     failed:["bad","Helm failed on "+i.name,`helm exited with code 1. The release was read again: it is at revision ${i.newRev}, status failed, and revision ${i.to} was not applied. Helm said: Error: failed to create resource: admission webhook "images.policy.example.com" denied the request: images must come from registry.example.com/approved/. This text is shown here only; it is not written to the app log.`],
   }[S.hres];
   return `<div class="notice ${t[0]==="ok"?"":"bad"}" ${t[0]==="ok"?'style="background:var(--ok-soft);border-left-color:var(--ok)"':""}><div><div class="tt">${t[1]}</div>${t[2]}</div><div class="act"><button class="btn" data-act="helmclear">Dismiss</button></div></div>`;
@@ -1603,7 +1603,7 @@ function helmValues(v){
 function helmDetail(v){
   const pending = v.st.startsWith("pending-"), nohelm = S.helm==="nohelm", unread = S.helm==="unreadable" && v.name==="payments-gateway";
   const blocked = pending || nohelm || v.prev==null;
-  const why = pending ? `Helm does not start a new operation on a release in ${v.st}, and lensAI does not guess whether the earlier one is still running. Upgrade, roll back and uninstall are off until it finishes. If nothing is running (a deploy job was killed, for example), ask whoever runs your deploys, or look at the revision Secret <a data-go="secrets"><code>sh.helm.release.v1.${v.name}.v${v.rev}</code></a>. lensAI will not change it.`
+  const why = pending ? `Helm does not start a new operation on a release in ${v.st}, and KubeCortex AI does not guess whether the earlier one is still running. Upgrade, roll back and uninstall are off until it finishes. If nothing is running (a deploy job was killed, for example), ask whoever runs your deploys, or look at the revision Secret <a data-go="secrets"><code>sh.helm.release.v1.${v.name}.v${v.rev}</code></a>. KubeCortex AI will not change it.`
     : nohelm ? `Rolling back and uninstalling run the <code>helm</code> program, and it is not on PATH. Install Helm 3 or 4 (helm.sh/docs/intro/install), then check again. Reading releases, values and history does not need it.`
     : v.prev==null ? `This release has no earlier revision to roll back to.` : "";
   const notice = (pending ? `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">${v.name} is ${v.st}, revision ${v.rev}, for ${v.upd.replace(" ago","")}</div>${why}</div></div>` : "")
@@ -1632,7 +1632,7 @@ SCREENS.helm = () => {
   const rows = helmRows(), snapNote = "~Snapshot taken 14:05:22. Helm storage has no watch: the list is read again every 30 seconds and with F5.";
   const hd = (what, extra) => header("Helm releases", "Packages", what, extra);
   if (S.rbac!=="ok") return hd("") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot read Helm releases here</h2>Helm keeps each release as a Secret named <code>sh.helm.release.v1.NAME.vN</code>. Your credentials for ${ctx().name} are not allowed to <code>list secrets</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without releases. Ask a cluster admin for the <code>secrets: list</code> permission, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
-  if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>lensAI found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which lensAI does not read yet. Install a chart to create the first release, or pick other namespaces with N.<div style="margin-top:12px"><button class="btn primary" data-form="install">Install chart</button></div></div></div></div>`;
+  if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>KubeCortex AI found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which KubeCortex AI does not read yet. Install a chart to create the first release, or pick other namespaces with N.<div style="margin-top:12px"><button class="btn primary" data-form="install">Install chart</button></div></div></div></div>`;
   const cur = rows.find(r=>r.name===helmCur()) || null;   /* no row is open until one is picked (object side pane) */
   const partial = S.data==="partial" ? `<div class="notice warn"><div><div class="tt">Partial list: 2 namespaces are not readable</div>Releases in 3 of 5 namespaces are shown. Your credentials are not allowed to list secrets in <code>ingress</code> and <code>kube-system</code>, so releases there (edge-proxy among them) are missing, not absent.</div></div>` : "";
   const unread = S.helm==="unreadable" ? `<div class="notice warn"><div><div class="tt">1 release could not be read</div>The Secret <code>sh.helm.release.v1.legacy-batch.v2</code> in batch did not decode. It is listed from its name only. Its chart, status and values are unknown.</div></div>` : "";
@@ -1772,7 +1772,7 @@ SCREENS.toolbox = () => header("Toolbox", "Tools", "") + `<div class="vb"><div c
   </div></div></div>`;
 
 SCREENS.applog = () => header("App log", "Tools", "") + `<div class="vb"><div class="vb-main"><div class="logs">
-  ${[["14:06:41","WARN","k8s.listPods partial: forbidden in kube-system, monitoring"],["14:06:30","INFO","metrics sampled for staging-eu (4 nodes, 15 pods)"],["14:04:30","WARN","watch pods staging-eu dropped: stream reset; reconnecting"],["14:02:10","WARN","edge-lab: exec plugin example-auth exited 1 (session expired)"],["14:01:02","INFO","context staging-eu opened, 27 CRDs discovered"]].map(([t,l,m])=>`<div class="ln"><span class="ts">${t}</span><span>lensai-api</span><span class="lv ${l}">${l}</span><span>${m}</span></div>`).join("")}
+  ${[["14:06:41","WARN","k8s.listPods partial: forbidden in kube-system, monitoring"],["14:06:30","INFO","metrics sampled for staging-eu (4 nodes, 15 pods)"],["14:04:30","WARN","watch pods staging-eu dropped: stream reset; reconnecting"],["14:02:10","WARN","edge-lab: exec plugin example-auth exited 1 (session expired)"],["14:01:02","INFO","context staging-eu opened, 27 CRDs discovered"]].map(([t,l,m])=>`<div class="ln"><span class="ts">${t}</span><span>kubecortex-api</span><span class="lv ${l}">${l}</span><span>${m}</span></div>`).join("")}
   </div><div class="muted" style="margin-top:10px">The log never records tokens, keys, secret values or object contents.</div></div></div>`;
 
 SCREENS.namespaces = () => { const shown = NAMESPACES.filter(n=>lfMatch(n)); return header("Namespaces", "Cluster", "6 namespaces", "", {noun:"namespaces", total:NAMESPACES.length, shown:shown.length}) + `<div class="vb"><div class="vb-main">${!shown.length ? noMatch("namespaces", NAMESPACES.length) : `<table class="t"><thead><tr><th>Name</th><th>Status</th><th class="num">Pods</th><th class="num">Failing</th><th class="num">Age</th></tr></thead><tbody>
@@ -1947,19 +1947,19 @@ function authScreen(){
    boundary against someone with your account: watches, forwards and terminals keep running, kubeconfig files stay
    readable. It cancels pending confirmations, hides revealed values and stops a running assistant request. */
 function openLock(why){
-  if (S.lockst==="unavail"){ toast("No system sign-in is available here, so lensAI cannot lock. See Settings, Security"); return; }
+  if (S.lockst==="unavail"){ toast("No system sign-in is available here, so KubeCortex AI cannot lock. See Settings, Security"); return; }
   if (why) S.lockst = why;
   S.locked = true; S.pending = null; S.revealed = null; S.hv = null;
   if (S.asst==="working") S.asst = "stopped";
   closeOverlay();
   const st = S.lockst, idle = st==="idle";
   $("#lock").innerHTML = `<div class="card" role="dialog" aria-modal="true" aria-labelledby="lk-t">
-    <span class="dic">${ic("lock-simple")}</span><h2 id="lk-t" style="font-size:17px">lensAI is locked</h2>
+    <span class="dic">${ic("lock-simple")}</span><h2 id="lk-t" style="font-size:17px">KubeCortex AI is locked</h2>
     <p class="muted" style="margin-top:4px">${idle?"Locked after 15 minutes without keyboard or pointer input.":"Locked with Ctrl+L."}</p>
-    ${st==="cancelled"?`<div class="notice"><div><div class="tt">Sign-in cancelled</div>lensAI is still locked.</div></div>`:""}
-    ${st==="failed"?`<div class="notice bad"><div><div class="tt">The system did not accept the sign-in</div>lensAI is still locked. Try again, or quit.</div></div>`:""}
+    ${st==="cancelled"?`<div class="notice"><div><div class="tt">Sign-in cancelled</div>KubeCortex AI is still locked.</div></div>`:""}
+    ${st==="failed"?`<div class="notice bad"><div><div class="tt">The system did not accept the sign-in</div>KubeCortex AI is still locked. Try again, or quit.</div></div>`:""}
     <ul><li>Watches, port forwards and terminals keep running. Terminal text is hidden.</li><li>Confirmations that were waiting were cancelled, and revealed values were hidden.</li><li>A question the assistant was working on was stopped.</li><li>Nothing can be confirmed or changed until you unlock.</li></ul>
-    <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="lockunlock" id="lk-go">Unlock with system sign-in</button><button class="btn" data-act="lockquit">Quit lensAI</button></div>
+    <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="lockunlock" id="lk-go">Unlock with system sign-in</button><button class="btn" data-act="lockquit">Quit KubeCortex AI</button></div>
     <div class="muted" style="font-size:12px;margin-top:12px">Locking hides this window. It does not protect your kubeconfig files. Protected contexts still ask for the typed name after you unlock.</div></div>`;
   $("#lock").classList.add("on"); $("#win").inert = true; document.body.classList.add("locked");
   setTimeout(()=>$("#lk-go")?.focus(),0);
@@ -2011,7 +2011,7 @@ const SET_PANES = {
     const none = S.asst==="nokey", bad = S.asst==="keybad", nokc = S.kc==="missing";
     const seg = (items, on) => `<div class="seg">${items.map((t,i)=>`<button aria-pressed="${on===i}">${t}</button>`).join("")}</div>`;
     const keyRow = nokc
-      ? `<div class="notice warn" style="margin:0 0 8px"><div><div class="tt">The system keychain is not available</div>No Secret Service is running, so an API key cannot be saved, and lensAI keeps keys nowhere else: not in memory for the session, not on disk. Start a keychain (GNOME Keyring or KWallet) and check again, or use a local model endpoint that needs no key.</div></div>
+      ? `<div class="notice warn" style="margin:0 0 8px"><div><div class="tt">The system keychain is not available</div>No Secret Service is running, so an API key cannot be saved, and KubeCortex AI keeps keys nowhere else: not in memory for the session, not on disk. Start a keychain (GNOME Keyring or KWallet) and check again, or use a local model endpoint that needs no key.</div></div>
          <div style="margin-top:8px"><button class="btn" data-act="kccheck">Check again</button></div>`
       : none
       ? `<input class="typename" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><div style="margin-top:8px"><button class="btn primary" data-act="asstkey">Save to the system keychain</button></div>`
@@ -2030,7 +2030,7 @@ const SET_PANES = {
   mcp:["MCP server", () => mcpPane()],
   cli:["CLI tools", () => cliPane()],
   agent:["Agent access", `
-    <div class="muted" style="padding:8px 0">These capabilities stop for your confirmation whenever an agent calls them. In the app this list comes from the backend's catalog (<code>lensai_api::capabilities()</code>); the rows below were taken from lensai rev e46211d0 on 2026-11-29.</div>
+    <div class="muted" style="padding:8px 0">These capabilities stop for your confirmation whenever an agent calls them. In the app this list comes from the backend's catalog (<code>kubecortex_api::capabilities()</code>); the rows below were taken from KubeCortex rev e46211d0 on 2026-11-29.</div>
     <table class="t"><thead><tr><th>Capability</th><th>Risk</th><th>Why it stops</th></tr></thead><tbody>
     ${[["k8s.deleteResource","Destructive","destructive"],["k8s.drainNode","Destructive","destructive"],["k8s.helmUninstall","Destructive","destructive"],["k8s.createNodeDebugPod","Destructive","destructive"],["k8s.helmRollback","Write","backend gate"],["k8s.scale","Write","backend gate"],["k8s.applyManifest","Write","backend gate"],["k8s.getSecret","Read","backend gate (secret read)"]].map(([c,r,w])=>`<tr><td class="mono">${c}</td><td><span class="badge ${r==="Destructive"?"bad":r==="Write"?"warn":"info"}">${r}</span></td><td>${w}</td></tr>`).join("")}</tbody></table>
     <div class="muted" style="margin-top:8px">46 capabilities in all need confirmation; the full list scrolls here.</div>`],
@@ -2054,7 +2054,7 @@ const SET_PANES = {
     <div class="set-row"><div>Back up settings<div class="hint">Contexts' names and colours, workspaces, collections and preferences. Never kubeconfig credentials.</div></div><div><button class="btn">Export to file</button> <button class="btn">Import from file</button></div></div>`],
   security:["Security", () => { const un = S.lockst==="unavail"; return `
     <div class="set-row"><div>Secret values<div class="hint">Hidden until revealed; never sent to the assistant.</div></div><div class="seg"><button aria-pressed="true">Reveal one key at a time</button><button aria-pressed="false" disabled title="It is built in a later wave.">Reveal all keys</button></div></div>
-    <div class="set-row"><div>Lock now<div class="hint">Hides this window until you sign in to your system again. Watches, forwards and terminals keep running, and your kubeconfig files are not protected.</div></div><div><button class="btn" data-act="lock" ${un?"disabled":""}>Lock <kbd>Ctrl+L</kbd></button>${un?`<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">No system sign-in is available</div>A lock needs something to unlock it, and this system offers no sign-in that lensAI can ask for. Set one up in your system settings.</div></div>`:""}</div></div>
+    <div class="set-row"><div>Lock now<div class="hint">Hides this window until you sign in to your system again. Watches, forwards and terminals keep running, and your kubeconfig files are not protected.</div></div><div><button class="btn" data-act="lock" ${un?"disabled":""}>Lock <kbd>Ctrl+L</kbd></button>${un?`<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">No system sign-in is available</div>A lock needs something to unlock it, and this system offers no sign-in that KubeCortex AI can ask for. Set one up in your system settings.</div></div>`:""}</div></div>
     <div class="set-row"><div>Lock after idle<div class="hint">No keyboard or pointer input in the window.</div></div><div class="seg"><button aria-pressed="false" ${un?"disabled":""}>Never</button><button aria-pressed="${!un}" ${un?"disabled":""}>15 min</button><button aria-pressed="false" ${un?"disabled":""}>1 h</button></div></div>`; }],
   updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false" disabled title="Nothing is checked over the network by default.">Weekly</button></div></div>`],
 };
@@ -2077,7 +2077,7 @@ const W16_TIMEOUT = "error trying to reach service: dial tcp 10.42.3.17:9090: i/
 const W16_PF_WHY = "the control plane can't reach the pod network";
 const w16Svc = () => `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port ${W16_SVC.port}`;
 const W16_POD2 = "prometheus-kube-prom-prometheus-1";
-const W16_MOVED = `reconnected on its own at 14:05:10: <span class="mono">${W16_SVC.pod}</span> restarted, so lensAI moved to <span class="mono">${W16_POD2}</span>, a ready pod behind the same Service`;
+const W16_MOVED = `reconnected on its own at 14:05:10: <span class="mono">${W16_SVC.pod}</span> restarted, so KubeCortex AI moved to <span class="mono">${W16_POD2}</span>, a ready pod behind the same Service`;
 const w16Via = () => S.promvia==="pfre" ? `via port-forward to <span class="mono">${W16_POD2}</span> (${W16_MOVED})` : S.promvia==="pf" ? `via port-forward (${W16_PF_WHY})` : "via the API server proxy";
 const w16Pf = () => S.promvia==="pf" || S.promvia==="pfre";
 
@@ -2091,13 +2091,13 @@ function w16SourceCard(){
     ["kube-state-metrics", ksm?`<span class="st ok">Scraped</span> <span class="muted mono">kube_pod_container_status_restarts_total</span>`:`<span class="st bad">Not scraped</span> <span class="muted"><span class="mono">kube_pod_container_status_restarts_total</span> has no series</span>`],
     ["node-exporter", nx?`<span class="st ok">Scraped</span> <span class="muted mono">node_memory_MemAvailable_bytes</span>`:`<span class="st bad">Not scraped</span> <span class="muted"><span class="mono">node_memory_MemAvailable_bytes</span> has no series</span>`]];
   switch(s){
-    case "notchecked": return card(`<span class="st idle">Not checked</span>`, `lensAI has not looked for Prometheus in ${c} yet`,
+    case "notchecked": return card(`<span class="st idle">Not checked</span>`, `KubeCortex AI has not looked for Prometheus in ${c} yet`,
       `It looks the first time you open a metrics screen on this context (a pod's Metrics tab). Opening the context does not check. Looking lists Services in the namespaces you can read; nothing is sent outside the cluster.`,
       `<button class="btn" data-act="promcheck">Check now</button>`);
     case "detected": return card(`<span class="st info">Found one</span>`, `One possible source found. Use it?`,
-      `${w16Svc()}, matched by ${W16_CANDS[0][3]}. lensAI reads history only from a source you confirm.${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
+      `${w16Svc()}, matched by ${W16_CANDS[0][3]}. KubeCortex AI reads history only from a source you confirm.${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
       `<button class="btn primary" data-act="promuse">Use this source</button><button class="btn" data-act="promother">Choose another Service</button>`);
-    case "several": return card(`<span class="st warn">Pick one</span>`, `${W16_CANDS.length} possible sources found. lensAI does not choose between them`,
+    case "several": return card(`<span class="st warn">Pick one</span>`, `${W16_CANDS.length} possible sources found. KubeCortex AI does not choose between them`,
       `They may be the same Prometheus under two Services, or different ones. Pick the one that scrapes ${c}.
        <div class="mcands" role="radiogroup" aria-label="Prometheus candidates">${W16_CANDS.map(([ns,n,port,why],i)=>`<label class="mcand"><input type="radio" name="w16cand" data-act="prompick" data-k="${i}" ${S.prompick===String(i)?"checked":""}><span><span class="mono">${ns}/${n}</span> port ${port}<div class="muted">Matched by ${why}</div></span></label>`).join("")}</div>
        ${facts([["Not offered", W16_SKIPPED.map(([n,w])=>`<span class="mono">${n}</span> <span class="muted">(${w})</span>`).join(", ")]])}${checked}`,
@@ -2125,13 +2125,13 @@ function w16SourceCard(){
   verbs: ["get"]</pre>${facts([["Port-forward", `Does not use the service proxy. Needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}: you have it (SelfSubjectAccessReview, checked 14:03:52).`]])}${checked}`,
       `<button class="btn primary" data-act="prompf">Use port-forward instead</button><button class="btn" data-act="promcopy">Copy the rule</button><button class="btn" data-act="promcheck">Check again</button>`);
     case "configured": return card(`<span class="st idle">Not checked yet</span>`, `Set by you, not checked yet`,
-      `${c} uses ${w16Svc()}, ${w16Via()}, because you chose it. lensAI has not asked it anything since: it checks the first time a metrics screen is opened on this context, or when you check now.${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`],["Set", "by you at 14:02"]])}`,
+      `${c} uses ${w16Svc()}, ${w16Via()}, because you chose it. KubeCortex AI has not asked it anything since: it checks the first time a metrics screen is opened on this context, or when you check now.${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`],["Set", "by you at 14:02"]])}`,
       `<button class="btn" data-act="promcheck">Check now</button><button class="btn" data-act="promother">Change</button>`);
     case "authrefused": return card(`<span class="st bad">Refused by an auth proxy</span>`, `Prometheus is behind an auth proxy that refused the request`,
       `The request got through the API server to <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 9091 (https), but the proxy in front of Prometheus (kube-rbac-proxy) answered <span class="mono">401 Unauthorized</span>. The API server proxy does not pass your credentials on, so it sees an anonymous request. If the Service has a plain port (often 9090, web), pick that one. A URL with a token is a later step.${checked}`,
       `<button class="btn" data-act="promother">Pick another port</button><button class="btn" data-act="promcheck">Check again</button>`);
     case "wrongport": return card(`<span class="st bad">Not Prometheus</span>`, `Something answered, but it is not Prometheus`,
-      `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 8080 (http) answered <span class="mono">GET /api/v1/status/buildinfo</span> with <span class="mono">404</span> and an HTML page. The Service or the port is wrong. lensAI tries the port named web or http-web first; this Service has none, so it took the first port.${checked}`,
+      `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 8080 (http) answered <span class="mono">GET /api/v1/status/buildinfo</span> with <span class="mono">404</span> and an HTML page. The Service or the port is wrong. KubeCortex AI tries the port named web or http-web first; this Service has none, so it took the first port.${checked}`,
       `<button class="btn" data-act="promother">Change Service or port</button><button class="btn" data-act="promcheck">Check again</button>`);
     case "unreachable": return card(`<span class="st bad">Not running</span>`, `Prometheus is not running behind the Service`,
       `The API server answered <span class="mono">503: no endpoints available for service "${W16_SVC.n}"</span>. 0 of 1 pods are ready: <span class="mono">${W16_SVC.pod}</span> is Pending. This is not a network or permission problem; history comes back when the pod is ready.${checked}`,
@@ -2140,11 +2140,11 @@ function w16SourceCard(){
       `${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`], ...expRows(false,false)])}
        <div style="margin-top:8px">Pod restarts, workload charts and the node pod count are drawn as Unsupported (they come from kube-state-metrics). Node CPU, memory and filesystem charts are drawn as Unsupported (they need node-exporter). Pod CPU, memory, network and filesystem I/O history still work.</div>${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
-    case "nonefound": return card(`<span class="st warn">None found</span>`, `lensAI looked and found no Prometheus in ${c}`,
+    case "nonefound": return card(`<span class="st warn">None found</span>`, `KubeCortex AI looked and found no Prometheus in ${c}`,
       `No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Services in namespaces you cannot list were not seen. Charts stay empty and say so; metrics-server figures are not affected.${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button><button class="btn" disabled title="No Service was found to choose from. Typing a Service and port is a later step.">Choose a Service</button>`);
-    case "couldntlook": return card(`<span class="st bad">Couldn't look</span>`, `lensAI could not look for Prometheus in ${c}`,
-      `Listing Services failed: <span class="mono">services is forbidden: User "dev@example.com" cannot list resource "services" in API group "" at the cluster scope</span>. This is not "none found": lensAI could not look.${checked}`,
+    case "couldntlook": return card(`<span class="st bad">Couldn't look</span>`, `KubeCortex AI could not look for Prometheus in ${c}`,
+      `Listing Services failed: <span class="mono">services is forbidden: User "dev@example.com" cannot list resource "services" in API group "" at the cluster scope</span>. This is not "none found": KubeCortex AI could not look.${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
     case "nosvc": return card(`<span class="st bad">Service not found</span>`, `The Service does not exist`,
       `${w16Svc()}: <span class="mono">services "${W16_SVC.n}" not found</span>.${checked}`,
@@ -2156,11 +2156,11 @@ function w16SourceCard(){
       `The cluster's control plane can't reach the Prometheus pod's network. This is common with Calico or custom networking on EKS, or a security group that blocks the port. Your permissions are fine and Prometheus may be running; the connection from the control plane to the pod is what fails.
        ${facts([["Service", w16Svc()],["Reported", `<span class="mono">${W16_TIMEOUT}</span>`],["Port-forward", `Would connect through the node's kubelet instead, but needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}, which your account does not have (SelfSubjectAccessReview).`]])}${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
-    /* proxy timeout (2026-12-01): lensAI's 10 s query limit ran out before the API server said why. On EKS with Calico the
+    /* proxy timeout (2026-12-01): KubeCortex AI's 10 s query limit ran out before the API server said why. On EKS with Calico the
        proxy's own dial error comes after about 30 s, so this is what a control plane that can't reach the pod looks like. */
     case "proxytimeout": case "proxytimeoutnopf": { const pf = s==="proxytimeout";
       return card(`<span class="st bad">No answer</span>`, `No answer through the API server proxy in 10 s`,
-      `lensAI asked ${w16Svc()} through the API server's service proxy and had no answer within 10 s, lensAI's limit for one query. The API server had not said why by then. Two causes are common: the control plane can't reach the Prometheus pod (Calico or custom networking on EKS, or a security group that blocks the port), or Prometheus is slow to answer.
+      `KubeCortex AI asked ${w16Svc()} through the API server's service proxy and had no answer within 10 s, KubeCortex AI's limit for one query. The API server had not said why by then. Two causes are common: the control plane can't reach the Prometheus pod (Calico or custom networking on EKS, or a security group that blocks the port), or Prometheus is slow to answer.
        ${facts([["Service", w16Svc()],["Waited", "10 s, no reply from the API server or from Prometheus"],["Port-forward", pf ? `Connects through the node's kubelet instead of the control plane, so it works when the control plane is the problem. Needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}: you have it (checked 14:03:52).` : `Would connect through the node's kubelet instead, but needs <span class="mono">pods/portforward</span> in ${W16_SVC.ns}, which your account does not have (SelfSubjectAccessReview).`]])}${checked}`,
       `${pf?`<button class="btn primary" data-act="prompf">Use port-forward instead</button>`:""}<button class="btn" data-act="promcheck">Check again</button>`); }
     case "off": return card(`<span class="st idle">Off</span>`, `Metrics source is off for ${c}`,
@@ -2305,9 +2305,9 @@ function w16PodMetrics(p){
   const why = (tt, text, acts) => hist({html:`<div class="notice bad" style="margin:0"><div><div class="tt">${tt}</div>${text}<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${acts}</div></div></div>`});
   const empty = (icn, tt, text, acts) => hist({html:`<div class="empty" style="padding:24px"><div class="eic">${ic(icn)}</div><h2>${tt}</h2>${text}<div style="margin-top:12px">${acts}</div></div>`});
   switch(st){
-    case "detecting": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Looking for Prometheus in ${c}</div>This is the first metrics screen opened on this context, so lensAI is listing Services to find one. Nothing is drawn until it answers.</div></div>`});
-    case "confirm": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Found one Prometheus. Use it for ${c}?</div>${w16Svc()}, matched by ${W16_CANDS[0][3]}. lensAI draws history only from a source you confirm.<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="promuse">Use it</button>${link("detected","Open in settings")}</div></div></div>`});
-    case "pick": return hist({html:`<div class="notice warn" style="margin:0"><div><div class="tt">${W16_CANDS.length} possible Prometheus sources in ${c}</div>lensAI does not choose between them. Pick one in settings; charts are drawn after that.<div style="margin-top:8px">${link("several","Choose a source")}</div></div></div>`});
+    case "detecting": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Looking for Prometheus in ${c}</div>This is the first metrics screen opened on this context, so KubeCortex AI is listing Services to find one. Nothing is drawn until it answers.</div></div>`});
+    case "confirm": return hist({html:`<div class="notice" style="margin:0"><div><div class="tt">Found one Prometheus. Use it for ${c}?</div>${w16Svc()}, matched by ${W16_CANDS[0][3]}. KubeCortex AI draws history only from a source you confirm.<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="btn primary" data-act="promuse">Use it</button>${link("detected","Open in settings")}</div></div></div>`});
+    case "pick": return hist({html:`<div class="notice warn" style="margin:0"><div><div class="tt">${W16_CANDS.length} possible Prometheus sources in ${c}</div>KubeCortex AI does not choose between them. Pick one in settings; charts are drawn after that.<div style="margin-top:8px">${link("several","Choose a source")}</div></div></div>`});
     case "msonly": return empty("chart-line","No history for this pod",`${c} has metrics-server only. It keeps the latest sample, not a history, so the figures above are all there is. Charts need a Prometheus source for this context; none was found (checked 14:03:52).`, link("nonefound"));
     case "nosource": return empty("magnifying-glass","No Prometheus found in "+c,`No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Checked 14:03:52.`, link("nonefound","Set a source in settings"));
     case "off": return empty("prohibit","Metrics source is off for "+c,`No Prometheus is queried on this context. The "now" figures above come from metrics-server and are not affected.`, link("off"));
@@ -2316,7 +2316,7 @@ function w16PodMetrics(p){
     case "netunreach": return why("Can't read history: the control plane can't reach Prometheus", `The API server proxy timed out reaching the Prometheus pod (<span class="mono">dial tcp ${W16_SVC.ip}:9090: i/o timeout</span>). Common with Calico or custom networking on EKS. Port-forward goes through the node instead.`, `<button class="btn primary" data-act="prompf">Use port-forward instead</button>${link("netunreach","Details in settings")}`);
     case "authrefused": return why("Can't read history: refused by an auth proxy", `An auth proxy in front of Prometheus answered 401. The API server proxy does not pass your credentials on.`, link("authrefused","Pick another port in settings"));
     case "wrongport": return why("Can't read history: that port is not Prometheus", `<span class="mono">${W16_SVC.n}</span> port 8080 answered 404 with an HTML page.`, link("wrongport","Change Service or port"));
-    case "couldntlook": return why(`Can't look for Prometheus in ${c}`, `Listing Services failed: <span class="mono">services is forbidden</span>. This is not "none found": lensAI could not look.`, link("couldntlook"));
+    case "couldntlook": return why(`Can't look for Prometheus in ${c}`, `Listing Services failed: <span class="mono">services is forbidden</span>. This is not "none found": KubeCortex AI could not look.`, link("couldntlook"));
     case "netunreachnopf": return why("Can't read history: the control plane can't reach Prometheus", `The API server proxy could not reach the Prometheus pod (<span class="mono">dial tcp ${W16_SVC.ip}:9090: i/o timeout</span>). Common with Calico or custom networking on EKS. Port-forward would go through the node, but your account may not use <span class="mono">pods/portforward</span> in ${W16_SVC.ns}.`, link("netunreachnopf","Details in settings"));
     case "nosvc": return why("Can't read history: the Service does not exist", `<span class="mono">services "${W16_SVC.n}" not found</span>.`, link("nosvc","Change Service"));
     case "otherfail": return why("Can't read history", `${w16Svc()} could not be asked: <span class="mono">the server was unable to return a response in the time allotted</span>.`, link("otherfail"));
@@ -2528,8 +2528,8 @@ function w17ObjMetrics(kind, key){
   const cards = def.charts.map(ch => {
     const ck = `w17-${kind}-${key}-${ch.key}`;
     if (st==="unsupported" && kind==="nodes" && ch.nx) return unsup(ch.title, ch.unitNote, `node-exporter not scraped: <span class="mono">${ch.nx}</span> has no series.`, `This is not zero. Pod count still comes from kube-state-metrics.`);
-    if (st==="nonodelabel" && ch.nx) return unsup(ch.title, ch.unitNote, `No node label on node-exporter series: <span class="mono">${ch.nx}</span> has 4 series and none carries a <span class="mono">node</span> label. lensAI does not work out the node from <span class="mono">instance</span>.`, `This is not zero. A scrape config that copies the pod's node name into a <span class="mono">node</span> label fixes it.`);
-    if (st==="unsupported" && isWl) return unsup(ch.title, ch.unitNote, `kube-state-metrics not scraped: <span class="mono">kube_pod_owner</span> has no series, so Prometheus cannot tell which pods belong to ${o.name}. lensAI matches pods to a workload through owner references, never by name.`, `This is not zero. Each pod's own Metrics tab still has its history.`);
+    if (st==="nonodelabel" && ch.nx) return unsup(ch.title, ch.unitNote, `No node label on node-exporter series: <span class="mono">${ch.nx}</span> has 4 series and none carries a <span class="mono">node</span> label. KubeCortex AI does not work out the node from <span class="mono">instance</span>.`, `This is not zero. A scrape config that copies the pod's node name into a <span class="mono">node</span> label fixes it.`);
+    if (st==="unsupported" && isWl) return unsup(ch.title, ch.unitNote, `kube-state-metrics not scraped: <span class="mono">kube_pod_owner</span> has no series, so Prometheus cannot tell which pods belong to ${o.name}. KubeCortex AI matches pods to a workload through owner references, never by name.`, `This is not zero. Each pod's own Metrics tab still has its history.`);
     if (st==="unsupported" && kind==="pvc") return unsup(ch.title, ch.unitNote, `Kubelet volume stats not scraped: <span class="mono">kubelet_volume_stats_used_bytes</span> and <span class="mono">kubelet_volume_stats_capacity_bytes</span> have no series.`, `This is not zero use. The claim's requested size is above, from the API.`);
     let series = ch.series, cut = "";
     if (series.length > 8){ const keep = new Set([...series].sort((a,b)=>w17Peak(b)-w17Peak(a) || (a.n<b.n?-1:1)).slice(0,8).map(x=>x.n));
@@ -2979,7 +2979,7 @@ function gitPane(i){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" data-act="gitpr">${ic("git-pull-request")}Open pull request again</button>${copy}<button class="btn" data-act="twmsg" data-msg="Settings, Git hosts: this is where the token for git.example.com is replaced">${ic("gear")}Git host settings</button>${dec}</div>
     <div style="margin-top:6px">${over}</div>${foot("Other refusals the host can give are shown the same way with their own reason: branch protection, repository not found, host unreachable, rate limited.")}</div>`;
   if (un) return `<div class="proposal" style="margin-top:0;border-color:var(--warn)">${head(["warn","source not resolved"],"Revert LEDGER_DB_HOST")}
-    <div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Could not tell which repository or file manages this object</div>Unsupported: the Argo CD Application <code>${GIT.app}</code> has 2 sources, and lensAI cannot tell which one holds <code>LEDGER_DB_HOST</code>. It will not guess, so there is no pull request. It also did not write to the cluster.</div></div>
+    <div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Could not tell which repository or file manages this object</div>Unsupported: the Argo CD Application <code>${GIT.app}</code> has 2 sources, and KubeCortex AI cannot tell which one holds <code>LEDGER_DB_HOST</code>. It will not guess, so there is no pull request. It also did not write to the cluster.</div></div>
     ${mgr}${patch}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${copy}${dec}</div>
     <div style="margin-top:6px">${over}</div>${foot("Copy patch is the only way forward from here. You can make the change in the right repository yourself, or ask the owner of the Application (label <code>team=payments-core</code>).")}</div>`;
@@ -3098,7 +3098,7 @@ function renderWebGate(){
   const w = S.web;
   const head = w==="expired" ? ["clock-countdown","Your session expired","It ended at 14:09:40, after 1 hour without activity."]
     : w==="busy" ? ["circle-notch","Signing in","Waiting for id.example.com. Finish the sign-in there; this page continues by itself."]
-    : ["cloud","Sign in to lensAI","lens.example.com, the in-cluster console for your organisation's clusters."];
+    : ["cloud","Sign in to KubeCortex AI","lens.example.com, the in-cluster console for your organisation's clusters."];
   const body = {
    page:`<div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in with your organisation account</button></div>
      <dl class="facts"><dt>Identity provider</dt><dd>id.example.com (the one your clusters already trust)</dd><dt>Requests run as</dt><dd>You. The server sends each Kubernetes request as your user and groups, through impersonation, so your cluster permissions apply. It has no admin access of its own.</dd><dt>Your password</dt><dd>Stays with id.example.com. This server never sees it.</dd></dl>
@@ -3113,7 +3113,7 @@ function renderWebGate(){
   el.classList.add("on"); $("#win").inert = true; document.body.classList.add("locked");
 }
 function webDenied(){
-  return `<div class="vh"><div class="vh-top"><h1>Not allowed here</h1></div></div><div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You are signed in, but you cannot use lensAI on this server</h2>You signed in as <b>priya.nair@example.com</b>, with groups <code>viewers</code>. This server lets only members of <code>lens-users</code>, <code>sre-oncall</code> or <code>platform-admin</code> in. This is a refusal by the server's access list, not an empty cluster, and nothing was read from any cluster as you. Ask your administrator to add your group to <code>auth.allowedGroups</code> in the chart values.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="twmsg" data-msg="Copied: user priya.nair@example.com, groups viewers, refused at 14:10:02">Copy the refusal</button><button class="btn" data-act="signout">Sign out</button></div></div></div></div>`;
+  return `<div class="vh"><div class="vh-top"><h1>Not allowed here</h1></div></div><div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You are signed in, but you cannot use KubeCortex AI on this server</h2>You signed in as <b>priya.nair@example.com</b>, with groups <code>viewers</code>. This server lets only members of <code>lens-users</code>, <code>sre-oncall</code> or <code>platform-admin</code> in. This is a refusal by the server's access list, not an empty cluster, and nothing was read from any cluster as you. Ask your administrator to add your group to <code>auth.allowedGroups</code> in the chart values.<div style="margin-top:12px;display:flex;gap:6px;justify-content:center"><button class="btn" data-act="twmsg" data-msg="Copied: user priya.nair@example.com, groups viewers, refused at 14:10:02">Copy the refusal</button><button class="btn" data-act="signout">Sign out</button></div></div></div></div>`;
 }
 function webLimits(){
   const rows = [["terminal-window","Local terminal","Not available","A web page cannot start a program on your computer, and the server does not run kubectl for you."],["plugs-connected","Port forwards","Not available","A forward listens on your computer, which a web page cannot open."],["file-code","Local kubeconfig contexts","Not available","Contexts are the clusters your administrator registered; your own files are not read and pasted credentials are not stored."],["hard-drives","Node shell","Not available","It creates a privileged pod. The server never does that for you; use the desktop app."],["terminal","Pod exec","Available","Runs through the server as you, over a stream that stops when the session ends."]];
@@ -3408,7 +3408,7 @@ function openConfirm(key, el){
 
 /* =====================================================================
    Delivery (Wave 10): Argo CD applications, Flux resources, Rollouts. Reads only; the three writes (sync, reconcile,
-   promote) go through the normal confirmation. lensAI asks, the tool's own controller decides what happens (A1).
+   promote) go through the normal confirmation. KubeCortex AI asks, the tool's own controller decides what happens (A1).
    Deep links: #screen=delivery&dv=mixed, #screen=argo-apps, #screen=argo-app&app=payments-gateway&asub=history,
    #screen=flux&fsel=payments, #screen=rollout, #confirm=argo-sync|argo-sync-bulk|flux-reconcile|rollout-promote,
    #screen=deployments&gsel=deployments:2 (Managed by chip).
@@ -3435,7 +3435,7 @@ const argoCur = () => ARGO.find(a=>a.n===S.app) || ARGO[1];
 const argoSel = () => S.asel ? S.asel.split(",").filter(n=>ARGO.some(a=>a.n===n)) : [];
 const argoRepo = a => `https://git.example.com/${a.proj}/deploy.git`;
 /* A value the engine does not know is shown as reported and never given a colour or a meaning (rule A3). */
-function healthChip(h){ return HEALTH[h] ? `<span class="st ${HEALTH[h]}">${h}</span>` : `<span class="st idle" title="This health value is not one lensAI knows. It is shown as the cluster reports it.">Unsupported: ${h}</span>`; }
+function healthChip(h){ return HEALTH[h] ? `<span class="st ${HEALTH[h]}">${h}</span>` : `<span class="st idle" title="This health value is not one KubeCortex AI knows. It is shown as the cluster reports it.">Unsupported: ${h}</span>`; }
 function syncChip(s){ return SYNC[s] ? `<span class="st ${SYNC[s]}">${s}</span>` : `<span class="st idle">Unsupported: ${s}</span>`; }
 const FLUX = [
   {k:"Kustomization", n:"checkout", ns:"flux-system", ready:"True", susp:false, rev:"main@sha1:3f9c2a1", last:"3m ago", src:"GitRepository/platform", path:"./apps/checkout", msg:"Applied revision main@sha1:3f9c2a1"},
@@ -3461,7 +3461,7 @@ function toolPanel(id){
   const chip = {ok:`<span class="st ok">Found</span>`, notinst:`<span class="st idle">Not installed</span>`, forbid:`<span class="st warn">Cannot list</span>`}[g];
   const body = {
     ok:`<div class="muted" style="margin:6px 0 10px">${t.cnt()}</div><div class="sub" style="margin-bottom:10px">Found <code>${t.crd}</code>, served as ${t.ver}.</div><button class="btn" data-go="${t.go}">Open ${t.name}</button>`,
-    notinst:`<div style="margin:6px 0 10px">lensAI looked for the CustomResourceDefinition <code>${t.crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${t.name} is not installed here, or it runs under a group lensAI does not read.</div><button class="btn" data-act="deliveryrecheck">Look again</button>`,
+    notinst:`<div style="margin:6px 0 10px">KubeCortex AI looked for the CustomResourceDefinition <code>${t.crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${t.name} is not installed here, or it runs under a group KubeCortex AI does not read.</div><button class="btn" data-act="deliveryrecheck">Look again</button>`,
     forbid:`<div style="margin:6px 0 10px">Found <code>${t.crd}</code>, but your credentials for ${ctx().name} are not allowed to <code>list rollouts</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not an empty cluster, so no count is shown. Ask a cluster admin for the <code>rollouts: list</code> permission, or switch context.</div><button class="btn" data-act="deliveryrecheck">Copy the refusal</button>`,
   }[g];
   return `<div class="panel"><h2>${ic(t.icon)}${t.name}<span class="sp"></span>${chip}</h2>${body}</div>`;
@@ -3477,7 +3477,7 @@ function toolGateScreen(id, title, crumb){
   return header(title, crumb, "") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="${g==="forbid"?"background:var(--warn-soft);color:var(--warn)":""}">${ic(g==="forbid"?"lock-simple":t.icon)}</div>
     <h2>${g==="forbid"?`You cannot list ${t.name} here`:`${t.name} is not installed in ${ctx().name}`}</h2>${g==="forbid"
     ?`Your credentials are not allowed to <code>list rollouts</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without rollouts. Ask a cluster admin for the <code>rollouts: list</code> permission, or switch context.`
-    :`lensAI looked for <code>${t.crd}</code> when this context opened and found no such kind. Install ${t.name} to use this screen, or open <a data-go="crds">Custom resources</a> to see what the cluster serves.`}
+    :`KubeCortex AI looked for <code>${t.crd}</code> when this context opened and found no such kind. Install ${t.name} to use this screen, or open <a data-go="crds">Custom resources</a> to see what the cluster serves.`}
     <div style="margin-top:12px"><button class="btn" data-go="delivery">Delivery home</button></div></div></div></div>`;
 }
 /* List -> side pane rule (owner, 2026-11-30): every list opens details the way Pods do. A single click opens the
@@ -3506,7 +3506,7 @@ SCREENS["argo-apps"] = () => {
   ${shown.map(a=>`<tr data-gsel="argo-apps:${a.n}" aria-selected="${isSel("argo-apps",a.n)}">${prod?"":`<td><input type="checkbox" aria-label="Select ${a.n}" data-act="argotick" data-k="${a.n}" ${sel.includes(a.n)?"checked":""}></td>`}
    <td><div class="nm">${a.n}</div><div class="sub">project ${a.proj}</div></td><td>${healthChip(a.h)}</td><td>${syncChip(a.s)}</td><td class="opt">${S.ctx}, ${a.dest}</td><td class="mono opt">${a.git}</td><td class="num muted">${a.last}</td>
    <td class="num"><span class="rowacts"><button title="Sync" aria-label="Sync ${a.n}" data-confirm="argo-sync" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("arrows-clockwise")}</button></span></td></tr>`).join("")}</tbody></table>`}
-  <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. lensAI shows them as reported. Click a row for its details; double click for the full page.</div>`);
+  <div class="muted" style="margin-top:10px">Health and sync come from each Application's status, written by the Argo CD controller. KubeCortex AI shows them as reported. Click a row for its details; double click for the full page.</div>`);
 };
 /* The application's details. wide: the full page (two fact columns); otherwise the side pane (one column). */
 function argoBody(a, wide){
@@ -3546,7 +3546,7 @@ SCREENS.flux = () => {
 PANE_DETAIL.flux = (key, mode) => {
   const f = FLUX.find(x=>x.n===key) || FLUX[1], blocked = f.susp;
   return `${paneBar(mode,f.k)}${paneHead("arrows-clockwise",f.k,f.ns,f.n,fluxChip(f),`<button class="btn primary" data-confirm="flux-reconcile" data-name="${f.n}" data-ns="${f.ns}" data-kind="${f.k}" ${blocked?"disabled":""}>${ic("arrows-clockwise")}Reconcile</button>`)}
-    ${blocked?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Suspended: reconcile is off</div>spec.suspend is true, so the Flux controller ignores a reconcile request until someone resumes it. lensAI does not resume or suspend anything.</div></div></div>`:""}
+    ${blocked?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Suspended: reconcile is off</div>spec.suspend is true, so the Flux controller ignores a reconcile request until someone resumes it. KubeCortex AI does not resume or suspend anything.</div></div></div>`:""}
     ${f.ready==="False"?`<div class="dsec"><div class="notice bad" style="margin:0"><div><div class="tt">${f.reason}</div>${f.msg}<div class="muted" style="margin-top:4px">Last applied: ${f.ok}</div></div></div></div>`:""}
     <div class="dsec"><dl class="facts"><dt>State</dt><dd>${fluxChip(f)}</dd><dt>${f.k==="HelmRelease"?"Chart version":"Revision"}</dt><dd class="mono">${f.rev}</dd><dt>Source</dt><dd>${f.src}</dd><dt>${f.k==="HelmRelease"?"Chart":"Path"}</dt><dd class="mono">${f.path}</dd><dt>Last reconciled</dt><dd>${f.last}</dd></dl></div>
     <div class="dsec"><h3>Ready condition</h3><div style="white-space:normal;overflow-wrap:anywhere">${f.msg}</div></div>`;
@@ -3589,10 +3589,10 @@ PANE_DETAIL.rollout = (key, mode) => {
     <div class="dsec"><h3>Steps</h3>${ROLL.steps.map((s,i)=>`<div style="padding:2px 0;display:flex;gap:8px;align-items:center"><span class="st ${i+1<ROLL.step?"ok":i+1===ROLL.step?"warn":"idle"}">${i+1}</span><span class="mono">${s[0]}</span></div>`).join("")}</div>`;
   return head + facts + `<div class="dsec"><div class="muted">${r.strat==="BlueGreen"?"autoPromotionEnabled is false, so the controller waits for a promotion to switch the active Service to the preview ReplicaSet.":"Every step is done; the canary became the stable version 3h ago."}</div></div>`;
 };
-/* Confirmations. lensAI writes the request; the tool's controller decides the effect, and the dialog says so. */
+/* Confirmations. KubeCortex AI writes the request; the tool's controller decides the effect, and the dialog says so. */
 const DELIV_KEYS = ["argo-sync","argo-sync-bulk","flux-reconcile","rollout-promote"];
 function delivConfirm(key){
-  const ctrl = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next depends on the ${who} controller</div>lensAI only writes the request and stops. The controller decides what it applies, when, and whether it refuses. The screen shows the result once the controller reports it, and keeps the old values until then.</div></div>`;
+  const ctrl = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next depends on the ${who} controller</div>KubeCortex AI only writes the request and stops. The controller decides what it applies, when, and whether it refuses. The screen shows the result once the controller reports it, and keeps the old values until then.</div></div>`;
   if (key==="argo-sync"){ const a = argoCur(), drift = a.drift;
     return {verb:"Sync application", kind:"Application", write:true, block:S.argosync==="refused",
       effect:`Asks Argo CD to sync ${a.n} to Git revision ${a.git.replace("main @ ","")}. ${drift.length?`${drift.length} ${drift.length===1?"difference is":"differences are"} known now; the controller may change more.`:"Git and the cluster match now, so this re-applies the same revision."}`,
@@ -3627,7 +3627,7 @@ const DELIV_NOTE = {"argo-sync":"Sync requested. Argo CD decides what it applies
 /* =====================================================================
    Scaling and Secret sync (Wave 11). Reads HPA v2, KEDA, VPA, Karpenter and External Secrets kinds found when the
    context opened. Writes (pin replicas, pause/resume, protect from disruption, force refresh, create from template)
-   go through the normal confirmation: lensAI writes the request, the controller decides the effect (A1).
+   go through the normal confirmation: KubeCortex AI writes the request, the controller decides the effect (A1).
    Every chain link names the field it came from; a link that cannot be established says why (never a name match).
    Deep links: #screen=scaling&scl=nokeda|nokarp|novpa|forbid, #screen=scaling&gsel=scaling:orders-worker&pane=expanded
    (&chain=broken, &csub=history), #screen=hpa&gsel=hpa:0, #screen=vpas&gsel=vpas:fraud-score, #screen=keda&gsel=keda:so.orders-worker
@@ -3644,10 +3644,10 @@ const kedaPaused = () => S.kedast==="paused";
 /* The Managed-by chip of Wave 10, same markup, for objects a delivery tool manages. */
 const mgChip = mg => mg ? `<a class="badge info" style="cursor:pointer" ${mg.act} title="Open ${mg.tool} ${mg.what}">${ic(mg.icon)}Managed by ${mg.tool}: ${mg.obj}</a>` : "";
 const FLUX_CHECKOUT = MANAGED["checkout-api"]; /* Kustomization checkout applies ./apps/checkout, so it manages orders-worker too */
-const ctrlNote = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next is up to ${who}</div>lensAI writes the request and stops. The screen shows the result once it is reported.</div></div>`;
+const ctrlNote = who => `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next is up to ${who}</div>KubeCortex AI writes the request and stops. The screen shows the result once it is reported.</div></div>`;
 const cond = (st, good="True") => `<span class="st ${st===good?"ok":st==="Unknown"?"idle":"warn"}">${st}</span>`;
 const condTable = rows => `<table class="t"><tbody>${rows.map(([t,s,r,m,good])=>`<tr style="cursor:default"><td class="nm" style="width:1%;white-space:nowrap">${t}</td><td style="width:1%">${cond(s,good||"True")}</td><td style="white-space:normal"><span class="mono">${r}</span><div class="sub" style="white-space:normal">${m}</div></td></tr>`).join("")}</tbody></table>`;
-const notInstalled = (crd, name) => `lensAI looked for the CustomResourceDefinition <code>${crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${name} is not installed here.`;
+const notInstalled = (crd, name) => `KubeCortex AI looked for the CustomResourceDefinition <code>${crd}</code> when this context opened and the cluster does not have it. Nothing is wrong with your access: ${name} is not installed here.`;
 
 /* ---------- fixtures (fictional) ---------- */
 KINDS.hpa.rows.push(["payments-gateway","payments","Deployment/payments-gateway","2 / 6","3","64% / 70%"],["keda-hpa-orders-worker","checkout","Deployment/orders-worker","1 / 20","2","no cpu metric"]);
@@ -3782,7 +3782,7 @@ function chainOrders(){
   let h = "";
   if (nokeda) h += chainNode("pulse","ScaledObject","not readable",`<span class="st idle">Not installed</span>`,`KEDA is not installed (<code>scaledobjects.keda.sh</code> is not served). The HPA's ownerReference names a ScaledObject that cannot be read.`,"",true) + chainBreak("The owner kind <code>keda.sh/v1alpha1 ScaledObject</code> is not served, so the owner cannot be read.");
   else h += chainNode("pulse","ScaledObject","orders-worker", kedaPaused()?`<span class="st idle">Paused</span>`:`<span class="st ok">Ready, Active</span>`, `3 triggers: rabbitmq, cron, prometheus. Min 1, max 20.${kedaPaused()?" Annotation <code>autoscaling.keda.sh/paused: \"true\"</code>.":""}`, gselAttr("keda","so.orders-worker"))
-    + (broken ? chainBreak("The ScaledObject reports no <code>status.hpaName</code>, and HPA keda-hpa-orders-worker has no <code>ownerReference</code> to it. Their names look alike; lensAI does not link objects by name.")
+    + (broken ? chainBreak("The ScaledObject reports no <code>status.hpaName</code>, and HPA keda-hpa-orders-worker has no <code>ownerReference</code> to it. Their names look alike; KubeCortex AI does not link objects by name.")
       : chainLink("<b>status.hpaName</b> on the ScaledObject, and the HPA's <b>ownerReference</b> (controller) to it"));
   h += hpaForbid ? chainNode("gauge","HorizontalPodAutoscaler","cannot be listed",`<span class="st warn">Cannot list</span>`,"Your credentials cannot <code>list horizontalpodautoscalers</code>; desired replicas are unknown.","",true) + chainBreak("HPAs cannot be listed, so no HPA can be linked to the Deployment.")
     : chainNode("gauge","HorizontalPodAutoscaler","keda-hpa-orders-worker",`<span class="st info">Desired 5</span>`,"External metric s0-rabbitmq-orders 620 average per pod, target 250. Last scaled at 13:57:20.", gselAttr("hpa","3"))
@@ -3790,7 +3790,7 @@ function chainOrders(){
   h += chainNode("stack","Deployment","orders-worker",`<span class="st warn">2 of 5 ready</span>`,`spec.replicas 5, written by the HPA. ReplicaSet orders-worker-6d5f8b7c9. <span style="margin-left:4px">${mgChip(FLUX_CHECKOUT)}</span>`)
     + chainLink("<b>ownerReferences</b>: Pod to ReplicaSet orders-worker-6d5f8b7c9 to Deployment");
   h += chainNode("cube","3 pods","Pending",`<span class="st warn">Unschedulable</span>`,`<span class="mono">orders-worker-6d5f8b7c9-a8k2m, -f3p9x, -r7t4w</span><div style="margin-top:4px">PodScheduled False, reason Unschedulable: ${SCHED_MSG["orders-worker"]}</div>`, gselAttr("karpenter","pod.orders-worker-6d5f8b7c9-a8k2m"));
-  if (nok) return h + chainBreak("Karpenter is not installed: <code>nodeclaims.karpenter.sh</code> is not served. The pods wait on the scheduler alone; no node is being provisioned for them that lensAI can see.");
+  if (nok) return h + chainBreak("Karpenter is not installed: <code>nodeclaims.karpenter.sh</code> is not served. The pods wait on the scheduler alone; no node is being provisioned for them that KubeCortex AI can see.");
   if (broken) return h + chainBreak("No <code>Nominated</code> event was found on the 3 pending pods (events are kept about an hour), and no NodeClaim field names them. Karpenter may not have planned a node yet, or the event has expired.")
     + chainNode("cpu","NodeClaim","not reached","", "Not drawn as linked: the link above is not established.","",true)
     + `<div class="w11-link" style="border-left-style:dashed">Not reached</div>` + chainNode("stack-simple","NodePool","not reached","","","",true);
@@ -3812,7 +3812,7 @@ function chainFor(w){
       : chainNode("arrows-vertical","VerticalPodAutoscaler","not readable",`<span class="st idle">Not installed</span>`,"","",true) + chainBreak("The VPA CRD is absent, so whether a VPA targets this StatefulSet is unknown."))
     + chainNode("stack-simple","StatefulSet","fraud-score",`<span class="st bad">1 of 2 ready</span>`,"") + chainLink("<b>ownerReferences</b>: Pod to StatefulSet")
     + chainNode("cube","1 pod","fraud-score-1",`<span class="st warn">Unschedulable</span>`,`PodScheduled False, reason Unschedulable: ${SCHED_MSG["fraud-score"]}`, gselAttr("karpenter","pod.fraud-score-1"))
-    + (sclGate("karp")==="ok" ? chainBreak(`No NodeClaim: Karpenter's FailedScheduling event on the pod says <span class="mono">all available instance types exceed limits for nodepool: "general"</span>. NodePool general is at its memory limit.`) : chainBreak("Karpenter is not installed, so no node is being provisioned for this pod that lensAI can see."));
+    + (sclGate("karp")==="ok" ? chainBreak(`No NodeClaim: Karpenter's FailedScheduling event on the pod says <span class="mono">all available instance types exceed limits for nodepool: "general"</span>. NodePool general is at its memory limit.`) : chainBreak("Karpenter is not installed, so no node is being provisioned for this pod that KubeCortex AI can see."));
   return chainNode("stack","Deployment",w.n,`<span class="st ok">${w.ready} of ${w.cur} ready</span>`,"") + `<div class="w11-link">No autoscaler targets this Deployment: no HPA <b>scaleTargetRef</b>, ScaledObject <b>scaleTargetRef</b> or VPA <b>targetRef</b> points at it${sclGate("hpa")==="forbid"||sclGate("vpa")!=="ok"?", among the kinds that could be read":""}.</div>`;
 }
 /* Replica history: only what this app saw while it was open. Gaps are unknown, never interpolated. */
@@ -3846,7 +3846,7 @@ PANE_DETAIL.scaling = (key, mode) => {
   const hist = w.n==="orders-worker" && S.csub==="history";
   const tabs = w.n==="orders-worker" ? `<div class="subtabs" role="tablist">${[["chain","Scaling chain"],["history","Replica history"]].map(([id,l])=>`<button role="tab" data-act="w11csub" data-k="${id}" aria-selected="${(hist?"history":"chain")===id}">${l}</button>`).join("")}</div>` : `<div class="subtabs" role="tablist"><button role="tab" aria-selected="true">Scaling chain</button></div>`;
   return head + tiles + tabs + (hist ? replicaHistory() : `<div class="dsec"><div class="w11-chain">${chainFor(w)}</div>
-    <div class="muted" style="margin-top:10px">Each link names the field it came from. A link lensAI cannot establish is drawn as Not established with the reason; it is never filled in from similar names.</div></div>`);
+    <div class="muted" style="margin-top:10px">Each link names the field it came from. A link KubeCortex AI cannot establish is drawn as Not established with the reason; it is never filled in from similar names.</div></div>`);
 };
 
 /* ---------- HPA details (the Autoscalers list's side pane) ---------- */
@@ -3857,7 +3857,7 @@ function metRow([type, name, src, tgt, cur, pct, rm]){
 }
 function behave(dir, b){
   return `<div><div class="nm" style="margin-bottom:6px">${dir}</div>${b ? `<dl class="facts"><dt>Stabilisation</dt><dd>${b[0]} window</dd><dt>Policies</dt><dd style="white-space:normal">${b[1].join("<br>")}</dd><dt>Select policy</dt><dd style="white-space:normal">${b[2]}</dd></dl>`
-    : `<div class="muted" style="white-space:normal">Not set in this HPA. The controller's defaults apply; lensAI does not show values it did not read.</div>`}</div>`;
+    : `<div class="muted" style="white-space:normal">Not set in this HPA. The controller's defaults apply; KubeCortex AI does not show values it did not read.</div>`}</div>`;
 }
 PANE_DETAIL.hpa = (key, mode) => {
   const h = HPAD[+key] || HPAD[0], w = wlCur(h.wl), none = S.metrics!=="ok" && h.met.some(m=>m[6]);
@@ -3882,7 +3882,7 @@ SCREENS.vpas = () => {
   const shown = VPAS.filter(v=>lfAny(v.n, v.ns, v.tgt));
   return header("Vertical recommendations", `<a data-go="scaling">Scaling</a>`, `${VPAS.length} VerticalPodAutoscalers in all namespaces`, "", {noun:"VPAs", total:VPAS.length, shown:shown.length, ph:"Filter by name, namespace or target"}) + wrap(`${!shown.length ? noMatch("VPAs", VPAS.length, false) : `<table class="t"><thead><tr><th>VPA</th><th>Target</th><th>Update mode</th><th>Recommendation</th></tr></thead><tbody>
     ${shown.map(v=>`<tr data-gsel="vpas:${v.n}" aria-selected="${isSel("vpas",v.n)}"><td><div class="nm">${v.n}</div><div class="sub">${v.ns}</div></td><td>${v.tgt}</td><td><span class="badge">${v.mode}</span></td><td>${cond(v.cnd[0][1])} <span class="muted">${v.ctrs.filter(c=>!c.off).length} of ${v.ctrs.length} containers</span></td></tr>`).join("")}</tbody></table>`}
-    <div class="muted" style="margin-top:10px">Recommendations come from each VPA's status, written by the VPA recommender. lensAI shows them as reported and does not apply them.</div>`);
+    <div class="muted" style="margin-top:10px">Recommendations come from each VPA's status, written by the VPA recommender. KubeCortex AI shows them as reported and does not apply them.</div>`);
 };
 function sclGateScreen(id, title){
   const t = STOOLS[id];
@@ -4031,9 +4031,9 @@ SCREENS.esync = () => {
   /* W17 filter: ExternalSecrets by name, namespace, store and target Secret; stores by name, namespace, kind and provider */
   const ess = ESS.filter(e=>lfAny(e.n, e.ns, e.store, e.n)), sts = STORES.filter(x=>lfAny(x.n, x.ns, x.k, x.prov)), tot = ESS.length+STORES.length;
   const hd = header("Secret sync", "Config", S.eso==="notinst" ? "" : `${ESS.length} ExternalSecrets and ${STORES.length} SecretStores, read through external-secrets.io/${esoVer()}`, S.eso==="notinst"?"":`<button class="btn primary" data-go="esync-new">${ic("file-plus")}New from template</button>`, S.eso==="notinst" ? null : {noun:"Secret sync objects", total:tot, shown:ess.length+sts.length, ph:"Filter by name, namespace, store or Secret"});
-  if (S.eso==="notinst") return hd + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("vault")}</div><h2>External Secrets is not installed in ${ctx().name}</h2>lensAI looked for <code>externalsecrets.external-secrets.io</code> (served as v1 or v1beta1) when this context opened and found neither. Secrets here are managed some other way; the Secrets screen still lists them.<div style="margin-top:12px"><button class="btn" data-go="secrets">Open Secrets</button></div></div></div></div>`;
+  if (S.eso==="notinst") return hd + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("vault")}</div><h2>External Secrets is not installed in ${ctx().name}</h2>KubeCortex AI looked for <code>externalsecrets.external-secrets.io</code> (served as v1 or v1beta1) when this context opened and found neither. Secrets here are managed some other way; the Secrets screen still lists them.<div style="margin-top:12px"><button class="btn" data-go="secrets">Open Secrets</button></div></div></div></div>`;
   const attn = [["bad","SecretStore vault-payments","Not ready: InvalidProviderConfig, unable to log in to Vault: permission denied. 2 ExternalSecrets use it","st.vault-payments"],["bad","ExternalSecret payments-gateway-db","Not ready: SecretSyncedError. The Secret keeps the data from 2h 04m ago","es.payments-gateway-db"],["warn","ExternalSecret orders-queue","Stale: last refreshed 3h 12m ago, refresh interval 1h. Ready is still True","es.orders-queue"]];
-  return hd + wrap(`${S.eso==="v1beta1"?`<div class="notice"><div><div class="tt">Read through v1beta1</div>This cluster serves <code>external-secrets.io</code> only as v1beta1, so lensAI reads and writes that version. The fields shown here are the same in both.</div></div>`:""}
+  return hd + wrap(`${S.eso==="v1beta1"?`<div class="notice"><div><div class="tt">Read through v1beta1</div>This cluster serves <code>external-secrets.io</code> only as v1beta1, so KubeCortex AI reads and writes that version. The fields shown here are the same in both.</div></div>`:""}
     <div class="panel"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,k])=>`<tr data-gsel="esync:${k}" aria-selected="${isSel("esync",k)}"><td style="width:1%"><span class="st ${s}">${s==="bad"?"Failing":"Stale"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td></tr>`).join("")}</tbody></table></div>
     ${!ess.length && !sts.length ? `<div style="margin-top:14px">${noMatch("ExternalSecrets or stores", tot, false)}</div>` : `<div class="panel" style="padding:0;margin-top:14px"><div style="padding:16px 16px 6px"><h2 style="margin:0">ExternalSecrets</h2></div><table class="t"><thead><tr><th>ExternalSecret</th><th class="opt">Store</th><th>Refresh</th><th>Last refresh</th><th>State</th></tr></thead><tbody>
     ${!ess.length ? w17None(5, "ExternalSecrets") : ""}${ess.map(e=>`<tr data-gsel="esync:es.${e.n}" aria-selected="${isSel("esync","es."+e.n)}"><td><div class="nm">${e.n}</div><div class="sub">${e.ns}, target Secret ${e.n}</div></td><td class="opt">${e.store}</td><td>${e.ri}</td><td class="${e.stale?"":"muted"}" style="${e.stale?"color:var(--warn);font-weight:500":""}">${e.last}</td><td>${esState(e)}</td></tr>`).join("")}
@@ -4050,7 +4050,7 @@ function esTrace(e){
     + chainNode("vault","ExternalSecret",e.n,esState(e),`Refresh every ${e.ri}; last refreshed ${e.last} (status.refreshTime). Remote key <span class="mono">${e.rk}</span>.${e.ready==="False"?` ${e.reason}: ${e.msg}.`:""}`)
     + chainLink(`<b>spec.target.name</b>, and the Secret's <b>ownerReference</b> to the ExternalSecret (creationPolicy Owner)`)
     + chainNode("key","Secret",e.n,`<span class="badge">synced by ${e.n}</span>`, e.keys ? `Keys: ${e.keys.map(k=>`<span class="mono">${k}</span>`).join(", ")} <span class="muted">(from spec.data[].secretKey; values are never read)</span>`
-        : `Keys: <span class="st idle">Unsupported</span> spec.dataFrom extracts every key under <span class="mono">${e.rk}</span>; their names are only in the Secret's data, which lensAI does not read.`, `data-act="w11secret" data-k="${e.n}"`)
+        : `Keys: <span class="st idle">Unsupported</span> spec.dataFrom extracts every key under <span class="mono">${e.rk}</span>; their names are only in the Secret's data, which KubeCortex AI does not read.`, `data-act="w11secret" data-k="${e.n}"`)
     + chainLink(`<b>pod spec</b>: env valueFrom.secretKeyRef, envFrom.secretRef and volumes[].secret.secretName, in the pods that exist now`)
     + chainNode("cube",`${e.pods.length} pods${e.also?", 1 other user":""}`,"use it",`<span class="st info">${e.pods.length} pods</span>`,`${e.pods.map(([p,how])=>`<div style="padding:1px 0"><span class="mono">${p}</span>: ${how}</div>`).join("")}${e.also?`<div style="padding:1px 0">${e.also}</div>`:""}${e.ready==="False"?`<div style="margin-top:4px;color:var(--warn)">They read the data last synced ${e.last}; a pod that restarts gets the same.</div>`:""}`);
 }
@@ -4093,7 +4093,7 @@ SCREENS["esync-new"] = () => {
     <div style="margin-top:4px"><span class="st idle">Dry run not run yet</span></div>
     <div style="margin-top:4px"><span class="st ok">Store vault-checkout is Ready</span> <span class="muted">read from the cluster, not from the template</span></div>
     <h3 style="margin:14px 0 6px">Stores in checkout</h3><table class="t"><tbody><tr style="cursor:default"><td class="nm">vault-checkout</td><td>SecretStore</td><td><span class="st ok">Ready</span></td></tr></tbody></table>
-    <div class="notice" style="margin-top:14px"><div>lensAI creates the ExternalSecret only. The External Secrets controller then creates Secret orders-db from the store; lensAI never writes or reads its values. Only the key names you list under <code>data</code> are shown later.</div></div></div></div></div>`;
+    <div class="notice" style="margin-top:14px"><div>KubeCortex AI creates the ExternalSecret only. The External Secrets controller then creates Secret orders-db from the store; KubeCortex AI never writes or reads its values. Only the key names you list under <code>data</code> are shown later.</div></div></div></div></div>`;
 };
 
 /* ---------- confirmations ---------- */
@@ -4122,7 +4122,7 @@ function w11Confirm(key){
   }
   if (key==="esync-refresh"){ const e = esCur(), st = STORES.find(s=>s.n===e.store);
     return {verb:"Force refresh", kind:"ExternalSecret", write:true, block:false,
-      effect:`Sets the annotation force-sync to the current time on ExternalSecret ${e.ns}/${e.n}, which asks the controller to fetch from store ${e.store} now instead of waiting for its ${e.ri} interval. lensAI never reads the values.`,
+      effect:`Sets the annotation force-sync to the current time on ExternalSecret ${e.ns}/${e.n}, which asks the controller to fetch from store ${e.store} now instead of waiting for its ${e.ri} interval. KubeCortex AI never reads the values.`,
       dry:dryPatch(`ExternalSecret ${e.ns}/${e.n}`,"metadata.annotations"),
       extra:(st.ready!=="True"?`<div class="notice bad" style="margin:8px 0"><div><div class="tt">The store is not Ready</div>SecretStore ${st.n}: ${st.reason}, ${st.msg}. The refresh will likely fail the same way until the store is fixed; the Secret keeps its data from ${e.last}.</div></div>`:"") + ctrlNote("the External Secrets controller")};
   }
@@ -4285,7 +4285,7 @@ function act(a, el){
     case "aprsel": S.aprsel=el.dataset.id; render(); break;
     case "declinego": { const id=el.dataset.id, v=$("#dc-why").value.trim(); if(!v) break; closeOverlay(); S.decl[id]="Priya Nair"; S.declWhy[id]=v; render(); toast("Declined: the twin keeps watching and will not propose it again for 24 hours"); break; }
     case "reprepare": toast("Asked the twin to prepare the rollback again. It runs a new dry run and binds to revision 16"); break;
-    case "lockquit": toast("Quit lensAI: the window closes and every stream, forward and terminal stops"); break;
+    case "lockquit": toast("Quit KubeCortex AI: the window closes and every stream, forward and terminal stops"); break;
     case "dock": S.dock=!S.dock; render(); break;
     case "logwrap": S.logwrap = S.logwrap===false; render(); break;
     case "newterm": if(S.mode==="eks"){ S.dock=true; S.dockTab=0; render(); toast("Local terminal is not available in web mode"); break; } S.dock=true; render(); toast("New local terminal bound to "+ctx().name); break;
@@ -4698,16 +4698,16 @@ document.addEventListener("keydown", e=>{
       normal confirmation (A4) with the origin line "Proposed by <client> through MCP", and the client is told the
       result. Only contexts the user ticks are exposed (none by default). Tokens are shown once and never logged (D7).
    2. AI CLI handoff: starts the user's own command in a dock tab with a kubeconfig for one context (0600 temp file,
-      deleted when the tab closes). That tool runs with the user's rights, outside lensAI's confirmation; the dialog
+      deleted when the tab closes). That tool runs with the user's rights, outside KubeCortex AI's confirmation; the dialog
       says so, and a protected context asks for the typed name first.
    Mock keys (strings, so the hash parser sets them): mcp, mcptab, mcpprop, mcptr, cli, cliedit, clidetect, handoff,
    hsrc, hstep, hmcp, aitab, aictx, aitool. Deep links are listed in NOTES.md, "AI tools".
    ===================================================================== */
 Object.assign(S, {mcp:"off", mcptab:"server", mcptools:"read", mcpprop:"", mcptr:"http", cli:"ok", cliedit:"", clidetect:"", handoff:"", hsrc:"", hstep:"1", hmcp:"", aitab:"", aictx:"", aitool:"0"});
-const MCP_PORT = "47615", MCP_SOCK = "/run/user/1000/lensai/mcp.sock";
+const MCP_PORT = "47615", MCP_SOCK = "/run/user/1000/kubecortex/mcp.sock";
 /* fictional, and shaped so nobody mistakes it for a real credential */
 const MCP_TOKEN = "lensmcp-EXAMPLE-not-a-real-token-4b7d2e91", MCP_TOKEN_NEW = "lensmcp-EXAMPLE-not-a-real-token-9c03af58";
-const MCP_CLIENT = "editor", AI_TMP = "/tmp/lensai-ai-7c41/kubeconfig";
+const MCP_CLIENT = "editor", AI_TMP = "/tmp/kubecortex-ai-7c41/kubeconfig";
 const mcpOn = () => ["new","running","refused","rotated"].includes(S.mcp);
 const mcpClient = () => ["running","refused"].includes(S.mcp);
 const mcpWaiting = () => S.mcpprop==="waiting" || S.mcpprop==="queued";
@@ -4718,7 +4718,7 @@ const desktopOnly = what => `<div class="notice warn"><div><div class="tt">Deskt
 /* ---------- status bar and title-area indicator ---------- */
 function mcpStatus(){
   if (S.mode==="eks") return "";
-  if (mcpClient()) return `<button class="mcp-st" data-act="mcpsettings" title="An AI client is connected: ${MCP_CLIENT}, through the lensAI MCP server. Open MCP server settings.">${ic("plugs-connected")}AI client connected${mcpWaiting()?`<span class="nb" aria-label="1 proposal waiting">1</span>`:""}</button><button class="mcp-stop" data-act="mcpstop" title="Stop the MCP server now. Connected clients are disconnected.">${ic("stop")}Stop</button>`;
+  if (mcpClient()) return `<button class="mcp-st" data-act="mcpsettings" title="An AI client is connected: ${MCP_CLIENT}, through the KubeCortex AI MCP server. Open MCP server settings.">${ic("plugs-connected")}AI client connected${mcpWaiting()?`<span class="nb" aria-label="1 proposal waiting">1</span>`:""}</button><button class="mcp-stop" data-act="mcpstop" title="Stop the MCP server now. Connected clients are disconnected.">${ic("stop")}Stop</button>`;
   if (mcpOn()) return `<button class="mcp-st on" data-act="mcpsettings" title="The MCP server is running on this machine. No client is connected.">${ic("plugs")}MCP server on</button>`;
   return "";
 }
@@ -4761,10 +4761,10 @@ const MCP_PROP = [
 function mcpNotice(){
   const n = (tone, tt, body, acts="") => `<div class="notice ${tone}"><div style="flex:1;min-width:0"><div class="tt">${tt}</div>${body}${acts?`<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${acts}</div>`:""}</div></div>`;
   if (S.mcprev==="done") return n("",`Token for ${MCP_CLIENT} revoked at 14:18:20`,`It stopped working at once. ${MCP_CLIENT} was disconnected and told "token revoked"; nothing ran. Add it again under Access tokens to give it a new token.`);
-  if (S.mcpadd==="added") return n("",`Client ${MCP_NEW_CLIENT} added at 14:20:05`,`Its token is shown below once. Copy it now, or copy the client config with it filled in: lensAI keeps only a hash.`);
-  if (S.mcp==="port") return n("bad",`Could not start: 127.0.0.1:${MCP_PORT} is in use`,`Another program is already listening on that port. lensAI did not take it over, and nothing was started. Choose another port, or use a local socket.`,`<button class="btn" data-act="mcpport">Use port 47616 and start</button><button class="btn" data-act="mcpsock">Use a local socket instead</button>`);
+  if (S.mcpadd==="added") return n("",`Client ${MCP_NEW_CLIENT} added at 14:20:05`,`Its token is shown below once. Copy it now, or copy the client config with it filled in: KubeCortex AI keeps only a hash.`);
+  if (S.mcp==="port") return n("bad",`Could not start: 127.0.0.1:${MCP_PORT} is in use`,`Another program is already listening on that port. KubeCortex AI did not take it over, and nothing was started. Choose another port, or use a local socket.`,`<button class="btn" data-act="mcpport">Use port 47616 and start</button><button class="btn" data-act="mcpsock">Use a local socket instead</button>`);
   if (S.mcp==="stopped") return n("warn","Stopped at 14:15:02 while a client was connected",`You stopped the server. ${MCP_CLIENT} was disconnected and told "server stopped". Its waiting proposal (scale payments-gateway in staging-eu) was cancelled and its confirmation closed; nothing ran. Nothing listens now.`);
-  if (S.mcp==="rotated") return n("", `Token for ${MCP_CLIENT} rotated at 14:16:40`,`The old token stopped working at once. ${MCP_CLIENT} was disconnected and needs the new token, shown below once. Copy it now: lensAI keeps only a hash.`);
+  if (S.mcp==="rotated") return n("", `Token for ${MCP_CLIENT} rotated at 14:16:40`,`The old token stopped working at once. ${MCP_CLIENT} was disconnected and needs the new token, shown below once. Copy it now: KubeCortex AI keeps only a hash.`);
   if (S.mcp==="refused") return n("warn",`${MCP_CLIENT} asked for prod-payments, which is not exposed`,`Refused at 14:12:30. ${MCP_CLIENT} was told "context not exposed"; nothing was read from prod-payments. It is logged in Activity. Tick the context under Contexts if you want clients to read it.`,`<button class="btn" data-act="mcptab" data-k="contexts">Open Contexts</button><button class="btn" data-act="mcptab" data-k="activity">Open Activity</button>`);
   if (mcpWaiting()) return n("warn",`1 proposal from ${MCP_CLIENT} is waiting for you`,`Scale payments-gateway in staging-eu from 3 to 5, proposed 14:12:41. Nothing has run. ${MCP_CLIENT} waits for your answer.`,`<button class="btn primary" data-act="mcpreview">Review and confirm</button>`);
   if (S.mcpprop==="confirmed") return n("",`Confirmed at 14:13:05: scale payments-gateway to 5`,`You confirmed the proposal from ${MCP_CLIENT}. The dry run ran again first and passed; the change was applied, result reported by the backend. ${MCP_CLIENT} was told: confirmed, applied.`);
@@ -4777,7 +4777,7 @@ function mcpAddForm(){
   return `<div class="cli-form"><b>Add a client</b>
     <label style="display:block;margin-top:8px">Name<input class="typename" style="margin-top:4px${dup?";border-color:var(--bad)":""}" value="${dup?MCP_CLIENT:MCP_NEW_CLIENT}" aria-label="Client name" ${dup?'aria-invalid="true"':""}></label>
     <div class="${dup?"":"muted"}" style="font-size:12px;margin-top:4px${dup?";color:var(--bad)":""}">${dup?`A client named ${MCP_CLIENT} already has a token. Pick another name, or rotate that token instead.`:"Name it after the program that will use it. Letters, digits, dots, dashes and underscores, up to 40. The name shows in Clients and Activity."}</div>
-    <div class="muted" style="font-size:12px;margin-top:8px">lensAI creates a token for it and shows it once. Clients reach only the contexts ticked under Contexts.</div>
+    <div class="muted" style="font-size:12px;margin-top:8px">KubeCortex AI creates a token for it and shows it once. Clients reach only the contexts ticked under Contexts.</div>
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="mcpaddgo" ${dup?"disabled":""}>${ic("key")}Create token</button><button class="btn" data-act="mcpaddno">Cancel</button></div></div>`;
 }
 function openMcpRevoke(){
@@ -4785,7 +4785,7 @@ function openMcpRevoke(){
   S.pending = {key:"mcprevoke"};
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="rv-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="rv-t" style="font-size:16px">Revoke the token for ${MCP_CLIENT}?</h2><div class="muted" style="font-size:12px">Recorded in MCP activity.</div></div></div>
     <div class="dialog-b"><dl class="target"><dt>Client</dt><dd>${MCP_CLIENT}</dd><dt>Token</dt><dd>created 14:01 today</dd><dt>Now</dt><dd>${on?`<span class="st ok">Connected since 14:02:15</span>`:`<span class="st idle">Not connected</span>`}</dd></dl>
-    <ul style="margin:8px 0 8px 18px"><li>The token stops working at once. lensAI deletes its hash.</li>${on?`<li>${MCP_CLIENT} is disconnected and told "token revoked".</li>`:""}${mcpWaiting()?`<li>Its waiting proposal (scale payments-gateway in staging-eu) is cancelled and its confirmation closed. Nothing runs.</li>`:""}<li>Nothing it already did through lensAI is undone. To let it back, add it again and give it the new token.</li></ul></div>
+    <ul style="margin:8px 0 8px 18px"><li>The token stops working at once. KubeCortex AI deletes its hash.</li>${on?`<li>${MCP_CLIENT} is disconnected and told "token revoked".</li>`:""}${mcpWaiting()?`<li>Its waiting proposal (scale payments-gateway in staging-eu) is cancelled and its confirmation closed. Nothing runs.</li>`:""}<li>Nothing it already did through KubeCortex AI is undone. To let it back, add it again and give it the new token.</li></ul></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" data-act="mcprevgo">Revoke token</button></div></div>`;
   $("#scrim").classList.add("open");
 }
@@ -4796,13 +4796,13 @@ function mcpServerTab(){
     <div class="tokv">${tok?`<code class="tok">${tok}</code><div class="ho-h">Shown once. It is masked when you leave this page.</div>`:`<span class="mono muted">••••••••••••••••</span>`}</div></div>`;
   const bearer = shown || "<token>";
   const cfg = S.mcptr==="sock"
-    ? `{\n  "mcpServers": {\n    "lensai": {\n      "command": "lensai",\n      "args": ["mcp-bridge", "--socket", "${MCP_SOCK}"],\n      "env": { "LENSAI_MCP_TOKEN": "${bearer}" }\n    }\n  }\n}`
-    : `{\n  "mcpServers": {\n    "lensai": {\n      "url": "http://127.0.0.1:${MCP_PORT}/mcp",\n      "headers": {\n        "Authorization": "Bearer ${bearer}"\n      }\n    }\n  }\n}`;
+    ? `{\n  "mcpServers": {\n    "kubecortex": {\n      "command": "kubecortex",\n      "args": ["mcp-bridge", "--socket", "${MCP_SOCK}"],\n      "env": { "KUBECORTEX_MCP_TOKEN": "${bearer}" }\n    }\n  }\n}`
+    : `{\n  "mcpServers": {\n    "kubecortex": {\n      "url": "http://127.0.0.1:${MCP_PORT}/mcp",\n      "headers": {\n        "Authorization": "Bearer ${bearer}"\n      }\n    }\n  }\n}`;
   return `
     <div class="set-row"><div>Listen on<div class="hint">This machine only, never another address. Change it while the server is off.</div></div><div>
       <div class="seg"><button aria-pressed="${S.mcptr!=="sock"}" data-act="mcptr" data-k="http" ${mcpOn()?"disabled":""}>HTTP on 127.0.0.1</button><button aria-pressed="${S.mcptr==="sock"}" data-act="mcptr" data-k="sock" ${mcpOn()?"disabled":""}>Local socket</button></div>
       <div style="margin-top:8px">${S.mcptr==="sock"?`<span class="mono">${MCP_SOCK}</span> <span class="muted">(mode 0600, removed when the server stops)</span>`:`<label class="muted">Port <input class="typename" style="width:110px;margin:0 0 0 6px;display:inline-block${S.mcp==="port"?";border-color:var(--bad)":""}" value="${MCP_PORT}" aria-label="Port" ${mcpOn()?"disabled":""}></label>`}</div></div></div>
-    <div class="set-row"><div>Access tokens<div class="hint">One per client. A client without a valid token is refused. Shown once when created or rotated; lensAI keeps only a hash, and tokens never reach logs.</div></div><div>
+    <div class="set-row"><div>Access tokens<div class="hint">One per client. A client without a valid token is refused. Shown once when created or rotated; KubeCortex AI keeps only a hash, and tokens never reach logs.</div></div><div>
       ${none?`<div class="muted">No client tokens yet. Add a client to create one; you see its token once.</div>`:`${S.mcprev==="done"?"":tokRow(MCP_CLIENT, S.mcpadd==="added"?"":shown, S.mcp==="rotated"?"rotated 14:16":"created 14:01")}${tokRow("terminal-agent","","created Nov 24")}`}
       ${S.mcpadd==="added"?tokRow(MCP_NEW_CLIENT, MCP_TOKEN_ADDED, "created 14:20"):""}
       ${S.mcpadd==="form"||S.mcpadd==="dup"?mcpAddForm():`<div style="margin-top:8px"><button class="btn" data-act="mcpadd">${ic("plus")}Add a client</button></div>`}</div></div>
@@ -4828,8 +4828,8 @@ function mcpToolsTab(){
     <div class="muted" style="margin:6px 0">Return what the screens show, through the same calls, with freshness. Never Secret values, Helm values, ConfigMap values or terminal text. Untick a tool to hide it from every client.</div>
     <table class="t mcp-tbl"><tbody>${MCP_READ.map(([t,d])=>`<tr><td class="mono nw" style="width:1%">${t}</td><td>${d}</td><td class="num" style="width:1%"><input type="checkbox" checked aria-label="Allow ${t}"></td></tr>`).join("")}</tbody></table>`;
   return `${seg}
-    <div class="muted" style="margin:6px 0">Change nothing. Each opens the normal confirmation in this window, marked "Proposed by &lt;client&gt; through MCP", with lensAI's own dry run. The client is told confirmed, declined, failed or cancelled.</div>
-    <table class="t mcp-tbl"><thead><tr><th>Tool</th><th>Proposes</th><th>Risk</th><th>Backend capability</th><th></th></tr></thead><tbody>${MCP_PROP.map(([t,d,r,c])=>`<tr><td class="mono nw">${t}</td><td>${d}</td><td><span class="badge ${r==="Destructive"?"bad":"warn"}">${r}</span></td><td class="nw">${c?`<span class="mono muted">${c}</span>`:`<span class="muted" title="Not in the backend catalog (lensai rev e46211d0); lensAI runs this action itself, through the same confirmation">lensAI action</span>`}</td><td class="num"><input type="checkbox" checked aria-label="Allow ${t}"></td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="margin:6px 0">Change nothing. Each opens the normal confirmation in this window, marked "Proposed by &lt;client&gt; through MCP", with KubeCortex AI's own dry run. The client is told confirmed, declined, failed or cancelled.</div>
+    <table class="t mcp-tbl"><thead><tr><th>Tool</th><th>Proposes</th><th>Risk</th><th>Backend capability</th><th></th></tr></thead><tbody>${MCP_PROP.map(([t,d,r,c])=>`<tr><td class="mono nw">${t}</td><td>${d}</td><td><span class="badge ${r==="Destructive"?"bad":"warn"}">${r}</span></td><td class="nw">${c?`<span class="mono muted">${c}</span>`:`<span class="muted" title="Not in the backend catalog (KubeCortex rev e46211d0); KubeCortex AI runs this action itself, through the same confirmation">KubeCortex AI action</span>`}</td><td class="num"><input type="checkbox" checked aria-label="Allow ${t}"></td></tr>`).join("")}</tbody></table>
     <div class="notice" style="margin-top:12px"><div><div class="tt">Not offered to clients</div>Pod shell, node shell, port forwards, revealing a Secret value and revealing Helm values. Each would hand a shell, a local port or a secret to the client, so a client that asks is told "not offered". You can still do them yourself.</div></div>`;
 }
 function mcpClientsTab(){
@@ -4867,11 +4867,11 @@ function mcpPane(){
   const on = mcpOn(), cl = mcpClient();
   const pill = S.mcp==="port" ? `<span class="st bad">Could not start</span>` : on ? `<span class="st ok">Running</span>` : `<span class="st idle">Off</span>`;
   const sub = S.mcp==="port" ? `Nothing listens. The port was in use at 14:02:11.`
-    : on ? `Listening on <span class="mono">${mcpAddr()}</span>, this machine only. Started by you at 14:02:11; stops when lensAI quits.`
+    : on ? `Listening on <span class="mono">${mcpAddr()}</span>, this machine only. Started by you at 14:02:11; stops when KubeCortex AI quits.`
     : `Nothing listens.${S.mcp==="stopped"?"":" It is off until you start it, and it never starts by itself."}`;
   const tabs = [["server","Server"],["contexts",`Contexts (${mcpExposed().length} of ${CONTEXTS.length})`],["tools",`Tools (${MCP_READ.length+MCP_PROP.length})`],["clients",`Clients${cl?" (1 connected)":""}`],["activity","Activity"]];
   const body = {server:mcpServerTab, contexts:mcpContextsTab, tools:mcpToolsTab, clients:mcpClientsTab, activity:mcpActivityTab}[S.mcptab] || mcpServerTab;
-  return `<div class="muted" style="padding:6px 0 0">Lets an AI client on this machine read what lensAI shows and propose changes. Proposals open the same confirmation as your own clicks; a client never changes anything by itself.</div>
+  return `<div class="muted" style="padding:6px 0 0">Lets an AI client on this machine read what KubeCortex AI shows and propose changes. Proposals open the same confirmation as your own clicks; a client never changes anything by itself.</div>
     <div class="mcp-card"><div class="r1">${ic("plugs-connected")}<div style="min-width:0;flex:1"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Server</b>${pill}${cl?`<span class="badge acc">1 client connected</span>`:""}</div>
       <div class="muted" style="margin-top:2px">${sub}</div></div>
       ${on?`<button class="btn danger" data-act="mcpstop">${ic("stop")}Stop server</button>`:`<button class="btn primary" data-act="mcpstart">${ic("play")}${S.mcp==="port"?"Try again":"Start"}</button>`}</div></div>
@@ -4892,7 +4892,7 @@ openConfirm = function(key, el){
   if (!el?.dataset?.mcp || !S.pending) return;
   S.pending.mcp = el.dataset.mcp;
   const b = $("#scrim .dialog-b"), f = $("#scrim .dialog-f"), who = el.dataset.mcp;
-  if (b) b.insertAdjacentHTML("afterbegin", `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${who} through MCP</b> at 14:12:41. The dry run below was run by lensAI, not by the client. ${who} is told what you decide.<div class="muted" style="margin-top:2px">The client's words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.</div></div></div>`);
+  if (b) b.insertAdjacentHTML("afterbegin", `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${who} through MCP</b> at 14:12:41. The dry run below was run by KubeCortex AI, not by the client. ${who} is told what you decide.<div class="muted" style="margin-top:2px">The client's words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.</div></div></div>`);
   if (f){ const c = f.querySelector('[data-act="cancel"]'); if (c){ c.innerHTML = `Later <kbd>Esc</kbd>`; c.title = "Close this and keep the proposal waiting"; c.insertAdjacentHTML("afterend", `<button class="btn" data-act="mcpdecline">${ic("x")}Decline</button>`); } }
 };
 const _closeOverlayBase = closeOverlay;
@@ -4914,18 +4914,18 @@ function cliForm(i){
 function cliPane(){
   if (S.mode==="eks") return desktopOnly("Ask in your AI CLI");
   const none = S.cli==="none", det = S.clidetect==="1";
-  const list = none ? (S.cliedit ? "" : `<div class="cli-empty">${ic("terminal")}<h3>No CLI tools yet</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. lensAI starts only the commands you enter here.</div>
+  const list = none ? (S.cliedit ? "" : `<div class="cli-empty">${ic("terminal")}<h3>No CLI tools yet</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. KubeCortex AI starts only the commands you enter here.</div>
       <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" disabled title="Detect looks for the programs your commands name. Add a command first.">${ic("magnifying-glass")}Detect installed</button></div></div>`)
     : `<table class="t mcp-tbl"><thead><tr><th>Name</th><th>Command line</th><th>On PATH</th><th></th></tr></thead><tbody>${CLI_TOOLS.map((t,i)=>`<tr><td class="nm nw">${t.name}</td><td class="mono">${t.cmd}</td>
       <td>${det?(t.path?`<span class="st ok">Found</span><div class="sub mono">${t.path}</div>`:`<span class="st warn">Not found</span>`):`<span class="muted">Not checked</span>`}</td>
       <td class="num nw"><button class="btn" data-act="cliedit" data-k="${i}">${ic("pencil-simple")}Edit</button> <button class="btn danger" data-act="cliremove" data-k="${i}">Remove</button></td></tr>`).join("")}</tbody></table>
       <div style="display:flex;gap:6px;margin-top:10px"><button class="btn" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" data-act="clidetect">${ic("magnifying-glass")}Detect installed</button></div>`;
-  return `<div class="muted" style="padding:8px 0">Your own command-line AI tools. "Ask in your AI CLI" on a pod, workload, problem or incident, or in Go to, starts one in a terminal tab with a kubeconfig for one context. lensAI never downloads, installs or updates a tool.</div>
+  return `<div class="muted" style="padding:8px 0">Your own command-line AI tools. "Ask in your AI CLI" on a pod, workload, problem or incident, or in Go to, starts one in a terminal tab with a kubeconfig for one context. KubeCortex AI never downloads, installs or updates a tool.</div>
     ${det&&!none?`<div class="notice"><div><div class="tt">Checked PATH at 14:20:03</div>Looked in the 7 directories on PATH for the programs your commands name. Nothing was downloaded, installed or run. my-ai-cli was found; other-ai-cli was not.</div></div>`:""}
     ${list}${S.cliedit?cliForm(S.cliedit==="new"?null:+S.cliedit):""}
-    <div class="set-row" style="margin-top:12px"><div>Scoped kubeconfig<div class="hint">Written for each tab.</div></div><div class="muted">A new file under /tmp, mode 0600, holding one context, its cluster and its user. For an exec plugin that is the plugin command, not a token it returned; if your kubeconfig stores a token for that user, the file holds it too. Deleted when the tab closes, and when lensAI quits.</div></div>
+    <div class="set-row" style="margin-top:12px"><div>Scoped kubeconfig<div class="hint">Written for each tab.</div></div><div class="muted">A new file under /tmp, mode 0600, holding one context, its cluster and its user. For an exec plugin that is the plugin command, not a token it returned; if your kubeconfig stores a token for that user, the file holds it too. Deleted when the tab closes, and when KubeCortex AI quits.</div></div>
     <div class="set-row"><div>Starter prompt<div class="hint">You see and edit it before anything starts.</div></div><div class="muted">Built from what the screen shows: kind, name, namespace, status, restarts and the last 5 events. Never logs, Secret values, Helm values or terminal text.</div></div>
-    <div class="set-row"><div>What lensAI checks<div class="hint">Shown in every handoff.</div></div><div class="muted">Nothing the tool does. It runs with your own Kubernetes rights, outside lensAI's confirmation, dry run and Audit. Only proposals it sends through the lensAI MCP server are confirmed here.</div></div>`;
+    <div class="set-row"><div>What KubeCortex AI checks<div class="hint">Shown in every handoff.</div></div><div class="muted">Nothing the tool does. It runs with your own Kubernetes rights, outside KubeCortex AI's confirmation, dry run and Audit. Only proposals it sends through the KubeCortex AI MCP server are confirmed here.</div></div>`;
 }
 
 /* ---------- the handoff dialog ---------- */
@@ -4941,10 +4941,10 @@ function hoSubject(){
   if (src==="workload"){ const d = DEPLOYS.find(x=>x.name===S.hsrc) || DEPLOYS[2];
     return {ctx:S.ctx, about:`Deployment <b>${d.name}</b> in ${d.ns}`, prompt:`Why is deployment ${d.name} in namespace ${d.ns} not fully available? It reports ${d.ready} ready and ${d.upd} up to date, image ${d.img}. Events: ScalingReplicaSet at 14:01:03, "Scaled up replica set ${d.name}-66b4d7c8f to 2". Pods of the new ReplicaSet are in CrashLoopBackOff.`}; }
   if (src==="problem"){ const o = S.hsrc || "Deployment/ledger-sync-api";
-    return {ctx:S.ctx, about:`Problem: <b>${o}</b>`, prompt:`lensAI lists ${o} on ${ctx().name} as failing: image tag 1.9.0-rc2 not found in registry.example.com, for 8 minutes. Events: Failed at 14:06:12 (x6), "Failed to pull image registry.example.com/ledger-sync-api:1.9.0-rc2: not found". Why, and what would fix it?`}; }
+    return {ctx:S.ctx, about:`Problem: <b>${o}</b>`, prompt:`KubeCortex AI lists ${o} on ${ctx().name} as failing: image tag 1.9.0-rc2 not found in registry.example.com, for 8 minutes. Events: Failed at 14:06:12 (x6), "Failed to pull image registry.example.com/ledger-sync-api:1.9.0-rc2: not found". Why, and what would fix it?`}; }
   if (src==="incident"){ const i = TW_INC.find(x=>x.id===S.hsrc) || TW_INC[0];
     return {ctx:i.ctx, about:`Incident <b>${i.code}</b>: ${i.title}`, prompt:`Incident ${i.code} on ${byCtx(i.ctx).name}${i.ns?`, namespace ${i.ns}`:""}: ${i.title}. Opened ${i.opened}. Help me find the cause and check the proposed fix before I approve it.`}; }
-  if (src==="palette" && !S.sel) return {ctx:S.ctx, about:`Context <b>${ctx().name}</b>`, prompt:`What is failing in context ${ctx().name} right now? lensAI's Problems list has 5 entries; the worst is Deployment payments-gateway in payments, 1 of 3 replicas available.`};
+  if (src==="palette" && !S.sel) return {ctx:S.ctx, about:`Context <b>${ctx().name}</b>`, prompt:`What is failing in context ${ctx().name} right now? KubeCortex AI's Problems list has 5 entries; the worst is Deployment payments-gateway in payments, 1 of 3 replicas available.`};
   const p = PODS.find(x=>x.name===S.sel) || PODS[5];
   return {ctx:S.ctx, about:`Pod <b>${p.name}</b> in ${p.ns}`, prompt:`Why is pod ${p.name} in namespace ${p.ns} in ${p.st}? It has ${p.rs} restarts in ${p.age}. Events: BackOff at 14:06:41 (x212), "Back-off restarting failed container gateway".`};
 }
@@ -4956,14 +4956,14 @@ function drawHandoff(){
   const sw = `<span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>`;
   let html;
   if (S.cli==="none") html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">${s.about.replace(/<\/?b>/g,"")}</div></div></div>
-    <div class="dialog-b"><div class="cli-empty" style="margin:0">${ic("terminal")}<h3>No CLI tool is set up</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. lensAI starts only commands you enter, and never downloads one.</div>
+    <div class="dialog-b"><div class="cli-empty" style="margin:0">${ic("terminal")}<h3>No CLI tool is set up</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. KubeCortex AI starts only commands you enter, and never downloads one.</div>
       <div style="margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button></div></div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div>`;
   else if (prot) html = `<div class="dialog ho" role="alertdialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">${cx.name} is protected: production.</div></div></div>
     <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline">${sw}${cx.name} <span class="badge acc">protected</span></dd><dt>About</dt><dd style="word-break:break-all;font-weight:400">${s.about}</dd></dl>
     <div class="notice bad" style="margin:12px 0 0"><div><div class="tt">Not offered on production</div>${PROD_AI_WHY}</div></div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button><button class="btn primary" disabled title="${PROD_AI}">${ic("robot")}Ask in AI CLI</button></div></div>`;
-  else html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">Starts your own tool in a terminal tab. lensAI gives it a kubeconfig and, if you want, a starter prompt.</div></div></div>
+  else html = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="ho-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("robot")}</span><div><h2 id="ho-t" style="font-size:16px">Ask in your AI CLI</h2><div class="muted" style="font-size:12px">Starts your own tool in a terminal tab. KubeCortex AI gives it a kubeconfig and, if you want, a starter prompt.</div></div></div>
     <div class="dialog-b">
       <dl class="target"><dt>Tool</dt><dd><select class="typename" style="margin:0;font-family:var(--sans,inherit)" aria-label="Tool" data-hotool>${CLI_TOOLS.map((x,i)=>`<option value="${i}" ${+S.aitool===i?"selected":""}>${x.name}: ${x.cmd}</option>`).join("")}</select></dd>
         <dt>Context</dt><dd class="ctxline">${sw}${cx.name}${prot?' <span class="badge acc">protected</span>':""}</dd>
@@ -4971,13 +4971,13 @@ function drawHandoff(){
         <dt>Kubeconfig</dt><dd style="font-weight:400"><span class="mono">${AI_TMP}</span><div class="ho-h" style="margin-top:2px">Mode 0600, only the context ${cx.name}. Deleted when the tab closes.</div></dd></dl>
       <label class="ho-l"><input type="checkbox" checked> Starter prompt</label>
       <textarea class="typename ho-p" rows="4" aria-label="Starter prompt">${s.prompt}</textarea>
-      <div class="ho-h">Built from what lensAI shows. No logs, Secret values, Helm values or terminal text. Passed as <code>{prompt}</code>; edit it as you like.</div>
-      <label class="ho-l"><input type="checkbox" ${mcpOn()?(S.hmcp==="1"?"checked":""):"disabled"} data-hmcp> Also connect the lensAI MCP server</label>
+      <div class="ho-h">Built from what KubeCortex AI shows. No logs, Secret values, Helm values or terminal text. Passed as <code>{prompt}</code>; edit it as you like.</div>
+      <label class="ho-l"><input type="checkbox" ${mcpOn()?(S.hmcp==="1"?"checked":""):"disabled"} data-hmcp> Also connect the KubeCortex AI MCP server</label>
       <div class="ho-h">${mcpOn()
         ? (mcpExposed().includes(cx.id) ? `The tool gets a token for this tab only, passed as <code>{mcp_config}</code>, and reads what you exposed. What it proposes through MCP comes back here for your confirmation. The token is revoked when the tab closes.`
-          : `${cx.name} is not exposed to MCP clients, so the tool could not read it through lensAI. Expose it in MCP server settings first.`)
+          : `${cx.name} is not exposed to MCP clients, so the tool could not read it through KubeCortex AI. Expose it in MCP server settings first.`)
         : `The MCP server is off. This dialog never starts it. <a class="cite" data-act="mcpsettings">Open MCP server settings</a>`}</div>
-      <div class="notice warn" style="margin:12px 0 0"><div><div class="tt">${t.name} runs with your own Kubernetes rights</div>It can do anything your kubeconfig user can do on ${cx.name}. What it does happens outside lensAI's confirmation: no dry run, no typed name, no Audit entry. lensAI does not check its actions. Only proposals it sends through the lensAI MCP server are confirmed here.</div></div>
+      <div class="notice warn" style="margin:12px 0 0"><div><div class="tt">${t.name} runs with your own Kubernetes rights</div>It can do anything your kubeconfig user can do on ${cx.name}. What it does happens outside KubeCortex AI's confirmation: no dry run, no typed name, no Audit entry. KubeCortex AI does not check its actions. Only proposals it sends through the KubeCortex AI MCP server are confirmed here.</div></div>
     </div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="${prot?"honext":"holaunch"}">${prot?"Next":`${ic("terminal-window")}Open in terminal`}</button></div></div>`;
   $("#scrim").innerHTML = html; $("#scrim").classList.add("open");
@@ -4998,12 +4998,12 @@ function aiCloseRow(){
 function aiTermBody(){
   const t = aiTool(), cx = byCtx(S.aictx||S.ctx), s = hoSubject();
   if (S.aitab==="notfound") return `<div class="noshell"><div class="ns-h">${t.name} was not found</div>
-<div class="ns-p">lensAI looked for <b>${t.cmd.split(" ")[0]}</b> in the 7 directories on PATH and did not find it. Nothing was started and no kubeconfig was written. lensAI does not download or install tools.</div>
+<div class="ns-p">KubeCortex AI looked for <b>${t.cmd.split(" ")[0]}</b> in the 7 directories on PATH and did not find it. Nothing was started and no kubeconfig was written. KubeCortex AI does not download or install tools.</div>
 <div class="ns-c"><button class="btn" data-act="clisettings">Edit CLI tools</button><button class="btn" data-dclose="3">Close tab</button></div>
-<div class="ns-n">PATH comes from the environment lensAI was started with. A tool added to PATH only in a shell profile may be missing from it.</div></div>`;
-  const head = `<span class="y">lensAI: started ${t.name} at 14:20:11 with your own rights on ${cx.name}. lensAI does not check what it does.</span>
-<span class="muted">KUBECONFIG=${AI_TMP} (mode 0600, context ${cx.name} only, deleted when this tab closes)</span>${S.hmcp==="1"?`\n<span class="muted">MCP: connected to the lensAI MCP server with a token for this tab; proposals come back to lensAI for confirmation</span>`:""}
-<span class="muted">$ ${t.cmd.replace("{prompt}",`"${mid(s.prompt,64)}"`).replace("{mcp_config}","/tmp/lensai-ai-7c41/mcp.json")}</span>
+<div class="ns-n">PATH comes from the environment KubeCortex AI was started with. A tool added to PATH only in a shell profile may be missing from it.</div></div>`;
+  const head = `<span class="y">KubeCortex AI: started ${t.name} at 14:20:11 with your own rights on ${cx.name}. KubeCortex AI does not check what it does.</span>
+<span class="muted">KUBECONFIG=${AI_TMP} (mode 0600, context ${cx.name} only, deleted when this tab closes)</span>${S.hmcp==="1"?`\n<span class="muted">MCP: connected to the KubeCortex AI MCP server with a token for this tab; proposals come back to KubeCortex AI for confirmation</span>`:""}
+<span class="muted">$ ${t.cmd.replace("{prompt}",`"${mid(s.prompt,64)}"`).replace("{mcp_config}","/tmp/kubecortex-ai-7c41/mcp.json")}</span>
 `;
   const out = `<span class="p">my-ai-cli</span> (example tool output)
 &gt; ${s.prompt}
@@ -5101,7 +5101,7 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
 });
 
 /* =====================================================================
-   Production is PR-only (A11, owner decision 2026-11-30). A protected context gets no direct write from lensAI.
+   Production is PR-only (A11, owner decision 2026-11-30). A protected context gets no direct write from KubeCortex AI.
    A write (scale, a proposal from the MCP client or the twin) becomes a pull request draft against the Git source
    that owns the object, found in order: the Argo CD Application or Flux Kustomization that tracks it; then a linked
    repository (owner addition 2026-11-30) searched for a manifest or Kustomize patch that matches kind, namespace and
@@ -5129,7 +5129,7 @@ const PR_CANDS = [
   {path:"overlays/prod-payments/payments-gateway/replicas-patch.yaml", why:"Kustomize patch that sets replicas on Deployment payments-gateway", lines:[["- op: replace","c"],["  path: /spec/replicas","c"],["-  value: 3","del"],["+  value: 5","add"]]}];
 const PR_JOB = {
   scale:{title:"Scale payments-gateway to 5 replicas", branch:"lens/scale-payments-gateway-5",
-    body:"Changes replicas from 3 to 5 for Deployment payments/payments-gateway in prod-payments.\n\nRequested from lensAI at 14:18:40. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.",
+    body:"Changes replicas from 3 to 5 for Deployment payments/payments-gateway in prod-payments.\n\nRequested from KubeCortex AI at 14:18:40. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.",
     argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES, cands:PR_CANDS},
   mcp:{title:"Scale payments-gateway to 5 replicas (proposed by editor)", branch:"lens/mcp-scale-payments-gateway-5",
     body:"Proposed through MCP by editor at 14:12:41. Its words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.\n\nNothing was applied to the cluster.",
@@ -5155,13 +5155,13 @@ function prodSrc(job, src, file){
 const prodLines = (file, cls) => [["--- a/"+file.path,"c"],["+++ b/"+file.path,"c"],...file.lines].map(([t,c])=>`<span class="l ${c}">${t.replace(/</g,"&lt;")}</span>`).join("");
 const prodDiff = file => `<pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${prodLines(file)}</pre>`;
 function prodPicker(job, picked){
-  return `<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Several files match</div>Two files in cluster-config match kind and name for payments-gateway. lensAI will not choose one: pick the file this change belongs in.</div></div>
+  return `<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Several files match</div>Two files in cluster-config match kind and name for payments-gateway. KubeCortex AI will not choose one: pick the file this change belongs in.</div></div>
     <div class="prpick" role="radiogroup" aria-label="Matching file">${job.cands.map((c,i)=>`<label class="pk"><input type="radio" name="prpick" ${picked===i?"checked":""} data-act="prodpick" data-k="${i}"><span><span class="mono">${c.path}</span><span class="sub">${c.why}</span></span></label>`).join("")}</div>`;
 }
 function prodBody(job, src, picked, split){
-  if (src==="none") return `<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">No Git source</div>No Git source owns this object, so lensAI cannot open a pull request. Production changes are PR-only.</div></div>
+  if (src==="none") return `<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">No Git source</div>No Git source owns this object, so KubeCortex AI cannot open a pull request. Production changes are PR-only.</div></div>
     <div class="muted" style="margin-top:8px">Checked in order: the Argo CD Applications and Flux Kustomizations that track Deployment payments-gateway (none), then the linked repositories for prod-payments (none linked). Nothing was applied. There is no apply fallback.</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" disabled title="No Git source owns this object, so lensAI cannot open a pull request. Production changes are PR-only.">${ic("git-pull-request")}Open pull request</button><button class="btn" data-act="prodlink">${ic("link")}Link a repository</button></div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" disabled title="No Git source owns this object, so KubeCortex AI cannot open a pull request. Production changes are PR-only.">${ic("git-pull-request")}Open pull request</button><button class="btn" data-act="prodlink">${ic("link")}Link a repository</button></div>`;
   const file = prodFile(job, src, picked), local = src==="linked" || src==="pick";
   let h = "";
   if (src==="pick") h += prodPicker(job, picked);
@@ -5178,7 +5178,7 @@ function prodBody(job, src, picked, split){
   if (local) row += `<button class="btn" data-act="prodcommit" ${off?"disabled":""}>${ic("git-branch")}Create branch and commit</button>`;
   row += `<button class="btn primary" disabled title="Connect a Git host in Settings to open pull requests">${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
   const acts = `<div class="practs">${row}</div>`;
-  const hints = `<div class="ho-h">${off?"Choose the file first: lensAI does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`
+  const hints = `<div class="ho-h">${off?"Choose the file first: KubeCortex AI does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`
     + `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
   return split ? {body: h + hints, acts} : h + acts + hints;
 }
@@ -5189,9 +5189,9 @@ function openProdPr(src, mcp){
   const pbRaw = prodBody(job, src, picked, true);
   const pb = typeof pbRaw === "string" ? {body: pbRaw, acts: ""} : pbRaw;
   S.pending = {key:"scale", ctx:cx.id, name:"payments-gateway", ns:"payments", mcp: mcp ? MCP_CLIENT : undefined};
-  const origin = mcp ? `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${MCP_CLIENT} through MCP</b> at 14:12:41. The file and the diff below were found by lensAI, not by the client. ${MCP_CLIENT} is told what you decide.</div></div>` : "";
+  const origin = mcp ? `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${MCP_CLIENT} through MCP</b> at 14:12:41. The file and the diff below were found by KubeCortex AI, not by the client. ${MCP_CLIENT} is told what you decide.</div></div>` : "";
   const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>Deployment payments/payments-gateway</dd><dt>Change</dt><dd>Replicas 3 to 5</dd></dl>`;
-  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. lensAI does not apply this change; it prepares it for Git.</div></div></div>
+  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. KubeCortex AI does not apply this change; it prepares it for Git.</div></div></div>
     <div class="dialog-b">${origin}${target}${pb.body}</div>
     <div class="dialog-f prf">${pb.acts}<div class="prf-end"><button class="btn" data-act="cancel">${mcp?`Later <kbd>Esc</kbd>`:`Cancel <kbd>Esc</kbd>`}</button>${mcp?`<button class="btn ghost" data-act="mcpdecline">${ic("x")}Decline</button>`:""}</div></div></div>`;
   $("#scrim").classList.add("open");
@@ -5199,7 +5199,7 @@ function openProdPr(src, mcp){
 function prodTwinPanel(){
   const job = PR_JOB.twin;
   return `<div class="proposal" style="margin-top:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="badge acc">proposal, as a pull request</span><b>${job.title}</b></div>
-    <div class="mcp-origin" role="note" style="margin-top:8px">${ic("brain")}<div><b>Proposed by the twin</b> at 06:02:11 from its dry run. The twin does not write to the cluster; lensAI prepares the change as a pull request draft.</div></div>
+    <div class="mcp-origin" role="note" style="margin-top:8px">${ic("brain")}<div><b>Proposed by the twin</b> at 06:02:11 from its dry run. The twin does not write to the cluster; KubeCortex AI prepares the change as a pull request draft.</div></div>
     ${prodBody(job, "argo", null)}
     <div style="margin-top:8px"><button class="btn ghost" data-act="twdecline" data-id="i4">${ic("x")}Decline</button></div></div>`;
 }
@@ -5208,9 +5208,9 @@ function openProtOff(){
   S.pending = {key:"protoff", ctx:cx.id};
   $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="po-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="po-t" style="font-size:16px">Turn off production for ${cx.name}?</h2><div class="muted" style="font-size:12px">The change is recorded in Audit.</div></div></div>
     <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name}</dd><dt>Setting</dt><dd>Protected (production)</dd><dt>Change</dt><dd>On, to off</dd></dl>
-    <p style="margin:8px 0">With the flag off, ${cx.name} is an ordinary context in lensAI. Turning it off unlocks:</p>
+    <p style="margin:8px 0">With the flag off, ${cx.name} is an ordinary context in KubeCortex AI. Turning it off unlocks:</p>
     <ul style="margin:0 0 8px 18px"><li>Restart, cordon, drain, evict, pod and node shell, and Ask in AI CLI, each with its normal confirmation.</li><li>Direct apply for scale and other writes, through the normal confirmation, instead of a pull request.</li></ul>
-    <div class="notice warn" style="margin:8px 0"><div>Production changes would no longer need a pull request on this context. That is the owner's call; lensAI does not make it for you.</div></div>
+    <div class="notice warn" style="margin:8px 0"><div>Production changes would no longer need a pull request on this context. That is the owner's call; KubeCortex AI does not make it for you.</div></div>
     <label style="display:block;margin-top:8px">Type <b>${cx.name}</b> to turn it off.<input class="typename" id="cf-name" autocomplete="off" aria-label="Type the context name to turn off production"></label>
     <div class="muted" style="font-size:12px;margin-top:8px">Recorded in Audit with the time, your name and the context. Switching context cancels this.</div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" id="cf-go" data-act="protoffgo" data-expect="${cx.name}" data-block="0" disabled>Turn off production</button></div></div>`;
@@ -5222,7 +5222,7 @@ function linkForm(){
     <label>Default branch<input class="typename" value="main" aria-label="Default branch"></label>
     <label>Local clone folder (an existing checkout)<input class="typename" value="~/src/cluster-config" aria-label="Local clone folder"></label>
     <label>Path rules, optional<input class="typename" value="clusters/{context}/{namespace}/" aria-label="Path rules"></label>
-    <div class="ho-h">lensAI reads the clone and the repository's file list. It never changes the folder by itself: a commit runs only when you press Create branch and commit, and a push only through a Git host.</div>
+    <div class="ho-h">KubeCortex AI reads the clone and the repository's file list. It never changes the folder by itself: a commit runs only when you press Create branch and commit, and a push only through a Git host.</div>
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="linksave">Link and scan</button><button class="btn" data-act="linkcancel">Cancel</button></div></div>`;
 }
 function linkedRepoSec(){
@@ -5233,11 +5233,11 @@ function linkedRepoSec(){
     ${S.prodpr==="linked"?linkForm():""}</div></div>`;
 }
 function githostsPane(){
-  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. lensAI never applies them to a production context. Without a host, Open pull request stays disabled; Copy patch and Create branch and commit (with a local clone) still work.</div>
+  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context. Without a host, Open pull request stays disabled; Copy patch and Create branch and commit (with a local clone) still work.</div>
     <div class="notice warn"><div><div class="tt">No Git host connected</div>Pull requests need a host. Which host is still open (see NOTES.md), so this pane is a placeholder: nothing is sent to any host.</div></div>
     <div class="set-row"><div>Git host<div class="hint">For example git.example.com.</div></div><div><input class="typename" placeholder="git.example.com" disabled aria-label="Git host"> <button class="btn" disabled title="Host choice pending">Connect</button></div></div>
     <div class="set-row"><div>Token<div class="hint">Kept in the system keychain, never shown again.</div></div><div class="muted">Not set</div></div>
-    <div class="set-row"><div>Branch prefix<div class="hint">Branches lensAI creates start with this.</div></div><div><span class="mono">lens/</span></div></div>
+    <div class="set-row"><div>Branch prefix<div class="hint">Branches KubeCortex AI creates start with this.</div></div><div><span class="mono">lens/</span></div></div>
     <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">None. Connect a host first.</div></div>`;
 }
 const PROD_ACTS = {
@@ -5308,8 +5308,8 @@ document.addEventListener("change", e=>{ if(e.target.dataset?.mock!=="prodpr") r
    ===================================================================== */
 Object.assign(S, {load:"", loadstyle:"skel", motion:"system", rmstyle:"pulse", shimmerAt:""});
 const W18_EL = {first:1, label:4, slow:17, partial:4};
-const W18_TIMEOUT = 8;                 /* lensai-kube DEFAULT_TIMEOUT_SECS: one request (Settings > Clusters, 1..120 s) */
-const W18_SLOW = 15;                   /* lensai-app SLOW_CONNECT: "No answer from the API server yet" */
+const W18_TIMEOUT = 8;                 /* kubecortex-kube DEFAULT_TIMEOUT_SECS: one request (Settings > Clusters, 1..120 s) */
+const W18_SLOW = 15;                   /* kubecortex-app SLOW_CONNECT: "No answer from the API server yet" */
 const w18El = () => W18_EL[S.load] ?? 4;
 const skOld = () => S.loadstyle==="old";
 const skRm = () => S.motion==="reduce" || (S.motion==="system" && window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -6110,7 +6110,7 @@ w16ContextPane = function(){
   const dd = `<div class="dd19"><button class="btn dd19-b" data-act="w19ctxdd" aria-haspopup="listbox" aria-expanded="${S.ctxdd==="1"}" aria-label="Context: ${c.name}"><span class="sw" style="background:${c.color}"></span>${c.name}${c.protected?ic("lock-simple","muted"):""}${ic("caret-down")}</button>${S.ctxdd==="1"?`<div class="dd19-m" role="listbox" aria-label="Context">${CONTEXTS.map(x=>`<button role="option" aria-selected="${x.id===c.id}" data-ctx="${x.id}"><span class="sw" style="background:${x.color}"></span>${x.name}${x.protected?ic("lock-simple","muted"):""}<span class="muted">${x.dist}</span></button>`).join("")}</div>`:""}</div>`;
   h = h.replace(/<div>Context<div class="hint">These settings belong to one context\.<\/div><\/div><div><select[^]*?<\/select><\/div>/, `<div>This context<div class="hint">The settings on this page apply to the context picked here only.</div></div><div>${dd}</div>`);
   const help = off ? `Off: no Prometheus is looked for or queried on ${c.name}. "Now" figures from metrics-server are not affected.`
-    : auto ? `Auto: lensAI looks for a Prometheus Service in ${c.name} and asks you to confirm it before any chart is drawn.`
+    : auto ? `Auto: KubeCortex AI looks for a Prometheus Service in ${c.name} and asks you to confirm it before any chart is drawn.`
     : `In-cluster Service: history comes from <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, the Service you confirmed.`;
   h = h.replace('<div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>',
     `<div class="hint" style="margin-top:6px">${help}</div><div class="hint" style="margin-top:2px">External URL <span class="tag19">later</span>: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it.</div>`);
@@ -6190,7 +6190,7 @@ renderMockbar = function(){
 /* =====================================================================
    Wave 20 (2026-12-01): one namespace control. Owner: "why do we have two different things for namespace, for search
    and selecting; have one only". The namespace chip and the list filter become one field in the header row:
-   namespace tokens on the left (the scope: what lensAI watches), then the text (hides rows, display only, rule C5).
+   namespace tokens on the left (the scope: what KubeCortex AI watches), then the text (hides rows, display only, rule C5).
    Typing that matches namespaces offers them under the field; ticking one scopes to it at once (no Apply). N opens the
    field with the namespaces listed; Backspace in an empty field removes the last token; Esc clears the text, then
    closes the list, then leaves. Screens without a list filter (Overview) get the same field without row filtering.
@@ -6239,12 +6239,12 @@ function w20Menu(f){
   const q = f ? lfText().trim() : (S._w20q||"").trim();
   const list = NAMESPACES.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
   const pods = n => PODS.filter(p => p.ns===n).length;
-  const filt = f && q ? `<div class="filt">${ic("funnel-simple")}<span>Rows whose name${lfSpans()?" or namespace":""} contains “${escH(q)}” are shown: ${f.shown} of ${f.total} ${f.noun}. This hides rows; it does not change what lensAI watches.</span></div>` : "";
+  const filt = f && q ? `<div class="filt">${ic("funnel-simple")}<span>Rows whose name${lfSpans()?" or namespace":""} contains “${escH(q)}” are shown: ${f.shown} of ${f.total} ${f.noun}. This hides rows; it does not change what KubeCortex AI watches.</span></div>` : "";
   return `<div class="nsf-menu" role="listbox" aria-label="Namespaces" aria-multiselectable="true">${filt}
     <div class="h"><b>Namespaces</b><span>${S.ns.length ? `${S.ns.length} of ${NAMESPACES.length} in scope` : `all ${NAMESPACES.length} in scope`}</span></div>
     ${list.length ? list.map((n,i)=>`<div class="row ${q&&i===0?"hi":""}" role="option" aria-selected="${S.ns.includes(n)}" data-w20ns="${n}"><span class="cb ${S.ns.includes(n)?"on":""}">${S.ns.includes(n)?ic("check"):""}</span><span class="nm">${w20Hl(n,q)}</span>${S.data==="partial"&&(n==="kube-system"||n==="monitoring")?' <span class="badge warn">forbidden</span>':""}<span class="c">${pods(n)} ${pods(n)===1?"pod":"pods"}</span></div>`).join("")
       : `<div class="none">No namespace matches “${escH(q)}”.</div>`}
-    <div class="f"><span>${q&&list.length?"Enter scopes to the first match · ":""}Ticking changes what lensAI watches</span><button class="btn ghost" data-w20all ${S.ns.length?"":"disabled"}>All namespaces</button></div></div>`;
+    <div class="f"><span>${q&&list.length?"Enter scopes to the first match · ":""}Ticking changes what KubeCortex AI watches</span><button class="btn ghost" data-w20all ${S.ns.length?"":"disabled"}>All namespaces</button></div></div>`;
 }
 function w20Field(f){
   const q = f ? lfText() : (S._w20q||""), on = q.trim()!=="";

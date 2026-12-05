@@ -1,0 +1,23 @@
+[package]
+name = "kubecortex-agent-cli"
+description = "Agent-CLI bridge: normalises agent CLIs' streaming output into one event stream."
+# MIT licensed: see LICENSE-MIT in this crate.
+version = "0.1.5"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+log = "0.4"
+tokio = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "io-util"] }
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

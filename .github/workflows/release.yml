@@ -1,5 +1,5 @@
 name: release
-# Builds lensai and lensai-mcp-bridge for five targets and publishes them to a GitHub Release.
+# Builds kubecortex and kubecortex-mcp-bridge for five targets and publishes them to a GitHub Release.
 # Pushing a v* tag runs it. Run it by hand (Actions tab, or `gh workflow run release.yml -f tag=vX.Y.Z`)
 # to release an existing tag without moving it. `dry_run` builds and packages the branch it is run on
 # (`--ref <branch>`), names the files after `tag`, and publishes nothing.
@@ -79,7 +79,7 @@ jobs:
           save-if: false
       - name: Build release binaries
         shell: bash
-        run: cargo build --release --locked --target "$TARGET" -p lensai-app -p lensai-api --bin lensai --bin lensai-mcp-bridge
+        run: cargo build --release --locked --target "$TARGET" -p kubecortex-app -p kubecortex-api --bin kubecortex --bin kubecortex-mcp-bridge
 
       # Linux only: the tar.gz and the .deb both copy these two files, so stripping here covers both
       # and both architectures (each runs on a native runner, so the host strip is the right one).
@@ -91,7 +91,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for bin in lensai lensai-mcp-bridge; do
+          for bin in kubecortex kubecortex-mcp-bridge; do
             ls -l "target/$TARGET/release/$bin"
             strip --strip-debug "target/$TARGET/release/$bin"
             ls -l "target/$TARGET/release/$bin"
@@ -102,15 +102,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          name="lensai-${TAG}-${TARGET}"
+          name="kubecortex-${TAG}-${TARGET}"
           stage="$RUNNER_TEMP/$name"
           mkdir -p "$stage" dist
-          cp "target/$TARGET/release/lensai" "target/$TARGET/release/lensai-mcp-bridge" "$stage/"
+          cp "target/$TARGET/release/kubecortex" "target/$TARGET/release/kubecortex-mcp-bridge" "$stage/"
           cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
           if [ "$RUNNER_OS" = "Linux" ]; then
             mkdir -p "$stage/icons"
             cp -r design/icon/final/hicolor "$stage/icons/"
-            cp packaging/linux/lensai.desktop "$stage/"
+            cp packaging/linux/kubecortex.desktop "$stage/"
           fi
           tar -C "$RUNNER_TEMP" -czf "dist/$name.tar.gz" "$name"
           ls -l "dist/$name.tar.gz"
@@ -130,10 +130,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          name="lensai-${TAG}-${TARGET}"
+          name="kubecortex-${TAG}-${TARGET}"
           stage="$RUNNER_TEMP/$name"
           mkdir -p "$stage" dist
-          cp "target/$TARGET/release/lensai.exe" "target/$TARGET/release/lensai-mcp-bridge.exe" "$stage/"
+          cp "target/$TARGET/release/kubecortex.exe" "target/$TARGET/release/kubecortex-mcp-bridge.exe" "$stage/"
           cp LICENSE-AGPL LICENSE-MIT LICENSE-APACHE NOTICE LICENSING.md README.md "$stage/"
           (cd "$RUNNER_TEMP" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$name.zip" "$name" >/dev/null)
           ls -l "dist/$name.zip"
@@ -183,7 +183,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          (cd dist && sha256sum lensai* > SHA256SUMS && cat SHA256SUMS)
+          (cd dist && sha256sum kubecortex* > SHA256SUMS && cat SHA256SUMS)
           notes="$RUNNER_TEMP/notes.md"
           version="${TAG#v}"
           : > "$notes"
@@ -206,14 +206,14 @@ jobs:
             echo "### Installers"
             echo ""
             echo '- **Windows:** `*-setup.exe` installs for the current user (no admin rights needed); the `.zip` holds the same programs.'
-            echo '- **macOS:** open the `.dmg` and drag lensAI to Applications. `aarch64` is Apple silicon, `x86_64` is Intel.'
-            echo '- **Debian and Ubuntu:** `sudo apt install ./lensai_<version>_<arch>.deb`. Other Linux: the `.tar.gz`.'
+            echo '- **macOS:** open the `.dmg` and drag KubeCortex AI to Applications. `aarch64` is Apple silicon, `x86_64` is Intel.'
+            echo '- **Debian and Ubuntu:** `sudo apt install ./kubecortex_<version>_<arch>.deb`. Other Linux: the `.tar.gz`.'
             echo ""
             echo "### Unsigned binaries"
             echo ""
             echo "These binaries are not code-signed or notarized."
             echo ""
-            echo '- **macOS:** the app is signed ad hoc only, so Gatekeeper blocks the first launch. Choose Open Anyway in System Settings > Privacy & Security, or clear the quarantine flag with `xattr -d com.apple.quarantine /Applications/lensAI.app`.'
+            echo '- **macOS:** the app is signed ad hoc only, so Gatekeeper blocks the first launch. Choose Open Anyway in System Settings > Privacy & Security, or clear the quarantine flag with `xattr -d com.apple.quarantine /Applications/KubeCortex.app`.'
             echo '- **Windows:** SmartScreen warns on the first run. Choose "More info", then "Run anyway".'
             echo ""
             echo 'Check downloads against `SHA256SUMS`. Each file also has a build attestation signed by GitHub, naming the commit and workflow that built it. Check one with:'
@@ -238,6 +238,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --verify-tag --title "lensAI $TAG" \
+            gh release create "$TAG" dist/* --verify-tag --title "KubeCortex AI $TAG" \
               --notes-file "$NOTES_FILE" "${prerelease[@]}"
           fi

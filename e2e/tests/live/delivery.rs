@@ -4,16 +4,16 @@
 //! patch carrying `metadata.resourceVersion` is conditional; `status` is written through the
 //! status subresource). The test writes status where a controller would; what a real controller
 //! then does is `pending` (decision P3) and is never asserted. Where the cluster contradicts
-//! what lensai-api assumes, the test states the derived expectation and fails.
+//! what kubecortex-api assumes, the test states the derived expectation and fails.
 
-use lensai_api::{DeliveryPrepareError, MappedWatch};
-use lensai_core::{
+use kubecortex_api::{DeliveryPrepareError, MappedWatch};
+use kubecortex_core::{
     ActionOutcome, ArgoAppRow, ArgoHealth, ArgoSync, FluxResourceKind, ManagedBy, ObjectRef,
     OperatorFamily, OperatorPresence, QueryResult, RECONCILE_ANNOTATION, RefreshKind, Reported,
     ResourceKind, RolloutAction, RolloutPhase, StepState, SyncOptions,
 };
-use lensai_e2e::scenario::DELIVERY;
-use lensai_e2e::{Harness, await_ticket, eventually, text_of};
+use kubecortex_e2e::scenario::DELIVERY;
+use kubecortex_e2e::{Harness, await_ticket, eventually, text_of};
 use std::time::Duration;
 
 fn value<T: std::fmt::Debug>(r: QueryResult<T>) -> T {
@@ -49,7 +49,7 @@ fn status_patch(h: &Harness, kind: &str, name: &str, body: &str) {
 }
 
 fn app_rows(
-    watch: &MappedWatch<lensai_core::CustomObject, ArgoAppRow>,
+    watch: &MappedWatch<kubecortex_core::CustomObject, ArgoAppRow>,
     ok: impl Fn(&[ArgoAppRow]) -> bool,
 ) -> Vec<ArgoAppRow> {
     eventually(
@@ -153,7 +153,7 @@ fn a_sync_lands_bound_to_the_shown_version_and_a_moved_object_is_a_conflict() {
         )
         .expect("prepared");
     assert!(
-        matches!(plan.plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
+        matches!(plan.plan.dry_run(), kubecortex_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.plan.dry_run()
     );
@@ -307,7 +307,7 @@ fn a_rollout_promote_clears_the_pause_through_the_status_subresource_only() {
         )
         .expect("prepared");
     assert!(
-        matches!(plan.plan.dry_run(), lensai_core::DryRun::Accepted { .. }),
+        matches!(plan.plan.dry_run(), kubecortex_core::DryRun::Accepted { .. }),
         "{:?}",
         plan.plan.dry_run()
     );
@@ -361,7 +361,7 @@ fn managed_by_reads_the_tracking_annotation_and_says_the_tracking_method_is_unkn
     );
     let tracking = value(await_ticket(h.api.argo_tracking(&h.context)));
     assert!(
-        matches!(tracking, lensai_core::TrackingKnowledge::Unknown { .. }),
+        matches!(tracking, kubecortex_core::TrackingKnowledge::Unknown { .. }),
         "{tracking:?}"
     );
 }

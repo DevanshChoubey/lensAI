@@ -36,7 +36,7 @@ proposed and did).
 
 Inside, it works in three layers, so it is cheap, truthful and always on:
 
-1. **Detect (always on, no model).** Deterministic detectors in `lensai-api` run over the same
+1. **Detect (always on, no model).** Deterministic detectors in `kubecortex-api` run over the same
    watches the UI uses: crash loops, OOM kills, pending pods with the scheduler's reason,
    failed or stuck rollouts, node pressure and NotReady, failing probes, certificate expiry,
    PVCs near full, warning-event spikes, Helm releases in a failed state, alerts arriving by
@@ -59,21 +59,21 @@ findings and incidents in the web UI and in Slack or tickets, and a person appro
 
 ## Shape
 
-One agent core, two hosts. The agent reaches clusters only through `lensai-api`, like the UI.
+One agent core, two hosts. The agent reaches clusters only through `kubecortex-api`, like the UI.
 Reads run freely. A change is a proposal that goes through the same confirmation as a human
 click (rules A4, A10).
 
-- The loop is `lensai-llm`'s `agent_loop::run`, which takes a `Provider` and a `ToolInvoker`
+- The loop is `kubecortex-llm`'s `agent_loop::run`, which takes a `Provider` and a `ToolInvoker`
   (both traits, upstream rev e46211d0, `crates/llm/src/provider.rs`).
-- `lensai-api` implements `ToolInvoker` over its own capabilities, applying
+- `kubecortex-api` implements `ToolInvoker` over its own capabilities, applying
   `CapabilityInfo::needs_confirmation()` (so `helmRollback` is destructive here, as A4 says,
   even though upstream marks it a write).
-- Rule C2: `lensai-llm` is imported by `lensai-api` only. The agent lives in `lensai-api`
-  (`lensai_api::agent`), or C2 is changed with the owner's agreement.
+- Rule C2: `kubecortex-llm` is imported by `kubecortex-api` only. The agent lives in `kubecortex-api`
+  (`kubecortex_api::agent`), or C2 is changed with the owner's agreement.
 
 | | Desktop | EKS |
 |---|---|---|
-| Runs | In the app, on `lensai-api`'s runtime, while it is open | A pod beside the lens server (same Helm chart) |
+| Runs | In the app, on `kubecortex-api`'s runtime, while it is open | A pod beside the lens server (same Helm chart) |
 | Starts from | The user asking, or "Investigate" on a problem | Alert webhooks (Alertmanager, PagerDuty, CloudWatch), watches, schedules |
 | Reads as | The user's kubeconfig identity | Its own ServiceAccount: read-only, no Secrets (D7) |
 | Changes as | The user, after confirming | The approving person, through impersonation |
@@ -97,7 +97,7 @@ click (rules A4, A10).
 6. Rules to reword (the twin needs both), with the owner's agreement: D6 (always-on sends cluster data to a model with
    no user action) and A10 (opt-in autonomy, for example restarting a crash-looping pod in a
    non-prod namespace under a written policy).
-7. `lensai-server` is a foundation: OIDC sessions and the capability registry over HTTP;
+7. `kubecortex-server` is a foundation: OIDC sessions and the capability registry over HTTP;
    streaming is not there yet. Watches, logs and exec over the web are our work.
 8. Interface change for the web wave's freeze: `Api` and `ClusterBackend` calls carry no caller
    identity today; a multi-user server needs one on every call.

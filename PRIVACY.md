@@ -1,12 +1,12 @@
 # Privacy policy
 
-lensAI is a desktop app that runs on your computer. It has no account and no cloud service of its
+KubeCortex AI is a desktop app that runs on your computer. It has no account and no cloud service of its
 own, and it collects no telemetry, analytics or crash reports. The project receives nothing from
-your copy of lensAI.
+your copy of KubeCortex AI.
 
-## What lensAI sends, and where
+## What KubeCortex AI sends, and where
 
-lensAI uses the network only for the following, and only when you cause it:
+KubeCortex AI uses the network only for the following, and only when you cause it:
 
 - **Your clusters.** It reads your kubeconfig and talks to the Kubernetes API servers of the
   contexts you open, through the auth plugins your kubeconfig names. Starting the app contacts no
@@ -21,9 +21,9 @@ lensAI uses the network only for the following, and only when you cause it:
 - **Helm repositories you use.** Installing or upgrading a chart fetches it from the repository
   you chose.
 
-There is no update check. lensAI does not contact any server run by the project.
+There is no update check. KubeCortex AI does not contact any server run by the project.
 
-## What lensAI stores
+## What KubeCortex AI stores
 
 Settings, the audit log of actions it took, and its caches stay on your computer, in your user
 profile. The AI assistant's API key is kept in your operating system's keychain. Nothing is

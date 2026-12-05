@@ -7,7 +7,7 @@ kind: CustomResourceDefinition
 metadata:
   name: verticalpodautoscalers.autoscaling.k8s.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: autoscaling.k8s.io
   scope: Namespaced
@@ -24,7 +24,7 @@ kind: CustomResourceDefinition
 metadata:
   name: scaledobjects.keda.sh
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: keda.sh
   scope: Namespaced
@@ -41,7 +41,7 @@ kind: CustomResourceDefinition
 metadata:
   name: triggerauthentications.keda.sh
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: keda.sh
   scope: Namespaced
@@ -58,7 +58,7 @@ kind: CustomResourceDefinition
 metadata:
   name: clustertriggerauthentications.keda.sh
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: keda.sh
   scope: Cluster
@@ -75,7 +75,7 @@ kind: CustomResourceDefinition
 metadata:
   name: nodepools.karpenter.sh
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: karpenter.sh
   scope: Cluster
@@ -92,7 +92,7 @@ kind: CustomResourceDefinition
 metadata:
   name: nodeclaims.karpenter.sh
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: karpenter.sh
   scope: Cluster

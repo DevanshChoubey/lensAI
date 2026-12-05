@@ -1,5 +1,5 @@
 name: Feature request
-description: A change of behaviour, a new view or a new cluster capability you would like lensAI to have.
+description: A change of behaviour, a new view or a new cluster capability you would like KubeCortex AI to have.
 title: "[feature] "
 labels: ["enhancement"]
 body:
@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Describe what you need and why. Keep examples to fictional names (`example.com`, `10.0.0.0/8`); never paste a kubeconfig, token or real cluster data.
-        lensAI's rules come first: a status is shown as current only when it is current, and nothing changes on a cluster without confirmation. Read [docs/engineering-rules.md](../../docs/engineering-rules.md) if your request touches either.
+        KubeCortex AI's rules come first: a status is shown as current only when it is current, and nothing changes on a cluster without confirmation. Read [docs/engineering-rules.md](../../docs/engineering-rules.md) if your request touches either.
   - type: textarea
     id: problem
     attributes:
@@ -18,7 +18,7 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: What would you like lensAI to do?
+      label: What would you like KubeCortex AI to do?
       description: The screen, command or behaviour you have in mind. A sketch is enough.
     validations:
       required: true

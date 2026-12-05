@@ -9,7 +9,7 @@ kind: CustomResourceDefinition
 metadata:
   name: externalsecrets.external-secrets.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: external-secrets.io
   scope: Namespaced
@@ -26,7 +26,7 @@ kind: CustomResourceDefinition
 metadata:
   name: secretstores.external-secrets.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: external-secrets.io
   scope: Namespaced
@@ -43,7 +43,7 @@ kind: CustomResourceDefinition
 metadata:
   name: clustersecretstores.external-secrets.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: external-secrets.io
   scope: Cluster
@@ -60,7 +60,7 @@ kind: CustomResourceDefinition
 metadata:
   name: clusterexternalsecrets.external-secrets.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: external-secrets.io
   scope: Cluster

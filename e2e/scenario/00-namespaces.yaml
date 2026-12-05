@@ -1,15 +1,15 @@
-# Fictional scenario for the lensAI kind e2e job. Mirrors the mock's staging-eu "payments" story
+# Fictional scenario for the KubeCortex AI kind e2e job. Mirrors the mock's staging-eu "payments" story
 # where one node allows. Every expected value in e2e/tests is derived from these manifests.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: payments
   labels:
-    lensai-e2e: "true"
+    kubecortex-e2e: "true"
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: billing
   labels:
-    lensai-e2e: "true"
+    kubecortex-e2e: "true"

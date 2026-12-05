@@ -1,4 +1,4 @@
-# lensAI mock: UX review (2026-12-01)
+# KubeCortex AI mock: UX review (2026-12-01)
 
 Reviewed: `design/mock/index.html` on main, after reading `design/mock/NOTES.md`, `docs/plans/ux-recheck.md` and `docs/plans/ux-review-w12.md` to avoid repeating findings already recorded there. An Opus reviewer worked from headless Chrome screenshots at 1440x900 and 1024x768, in light and dark (in `ux-review/shots/`). The real viewport is about 90 px shorter because of the browser chrome. Shots 45 and 46 came from a scratch copy of the mock; the repository was not edited.
 

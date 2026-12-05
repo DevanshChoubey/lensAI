@@ -1,16 +1,16 @@
-use lensai_core::{NamespacePhase, NodeReady, QueryResult};
-use lensai_e2e::scenario::{BILLING, NODE, PAYMENTS};
-use lensai_e2e::{Harness, await_ticket, watch_rows};
+use kubecortex_core::{NamespacePhase, NodeReady, QueryResult};
+use kubecortex_e2e::scenario::{BILLING, NODE, PAYMENTS};
+use kubecortex_e2e::{Harness, await_ticket, watch_rows};
 
 #[test]
 fn contexts_list_has_only_the_kind_context_and_it_is_current() {
-    // derived: `kind create cluster --name lensai-e2e --kubeconfig <file>` writes one context,
-    // kind-lensai-e2e, as current-context (kind docs, "Configuring your kind cluster"); the server
+    // derived: `kind create cluster --name kubecortex-e2e --kubeconfig <file>` writes one context,
+    // kind-kubecortex-e2e, as current-context (kind docs, "Configuring your kind cluster"); the server
     // is on 127.0.0.1.
     let h = Harness::connect();
     let list = await_ticket(h.api.list_contexts()).expect("contexts");
     assert_eq!(list.len(), 1, "{list:?}");
-    assert_eq!(list[0].id.as_str(), "kind-lensai-e2e");
+    assert_eq!(list[0].id.as_str(), "kind-kubecortex-e2e");
     assert!(list[0].is_current);
     assert!(
         list[0].server.starts_with("https://127.0.0.1:"),

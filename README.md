@@ -1,4 +1,4 @@
-# lensAI
+# KubeCortex AI
 
 [![ci](https://github.com/DevanshChoubey/lensAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DevanshChoubey/lensAI/actions/workflows/ci.yml)
 [![licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue.svg)](LICENSING.md)
@@ -6,10 +6,10 @@
 [![rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
 <p align="center">
-  <img src="design/icon/final/png/lensai-256.png" width="128" alt="lensAI icon">
+  <img src="design/icon/final/png/kubecortex-256.png" width="128" alt="KubeCortex AI icon">
 </p>
 
-lensAI is a local-first Kubernetes desktop app, written in Rust with
+KubeCortex AI is a local-first Kubernetes desktop app, written in Rust with
 [egui](https://github.com/emilk/egui). It reads your own kubeconfig and talks straight to your API
 servers: no account, no cloud service, no telemetry.
 
@@ -18,14 +18,15 @@ cannot know is shown as unsupported, with the reason. Nothing changes on a clust
 confirmation, and production contexts change only through a pull request. See
 [the safety model](#safety-model).
 
-The name is a working name and may change (see [NOTICE](NOTICE)).
+The name is a working name and may change (see [NOTICE](NOTICE)). It was called lensAI until
+2026-12-06; see [Upgrading from lensAI](#upgrading-from-lensai).
 
 ## Status
 
 **Pre-1.0. Not ready for everyday use.** The first tagged release is 0.1.0 (`v0.1.0`). No binaries are
 published, so build from source.
 
-"Checked on kind" means the `lensai-api` calls behind a screen were run against a throwaway local
+"Checked on kind" means the `kubecortex-api` calls behind a screen were run against a throwaway local
 kind cluster (Kubernetes 1.30) by the suite in `e2e/`. Nothing has been verified on a managed
 cluster (EKS, GKE, AKS) yet.
 
@@ -86,7 +87,7 @@ attestation you can check with
 
 **Code signing policy:** Windows builds are not code-signed yet, so SmartScreen warns on the first
 run, and macOS builds are only ad-hoc signed. See [CODE_SIGNING.md](CODE_SIGNING.md) for the
-policy and its status, and [PRIVACY.md](PRIVACY.md) for what lensAI sends over the network.
+policy and its status, and [PRIVACY.md](PRIVACY.md) for what KubeCortex AI sends over the network.
 
 To build from source: the Rust toolchain is pinned to 1.100 in `rust-toolchain.toml`; `rustup`
 installs it on the first build.
@@ -95,14 +96,23 @@ installs it on the first build.
 git clone https://github.com/DevanshChoubey/lensAI
 cd lensAI
 cargo build --workspace
-cargo run -p lensai-app -- --demo      # fictional clusters, no kubeconfig needed
-cargo run -p lensai-app                # your kubeconfig (KUBECONFIG, else ~/.kube/config)
-cargo test --workspace                 # or: cargo nextest run --workspace --all-features
+cargo run -p kubecortex-app -- --demo      # fictional clusters, no kubeconfig needed
+cargo run -p kubecortex-app                # your kubeconfig (KUBECONFIG, else ~/.kube/config)
+cargo test --workspace                     # or: cargo nextest run --workspace --all-features
 ```
 
-The binary is named `lensai`. `--demo` needs the `demo` feature, which is on by default for now.
+The binary is named `kubecortex`. `--demo` needs the `demo` feature, which is on by default for now.
 The live-cluster suite in `e2e/` is separate and needs Docker and kind; see
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Upgrading from lensAI
+
+The first launch of KubeCortex AI copies everything in the lensAI config and cache directories (settings,
+protected contexts, pasted kubeconfigs and the rest) to the new ones and leaves the old ones in place. `LENSAI_*` environment variables are
+still read when the `KUBECORTEX_*` one is unset. One thing needs your hand: an MCP client config that
+runs `lensai-mcp-bridge` stops working. Copy the client config again from Settings > AI tools > MCP
+server, or change `lensai-mcp-bridge` to `kubecortex-mcp-bridge` and `/lensai/mcp.sock` to
+`/kubecortex/mcp.sock`.
 
 ### Linux
 
@@ -125,37 +135,37 @@ development with C++" workload provides the linker. CI builds on `windows-latest
 ## Architecture
 
 ```
-lensai-app  (egui desktop app)
+kubecortex-app  (egui desktop app)
     |  imports only
     v
-lensai-api  (command, query and stream facade; fixtures; lensai-mcp-bridge)
+kubecortex-api  (command, query and stream facade; fixtures; kubecortex-mcp-bridge)
     |  the Kubernetes backend crates
     v
-lensai-kube, lensai-registry, lensai-streams, lensai-capability, ...
+kubecortex-kube, kubecortex-registry, kubecortex-streams, kubecortex-capability, ...
     |
     v
 your API servers (only the contexts you opened)
 
-lensai-core  (shared domain types: freshness, action risk, clock) is used by the app and the facade
+kubecortex-core  (shared domain types: freshness, action risk, clock) is used by the app and the facade
 ```
 
 | Crate | Role |
 | :--- | :--- |
-| `lensai-core` | Shared domain types: freshness, action risk, the clock. Headless; MIT OR Apache-2.0 |
-| `lensai-api` | The command, query and stream facade that the app, the MCP server and the AI CLI handoff use. Also holds the fixture backend and the `lensai-mcp-bridge` binary |
-| `lensai-kube` | Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm |
-| `lensai-registry` | Registers every backend capability and the extension inventory |
-| `lensai-capability`, `lensai-capability-mcp`, `lensai-streams`, `lensai-plugin-host`, `lensai-sidecar-protocol` | Capability registry and audit, its MCP bridge, streaming cores, extension host and its sidecar protocol |
-| `lensai-llm`, `lensai-agent-cli` | LLM provider transport and agent loop; agent-CLI event parsing |
-| `lensai-app` | The desktop app (egui). Binary `lensai` |
-| `e2e` (`lensai-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
+| `kubecortex-core` | Shared domain types: freshness, action risk, the clock. Headless; MIT OR Apache-2.0 |
+| `kubecortex-api` | The command, query and stream facade that the app, the MCP server and the AI CLI handoff use. Also holds the fixture backend and the `kubecortex-mcp-bridge` binary |
+| `kubecortex-kube` | Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm |
+| `kubecortex-registry` | Registers every backend capability and the extension inventory |
+| `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-streams`, `kubecortex-plugin-host`, `kubecortex-sidecar-protocol` | Capability registry and audit, its MCP bridge, streaming cores, extension host and its sidecar protocol |
+| `kubecortex-llm`, `kubecortex-agent-cli` | LLM provider transport and agent loop; agent-CLI event parsing |
+| `kubecortex-app` | The desktop app (egui). Binary `kubecortex` |
+| `e2e` (`kubecortex-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
 
-The backend crates (`lensai-kube` and the rest) are MIT licensed and live in this repository. See
+The backend crates (`kubecortex-kube` and the rest) are MIT licensed and live in this repository. See
 [Acknowledgements](#acknowledgements) and [LICENSING.md](LICENSING.md). Their plan to meet this
 repository's rules is [docs/plans/imported-backend.md](docs/plans/imported-backend.md).
 
-The app imports only `lensai-api` and `lensai-core`, and only `lensai-api` imports the backend
-crates. The app does not derive cluster state itself: `lensai-api` returns every status and count.
+The app imports only `kubecortex-api` and `kubecortex-core`, and only `kubecortex-api` imports the backend
+crates. The app does not derive cluster state itself: `kubecortex-api` returns every status and count.
 Most tests run on fixtures, so they need no cluster. Headless crates never depend on egui, eframe,
 wgpu or winit; CI checks this on every pull request.
 
@@ -180,7 +190,7 @@ wgpu or winit; CI checks this on every pull request.
   shown, the change is reported and not retried silently.
 
 **Production contexts change only through a pull request.** A context flagged as production is
-changed only through a pull request (rule A11). lensAI never applies a change there, from the UI,
+changed only through a pull request (rule A11). KubeCortex AI never applies a change there, from the UI,
 the assistant or MCP. A write ends in a pull request draft against the object's Git source (the
 Argo CD or Flux source that owns it, or a repository the user linked to the context), or in
 `Unsupported` when no source is known. There is no override in the app. On a production context
@@ -213,7 +223,7 @@ Report a security problem privately, as described in [SECURITY.md](SECURITY.md).
 - [GOVERNANCE.md](GOVERNANCE.md): who decides, and how
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 - [CHANGELOG.md](CHANGELOG.md): what has changed
-- [docs/USAGE.md](docs/USAGE.md): using lensAI: connecting contexts, screens, keys, confirmations, protected contexts and the local terminal
+- [docs/USAGE.md](docs/USAGE.md): using KubeCortex AI: connecting contexts, screens, keys, confirmations, protected contexts and the local terminal
 - [docs/engineering-rules.md](docs/engineering-rules.md): the rules every change follows
 - [design/mock/index.html](design/mock/index.html): the design contract
 
@@ -225,7 +235,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Licence
 
-`lensai-app`, `lensai-api` and the e2e suite are AGPL-3.0-or-later. `lensai-core` is MIT OR
+`kubecortex-app`, `kubecortex-api` and the e2e suite are AGPL-3.0-or-later. `kubecortex-core` is MIT OR
 Apache-2.0, so other projects can reuse the shared types. The nine backend crates listed in
 [LICENSING.md](LICENSING.md) are MIT, and each crate's `LICENSE-MIT` carries its copyright notice.
 See [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
@@ -235,7 +245,7 @@ See [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 The backend crates started from MIT-licensed Rust code. It was copied once, at rev `e46211d`, on
 2026-11-30, and has been developed in this repository since. Each of those crates' `LICENSE-MIT`
 keeps the copyright notice, as the MIT License requires, and [NOTICE](NOTICE) points to them.
-lensAI does not depend on that code's project at run time, and that project does not review or
+KubeCortex AI does not depend on that code's project at run time, and that project does not review or
 maintain this one.
 
 Fonts and icons are credited in [NOTICE](NOTICE): Geist and Geist Mono (SIL Open Font License 1.1),
@@ -243,7 +253,7 @@ and Phosphor icons through `egui-phosphor` (MIT).
 
 ## Clean room
 
-lensAI is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens), the
+KubeCortex AI is independent. It is not affiliated with, endorsed by or supported by Mirantis (Lens), the
 Freelens project. "Lens" is a trademark of its owner.
 
 The project's rule (F5 in [docs/engineering-rules.md](docs/engineering-rules.md)) is a clean room

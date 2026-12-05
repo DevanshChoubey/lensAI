@@ -1,6 +1,6 @@
 # Wave 5: Edit YAML, terminals, port forwards
 
-lensAI (formerly lens-oss). Names below are the current ones.
+KubeCortex AI (formerly lens-oss). Names below are the current ones.
 
 Done when:
 
@@ -25,9 +25,9 @@ feature (exec and port-forward) are already in `Cargo.lock` through upstream, so
 no download. The terminal's escape-sequence parser is `vte` 0.14, taken from the local cargo
 cache (MIT or Apache-2.0, checked by `cargo deny`). It is the one new direct dependency of the
 wave, and the owner is asked to confirm it in the progress log. If the owner declines, the
-parser is written by hand in `lensai-core` against the same interface.
+parser is written by hand in `kubecortex-core` against the same interface.
 
-## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
+## Step 0: interfaces (kubecortex-core, kubecortex-api, and the kubecortex-app wiring)
 
 ### Edit YAML (its own gated flow, like the reveal: `Action` is `Copy` and cannot carry a document)
 
@@ -81,7 +81,7 @@ parser is written by hand in `lensai-core` against the same interface.
 - `ClusterBackend::replace_dry_run(&ObjectRef, &str yaml, resource_version) ->
   BoxFuture<Result<(String /*result yaml*/, DryRun), QueryError>>` and `replace(&ObjectRef, &str,
   resource_version) -> BoxFuture<ApplyOutcome>`. Parsing, identity, diff and changes live in
-  lensai-api and are shared by every backend.
+  kubecortex-api and are shared by every backend.
 
 ### Terminals
 
@@ -103,8 +103,8 @@ parser is written by hand in `lensai-core` against the same interface.
   1. `Api::prepare_node_shell(node: ObjectRef) -> Ticket<Result<NodeShellPlan, QueryError>>`
      reads the node's resource version and runs a server dry run of creating the debug pod in
      `kube-system`. The pod is privileged with `hostPID`, `hostNetwork` and `hostIPC`, pinned to
-     the node with `nodeName`, and labelled `app.kubernetes.io/managed-by=lensai` and
-     `lensai/node-shell=<node>`. Risk: Destructive (A4).
+     the node with `nodeName`, and labelled `app.kubernetes.io/managed-by=kubecortex` and
+     `kubecortex/node-shell=<node>`. Risk: Destructive (A4).
   2. `Api::open_node_shell(plan, Confirmation) -> Ticket<Result<TerminalSession, QueryError>>`
      goes through the shared gate (epoch, accepted dry run, typed name on protected contexts),
      creates the pod and attaches.
@@ -114,7 +114,7 @@ parser is written by hand in `lensai-core` against the same interface.
      It never deletes them silently.
   - The image is a setting, defaulting to `busybox:1.36` (it has `nsenter`). The plan's effect
     line names the image, because the cluster will pull it.
-- **VT model** (lensai-core, headless; the parser is behind it, so `vte` can be swapped for a
+- **VT model** (kubecortex-core, headless; the parser is behind it, so `vte` can be swapped for a
   hand-written one without touching callers): `TermGrid::new(TermSize)`, `feed(&mut self, &[u8])`,
   `resize`, `cell(row, col) -> TermCell { ch, fg: TermColor, bg: TermColor, bold, italic,
   underline, inverse }`, `cursor()`, `scrollback(n)`, `title()`. Covers what a shell and `top`
@@ -141,7 +141,7 @@ parser is written by hand in `lensai-core` against the same interface.
 - `ClusterBackend::port_forward(&ObjectRef pod, remote_port, stream) -> BoxFuture<Result<(),
   QueryError>>`, one call per accepted local connection.
 
-### lensai-app wiring (step 0 does it, so the screen tasks only build screens; the Wave 3 lesson)
+### kubecortex-app wiring (step 0 does it, so the screen tasks only build screens; the Wave 3 lesson)
 
 - `Y` on a selected Pod, Deployment, Node or kind row, and Edit in detail panels, open the Edit
   YAML screen for that object.
@@ -168,11 +168,11 @@ parser is written by hand in `lensai-core` against the same interface.
 
 | Task | Owns | Needs |
 |---|---|---|
-| U. upstream: replace dry run and replace (resourceVersion precondition, strict validation, conflict re-read), exec, node-shell pod lifecycle, port-forward transport | `lensai-api/src/lensai_backend/` | step 0 |
-| V. Edit YAML screen: Edit and Diff views with highlighting, error line marker, Checks panel, conflict view, apply confirm | `lensai-app/src/screens/yaml/`, the apply view in `confirm/` | step 0 |
-| X. VT model and local terminal: `TermGrid` with `vte`, local PTY session | `lensai-core/src/vt/`, `lensai-api/src/terminal/` | step 0 |
-| W. Terminal dock, Terminals screen, node-shell confirm and leftover-pod offer | `lensai-app/src/dock/`, `lensai-app/src/screens/terminals/` | step 0, X |
-| Y. Port forwards screen and New forward dialog | `lensai-app/src/screens/forwards/` | step 0 |
+| U. upstream: replace dry run and replace (resourceVersion precondition, strict validation, conflict re-read), exec, node-shell pod lifecycle, port-forward transport | `kubecortex-api/src/kubecortex_backend/` | step 0 |
+| V. Edit YAML screen: Edit and Diff views with highlighting, error line marker, Checks panel, conflict view, apply confirm | `kubecortex-app/src/screens/yaml/`, the apply view in `confirm/` | step 0 |
+| X. VT model and local terminal: `TermGrid` with `vte`, local PTY session | `kubecortex-core/src/vt/`, `kubecortex-api/src/terminal/` | step 0 |
+| W. Terminal dock, Terminals screen, node-shell confirm and leftover-pod offer | `kubecortex-app/src/dock/`, `kubecortex-app/src/screens/terminals/` | step 0, X |
+| Y. Port forwards screen and New forward dialog | `kubecortex-app/src/screens/forwards/` | step 0 |
 
 U, V, X and Y run in parallel after step 0; W runs after X. Every UI task renders PNGs and is
 compared with the mock, including the failure states, before merge.
@@ -184,7 +184,7 @@ compared with the mock, including the failure states, before merge.
 - **A5:** apply and node shell are bound to the resource version or dry run they were confirmed
   on; a conflict shows both versions and is never forced.
 - **A9:** unknown fields kept; managedFields removed from the edit text.
-- **C5:** diff, changes and checks are computed in lensai-api.
+- **C5:** diff, changes and checks are computed in kubecortex-api.
 - **D3:** terminal and forward byte rings count what they drop.
 - **D5:** terminal output is drawn from the grid, never interpreted as markup.
 - **D7:** Secrets cannot be edited as YAML; `ApplyPlan` never prints the document; no secret
@@ -218,7 +218,7 @@ checks), and node shell on a node without `nsenter` in the image.
 Decisions where the text above left a choice or could not be followed as written. Each one that
 changes what a later task sees has a row in `docs/interface-requests.md`.
 
-**lensai-core**
+**kubecortex-core**
 
 - **Apply types** (`apply.rs`): `DiffKind`, `DiffLine`, `FieldChange`, `OwnerKind`, `ApplyCheck`
   (each variant has `tone()`, `label()` and `explanation()`, so the screen picks nothing, C5),
@@ -234,7 +234,7 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
   cursor, colour and `TermAttrs` (a bit-flag newtype, because clippy refuses more than three
   bools in a struct) types are the shape task X fills in.
 
-**lensai-api**
+**kubecortex-api**
 
 - **`Api::prepare_apply` and `Api::apply` are fully implemented** over the new backend methods
   `replace_dry_run` and `replace`, against the fixtures; upstream answers "not wired yet".
@@ -288,7 +288,7 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
   `unscripted_wave5!`, which takes the message as an argument. The step-0 delegate macros are
   extended (`delegate_wave5!`); every `ClusterBackend` test double got one line.
 
-**lensai-app**
+**kubecortex-app**
 
 - **Keys.** `Y` opens Edit YAML for the selected Pod (no detail open), Deployment, Node or
   generic-list row, in a new scope `Scope::EditYaml`, not in the lists' own scopes: the pins
@@ -330,8 +330,8 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
 
 **Known flakes** (not caused by step 0; the test and its race are untouched)
 
-- `lensai-api` `api::tests_workloads::problems_are_assembled_from_the_watches_and_carry_freshness`
+- `kubecortex-api` `api::tests_workloads::problems_are_assembled_from_the_watches_and_carry_freshness`
   failed once in one full run ("nodes (still connecting)") and passes alone.
-- `lensai-app` `screens::kinds::tests_wiring::a_namespace_scope_restarts_a_namespaced_list_but_not_a_cluster_scoped_one`
+- `kubecortex-app` `screens::kinds::tests_wiring::a_namespace_scope_restarts_a_namespaced_list_but_not_a_cluster_scoped_one`
   failed once under full-suite load (it counts watch handles that the backend drops on another
   thread); it passes 40 of 40 times alone.

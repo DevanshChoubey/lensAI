@@ -9,7 +9,7 @@ kind and recent warnings; the Nodes list gains CPU and Memory columns from the s
 in the mock (`design/mock/NOTES.md`: Overview, Other kinds, Secrets, Custom resources); the
 revealed-value states are added to the mock before task R starts.
 
-## Step 0: interfaces (lensai-core, lensai-api)
+## Step 0: interfaces (kubecortex-core, kubecortex-api)
 
 ### Lists: one generic shape, one entry per sidebar list
 
@@ -17,7 +17,7 @@ revealed-value states are added to the mock before task R starts.
   ConfigMap, Secret, HorizontalPodAutoscaler, PersistentVolumeClaim, PersistentVolume,
   StorageClass, ServiceAccount, RoleBinding, ClusterRoleBinding` (closed, rule A3; `as_str`,
   `is_namespaced` exhaustive).
-- `KindList` (lensai-core, closed): one variant per sidebar list from StatefulSets to Roles
+- `KindList` (kubecortex-core, closed): one variant per sidebar list from StatefulSets to Roles
   (fourteen: `StatefulSets, DaemonSets, Jobs, CronJobs, Services, Ingresses, NetworkPolicies,
   ConfigMaps, Autoscalers, VolumeClaims, Volumes, StorageClasses, ServiceAccounts, Roles`).
   `KindList::kinds() -> &'static [ResourceKind]` (Roles = RoleBinding + ClusterRoleBinding; the
@@ -27,13 +27,13 @@ revealed-value states are added to the mock before task R starts.
   cells: Vec<Cell> }`, cells in `columns()` order (a test per list pins the length).
 - `Cell { Text(String), Count { have: u32, want: u32, tone: Tone }, Status { tone: Tone, label:
   String }, Time(SystemTime), Duration(Duration), None, Unknown { reason: String } }`,
-  `Tone { Ok, Warn, Bad, Idle }`. Every tone is set by the converter in lensai-api: the UI maps a
-  cell to a widget and never compares numbers (C5). `Cell::sort_key(&self) -> CellKey` (lensai-core,
+  `Tone { Ok, Warn, Bad, Idle }`. Every tone is set by the converter in kubecortex-api: the UI maps a
+  cell to a widget and never compares numbers (C5). `Cell::sort_key(&self) -> CellKey` (kubecortex-core,
   total order: None and Unknown last) is the only sort the screens use.
 - `ClusterBackend::watch_kind(ctx, list: KindList, scope, sink: WatchSink<KindRow>)`. For Roles
-  the backend runs both watches and lensai-api merges them: rows sorted by (namespace, name, kind),
+  the backend runs both watches and kubecortex-api merges them: rows sorted by (namespace, name, kind),
   freshness the least fresh of the two, scope `Partial` naming the one that is forbidden or
-  failing. The merge is in lensai-api, never in the screen.
+  failing. The merge is in kubecortex-api, never in the screen.
 - `KindDetail { row: KindRow, facts: Vec<(String, Cell)>, sections: Vec<DetailSection> }`,
   `DetailSection { title, body: SectionBody }`, `SectionBody { Rows { columns: Vec<String>,
   rows: Vec<Vec<Cell>> }, Links(Vec<ObjectLink>), Pills(Vec<(Tone, String)>), Note(String) }`,
@@ -47,7 +47,7 @@ revealed-value states are added to the mock before task R starts.
   created }`. Values never appear in a row, a detail, a log line, an error, a `Debug` or a
   `Display` (D7). `ClusterBackend::watch_secrets(ctx, scope, sink)` and `get_secret(&ObjectRef)`.
 - The reveal is not an `Action` (`Action` is `Copy` and its outcome is not a place for a value).
-  It is its own gated read in lensai-api:
+  It is its own gated read in kubecortex-api:
   - `Api::prepare_reveal(target: ObjectRef, key: String) -> Ticket<Result<RevealPlan,
     QueryError>>`: the backend reads the secret's metadata (resource version, that `key` exists,
     its size) and runs a `SelfSubjectAccessReview` for `get secrets` in that namespace. The plan
@@ -115,7 +115,7 @@ revealed-value states are added to the mock before task R starts.
   one forbidden list, one Partial list, Roles with ClusterRoleBinding forbidden, secret keys with
   sizes and fictional values, a cluster with metrics and one without.
 - upstream: every new method returns `Unsupported { reason: "not wired yet" }` until task P.
-- Step 0 also fixes what its additions break: exhaustive matches over `ResourceKind` in lensai-app
+- Step 0 also fixes what its additions break: exhaustive matches over `ResourceKind` in kubecortex-app
   (`screens/events/link.rs::for_object`, and any other), and every `ClusterBackend` test double
   (`examples/logs.rs`, `screens/logs/tests.rs`, others found by the compiler), by delegation.
 
@@ -148,7 +148,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
   (never retried, never the newer value). `Revealed::expires_at` is the `Api` clock plus
   `REVEAL_LIFETIME` (60 s); `Api` takes the time, the backend does not.
 - **New error kinds.** `QueryErrorKind::{Conflict, Refused}` were added because the spec's
-  Conflict and refusal had no home. The exhaustive matches in `lensai-app` and `lensai-api` list them
+  Conflict and refusal had no home. The exhaustive matches in `kubecortex-app` and `kubecortex-api` list them
   (no `_ =>`); the screens treat both like `Other` until a task gives them wording.
 - **Overview.** `Api::overview(context, &OverviewSources)` is `None` until something has
   answered. `Count { have, of, state, unmet }` with `CountState::{Counted, Partial, Loading,
@@ -177,7 +177,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
 - **upstream.** Every new method answers `Unsupported { reason: "not wired yet" }` (reveal steps
   fail with `Other` and read nothing). `api_resource` returns `None` for the 16 new kinds, so
   `get_yaml` on one says it is not wired yet.
-- **Test doubles.** `lensai_api::delegate_wave4_reads!(self, field)`, `delegate_reveal!(self, field)`
+- **Test doubles.** `kubecortex_api::delegate_wave4_reads!(self, field)`, `delegate_reveal!(self, field)`
   and `unscripted_wave4!()` (doc-hidden macros) forward or stub the ten new methods, so a future
   backend method breaks one place, not five doubles. `self` is passed in because macro hygiene
   hides the caller's `self`.
@@ -195,7 +195,7 @@ Decisions where the text above left a choice or contradicted itself. Each deviat
 
 ### Task P as built
 
-`crates/lensai-api/src/lensai_backend/` now answers every Wave 4 method; `wave4.rs` and its two
+`crates/kubecortex-api/src/kubecortex_backend/` now answers every Wave 4 method; `wave4.rs` and its two
 stub tests are deleted.
 
 - **Lists (`kinds/`).** `watch_kind` for the 15 generic kinds, cells in `KindList::columns()`
@@ -239,11 +239,11 @@ stub tests are deleted.
 
 | Task | Owns | Needs |
 |---|---|---|
-| P. upstream: kinds, details, secrets and reveal, discovery and Table lists, metrics, version | `lensai-api/src/lensai_backend/` | step 0 |
-| Q. Other-kinds screen (one generic list and detail for the fourteen lists), all Wave 4 registration and feed wiring | `lensai-app/src/screens/kinds/`, `screens/mod.rs`, `app.rs`, `shell/` (registration), palette entries | step 0 |
-| R. Secrets screen with the confirmed reveal (value, countdown, Hide, expired) | `lensai-app/src/screens/secrets/`, the reveal view in `confirm/` | step 0, Q, mock states |
-| S. Custom resources screen | `lensai-app/src/screens/crds/` | step 0, Q |
-| T. Overview screen, and CPU and Memory columns on Nodes | `lensai-app/src/screens/overview/`, `screens/nodes/` (columns only) | step 0, Q |
+| P. upstream: kinds, details, secrets and reveal, discovery and Table lists, metrics, version | `kubecortex-api/src/kubecortex_backend/` | step 0 |
+| Q. Other-kinds screen (one generic list and detail for the fourteen lists), all Wave 4 registration and feed wiring | `kubecortex-app/src/screens/kinds/`, `screens/mod.rs`, `app.rs`, `shell/` (registration), palette entries | step 0 |
+| R. Secrets screen with the confirmed reveal (value, countdown, Hide, expired) | `kubecortex-app/src/screens/secrets/`, the reveal view in `confirm/` | step 0, Q, mock states |
+| S. Custom resources screen | `kubecortex-app/src/screens/crds/` | step 0, Q |
+| T. Overview screen, and CPU and Memory columns on Nodes | `kubecortex-app/src/screens/overview/`, `screens/nodes/` (columns only) | step 0, Q |
 
 P and Q run in parallel after step 0; R, S and T in parallel after Q. Every UI task renders PNGs
 and is compared with the mock before merge.
@@ -252,7 +252,7 @@ and is compared with the mock before merge.
 
 A1 (forbidden, partial and loading lists say so; never 0 for unknown), A2 (metrics are a
 snapshot with a time), A3 (closed kinds), A4 (reveal is destructive), A5 (reveal bound to the
-resource version it was confirmed for), C5 (cells and tones computed in lensai-api), D7 (secret
+resource version it was confirmed for), C5 (cells and tones computed in kubecortex-api), D7 (secret
 values: never logged, never in errors, never sent to the assistant, dropped on expiry, switch
 and lock), D10 (lists stay virtualised).
 
@@ -263,8 +263,8 @@ and lock), D10 (lists stay virtualised).
 ## Wave 4 merged
 
 Step 0 (a32483b), P and Q (89e7de4), T (b7c1b8d), R (3308424) and S (481fbfb) merged, each UI
-task after a screenshot review against the mock. Gates green (lensai-app 326, lensai-api 297,
-lensai-core 80 tests). Not run against a live cluster. Step 0 and Q interface changes accepted at
+task after a screenshot review against the mock. Gates green (kubecortex-app 326, kubecortex-api 297,
+kubecortex-core 80 tests). Not run against a live cluster. Step 0 and Q interface changes accepted at
 wave review (`docs/interface-requests.md`).
 
 Close-out (before Wave 5 step 0):

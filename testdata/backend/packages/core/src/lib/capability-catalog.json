@@ -36,7 +36,7 @@
     "requiresConfirm": true,
     "sensitive": true,
     "impact": "medium",
-    "confirm": "Change a secret an app keeps in lensai's secrets vault[ ({action})]?"
+    "confirm": "Change a secret an app keeps in KubeCortex's secrets vault[ ({action})]?"
   },
   {
     "id": "extensions.action",

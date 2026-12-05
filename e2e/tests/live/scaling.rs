@@ -4,13 +4,13 @@
 //! runs, so what a controller does with a pause, a pin or a do-not-disrupt mark is `pending`
 //! (decision P3): the tests check what the API server holds after each confirmed patch.
 
-use lensai_core::{
+use kubecortex_core::{
     ActionOutcome, CondState, DryRun, HpaConditionType, HpaMetricKind, Known, LinkState,
     ProtectKind, QueryErrorKind, QueryResult, ScalableKind, ScalingInputs, ToolRead, WorkloadRef,
     scaling_chain,
 };
-use lensai_e2e::scenario::{NODE, SCALE};
-use lensai_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
+use kubecortex_e2e::scenario::{NODE, SCALE};
+use kubecortex_e2e::{Harness, WAIT, await_ticket, eventually, text_of};
 use std::time::Duration;
 
 fn inputs(h: &Harness) -> ScalingInputs {
@@ -77,7 +77,7 @@ fn the_hpa_is_read_with_both_metric_types_and_no_current_value_without_a_metrics
     assert!(
         hpa.metrics
             .iter()
-            .all(|m| matches!(m.current, lensai_core::HpaCurrent::NotReported { .. }))
+            .all(|m| matches!(m.current, kubecortex_core::HpaCurrent::NotReported { .. }))
     );
     let active = hpa.condition(HpaConditionType::ScalingActive).unwrap();
     assert_eq!(active.status, Known::Value(CondState::False));
@@ -218,7 +218,7 @@ fn a_pin_prepared_at_an_old_version_is_a_conflict_not_a_retry() {
             "annotate",
             "deployment",
             "fraud-score",
-            "lensai-e2e/touched=1",
+            "kubecortex-e2e/touched=1",
             "--overwrite",
         ],
     );
@@ -340,7 +340,7 @@ fn protect_and_unprotect_a_node_set_and_remove_do_not_disrupt() {
         .value()
         .and_then(|k| k.nodes.iter().find(|n| n.node == NODE))
         .expect("node listed");
-    assert_eq!(mark.protection, lensai_core::Protection::Protected);
+    assert_eq!(mark.protection, kubecortex_core::Protection::Protected);
     let plan =
         await_ticket(
             h.api
@@ -356,12 +356,12 @@ fn protect_and_unprotect_a_node_set_and_remove_do_not_disrupt() {
             .value()
             .and_then(|k| k.nodes.iter().find(|n| n.node == NODE))
         {
-            Some(n) if n.protection == lensai_core::Protection::NotProtected => Ok(()),
+            Some(n) if n.protection == kubecortex_core::Protection::NotProtected => Ok(()),
             other => Err(format!("{other:?}")),
         }
     });
 }
 
-fn lens_api_confirmation() -> lensai_api::Confirmation {
-    lensai_api::Confirmation::default()
+fn lens_api_confirmation() -> kubecortex_api::Confirmation {
+    kubecortex_api::Confirmation::default()
 }

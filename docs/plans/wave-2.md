@@ -6,9 +6,9 @@ dry-run result; typed name on protected contexts) and runs bound to the resource
 confirmed for; switching context cancels a pending confirmation; logs stream with a "N lines
 dropped" marker when the UI falls behind. All in the mock already.
 
-## Step 0: interfaces (lensai-core, lensai-api)
+## Step 0: interfaces (kubecortex-core, kubecortex-api)
 
-`lensai-core`:
+`kubecortex-core`:
 
 - `ResourceKind { Pod, Namespace, Event }` (closed; later waves add variants, rule A3).
 - `ObjectRef { context, namespace: Option<String>, kind: ResourceKind, name }`.
@@ -33,7 +33,7 @@ dropped" marker when the UI falls behind. All in the mock already.
 - `LogLine { seq: u64, text: String }` (control characters other than tab removed, rule D5).
 - `StreamState { Connecting, Open, Ended, Failed(QueryError) }`.
 
-`lensai-api`:
+`kubecortex-api`:
 
 - `BoxFuture<T = ()>` (default keeps Wave 1 code unchanged).
 - `ClusterBackend` gains: `prepare(&Action, &ObjectRef) -> BoxFuture<Result<(String /*resourceVersion*/,
@@ -44,7 +44,7 @@ dropped" marker when the UI falls behind. All in the mock already.
   `get_yaml(&ObjectRef) -> BoxFuture<QueryResult<String>>` (managedFields removed, unknown fields
   kept, A9); `watch_events(ctx, scope, involved: Option<ObjectRef>, sink: WatchSink<EventRow>)`;
   `stream_logs(LogRequest, LogSink) -> BoxFuture`.
-- `ActionPlan` (in lensai-api; opaque fields): action, target, resource version, effect, dry run,
+- `ActionPlan` (in kubecortex-api; opaque fields): action, target, resource version, effect, dry run,
   risk, the context epoch it was prepared in, and `needs_typed_name`.
 - `Api::prepare(action, target) -> Ticket<Result<ActionPlan, QueryError>>`;
   `Api::confirm(plan, Confirmation { typed_name: Option<String> }) -> Ticket<ActionOutcome>`:
@@ -68,7 +68,7 @@ dropped" marker when the UI falls behind. All in the mock already.
   DeletePod) and the dry run is not `Accepted`; a `Rejected` dry run is always refused. There is
   no per-action NotOffered override yet: an action without a dry run would set
   `supports_dry_run` to false.
-- Extra `lensai-core` items the gate needs: `Action::target_kind`, `Action::supports_dry_run`,
+- Extra `kubecortex-core` items the gate needs: `Action::target_kind`, `Action::supports_dry_run`,
   `ResourceKind::{as_str, is_namespaced}`, `sanitize_log_text`.
 - Backends do not decide freshness (A2): `Api::get_pod` and `Api::get_yaml` replace whatever
   freshness the backend set with `Snapshot { at: clock.now() }`.
@@ -80,7 +80,7 @@ dropped" marker when the UI falls behind. All in the mock already.
   first line returned.
 - Fixtures: logs and YAML are scripted per `(namespace, pod)`; `previous` and `tail_lines` are
   ignored. A fixture delete returns `Done` but does not remove the pod from the scripted lists.
-- Task G (merged) wired `UpstreamBackend` for real and deleted `api/tests_lensai_stubs.rs`.
+- Task G (merged) wired `UpstreamBackend` for real and deleted `api/tests_kubecortex_stubs.rs`.
   Deletes carry a `resourceVersion` precondition only, not the UID: the frozen `execute` has no
   UID, and a resourceVersion already changes when a pod is replaced (open request in
   `docs/interface-requests.md`). Verified on a live kind cluster (v1.30.0) on 2026-11-29 by the
@@ -93,7 +93,7 @@ dropped" marker when the UI falls behind. All in the mock already.
 
 | Task | Owns | Needs |
 |---|---|---|
-| G. upstream actions and reads | `lensai_backend.rs` (+ a `lensai_backend/` split if it passes 800 lines) | step 0 |
-| H. Confirmation dialog and delete pod | `lensai-app/src/confirm.rs` | step 0, Wave 1 F |
-| I. Pod detail panel | `lensai-app/src/screens/pod_detail/` | step 0, Wave 1 F |
-| J. Logs view | `lensai-app/src/screens/logs.rs` | step 0, Wave 1 F |
+| G. upstream actions and reads | `kubecortex_backend.rs` (+ a `kubecortex_backend/` split if it passes 800 lines) | step 0 |
+| H. Confirmation dialog and delete pod | `kubecortex-app/src/confirm.rs` | step 0, Wave 1 F |
+| I. Pod detail panel | `kubecortex-app/src/screens/pod_detail/` | step 0, Wave 1 F |
+| J. Logs view | `kubecortex-app/src/screens/logs.rs` | step 0, Wave 1 F |

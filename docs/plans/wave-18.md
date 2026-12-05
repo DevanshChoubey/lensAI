@@ -46,10 +46,10 @@ is kept, what waits, and the checks the build made.
 
 ## Build
 
-- One shared module, `crates/lensai-app/src/skeleton/`: the clock and phase, the screen-space
+- One shared module, `crates/kubecortex-app/src/skeleton/`: the clock and phase, the screen-space
   gradient (`crest`), the bar shapes, the table, pane and label parts, the per-frame state and the
   single repaint decision. No new crates.
-- `lensai-core`: `ReduceMotion` setting. `lensai-api`: read and write `appearance.reduce_motion`.
+- `kubecortex-core`: `ReduceMotion` setting. `kubecortex-api`: read and write `appearance.reduce_motion`.
 
 ## Chart skeletons (built after Prometheus phase 2)
 
@@ -103,7 +103,7 @@ only, and winit reports the theme (`Window::theme`) but no motion preference.
 
 The app keeps one seam, `skeleton::system_reduce_motion()`, which returns `None` (not reported).
 When a platform starts reporting it, that one function changes and the pane's hint follows
-(`None` produces the "not reported" hint). lensAI adds no crate and reads no system file to find
+(`None` produces the "not reported" hint). KubeCortex AI adds no crate and reads no system file to find
 out.
 
 ## Kept as they are (owner decision 9)
@@ -128,7 +128,7 @@ Kittests (all `derived` from the decisions above and rule A1):
 - `app/tests_w18_motion.rs`: the setting picks the motion (Follow system is Full where nothing is
   reported); choosing Reduce in Settings is saved and switches to the pulse; 33 ms repaint (100 ms
   in the pulse) while a skeleton is visible, none when none is.
-- `screens/settings/tests.rs`, `lensai-core` and `lensai-api` settings tests: the three-way choice,
+- `screens/settings/tests.rs`, `kubecortex-core` and `kubecortex-api` settings tests: the three-way choice,
   its file spelling, read back, and an unknown value reported.
 - `skeleton/tests.rs`, `skeleton/crest.rs`: label state and words, the repaint decision, the
   gradient numbers worked by hand, and one phase at one clock and one screen point.

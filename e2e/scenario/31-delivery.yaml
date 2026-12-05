@@ -6,7 +6,7 @@ kind: Namespace
 metadata:
   name: delivery-e2e
   labels:
-    lensai-e2e: "true"
+    kubecortex-e2e: "true"
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

@@ -11,60 +11,60 @@ repository = "https://github.com/DevanshChoubey/lensAI"
 
 [workspace.dependencies]
 # Internal crates
-lensai-core = { path = "crates/lensai-core" }
-lensai-api = { path = "crates/lensai-api" }
+kubecortex-core = { path = "crates/kubecortex-core" }
+kubecortex-api = { path = "crates/kubecortex-api" }
 # Kubernetes backend crates. MIT licensed (see each crate's LICENSE-MIT). Imported at rev e46211d
-# and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from lensai-api only (C2).
-lensai-registry = { path = "crates/lensai-registry" }
-lensai-kube = { path = "crates/lensai-kube" }
+# and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from kubecortex-api only (C2).
+kubecortex-registry = { path = "crates/kubecortex-registry" }
+kubecortex-kube = { path = "crates/kubecortex-kube" }
 # LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
-lensai-llm = { path = "crates/lensai-llm" }
-lensai-agent-cli = { path = "crates/lensai-agent-cli" }
+kubecortex-llm = { path = "crates/kubecortex-llm" }
+kubecortex-agent-cli = { path = "crates/kubecortex-agent-cli" }
 # HTTP client for the assistant's provider transport (Wave 7 B7). Already in Cargo.lock through
-# lensai-llm; same features as lensai-llm, so nothing new is built. lensai-api only (C3). The crypto
+# kubecortex-llm; same features as kubecortex-llm, so nothing new is built. kubecortex-api only (C3). The crypto
 # provider for https is installed by the binary, never by a library.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
 # Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
 # error and not reqwest's panic (reqwest's `rustls-no-provider`). Same 0.23 line as in the lock.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
-# OS keychain for the assistant's API key (rule D7, Wave 7 O2). lensai-api only.
+# OS keychain for the assistant's API key (rule D7, Wave 7 O2). kubecortex-api only.
 keyring = "4.2.0"
-# The per-user config directory for settings.toml (lensai-app asks, lensai-api reads; C6). Already in
+# The per-user config directory for settings.toml (kubecortex-app asks, kubecortex-api reads; C6). Already in
 # Cargo.lock at 6.0.0.
 dirs = "7"
-# settings.toml read and written with comments and unknown keys kept (Wave 7 O7). lensai-api only.
+# settings.toml read and written with comments and unknown keys kept (Wave 7 O7). kubecortex-api only.
 toml_edit = "0.25"
-# The `Provider` trait of lensai-llm is an async trait; the fixture provider implements it.
+# The `Provider` trait of kubecortex-llm is an async trait; the fixture provider implements it.
 async-trait = "0.1"
 serde_json = "1"
 # Time: jiff 1 (k8s-openapi 0.28 still pulls jiff 0.2 for its own types, so both are built).
 jiff = { version = "1", default-features = false, features = ["std"] }
 # Plumbing
 thiserror = "2"
-# AsyncBufRead for the log reader; already in the tree through lensai-kube.
+# AsyncBufRead for the log reader; already in the tree through kubecortex-kube.
 futures = "0.3"
-# YAML out of the pod YAML read; already in the tree through lensai-kube (same 0.9 line).
+# YAML out of the pod YAML read; already in the tree through kubecortex-kube (same 0.9 line).
 serde_yaml = "0.9"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util", "process"] }
-# Pseudo-terminal for the local terminal tab (lensai-api). Already in Cargo.lock through lensai-streams.
+# Pseudo-terminal for the local terminal tab (kubecortex-api). Already in Cargo.lock through kubecortex-streams.
 portable-pty = "0.9"
-# Line diff for Edit YAML; already in Cargo.lock through lensai-kube.
+# Line diff for Edit YAML; already in Cargo.lock through kubecortex-kube.
 similar = "3"
 anyhow = "1"
-# Kubeconfig YAML (lensai-api). Already in the tree through lensai-kube/kube; no new parser.
+# Kubeconfig YAML (kubecortex-api). Already in the tree through kubecortex-kube/kube; no new parser.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Log line filter (/regex/). Linear-time matching; already in the tree through tracing-subscriber.
 regex = "1"
-# Helm release Secrets are base64, then gzip, then JSON (lensai-api). Both are already in Cargo.lock
-# through lensai-kube (base64 0.22 is the version it uses).
+# Helm release Secrets are base64, then gzip, then JSON (kubecortex-api). Both are already in Cargo.lock
+# through kubecortex-kube (base64 0.22 is the version it uses).
 flate2 = "1"
 base64 = "0.23"
 # Tests
-# UI (lensai-app only, rule C1)
-# Held at 0.36: lensai-kube pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
-# needs smallvec 1.16. Lift when lensai-kube moves to kube 5 (docs/plans/imported-backend.md).
+# UI (kubecortex-app only, rule C1)
+# Held at 0.36: kubecortex-kube pins kube 4.0.0 -> serde-saphyr 0.0.27 -> smallvec <1.16, and egui 0.37
+# needs smallvec 1.16. Lift when kubecortex-kube moves to kube 5 (docs/plans/imported-backend.md).
 egui = "0.36"
 eframe = { version = "0.36", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"] }
 egui_kittest = "0.36"
@@ -88,7 +88,7 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 indexing_slicing = "deny"
-# Rule A8: no floats outside app layout (lensai-app allows it with a reason).
+# Rule A8: no floats outside app layout (kubecortex-app allows it with a reason).
 float_arithmetic = "deny"
 float_cmp = "deny"
 cast_precision_loss = "deny"

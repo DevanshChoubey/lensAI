@@ -6,7 +6,7 @@ kind: CustomResourceDefinition
 metadata:
   name: gatewayclasses.gateway.networking.k8s.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: gateway.networking.k8s.io
   scope: Cluster
@@ -23,7 +23,7 @@ kind: CustomResourceDefinition
 metadata:
   name: gateways.gateway.networking.k8s.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: gateway.networking.k8s.io
   scope: Namespaced
@@ -40,7 +40,7 @@ kind: CustomResourceDefinition
 metadata:
   name: httproutes.gateway.networking.k8s.io
   annotations:
-    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the lensAI e2e suite"
+    api-approved.kubernetes.io: "unapproved, hand-written minimal CRD for the KubeCortex AI e2e suite"
 spec:
   group: gateway.networking.k8s.io
   scope: Namespaced

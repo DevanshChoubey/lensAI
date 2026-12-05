@@ -1,7 +1,7 @@
-use lensai_api::Confirmation;
-use lensai_core::{KindList, ObjectRef, QueryErrorKind, QueryResult, ResourceKind};
-use lensai_e2e::scenario::{CANARIES, CONFIG_MAP, PAYMENTS, SECRET};
-use lensai_e2e::{Harness, await_ticket, text_of, watch_rows};
+use kubecortex_api::Confirmation;
+use kubecortex_core::{KindList, ObjectRef, QueryErrorKind, QueryResult, ResourceKind};
+use kubecortex_e2e::scenario::{CANARIES, CONFIG_MAP, PAYMENTS, SECRET};
+use kubecortex_e2e::{Harness, await_ticket, text_of, watch_rows};
 
 fn secret_ref(h: &Harness, name: &str) -> ObjectRef {
     ObjectRef {
@@ -134,7 +134,7 @@ fn a_reveal_prepared_before_the_secret_changed_is_a_conflict_not_the_newer_value
     assert!(
         touched.status.success(),
         "{}",
-        lensai_e2e::text_of(&touched)
+        kubecortex_e2e::text_of(&touched)
     );
     match await_ticket(h.api.reveal(plan, Confirmation::default())) {
         Err(error) => assert_eq!(error.kind, QueryErrorKind::Conflict, "{error:?}"),

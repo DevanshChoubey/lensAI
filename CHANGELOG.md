@@ -1,10 +1,33 @@
 # Changelog
 
-All notable changes to lensAI are recorded here. The format follows
+All notable changes to KubeCortex AI (lensAI before 2026-12-06) are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries are grouped by area, not by the internal
 wave plans in `docs/plans/`.
 
 ## [Unreleased]
+
+- **lensAI is now KubeCortex AI.** The app, window titles, About, Settings, installers and docs say
+  KubeCortex AI. The technical name is `kubecortex`: the program is `kubecortex`, the MCP bridge is
+  `kubecortex-mcp-bridge`, the crates are `kubecortex-*`, the app id and desktop file are `kubecortex`, the
+  MCP socket is `<runtime dir>/kubecortex/mcp.sock`, and environment variables are `KUBECORTEX_*`.
+- **Nothing is lost on the first launch after the update.** When `<config>/kubecortex`,
+  `<config>/app.kubecortex.desktop` or `<cache>/kubecortex` does not exist and the lensAI one
+  (`lensai`, `app.lensai.desktop`) does, everything in it is copied across: `settings.toml` with its
+  protected contexts and AI CLI tools, `settings.json`, pasted kubeconfigs, assistant skills, the Argo CD
+  cache and anything else there. The old
+  directory is left in place. A copy that fails reads the old settings in place, so no production flag
+  is dropped. The assistant's API key is read from the old `lensai` keychain item and copied to the new
+  one. `LENSAI_*` environment variables are still read when the `KUBECORTEX_*` one is unset, terminal
+  tabs export both `KUBECORTEX_CONTEXT` and `LENSAI_CONTEXT`, contexts added through the OIDC form
+  under lensAI keep their managed sign-in, and node-shell pods left by lensAI are still found.
+- **MCP client configs need one change.** A config that starts `lensai-mcp-bridge` with
+  `--socket <runtime dir>/lensai/mcp.sock` stops working. Copy the client config again from Settings >
+  AI tools > MCP server, or change `lensai-mcp-bridge` to `kubecortex-mcp-bridge` and `/lensai/mcp.sock`
+  to `/kubecortex/mcp.sock`.
+- **Kept under the old name on purpose:** the extension manifest field `lensaiApiVersion`, the
+  `.lensai-extension` package format, the `org.lensai.*` extension IDs and the signed catalog, the
+  `lensai.*` keys in `settings.json`, and the field manager `lensai` on objects the app applies, so
+  existing extensions, signatures, settings and server-side-apply ownership keep working.
 
 - **MCP server settings:** Settings > AI tools > MCP server starts and stops the server (off until you start it,
   on a local socket only), lists the clients with each token shown once and then masked, rotates a token, picks

@@ -3,7 +3,7 @@
 Done when:
 
 - **Assistant panel:** `Ctrl+I`, the rail item, or Ask why opens it. It answers from reads made
-  through the same `lensai-api` calls the screens use. Every claim carries a source chip: the object
+  through the same `kubecortex-api` calls the screens use. Every claim carries a source chip: the object
   (a link) and the freshness of what was read (live, snapshot time, stale since). A claim with no
   valid source is drawn as "Not established", never as fact. An answer built on stale data gets an
   engine-written banner.
@@ -38,28 +38,28 @@ Dependencies and what is not available (checked against `Cargo.lock` 2026-11-29)
 - **Keychain: no crate in the lock.** `keyring` 4.2.0 (MIT OR Apache-2.0) with `keyring-core` 1.0.1,
   `apple-native-keyring-store` 1.0.2, `windows-native-keyring-store` 1.1.0 and
   `zbus-secret-service-keyring-store` 1.0.1 are in the local registry cache, not the lock. Owner decision O2.
-- **`lensai-llm` and `lensai-agent` are not in the lock** (lensai-api uses only registry and kube).
+- **`kubecortex-llm` and `kubecortex-agent` are not in the lock** (kubecortex-api uses only registry and kube).
   Adding them touches `Cargo.lock` only: their dependencies `reqwest` 0.13.5, `async-trait`, `thiserror` 1.0.69,
-  `uuid` 1.29.3 and `log` are already locked (reqwest through `lensai-registry`). `lensai-api` also names
+  `uuid` 1.29.3 and `log` are already locked (reqwest through `kubecortex-registry`). `kubecortex-api` also names
   `reqwest`, `async-trait` and `serde_json` directly. Owner decision O4; feature unification of reqwest
   (`json`, `stream`, `rustls-no-provider`, which needs a crypto provider installed) is unverified.
 - **No settings parser** is a direct dependency. In the lock: `toml_edit` (comment- and key-preserving),
-  `dirs` (via upstream), `serde_json`. Plan: `toml_edit` for `settings.toml`, `dirs` in `lensai-app` only.
+  `dirs` (via upstream), `serde_json`. Plan: `toml_edit` for `settings.toml`, `dirs` in `kubecortex-app` only.
 - **No passphrase KDF or OS sign-in crate** (`argon2`, `pbkdf2` are cache-only; `unsafe` is forbidden, B1).
 
 ## What upstream does (rev e46211d0, read 2026-11-29) and where we differ
 
-- `lensai-llm`: `Provider` and `ToolInvoker` (async traits), four `ProviderKind`s (Anthropic, OpenAI, Gemini,
+- `kubecortex-llm`: `Provider` and `ToolInvoker` (async traits), four `ProviderKind`s (Anthropic, OpenAI, Gemini,
   OpenAI-compatible with a user base URL), pure request builders and SSE parsers (`pub`), `HttpProvider`,
   and `agent_loop::run` (streams a turn, runs tool calls, feeds results back; caps a tool result at 16 KiB;
-  24 rounds; discards a turn cut off mid-tool-call). `lensai-agent` supplies `AgentEvent` and the system prompt.
+  24 rounds; discards a turn cut off mid-tool-call). `kubecortex-agent` supplies `AgentEvent` and the system prompt.
 - **Not usable as is:** `HttpProvider` hard-codes upstream's MCP-oriented system prompt (it says changes "will
   prompt for confirmation", false for us); `ProviderConfig` derives `Debug` and `Clone` over a plain `String`
   key (D7); `LlmError` is `Api(String)`, so a rejected key, a rate limit and an unreachable host are one string
   (A1); reqwest error text can carry the URL. Its loop has no consent step: consent lives on the MCP side.
 - **What we use:** the pure builders, `Stream` parsers, `SseDecoder`, `auth_headers`, `Turn`/`ToolDef` types and
   `agent_loop::run`. We write our own `Provider` impl (transport, our system prompt, typed errors, key type) and our
-  own `ToolInvoker` over `lensai-api` reads. Typed errors cannot pass through `LlmError`, so our provider records
+  own `ToolInvoker` over `kubecortex-api` reads. Typed errors cannot pass through `LlmError`, so our provider records
   the typed error in a per-turn slot the session reads after `run` returns. Twin seam: `sre-agent.md` plans the same
   loop, `Provider` and `ToolInvoker`.
 - **Tool surface:** `CORE_SRE_TOOLS` (43) holds four writes (`k8s.rolloutRestart`, `k8s.scale`, `k8s.deletePod`,
@@ -67,15 +67,15 @@ Dependencies and what is not available (checked against `Cargo.lock` 2026-11-29)
   capabilities: 108 read-only, 39 not; 46 stop for upstream consent (the 39 plus seven reads: `k8s.getSecret`,
   `k8s.diffSecret`, `k8s.nodeJournalLogs`, `k8s.nodeRuntimeDiagnostics`, `k8s.nodeServiceStatus`,
   `k8s.podConnections`, `k8s.topologyProbe`). **We use none of upstream's tool names.** Our tool set (below) is our
-  own enum over `lensai-api` reads; `capabilities()` feeds only Settings > Agent access.
+  own enum over `kubecortex-api` reads; `capabilities()` feeds only Settings > Agent access.
 - upstream keeps LLM keys in its desktop app (`keyring`), not in a library crate we could use.
 
-## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
+## Step 0: interfaces (kubecortex-core, kubecortex-api, and the kubecortex-app wiring)
 
 Step 0 cannot start until O2 and O4 are answered (each has a stated fallback). It implements every flow
 below against `FixtureBackend` and `FixtureProvider`; tasks A7 and B7 fill in the real halves.
 
-### Types (lensai-core, closed enums, A3)
+### Types (kubecortex-core, closed enums, A3)
 
 - `SourceId(u32)`, `Source { id, kind: SourceKind, target: ObjectRef, freshness: Freshness, scope: ResultScope,
   read_at }`. `SourceKind { Pods, Workload, Node, Events, Logs, HelmRelease, HelmChanges, NetworkPolicies,
@@ -94,15 +94,15 @@ below against `FixtureBackend` and `FixtureProvider`; tasks A7 and B7 fill in th
 - `AssistantError { NoProvider, KeyRejected { status }, Unreachable { host, after }, RateLimited { retry_after:
   Option<Duration> }, ProviderFailed { status, message (cut to 500 B, shown once, never logged) }, CutOff,
   RoundLimit, Locked, Cancelled }`. No `Other(String)` (A3).
-- Settings: `lensai_core::settings::{Theme, TextSize, Density, WatchReconnect, LockAfter { Never, Min15, Hour1 },
+- Settings: `kubecortex_core::settings::{Theme, TextSize, Density, WatchReconnect, LockAfter { Never, Min15, Hour1 },
   LogsToModel { Off, Tail200Masked }, ProviderKind, RevealMode { OneKey }}`, `SettingsIssue { UnknownValue { key,
   value }, Unreadable { reason } }`.
 
-### The session (lensai-api `assistant`)
+### The session (kubecortex-api `assistant`)
 
 - `Api::assistant_status() -> AssistantStatus`: no network, no keychain prompt beyond reading presence.
 - `Api::assistant_send(conversation: Option<ConversationId>, context: ContextId, input: AssistantInput) ->
-  TurnTicket`, `AssistantInput { Message(String), AskWhy(ObjectRef) }`. For `AskWhy`, lensai-api builds the
+  TurnTicket`, `AssistantInput { Message(String), AskWhy(ObjectRef) }`. For `AskWhy`, kubecortex-api builds the
   question text from the object (engine words), so the button needs no typing. `TurnTicket::poll() -> TurnPoll {
   Reading(Vec<ReadStep { what, state: Running | Done(Source) | Failed }>), Done(Answer, Vec<Proposal>),
   Failed(AssistantError) }` and `cancel()`. No token streaming this wave (the answer appears whole, so citation
@@ -141,39 +141,39 @@ below against `FixtureBackend` and `FixtureProvider`; tasks A7 and B7 fill in th
   401 and 403 `KeyRejected`; 429 `RateLimited` with `Retry-After`; connect error or timeout `Unreachable`; a stream
   ending without a terminal item `ProviderFailed`; `MaxTokens` `CutOff`.
 
-### Settings (lensai-api `settings`, one store)
+### Settings (kubecortex-api `settings`, one store)
 
-`SettingsStore::open(dir: &Path)` (the path is passed in by `lensai-app`, which asks `dirs`; C6). `settings.toml`, read
+`SettingsStore::open(dir: &Path)` (the path is passed in by `kubecortex-app`, which asks `dirs`; C6). `settings.toml`, read
 and written with `toml_edit`: unknown keys and comments stay, writes are atomic (temp file, rename, 0600), an
 unparseable value is a `SettingsIssue` shown on the pane and the default is used; the file is not rewritten
 over it. The API key is never in this file.
 
 | Pane | Wave 7 | Owner (type, behaviour) | File key |
 |---|---|---|---|
-| Appearance: theme, text size, density | built | `lensai-app` (theme.rs) | `appearance.theme`, `.text_size`, `.density` |
-| Clusters: protected contexts | built (replaces `App::with_protected`) | `lensai-api` `ContextGate` | `clusters.protected = [names]` |
-| Clusters: watch reconnect | built if the upstream watcher takes the delay, else disabled with the reason | `lensai-api` backend | `clusters.watch_reconnect` |
-| Assistant | built (key in keychain) | `lensai-api::assistant` | `assistant.provider`, `.endpoint`, `.model`, `.logs` |
-| Agent access | built, read only | `lensai_api::capabilities()` | none |
-| Security: lock, lock after idle | built (O1) | `lensai-api` lock, `lensai-app` idle timer | `security.lock_after` |
+| Appearance: theme, text size, density | built | `kubecortex-app` (theme.rs) | `appearance.theme`, `.text_size`, `.density` |
+| Clusters: protected contexts | built (replaces `App::with_protected`) | `kubecortex-api` `ContextGate` | `clusters.protected = [names]` |
+| Clusters: watch reconnect | built if the upstream watcher takes the delay, else disabled with the reason | `kubecortex-api` backend | `clusters.watch_reconnect` |
+| Assistant | built (key in keychain) | `kubecortex-api::assistant` | `assistant.provider`, `.endpoint`, `.model`, `.logs` |
+| Agent access | built, read only | `kubecortex_api::capabilities()` | none |
+| Security: lock, lock after idle | built (O1) | `kubecortex-api` lock, `kubecortex-app` idle timer | `security.lock_after` |
 | Security: reveal all keys | drawn disabled: one confirmation would reveal many values | | none |
 | MCP server, Workspaces, Collections, Audit, Backup | drawn disabled, "It is built in a later wave." | | none |
 | Updates | Off only; Weekly disabled (D6: no network by default) | | none |
 
-### Lock (lensai-api `lock`, lensai-app overlay)
+### Lock (kubecortex-api `lock`, kubecortex-app overlay)
 
 - What it is: the window's contents hidden until system sign-in. **Not a security boundary** against someone with
   your account: watches, port forwards and terminals keep running, kubeconfig files stay readable, and the screen
   says so. On lock: `Api::lock()` bumps every context epoch (pending confirmations die, A5), sets the flag the gate
   checks first (`gate_refusal` returns "locked"; `assistant_send` returns `Locked`), cancels running assistant turns,
-  and `lensai-app` drops revealed values, Edit YAML buffers and hides terminal text. The typed-name rule is unchanged.
+  and `kubecortex-app` drops revealed values, Edit YAML buffers and hides terminal text. The typed-name rule is unchanged.
 - Unlock: `Api::unlock(SignInProof)`, where the proof comes only from `Authenticator::sign_in()`. Seam with two
   impls from day one: `FixtureAuthenticator` (scripted: ok, cancelled, failed, unavailable) and the platform one (O1).
   `LockState { Unlocked, Locked { why: Idle | Manual, at }, SignInFailed, SignInCancelled }`; `Unavailable` disables
   Lock now and the idle setting with the mock's reason.
-- Idle: `lensai-app` tracks the last keyboard or pointer input with the injected `Clock`; streams do not count.
+- Idle: `kubecortex-app` tracks the last keyboard or pointer input with the injected `Clock`; streams do not count.
 
-### lensai-app wiring and fixtures
+### kubecortex-app wiring and fixtures
 
 - Step 0 wires: `Ctrl+I`, `Ctrl+L`, rail item, palette ("Ask the assistant", "Lock"), keymap, the Ask why button (pod
   crash notice) to `AskWhy`, Settings shell with its panes (placeholders), lock overlay placeholder, idle timer.
@@ -197,12 +197,12 @@ changes what a later task sees has a row in `docs/interface-requests.md`.
 
 **Owner decisions** are as in `docs/plans/decisions.md`: O1(c) the lock ships disabled with the
 "No system sign-in is available" state and keeps its interfaces; O2 keyring 4.2.0, no session-only
-key; O4 lensai-llm and lensai-agent at rev e46211d0, used from `lensai-api` only; O5 pod logs go to
+key; O4 kubecortex-llm and kubecortex-agent at rev e46211d0, used from `kubecortex-api` only; O5 pod logs go to
 the model as the masked last 200 lines by default and are off on protected contexts unless turned
 on there; O6 conversations in memory only; O7 `settings.toml` through `toml_edit`; O8 the closed
 list of proposal kinds, no token streaming.
 
-**lensai-core** (`assistant.rs`, `settings.rs`, `lock.rs`)
+**kubecortex-core** (`assistant.rs`, `settings.rs`, `lock.rs`)
 
 - Types frozen as the plan listed them, with these differences: `Answer.oldest` is an `Option`
   and `Answer.cut_off` was added (a cut-off answer is a `Done` with a flag, not an error);
@@ -211,7 +211,7 @@ list of proposal kinds, no token streaming.
   Failed` carries a reason; `AssistantError::WrongContext` was added.
 - There is no `SessionOnly` key state (O2).
 
-**lensai-api**
+**kubecortex-api**
 
 - New: `Api::{with_settings, with_authenticator, with_assistant, with_key_vault, settings_store,
   assistant_status, keychain_state, check_keychain, save_key, remove_key, assistant_send,
@@ -227,7 +227,7 @@ list of proposal kinds, no token streaming.
 - `SettingsStore::open(&Path)` takes the settings FILE path (the plan said a directory). It never
   fails, keeps unknown keys and comments, and writes atomically. An unknown value is a
   `SettingsIssue` and the default is used.
-- The fixture engine is a small driver over lensai-llm's `Provider` (not `agent_loop`) so the
+- The fixture engine is a small driver over kubecortex-llm's `Provider` (not `agent_loop`) so the
   provider call count is meaningful, and it reads from a hand table (not `FixtureBackend`). The
   answer fixture reads pod logs. `ReadTool` names are not upstream's tool names. Proposals are
   registered by a `propose_change` pseudo-tool. `review_proposal` takes the current context.
@@ -235,7 +235,7 @@ list of proposal kinds, no token streaming.
   (`prepare_from`, `prepare_helm_from`).
 - Not built in step 0: `log_tail` and the canary data in `FixtureBackend` (rows below).
 
-**lensai-app**
+**kubecortex-app**
 
 - Assistant panel (placeholder, right panel 400 pt, pushes the screen aside in a child ui), the
   rail and tab-bar Assistant icons and the rail Settings icon are live (they were inert), Settings
@@ -257,7 +257,7 @@ list of proposal kinds, no token streaming.
   disabled. The row-level Ask why on Problems stays out.
 - The lock overlay differs from the mock's: no card, centred lines instead of a bulleted list.
 
-Renders: `cargo run -p lensai-app --all-features --example wave7` writes `target/screens/wave7-*.png`.
+Renders: `cargo run -p kubecortex-app --all-features --example wave7` writes `target/screens/wave7-*.png`.
 
 
 ### C7 and D7 as built (settings store, lock state machine)
@@ -286,7 +286,7 @@ Step 0 had most of both; this pass audited them against the plan and finished th
   (old and new typed values are equal), so the issue stays until the user picks another value.
 ### E7 as built (assistant panel)
 
-- Code: `lensai-app/src/screens/assistant/` (`mod`, `state`, `thread`, `answer`, `proposal`, `frame`, `composer`,
+- Code: `kubecortex-app/src/screens/assistant/` (`mod`, `state`, `thread`, `answer`, `proposal`, `frame`, `composer`,
   `words`, `rich`, `notice`, `preview`, `tests`), `confirm/origin.rs` (the "Proposed by the assistant" line and
   `Confirmations::request_review`). The panel is 390 px wide with the mock's 16 by 14 padding (`panel_frame`).
 - The thread is virtualised (`show_viewport`, cached row heights, invalidated on a width change; the conversation
@@ -310,21 +310,21 @@ always means the rule, and tasks are called "task D7".
 
 | Task | Owns | Needs |
 |---|---|---|
-| A7. Assistant engine: loop over `agent_loop::run`, `ReadTool` invoker, `view::render` and masking, `ReadLog` and citations, answer parsing, proposals and `review_proposal`, cancellation, `log_tail` on upstream | `lensai-api/src/assistant/` (not `provider/`), `lensai_backend/logs.rs` addition | step 0 |
-| B7. `HttpProvider` (own transport on lensai-llm's pure pieces), typed status mapping, `ApiKey`, keychain read and write, models list and test connection, records provider request/response fixtures | `lensai-api/src/assistant/provider/`, `key.rs` | step 0; O2, O4 |
-| C7. Settings store and types, `toml_edit` round trip, issues, protected contexts into the gate | `lensai-core/src/settings.rs`, `lensai-api/src/settings/` | step 0 |
-| D7. Lock state machine, gate integration, `Authenticator` seam with the fixture; the platform authenticator only after O1 | `lensai-api/src/lock/` | step 0; O1 for the platform half |
-| E7. Assistant panel: conversations, composer, Send and Stop, reading steps, source chips, banners, proposal card to the dialog, every mock state | `lensai-app/src/screens/assistant/`, the origin line in `confirm/` | step 0 |
-| F7. Settings screen: panes, disabled panes with the mock's text, Assistant pane (key field, Load models, Test connection), Security | `lensai-app/src/screens/settings/` | step 0, C7 types |
-| G7. Lock overlay (opaque, not dismissable), idle timer, Lock rows | `lensai-app/src/lock/` | step 0 |
-| H7. Adversarial suite, written from step 0 by a different agent than A7: canary scan, D6 no-contact test, cannot-confirm test, injection script | `lensai-api/tests/assistant_*.rs`, `lensai-app` D6 test | step 0, then A7 |
+| A7. Assistant engine: loop over `agent_loop::run`, `ReadTool` invoker, `view::render` and masking, `ReadLog` and citations, answer parsing, proposals and `review_proposal`, cancellation, `log_tail` on upstream | `kubecortex-api/src/assistant/` (not `provider/`), `kubecortex_backend/logs.rs` addition | step 0 |
+| B7. `HttpProvider` (own transport on kubecortex-llm's pure pieces), typed status mapping, `ApiKey`, keychain read and write, models list and test connection, records provider request/response fixtures | `kubecortex-api/src/assistant/provider/`, `key.rs` | step 0; O2, O4 |
+| C7. Settings store and types, `toml_edit` round trip, issues, protected contexts into the gate | `kubecortex-core/src/settings.rs`, `kubecortex-api/src/settings/` | step 0 |
+| D7. Lock state machine, gate integration, `Authenticator` seam with the fixture; the platform authenticator only after O1 | `kubecortex-api/src/lock/` | step 0; O1 for the platform half |
+| E7. Assistant panel: conversations, composer, Send and Stop, reading steps, source chips, banners, proposal card to the dialog, every mock state | `kubecortex-app/src/screens/assistant/`, the origin line in `confirm/` | step 0 |
+| F7. Settings screen: panes, disabled panes with the mock's text, Assistant pane (key field, Load models, Test connection), Security | `kubecortex-app/src/screens/settings/` | step 0, C7 types |
+| G7. Lock overlay (opaque, not dismissable), idle timer, Lock rows | `kubecortex-app/src/lock/` | step 0 |
+| H7. Adversarial suite, written from step 0 by a different agent than A7: canary scan, D6 no-contact test, cannot-confirm test, injection script | `kubecortex-api/tests/assistant_*.rs`, `kubecortex-app` D6 test | step 0, then A7 |
 
 A7, B7, C7, D7 and H7 start together; E7, F7 and G7 run on fixtures from step 0. H7 is red until A7 lands.
 Every UI task renders PNGs of each mock state of its screen and compares them with the mock before merge.
 
 ### B7 as built (HTTP provider and key)
 
-- `assistant/provider/`: `HttpProvider` (lensai-llm's `Provider`, reqwest transport, upstream's pure builders,
+- `assistant/provider/`: `HttpProvider` (kubecortex-llm's `Provider`, reqwest transport, upstream's pure builders,
   `SseDecoder` and stream parsers), `ProviderConfig` (holds no key; Debug hides the address), `ProviderBuildError`.
   `status.rs` is the pure status mapping; `models.rs` is our own models reader (upstream's returns an empty list
   for a wrong shape; ours is a typed error, sorted by id, no duplicates).
@@ -347,9 +347,9 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 - **Timeouts:** connect 10 s, read 60 s between pieces of an answer (a read timeout, not a total, so a long
   reply is not cut). Both are fields of `ProviderConfig`.
 - **Tests:** `provider/tests.rs` against a raw tokio loopback server (`test_server.rs`); bodies under
-  `crates/lensai-api/testdata/provider/` are hand-written from the shapes upstream's parsers read (`pending`
+  `crates/kubecortex-api/testdata/provider/` are hand-written from the shapes upstream's parsers read (`pending`
   against the vendors). Not tested: the real keychain (rule E4), a missing crypto provider (process-wide state).
-- **lensai-app must** install a rustls crypto provider (ring) at start: reqwest's `rustls-no-provider` panics
+- **kubecortex-app must** install a rustls crypto provider (ring) at start: reqwest's `rustls-no-provider` panics
   inside `Client::build` without one, so `HttpProvider::new` returns `NoCryptoProvider` instead.
 
 ### X1 close-out fixes as built (wave7c/x1-api-fixes)
@@ -374,8 +374,8 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
   before a turn by `AssistantStatus::NotConfigured { missing: KeychainUnavailable }`, and save/remove failures
   are the typed `KeyError`. The one leftover path is a keychain read that fails during a turn, which maps to
   `ProviderFailed { status: None }` with a fixed sentence and the system's reason. A new closed variant would
-  stop `lensai-app`'s exhaustive match in `screens/assistant/words.rs` compiling, and this task may not edit
-  lensai-app. Follow-up for the lensai-app owner: add `KeychainUnreadable { reason }` with its words and the
+  stop `kubecortex-app`'s exhaustive match in `screens/assistant/words.rs` compiling, and this task may not edit
+  kubecortex-app. Follow-up for the kubecortex-app owner: add `KeychainUnreadable { reason }` with its words and the
   mock state together.
 - **tests_pins:** done. The four B7 provider files (`mod.rs`, `models.rs`, `status.rs`, `stream.rs`) are in
   `FILES`; both pins still pass (the provider files name no change call and no `.stream_turn(`/`.list_models(`
@@ -390,7 +390,7 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
   and close the panel and Settings, lock and unlock: zero provider calls. Press Send: at least one. Load models and
   Test connection each make exactly one call to the models endpoint and send no cluster data.
 - **Cannot confirm:** the injection script proposes a delete; the dialog shows the engine's dry run; nothing runs
-  until `Confirmation` is built in `lensai-app`; on a protected context the typed name is required; the review is
+  until `Confirmation` is built in `kubecortex-app`; on a protected context the typed name is required; the review is
   refused on a switched context, after lock, and when the object moved (A5).
 - **Citations:** a reply with an unknown source id becomes `Unsourced`; freshness on the chip equals the log's;
   `oldest` is the least fresh cited source; a stale source sets the banner even when the model's text omits it.
@@ -402,16 +402,16 @@ Every UI task renders PNGs of each mock state of its screen and compares them wi
 
 ## H7 pending A7
 
-H7 wrote the adversarial suite from the frozen step 0 (`crates/lensai-api/tests/assistant_*.rs` and
-`crates/lensai-app/src/app/tests_d6_assistant.rs`). Those tests are green against step 0. The tests
+H7 wrote the adversarial suite from the frozen step 0 (`crates/kubecortex-api/tests/assistant_*.rs` and
+`crates/kubecortex-app/src/app/tests_d6_assistant.rs`). Those tests are green against step 0. The tests
 below cannot be written green yet: the fixture assistant reads a hand table (not `FixtureBackend`),
 `log_tail` and masking are not built, and there is no public way to run a `ReadTool` or plug a
 scripted provider into `AssistantParts` (only `from_fixture` exists). H7 writes them after A7
-merges, in `crates/lensai-api/tests/assistant_*.rs` using `tests/assistant_common/` (the counting
+merges, in `crates/kubecortex-api/tests/assistant_*.rs` using `tests/assistant_common/` (the counting
 backend `Spy`, `Cluster { canaries }` and `canaries::ALL`). Expected values come from this plan and
 the rules, never from engine output (A6).
 
-Needs from A7 so these can be written without reaching into `lensai-api` internals: a public way to
+Needs from A7 so these can be written without reaching into `kubecortex-api` internals: a public way to
 build `AssistantParts` over a real `ReadSource` on a given `ClusterBackend`, with a scripted
 `Provider` that calls any `ReadTool` with chosen arguments (for example
 `AssistantParts::from_backend(backend, provider)`), or a documented equivalent. If A7 adds only a
@@ -507,13 +507,13 @@ a counting `Spy` backend over two contexts.
 - Items 1-9 and 12 are written: `assistant_reads.rs` (1, 2, 3, 6a, 9), `assistant_logs.rs` (4, 5, 7, 8
   and the ordering/Unsourced checks), `assistant_budget.rs` (budget, 16 KiB cap, round limit, item 12).
 - Item 10 is covered in-crate by B7. Item 13 is met: `Cluster::reads` scripts namespace rows.
-- Items 11 and 14 are in `crates/lensai-app/src/app/tests_h7_assistant.rs`. They use the fixture's
+- Items 11 and 14 are in `crates/kubecortex-app/src/app/tests_h7_assistant.rs`. They use the fixture's
   `AnswerAndProposal` script (a Helm rollback): the `Injection` script proposes deleting
   `payments-gateway-injected`, a pod the demo cluster lacks, so its review is refused.
-- Findings (failing on purpose, in the default run): `lensai-api/tests/assistant_found.rs` f1 and f1b
+- Findings (failing on purpose, in the default run): `kubecortex-api/tests/assistant_found.rs` f1 and f1b
   (a `"` or newline in the model's namespace forges or splits the read header), f2 (title is the
   model's words), f3 (a 100 000-char argument makes a read 100137 bytes, over the 16 KiB cap), f4
-  (a hostile namespace gives an Ok empty list, not a refusal); `lensai-app/.../tests_h7_found.rs`
+  (a hostile namespace gives an Ok empty list, not a refusal); `kubecortex-app/.../tests_h7_found.rs`
   (`App::on_locked` does not close the confirmation dialog).
 - Not writable: the Workload `host:port` canary (the fixture has no field to hold one) and a
   kubeconfig-token canary (the fake backend has no kubeconfig). The plan's `[sN]` and "tool budget
@@ -523,8 +523,8 @@ a counting `Spy` backend over two contexts.
 
 - **A1, A2:** distinct provider failures; every claim has a source with freshness; unsourced is shown as such.
 - **A3, A4, A5, A10:** closed enums; proposals only, the engine's dry run, bound to context and epoch, lock bumps epochs.
-- **C2, C3, C5:** only `lensai-api` uses upstream and `reqwest`; the seam is upstream's `Provider`, plus `Authenticator`
-  (a second seam with two impls from day one); citations, banners and tones are computed in `lensai-api`.
+- **C2, C3, C5:** only `kubecortex-api` uses upstream and `reqwest`; the seam is upstream's `Provider`, plus `Authenticator`
+  (a second seam with two impls from day one); citations, banners and tones are computed in `kubecortex-api`.
 - **D1, D4:** every provider call and read is a ticket and is cancellable. **D5:** logs are untrusted; parsers fuzzed
   where they take outside bytes (SSE framing is upstream's, tested there). **D6:** user action only. **D7, D8:** the
   redaction point, key type, no content in logs. **B3:** typed errors.
@@ -556,7 +556,7 @@ a counting `Spy` backend over two contexts.
 2. **O2, keychain:** add `keyring` 4.2.0 and its platform stores to the lock. If declined: local endpoints without a
    key only, plus O3.
 3. **O3, session-only key** when no keychain exists (touches D7 wording); default: not offered, state removed.
-4. **O4, upstream crates:** add `lensai-llm` and `lensai-agent` at the pinned rev. If declined, tasks A7 and B7 write the
+4. **O4, upstream crates:** add `kubecortex-llm` and `kubecortex-agent` at the pinned rev. If declined, tasks A7 and B7 write the
    request builders, parsers and loop themselves.
 5. **Pod logs to the model:** default masked tail of 200 lines (as in the mock) or off.
 6. **Conversations:** in memory only (plan) or persisted (D8 review needed).
@@ -587,7 +587,7 @@ a counting `Spy` backend over two contexts.
   `End`.
 - **Open reason words.** A failed read tells the model the failure kind and the object kind, never the
   server's message (D7).
-- **Pre-existing failure.** `lensai-app` `screens::logs::tests::paused_keeps_receiving_...` failed on the
+- **Pre-existing failure.** `kubecortex-app` `screens::logs::tests::paused_keeps_receiving_...` failed on the
   baseline run before any A7 change (timing under load); untouched.
 ### F7 and G7 notes (2026-11-29)
 
@@ -601,28 +601,28 @@ a counting `Spy` backend over two contexts.
 
 ## X2 close-out: app fixes (wave7c/x2-app-fixes)
 
-Status per item (tests in `lensai-app/src/app/tests_x2.rs` unless noted):
+Status per item (tests in `kubecortex-app/src/app/tests_x2.rs` unless noted):
 
 1. **Safe default vault: done.** `Services` moved to `app/services.rs`. `Services::default()` holds an
    in-memory vault that reports no keychain (`KeyVault::memory_unavailable`), so tests and examples never
    touch the real one; `Services::with_system_keychain()` is called by `main.rs` for a real run only. Test
    `default_services_never_hold_the_system_keychain` (derived: rule E4 and the close-out brief). Limit: a
    build with neither `cfg(test)` nor the `demo` feature cannot name a memory vault (it is fixtures-gated in
-   lensai-api), so there the default stays "no choice made" and the API falls back to its own default.
+   kubecortex-api), so there the default stays "no choice made" and the API falls back to its own default.
 2. **Text size and density applied: done.** Text size sets egui's zoom factor when the saved value changes
    (Small 0.92, Default 1, Large 1.15); density is read by every table through `table::row_height` (Compact
    38 px, Comfortable 46 px). The mock had both controls disabled with no values, so it was edited first:
    `html[data-text]` zoom rules, `html[data-density="comfortable"] .t td{padding:12px 10px}`, and live
    Appearance buttons. The settings test that asserted them disabled was replaced (the mock changed), the
    watch reconnect half kept. Ctrl+ and Ctrl- are egui's own zoom keys; they are not written back to the
-   setting (open). PNGs: `cargo run -p lensai-app --example appearance --offline`.
-3. **rustls ring provider: done.** `lensai_app::tls::install_crypto_provider()` is idempotent and is the
+   setting (open). PNGs: `cargo run -p kubecortex-app --example appearance --offline`.
+3. **rustls ring provider: done.** `kubecortex_app::tls::install_crypto_provider()` is idempotent and is the
    first call in `main`. Test `install_is_idempotent_and_leaves_a_default` (derived: rustls 0.23 docs).
 4. **Helm list order: mock differed, app did not.** The app shows the engine's order, (namespace, name) per
-   wave-6 and tested in lensai-api. The mock's `HELM` array was in another order; it is now sorted the same
+   wave-6 and tested in kubecortex-api. The mock's `HELM` array was in another order; it is now sorted the same
    way. Test `the_list_is_in_namespace_then_name_order_as_the_engine_returns_it`.
 5. **E7 open rows: none is display-only.** "Now" for the newest conversation, the failed-turn time and
-   retry-until, and dismissed-proposal memory need data lensai-api does not give; Source detail needs a new
+   retry-until, and dismissed-proposal memory need data kubecortex-api does not give; Source detail needs a new
    field; the counts are already drawn from list lengths. Nothing built; the requests in
    `docs/interface-requests.md` were made specific and marked.
 
@@ -631,7 +631,7 @@ Status per item (tests in `lensai-app/src/app/tests_x2.rs` unless noted):
 Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
 error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
 exec status channel after the connection is up, so the fallback wraps connect, first-output probe
-and status together (`lensai_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+and status together (`kubecortex_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
 (shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
 moves on only when the runtime's message is one of the two observed not-found forms for that very
 program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall
@@ -665,20 +665,20 @@ expand that pane; currently only double click works; the right pane should be ex
    - Pods hint bar has no "Esc Close" chip (the mock has); the expanded pod page still has its own
      crumb ("Back to Pods", which collapses) and title above the pane head, which the mock does not draw.
    - Pane-to-pane arrow moves on Pods re-ask the app, which ignores the pod already shown.
-4. **PNGs:** `cargo run -p lensai-app --example side_pane --offline` writes `target/screens/pane-*.png`
+4. **PNGs:** `cargo run -p kubecortex-app --example side_pane --offline` writes `target/screens/pane-*.png`
    (pods closed/open/expanded, light and dark; narrow; deployments open). Mock: screenshots of the matching `design/mock/index.html` states.
 
 ## U3 polish pass (wave7c/u3-polish)
 
 Owner report: the installed app on real EKS clusters (dark) "is not polished enough". Method: every
-main screen rendered by `cargo run -p lensai-app --example polish --offline` (dark and light, 1440x900
+main screen rendered by `cargo run -p kubecortex-app --example polish --offline` (dark and light, 1440x900
 and 900x700, into `target/polish/`), the mock shot headless at the same sizes with
 `#screen=..&theme=..&mockmin=1` (a hash flag added to hide the mock-states bar), compared by eye.
 The logs, terminals and shell examples add the states the sweep does not reach.
 
 | # | Difference | Status |
 |---|---|---|
-| 1 | Context ids are full ARNs: "AA" avatars, clipped rail captions, hex endpoint in the sidebar header, whole-ARN chip. | Fixed. `lensai_core::ContextDisplay` (EKS ARN, eksctl, GKE, AKS resource id, pass-through) gives name, region, initials and colour slot; the full id shows on hover, in the palette and the switcher. Eleven derived tests in `context_display.rs`. |
+| 1 | Context ids are full ARNs: "AA" avatars, clipped rail captions, hex endpoint in the sidebar header, whole-ARN chip. | Fixed. `kubecortex_core::ContextDisplay` (EKS ARN, eksctl, GKE, AKS resource id, pass-through) gives name, region, initials and colour slot; the full id shows on hover, in the palette and the switcher. Eleven derived tests in `context_display.rs`. |
 | 2 | Two contexts could land on the same colour. | Fixed. Eight slots, FNV-1a, linear probing among the listed contexts (`assign_color_slots`). The old colour test was replaced because it pinned the old four-colour table. |
 | 3 | A user alias should win over the derived name. | Not done: settings has no alias key. `ContextDisplay::of(id, Some(alias))` and `ContextInfo::display` take one, so wiring it is one call once the key exists. |
 | 4 | Confirm chip shows only the display name. | Left (short chip is the mock's; the full id is on its hover in the scope chip). |
@@ -700,7 +700,7 @@ The logs, terminals and shell examples add the states the sweep does not reach.
 Bug: Shell on a distroless pod ended with "Session ended ...: Internal error occurred: Internal
 error occurred: ... exec: "sh": executable file not found in $PATH". The failure arrives on the
 exec status channel after the connection is up, so the fallback wraps connect, first-output probe
-and status together (`lensai_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
+and status together (`kubecortex_backend/terminal_exec.rs`), driven by `terminal/shell.rs::first_shell`
 (shared with the fixture). `SHELLS` = `/bin/sh`, `/bin/bash`, `/busybox/sh`, `/bin/ash`; the walk
 moves on only when the runtime's message is one of the two observed not-found forms for that very
 program (`classify`). Silent for 3 s counts as running. Explicit commands (node shell) never fall
@@ -728,4 +728,4 @@ shells tried, Copy command (`kubectl debug ...`) and Open logs. Doubled prefixes
 5. **Known gaps.** egui's checkbox is drawn rounder than the mock's square box. At a pane dragged to
    80 % the list is about 230 pt wide, so the Delete selected button is clipped (the buttons sit on their
    own row under the filter once the list is narrower than 640 pt). No Memory/CPU columns (no data).
-   Gates: fmt ok, clippy ok, test 581 lensai-app (709 lensai-core etc. all pass), deny ok.
+   Gates: fmt ok, clippy ok, test 581 kubecortex-app (709 kubecortex-core etc. all pass), deny ok.

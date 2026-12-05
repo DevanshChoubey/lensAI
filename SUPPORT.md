@@ -1,6 +1,6 @@
 # Support
 
-lensAI is pre-1.0 and has no releases yet. It is maintained by a single maintainer, so replies can
+KubeCortex AI is pre-1.0 and has no releases yet. It is maintained by a single maintainer, so replies can
 take time. Read the [README](README.md) first: its status table says what is built, what is only an
 engine, and what is planned.
 
@@ -10,7 +10,7 @@ engine, and what is planned.
 | :--- | :--- |
 | Report a bug: a crash, a wrong or stale status, a screen that does not work, a build or install failure | [Open a bug report](https://github.com/DevanshChoubey/lensAI/issues/new?template=bug.yml) |
 | Ask for a feature or a change of behaviour | [Open a feature request](https://github.com/DevanshChoubey/lensAI/issues/new?template=feature.yml) |
-| Ask a question about using lensAI | Open a feature request and start the title with "Question:". Discussions are not enabled on this repository |
+| Ask a question about using KubeCortex AI | Open a feature request and start the title with "Question:". Discussions are not enabled on this repository |
 | Report a security vulnerability | Use private vulnerability reporting, as described in [SECURITY.md](SECURITY.md). Do not open a public issue |
 | Contribute a change | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
@@ -19,7 +19,7 @@ someone may have reported the same thing.
 
 ## What to include
 
-- The lensAI version or commit, your platform (for example Ubuntu 26.04 x86_64, macOS 16 arm64 or
+- The KubeCortex AI version or commit, your platform (for example Ubuntu 26.04 x86_64, macOS 16 arm64 or
   Windows 11), and the Kubernetes distribution and version of the cluster.
 - The steps you took, from opening a context, and what you expected.
 - The error text or log, with anything private removed.

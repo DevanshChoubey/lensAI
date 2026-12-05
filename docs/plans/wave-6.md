@@ -1,6 +1,6 @@
 # Wave 6: Helm releases, topology
 
-lensAI (formerly lens-oss). Names below are the current ones.
+KubeCortex AI (formerly lens-oss). Names below are the current ones.
 
 Done when:
 
@@ -25,9 +25,9 @@ draws both buttons disabled with the mock's hover text ("It is built in a later 
 leaves Install enabled only so its end-state dialog can be previewed), and no code path calls
 `install_args` or `upgrade_args`.
 
-Dependencies: no new download. In `Cargo.lock` already: `serde_yaml` 0.9 (a `lensai-api`
+Dependencies: no new download. In `Cargo.lock` already: `serde_yaml` 0.9 (a `kubecortex-api`
 dependency), `flate2` 1.1.11, `base64` 0.22.1 and 0.23.1 (via upstream), `similar` 2.7.0 (Wave 5
-adds it to `lensai-api`; if Wave 6 lands first, task H1 adds it). `lensai-api` gains `flate2` and
+adds it to `kubecortex-api`; if Wave 6 lands first, task H1 adds it). `kubecortex-api` gains `flate2` and
 `base64` (0.22, the version upstream uses) as direct dependencies so it can decode release Secrets
 with a size bound (below). Not in the lock and not added: `petgraph`; the layout is hand-written.
 
@@ -42,22 +42,22 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
   size bound, and the Secrets are untrusted input (D5); the detail struct carries values and
   derives `Debug` and `Serialize` (D7); status is a `String` (A3); errors are `String`, so
   Forbidden cannot be told from a connection failure (A1). The existing Secrets list returns
-  `SecretRow` (metadata only), so it cannot serve this: `lensai-api` builds a
-  `kube::Api<Secret>` (re-exported as `lensai_kube::kube`, as `drain.rs` does) from the
+  `SecretRow` (metadata only), so it cannot serve this: `kubecortex-api` builds a
+  `kube::Api<Secret>` (re-exported as `kubecortex_kube::kube`, as `drain.rs` does) from the
   context's client and lists with the label selector `owner=helm`, which returns the raw `data`.
 - `rollback_args` is `rollback NAME REV --namespace NS` and `uninstall_args` is `uninstall NAME
   --namespace NS` (read 2026-11-29): no wait flag, no `--keep-history`. So Helm's defaults apply:
   rollback returns when objects are submitted (Helm's `--wait` is off by default) and uninstall
-  removes the stored history, which is what the mock copy says. They have no dry-run flag. `lensai-api` appends it before
+  removes the stored history, which is what the mock copy says. They have no dry-run flag. `kubecortex-api` appends it before
   `run_helm` (below). The arg builders do not guard against a name starting with `-`; only the
-  capability wrappers do. `lensai-api` checks release name and namespace itself (a name must be a
+  capability wrappers do. `kubecortex-api` checks release name and namespace itself (a name must be a
   DNS-1123 label or subdomain, so never flag-like).
 - The only upstream items used: `helm_binary`, `version_args`, `rollback_args`, `uninstall_args`,
   `run_helm`, `run_helm_local`.
 
-## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
+## Step 0: interfaces (kubecortex-core, kubecortex-api, and the kubecortex-app wiring)
 
-### Types (lensai-core, closed enums, A3)
+### Types (kubecortex-core, closed enums, A3)
 
 - `ReleaseStatus { Unknown, Deployed, Uninstalled, Superseded, Failed, Uninstalling,
   PendingInstall, PendingUpgrade, PendingRollback, Other(String) }` (Helm's strings;
@@ -77,7 +77,7 @@ with a size bound (below). Not in the lock and not added: `petgraph`; the layout
   `ObjectChange { kind: String, namespace, name, change: Added | Removed | Changed | Unchanged,
   body: ChangeBody }`, `ChangeBody { Lines(Vec<DiffLine>), SecretKeys { added, removed, changed:
   Vec<String> }, None }`. `DiffLine { kind: Same | Added | Removed | Redacted, text }`.
-- `HelmBlock { Pending(ReleaseStatus), NoHelm { install_hint }, NoEarlierRevision }`: why write actions are off. The reason string is built in lensai-api (A1:
+- `HelmBlock { Pending(ReleaseStatus), NoHelm { install_hint }, NoEarlierRevision }`: why write actions are off. The reason string is built in kubecortex-api (A1:
   `Unsupported { reason }`), so the screen never composes it.
 - `HelmOp { Rollback { to: i64 }, Uninstall }`.
 - `HelmPlan { release: ReleaseRef, op, bound_revision: i64, dry_run: DryRun (reused),
@@ -170,7 +170,7 @@ revision N", so another actor completing a whole upgrade or rollback inside that
 rollback apply on top of revision N+1: the content is still revision `to`, which the user saw,
 but the effect line ("from 15") would be wrong; an uninstall would remove N+1. We accept it
 because: the window is tiny; the other actor must finish an operation in it; the in-app lock
-removes lensAI's own overlaps; and step 4 reports a mismatch as `Failed` with the release read
+removes KubeCortex AI's own overlaps; and step 4 reports a mismatch as `Failed` with the release read
 again, never as success. It cannot be undone after the fact. Whether Helm itself refuses
 concurrent operations on a pending release is not verified and is not relied on (rollback is
 the usual remedy for a stuck release, so it may well allow it). A closing option is an upstream
@@ -180,13 +180,13 @@ Helm flag; not planned.
 
 - `pending-install`, `pending-upgrade`, `pending-rollback` and `uninstalling`: Upgrade, Roll back
   and Uninstall disabled with the reason from `HelmBlock::Pending`; the screen shows the notice
-  from the mock and points at the revision Secret; lensAI never edits it.
+  from the mock and points at the revision Secret; KubeCortex AI never edits it.
 - No helm on PATH: reads work; Roll back, Uninstall, Upgrade disabled with the install hint and
   a Check again button (re-runs `helm_info`); Tools > Toolbox shows the same state.
 - An unreadable revision: its History row says so and cannot be a rollback target; an unreadable
   latest revision lists the release from its Secret name with status "Could not be read".
 
-### Values and Secrets: what never leaves lensai-api (D7, D8)
+### Values and Secrets: what never leaves kubecortex-api (D7, D8)
 
 - The default read path never materialises values: release JSON is deserialised into a struct
   that omits `config` and `chart.values` (serde skips them unread). The decompressed buffer is
@@ -217,7 +217,7 @@ Helm flag; not planned.
   Upstream' 600 s timeout stays: after it, the outcome is `Failed` with the release read again.
   The dry run and every read are cancellable.
 
-### Topology (lensai-api, pure; the painter draws it)
+### Topology (kubecortex-api, pure; the painter draws it)
 
 - `ClusterBackend::watch_topology_inputs(ctx, scope, sink)` merges raw watches of Services,
   Ingresses, Deployments, StatefulSets, DaemonSets and EndpointSlices exactly as Roles are merged
@@ -252,7 +252,7 @@ Helm flag; not planned.
   missing: Vec<MissingKind { kind, why: QueryErrorKind }> }` and
   `layout(&TopologyGraph) -> TopologyLayout { layers: u16, rows: u16, placed: Vec<(NodeId,
   layer: u16, row: u16)>, reversed_edges }`. **Integers only** (A8): the screen multiplies
-  layer and row by node size and gap in `lensai-app`, where floats are allowed.
+  layer and row by node size and gap in `kubecortex-app`, where floats are allowed.
 - Layout, deterministic (A7), no recursion (D5): sort nodes by (kind rank, namespace, name);
   break cycles with an iterative DFS in that order, reversing back edges (drawn like any edge);
   layer by longest path (Kahn, queue in sort order); order within a layer by four
@@ -268,7 +268,7 @@ Helm flag; not planned.
   would sit with the notice naming it (mock "partial"). If every workload kind is forbidden, the
   screen must not say "no workloads"; it shows the page-level "no access" panel instead (mock "workloads forbidden").
 
-### lensai-app wiring (step 0 does it; the screen tasks only build screens)
+### kubecortex-app wiring (step 0 does it; the screen tasks only build screens)
 
 - `H` opens Helm releases and `T` Topology (keymap, palette, sidebar entries, enabled in the
   sidebar; the Wave 4 shell test that lists them as disabled moves them to enabled, reason
@@ -298,10 +298,10 @@ Helm flag; not planned.
 
 | Task | Owns | Needs |
 |---|---|---|
-| H1. upstream: list and detail from Secrets (bounded decode, unreadable accounting, per-namespace fallback), diff and redaction, `helm_info`, dry run and run with Helm 3 and 4 flags, outcome verification; first records real `helm rollback --dry-run` and `uninstall --dry-run` output from both majors as fixtures | `lensai-api/src/lensai_backend/helm/`, `lensai-api/src/api/helm.rs` | step 0 |
-| H2. Helm screen: list, detail tabs, values reveal, rollback and uninstall dialogs, every state in the mock | `lensai-app/src/screens/helm/`, the helm view in `confirm/` | step 0 |
-| H3. Topology engine: inputs merge, edge parsing, tones, cap, layout | `lensai-api/src/topology/` (pure, tested without a cluster), `lensai_backend/topology.rs` for the watches | step 0 |
-| H4. Topology screen: painter drawing from `TopologyLayout`, selection and side panel, states | `lensai-app/src/screens/topology/` | step 0 (fixtures), H3 for real data |
+| H1. upstream: list and detail from Secrets (bounded decode, unreadable accounting, per-namespace fallback), diff and redaction, `helm_info`, dry run and run with Helm 3 and 4 flags, outcome verification; first records real `helm rollback --dry-run` and `uninstall --dry-run` output from both majors as fixtures | `kubecortex-api/src/kubecortex_backend/helm/`, `kubecortex-api/src/api/helm.rs` | step 0 |
+| H2. Helm screen: list, detail tabs, values reveal, rollback and uninstall dialogs, every state in the mock | `kubecortex-app/src/screens/helm/`, the helm view in `confirm/` | step 0 |
+| H3. Topology engine: inputs merge, edge parsing, tones, cap, layout | `kubecortex-api/src/topology/` (pure, tested without a cluster), `kubecortex_backend/topology.rs` for the watches | step 0 |
+| H4. Topology screen: painter drawing from `TopologyLayout`, selection and side panel, states | `kubecortex-app/src/screens/topology/` | step 0 (fixtures), H3 for real data |
 
 H1, H2 and H3 run in parallel after step 0; H4 runs on fixtures from step 0 and switches to H3's data
 when it lands. Every UI task renders PNGs of each mock state and compares them with the mock
@@ -333,7 +333,7 @@ screen, never logged and never sent to the assistant. No crate was added. Task H
 so it outlives the app (no `kill_on_drop`, its own process group), with a test, so quitting never
 leaves a release pending.
 
-**lensai-core** (`helm.rs`, `topology.rs`)
+**kubecortex-core** (`helm.rs`, `topology.rs`)
 
 - Types frozen: `ReleaseStatus` (closed, with `Other`), `ReleaseRef`, `ReleaseRow`, `ReleaseList`,
   `ReleaseDetail`, `ReleaseDiff`, `HelmBlock`, `HelmOp`, `PlanChanges`, `HelmOutcome`, `HelmInfo`,
@@ -343,7 +343,7 @@ leaves a release pending.
 - `ReleaseRow` has no "pods failing" count. The mock's badge on a release needs pod status, which
   the Helm storage read does not have; row in `interface-requests.md`.
 
-**lensai-api**
+**kubecortex-api**
 
 - `ClusterBackend` gained 11 methods: `list_releases`, `get_release`, `get_release_diff`,
   `release_now`, `release_plan_changes`, `values_permission`, `read_values`, `helm_info`,
@@ -368,7 +368,7 @@ leaves a release pending.
   are H3's.
 - `UpstreamBackend` answers `Unsupported` "not wired yet" for every new method (task H1 wires
   them).
-- `api/helm.rs` carries `#![expect(clippy::result_large_err)]` for `QueryError`, as `lensai_backend`
+- `api/helm.rs` carries `#![expect(clippy::result_large_err)]` for `QueryError`, as `kubecortex_backend`
   does.
 
 **Fixtures** (`fixture_backend/wave6.rs`, `wave6_data.rs`, `topology_fixtures.rs`)
@@ -388,7 +388,7 @@ leaves a release pending.
   to compute.
 - `fixture_backend.rs` was 821 lines; its test hooks moved to `test_hooks.rs` (792 lines now).
 
-**lensai-app**
+**kubecortex-app**
 
 - Sidebar: Helm releases and Topology are enabled (`NavItem::HelmReleases` and `Topology` map to
   `Screen::Helm` and `Screen::Topology`). The shell test's pin moved from the disabled list to the
@@ -418,7 +418,7 @@ leaves a release pending.
 - **A3, A4, A5:** `ReleaseStatus` closed with `Other`; rollback, uninstall and the values reveal
   are destructive and gated; bound to the revision; the race is stated above.
 - **A8:** integer layout.
-- **C2, C5:** only `lensai-api` touches upstream; diffs, tones, caps and layout are computed there.
+- **C2, C5:** only `kubecortex-api` touches upstream; diffs, tones, caps and layout are computed there.
 - **D4:** a confirmed Helm run is not cancelled; the release is read again after.
 - **D5:** bounded decode, iterative graph code, fuzzed decoder.
 - **D7, D8:** no values in `Debug`, logs, errors or the assistant; Helm's stderr shown once, not logged.
@@ -437,7 +437,7 @@ leaves a release pending.
   `prepare_helm` refuse it.
 - Helm 4 accepts `--dry-run=server` for `rollback` (prints "Rollback was a success!" and changes
   nothing); `uninstall --dry-run` prints `release "<name>" uninstalled`.
-- Helm 4.3.2 still stores releases as `sh.helm.release.v1` Secrets, decoded by lensai-api; the diff
+- Helm 4.3.2 still stores releases as `sh.helm.release.v1` Secrets, decoded by kubecortex-api; the diff
   screens Secret values (key names only, no canary).
 - The description `Rollback to N` is what Helm 4.3.2 writes for the rollback revision.
 
@@ -445,7 +445,7 @@ leaves a release pending.
 for rollback and uninstall on Helm 4.3.2.** Observed: `helm rollback reports 1` on a
 `pending-upgrade` release succeeded (revision 3), and the dry runs of rollback and uninstall are
 accepted. Only `helm upgrade` refuses ("another operation (install/upgrade/rollback) is in
-progress"). lensAI still blocks all three, which is the safe choice, but the sentence in
+progress"). KubeCortex AI still blocks all three, which is the safe choice, but the sentence in
 `HelmBlock::Pending::reason()` ("Helm does not start a new operation on a release in ...") is
 false for two of the three buttons. The failing test
 `helm::pending_block_reason_is_true_of_real_helm_for_rollback_and_uninstall` records it; fix the

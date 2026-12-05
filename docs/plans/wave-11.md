@@ -38,10 +38,10 @@ Done when:
 
 | Task | Crate | What |
 |---|---|---|
-| 11a HPA v2 and VPA | lensai-api, lensai-core | Full HPA fields, VPA kind, chain links HPA -> workload. |
-| 11b KEDA and Karpenter | lensai-api | Kinds, pause/resume, do-not-disrupt, pending-pod reasons, chain links. |
-| 11c External Secrets | lensai-api | Kinds, trace, refresh, template. |
-| 11d screens | lensai-app | Scaling view, chain, Secret-sync section and trace, confirmations. After M11. |
+| 11a HPA v2 and VPA | kubecortex-api, kubecortex-core | Full HPA fields, VPA kind, chain links HPA -> workload. |
+| 11b KEDA and Karpenter | kubecortex-api | Kinds, pause/resume, do-not-disrupt, pending-pod reasons, chain links. |
+| 11c External Secrets | kubecortex-api | Kinds, trace, refresh, template. |
+| 11d screens | kubecortex-app | Scaling view, chain, Secret-sync section and trace, confirmations. After M11. |
 | 11e live tests | e2e | HPA v2 against a real HPA on kind (metrics-server absent: the conditions say so, observed); hand-written CRDs for VPA, KEDA, Karpenter, ESO; each patch lands and is bound to resourceVersion. Controller effects `pending`. |
 
 ## Mock first (M11)
@@ -57,7 +57,7 @@ None.
 
 ## Scaling: as built (engine half, branch `wave10/w11-scaling`)
 
-Screens come later; `lensai-app` is untouched. Built: `lensai-core::scaling` (pure), the real and
+Screens come later; `kubecortex-app` is untouched. Built: `kubecortex-core::scaling` (pure), the real and
 fixture backends' one new read `scaling_inputs`, and `Api` methods for the read, the replica
 history and the three confirmed actions.
 
@@ -70,7 +70,7 @@ Every link, row and sentence is then derived by pure functions: `scaling_home`, 
 **Reused.** `OperatorFamily` gained `Keda`, `Karpenter`, `Vpa` (`OperatorFamily::SCALING`; `ALL`
 stays the three delivery tools) and their presence probe. Actions go through `prepare_merge_patch`
 and `confirm_merge_patch` (`dryRun`, bound to the shown resourceVersion, conflict never retried).
-HPA v2 comes from `k8s-openapi` through `lensai_kube`; no new dependency.
+HPA v2 comes from `k8s-openapi` through `kubecortex_kube`; no new dependency.
 
 **The chain.** Six stages, five links; each established link names its source field: ScaledObject to
 HPA (`status.hpaName` and the HPA's `ownerReference`), HPA to workload (`spec.scaleTargetRef`), workload
@@ -84,8 +84,8 @@ It is `LinkEvidence::Event` (reason, reporting component, time), expires with th
 hour), is accepted only from component `karpenter` for that pod and only when the named NodeClaim was
 read. Pods the evidence does not reach are listed as `unlinked`.
 
-**Tests and provenance.** `lensai-core` scaling: 38 tests, all `derived` (from the Kubernetes HPA, KEDA,
-VPA and Karpenter references, rule text, or the approved mock's states). `lensai-api`: HPA conversion
+**Tests and provenance.** `kubecortex-core` scaling: 38 tests, all `derived` (from the Kubernetes HPA, KEDA,
+VPA and Karpenter references, rule text, or the approved mock's states). `kubecortex-api`: HPA conversion
 (5 metric types, matching by identity, no metrics server) `derived` from the `autoscaling/v2` reference
 and the HPA task page; owner-chain resolution `derived` from owner-reference semantics; fixture-backed
 `Api` tests (history gaps, pin naming its overriders, stale version conflict, pause/resume/protect).
@@ -110,9 +110,9 @@ and the HPA task page; owner-chain resolution `derived` from owner-reference sem
 - Tests were written together with the code, not strictly red first.
 ## As built: secret sync, 11c engine half (2026-11-30)
 
-Engine only (lensai-core, lensai-api). No lensai-app change; the screens (11d) follow the mock.
+Engine only (kubecortex-core, kubecortex-api). No kubecortex-app change; the screens (11d) follow the mock.
 
-**lensai-core `esync`** (pure; backends return raw `EsyncRead`, the engine judges at an instant)
+**kubecortex-core `esync`** (pure; backends return raw `EsyncRead`, the engine judges at an instant)
 - `OperatorFamily::ExternalSecrets` (probe CRD `externalsecrets.external-secrets.io`, versions `v1`, `v1beta1`).
   `EsoVersion::pick` prefers `v1` and falls back to `v1beta1`; the version served is on the view and used
   for every write.
@@ -130,10 +130,10 @@ Engine only (lensai-core, lensai-api). No lensai-app change; the screens (11d) f
 - `EsyncView::force_sync` builds the merge patch `force-sync=<unix seconds>` plus warnings (docs: FAQ).
 - `ExternalSecretForm` (typed) with `problems`, `to_value`, `to_yaml`, `target`.
 
-**lensai-api**
+**kubecortex-api**
 - Backend trait gains `esync_read`, `esync_create_dry_run`, `esync_create`, kept in
-  `esync/mod.rs` macros (`esync_trait_methods!`, `esync_lensai_methods!`, `esync_fixture_methods!`) so
-  shared files gain one line each. The upstream implementation is in `lensai_backend/esync/` (`Secret`
+  `esync/mod.rs` macros (`esync_trait_methods!`, `esync_kubecortex_methods!`, `esync_fixture_methods!`) so
+  shared files gain one line each. The upstream implementation is in `kubecortex_backend/esync/` (`Secret`
   list via `list_metadata`, so the server sends no data).
 - `Api::{esync, secret_synced_by, force_sync_of, prepare_force_sync, prepare_esync_create,
   confirm_esync_create}`. Force sync reuses `gated_merge_patch` (dry run, `resourceVersion`).

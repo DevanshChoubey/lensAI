@@ -7,12 +7,12 @@ update to the latest one. How releases are built and signed is in [CODE_SIGNING.
 
 ## What counts as a security issue
 
-lensAI uses your kubeconfig credentials to act on your clusters, and it reads data that others
+KubeCortex AI uses your kubeconfig credentials to act on your clusters, and it reads data that others
 control: kubeconfig files, YAML, Helm charts, API responses, logs and terminal output. We treat
 these as security issues:
 
 - Input (a kubeconfig, manifest, chart, API response, log line or terminal escape sequence) that
-  makes lensAI run code, write files outside what the user chose, hang, or use unbounded memory.
+  makes KubeCortex AI run code, write files outside what the user chose, hang, or use unbounded memory.
 - A cluster change made without the confirmation the rules require, or a confirmation applied to a
   different context, namespace or object than the one shown.
 - Tokens, client keys, exec-credential output, `Secret` data, assistant API keys or Git host
@@ -22,7 +22,7 @@ these as security issues:
   confirmation, or the MCP socket accepting a client that does not hold its token.
 - A vulnerability in a release artifact or in the release process.
 
-The backend crates (`lensai-kube`, `lensai-registry` and the others in `crates/`) started from
+The backend crates (`kubecortex-kube`, `kubecortex-registry` and the others in `crates/`) started from
 MIT-licensed code at rev `e46211d` and are maintained here; report problems in them to this project.
 
 ## Reporting a vulnerability

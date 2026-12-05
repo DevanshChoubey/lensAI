@@ -1,14 +1,14 @@
 # Wave 11 (Secret sync) scenario: a store, two ExternalSecrets and the Secret one of them
 # "wrote". No operator runs, so the test writes status through the status subresource the way a
 # controller would (controller effects stay pending, decision P3). The Secret value below is a
-# canary: lensai-api must never show it (rule D7). Every expected value in
+# canary: kubecortex-api must never show it (rule D7). Every expected value in
 # e2e/tests/live/esync.rs is derived from this file.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: esync-e2e
   labels:
-    lensai-e2e: "true"
+    kubecortex-e2e: "true"
 ---
 apiVersion: external-secrets.io/v1
 kind: SecretStore

@@ -1,10 +1,10 @@
 use crate::pod_with_prefix;
-use lensai_api::{LogRequest, ProblemSources};
-use lensai_core::{
+use kubecortex_api::{LogRequest, ProblemSources};
+use kubecortex_core::{
     EventType, NamespaceScope, PodPhase, ProblemKind, QueryResult, ResourceKind, StreamState,
 };
-use lensai_e2e::scenario::{GATEWAY, GATEWAY_LOG, LEDGER, NODE, PAYMENTS, PENDING_BIG, PULL_FAIL};
-use lensai_e2e::{Harness, WAIT, eventually, watch_rows};
+use kubecortex_e2e::scenario::{GATEWAY, GATEWAY_LOG, LEDGER, NODE, PAYMENTS, PENDING_BIG, PULL_FAIL};
+use kubecortex_e2e::{Harness, WAIT, eventually, watch_rows};
 
 #[test]
 fn pods_show_crash_pull_pending_and_healthy_states() {
@@ -122,7 +122,7 @@ fn events_explain_the_unschedulable_the_pull_failure_and_the_back_off() {
 fn events_can_be_narrowed_to_one_object() {
     // derived: an events watch asked for one involved object returns only events about it.
     let h = Harness::connect();
-    let target = lensai_core::ObjectRef {
+    let target = kubecortex_core::ObjectRef {
         context: h.context.clone(),
         namespace: Some(PAYMENTS.to_owned()),
         kind: ResourceKind::Pod,
@@ -216,10 +216,10 @@ fn logs_of_the_ledger_follow_a_running_container() {
 
 #[test]
 fn problems_lists_the_crash_loop_and_the_image_pull_and_not_the_healthy_pods() {
-    // derived: lensai-core's problem rules (CrashLoop for a CrashLoopBackOff pod, ImagePull for
+    // derived: kubecortex-core's problem rules (CrashLoop for a CrashLoopBackOff pod, ImagePull for
     // ErrImagePull/ImagePullBackOff, Pending with the scheduler's own message as soon as a
     // FailedScheduling event exists, or after PENDING_GRACE without one; the rule is stated in
-    // lensai-core's `a_fresh_unscheduled_pod_is_not_a_problem_until_the_grace_or_an_event`)
+    // kubecortex-core's `a_fresh_unscheduled_pod_is_not_a_problem_until_the_grace_or_an_event`)
     // applied to the states the manifests produce. The ledger and scratch pods are healthy and
     // must not appear. observed (2026-11-29): a crash-looping pod's STATUS alternates between
     // "Error" and "CrashLoopBackOff", so the test waits for the CrashLoopBackOff instant.
