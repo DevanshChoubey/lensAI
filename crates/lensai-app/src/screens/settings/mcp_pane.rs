@@ -233,7 +233,9 @@ fn notices(
         | McpCallResult::Failed
         | McpCallResult::Proposed { .. }
         | McpCallResult::Polled
-        | McpCallResult::RateLimited => None,
+        | McpCallResult::RateLimited
+        | McpCallResult::TokenCreated
+        | McpCallResult::TokenRevoked { .. } => None,
     }) {
         let title = format!("{} was refused: {}", refused.client_name, refused.target);
         let body = format!(

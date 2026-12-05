@@ -67,7 +67,6 @@ pub(crate) struct ActivityLog {
 }
 
 impl ActivityLog {
-    #[cfg(any(unix, test))]
     pub(crate) fn push(&mut self, line: McpActivity) {
         self.lines.push_front(line);
         self.lines.truncate(ACTIVITY_CAP);

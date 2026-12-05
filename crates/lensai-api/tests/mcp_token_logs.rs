@@ -123,6 +123,12 @@ fn the_token_never_reaches_a_log_or_debug() {
         let seen = one_session(&socket, presented);
         assert_eq!(seen.contains("\"id\":2"), answered, "{seen}");
     }
+    // A client added by name in Settings and then revoked: its token reaches no log, no Debug
+    // and no Activity line either (the brief of Wave 27: Add a client and Revoke).
+    let (named_id, named) = api.mcp_add_named_client("desktop-agent").unwrap();
+    assert!(one_session(&socket, named.expose()).contains("\"id\":2"));
+    api.mcp_revoke_client(named_id).unwrap();
+    assert!(!one_session(&socket, named.expose()).contains("\"id\":2"));
     assert!(api.mcp_stop());
     let _gone = std::fs::remove_dir_all(&dir);
 
@@ -133,6 +139,8 @@ fn the_token_never_reaches_a_log_or_debug() {
     );
     assert!(!logged.contains(token.expose()), "{logged}");
     assert!(!logged.contains(first.expose()), "{logged}");
+    assert!(!logged.contains(named.expose()), "{logged}");
+    assert!(!format!("{:?}", api.mcp_activity()).contains(named.expose()));
     assert_eq!(format!("{token:?}"), "McpToken(redacted)");
     assert!(!format!("{:?}", api.mcp_clients()).contains(token.expose()));
     assert!(api.mcp_clients().iter().any(|c| c.id == id));

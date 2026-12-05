@@ -54,10 +54,11 @@ pub use ai_cli::{
 pub use api::{
     ATTENTION_AFTER, AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, AiCliRequest,
     Api, ApiError, DeliveryPlan, DeliveryPrepareError, Fetched, KindSource, MAX_IN_FLIGHT,
-    MappedWatch, McpPlan, McpPlanKind, McpReview, McpToolInfo, NO_POD_FS, NO_VOLUME_STATS,
-    NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS,
-    PodHistory, PodsNotReady, ProblemSources, ProposalReview, TAB_QUERIES, Ticket, TicketPoll,
-    WORKLOAD_CHARTS, Watch, event_warnings, no_pod_owner_reason, nodes_not_ready, pods_not_ready,
+    MappedWatch, McpPlan, McpPlanKind, McpReview, McpRevoked, McpToolInfo, NO_POD_FS,
+    NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS,
+    POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemSources, ProposalReview,
+    TAB_QUERIES, Ticket, TicketPoll, WORKLOAD_CHARTS, Watch, event_warnings, no_pod_owner_reason,
+    nodes_not_ready, pods_not_ready,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
@@ -89,7 +90,7 @@ pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticat
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
 pub use mcp::bridge as mcp_bridge;
-pub use mcp::{McpError, McpToken, TokenError};
+pub use mcp::{MCP_NAME_MAX, McpError, McpToken, TokenError, check_mcp_client_name};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use metrics::{
     ChartHeader, ChartLine, ChartModel, FailureVerdict, GapKind, GapSpan, Hover, HoverRow,

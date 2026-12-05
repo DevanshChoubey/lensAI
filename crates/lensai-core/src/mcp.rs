@@ -391,7 +391,7 @@ pub struct McpProposal {
     pub state: McpProposalState,
 }
 
-/// What one tool call ended as, for the activity log.
+/// What one tool call ended as, for the activity log, or what the user did to a client's token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum McpCallResult {
     /// A read answered with a value.
@@ -414,6 +414,13 @@ pub enum McpCallResult {
     },
     /// Over the client's call budget.
     RateLimited,
+    /// Not a call: the user added the client in Settings and its token was made, shown once.
+    TokenCreated,
+    /// Not a call: the user revoked the client's token in Settings. It stopped working at once.
+    TokenRevoked {
+        /// Whether the client was connected, and so was disconnected.
+        disconnected: bool,
+    },
 }
 
 /// One line of the MCP activity log: time, client, tool, target, result. Never holds a token,

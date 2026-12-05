@@ -22,15 +22,15 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 
-const TOKEN: &str = "mcp-test-token-5e1f0a";
+pub(super) const TOKEN: &str = "mcp-test-token-5e1f0a";
 const POD: &str = "payments-gateway-66b4d7c8f-lm5sd";
 
-fn staging() -> ContextId {
+pub(super) fn staging() -> ContextId {
     ContextId("staging-eu".to_owned())
 }
 
 /// A client on the other end of the pipe, driven from its own runtime.
-struct Pipe {
+pub(super) struct Pipe {
     rt: tokio::runtime::Runtime,
     read: BufReader<ReadHalf<DuplexStream>>,
     write: WriteHalf<DuplexStream>,
@@ -63,7 +63,7 @@ impl Pipe {
     }
 
     /// The next message, or `None` at end of stream or after 3 seconds.
-    fn recv(&mut self) -> Option<Value> {
+    pub(super) fn recv(&mut self) -> Option<Value> {
         let read = &mut self.read;
         self.rt.block_on(async {
             let mut buf = String::new();
@@ -80,7 +80,7 @@ impl Pipe {
         self.recv().expect("a response")
     }
 
-    fn initialized(api: &Api) -> Self {
+    pub(super) fn initialized(api: &Api) -> Self {
         let mut pipe = Self::open(api, TOKEN);
         let init = pipe.request(1, "initialize", &json!({"protocolVersion": "2025-03-26"}));
         assert_eq!(init["result"]["protocolVersion"], "2025-03-26", "{init}");
@@ -112,7 +112,7 @@ fn api_with_client() -> (Api, Arc<Spy>) {
     (api, spy)
 }
 
-fn delete_pod(pipe: &mut Pipe, id: u64) -> Value {
+pub(super) fn delete_pod(pipe: &mut Pipe, id: u64) -> Value {
     let (made, is_error) = pipe.tool(
         id,
         "propose_delete_pod",

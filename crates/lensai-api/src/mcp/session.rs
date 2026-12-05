@@ -8,8 +8,8 @@
 
 use super::dispatch::{self, named_context, target_of};
 use super::jsonrpc::{
-    self, Call, Element, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND,
-    Message, NOT_INITIALIZED, PARSE_ERROR, RATE_LIMITED,
+    self, Call, DISCONNECTED, Element, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST,
+    METHOD_NOT_FOUND, Message, NOT_INITIALIZED, PARSE_ERROR, RATE_LIMITED,
 };
 use super::limits::{HELLO_TIMEOUT, MAX_LINE};
 use super::reply::Reply;
@@ -18,7 +18,7 @@ use super::tools::McpTool;
 use lensai_core::{McpCallResult, McpClientId};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::{AbortHandle, JoinSet};
@@ -56,12 +56,14 @@ where
         return;
     };
     let stop = Arc::new(Notify::new());
+    let farewell = Arc::new(OnceLock::new());
     let conn = deps.core.next_connection();
     locked(&deps.core.connections).insert(
         conn,
         Connection {
             client,
             stop: Arc::clone(&stop),
+            farewell: Arc::clone(&farewell),
             since: deps.clock.now(),
         },
     );
@@ -79,6 +81,11 @@ where
         .run(&mut lines, &mut write, &stop)
         .instrument(span)
         .await;
+    // Ended by the user with a reason (a revoked token): one error tied to no request says why,
+    // in the hello refusal's shape (JSON-RPC 2.0 section 5, id null), then the connection closes.
+    if let Some(why) = farewell.get() {
+        let _sent = send(&mut write, &jsonrpc::error(&Value::Null, DISCONNECTED, why)).await;
+    }
     reader.abort();
     locked(&deps.core.connections).remove(&conn);
     (deps.repaint)();

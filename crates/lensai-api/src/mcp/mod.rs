@@ -23,6 +23,7 @@ pub(crate) mod dispatch;
 #[cfg(any(unix, test))]
 pub(crate) mod jsonrpc;
 pub(crate) mod limits;
+pub(crate) mod names;
 #[cfg(any(unix, test))]
 pub(crate) mod propose;
 pub(crate) mod registry;
@@ -36,6 +37,7 @@ pub(crate) mod token;
 #[cfg(any(unix, test))]
 pub(crate) mod tools;
 
+pub use names::{MCP_NAME_MAX, check_mcp_client_name};
 pub use token::{McpToken, TokenError};
 
 /// Why an MCP request from the app could not be done.
@@ -59,6 +61,16 @@ pub enum McpError {
     /// The client's name is empty.
     #[error("an MCP client needs a name")]
     EmptyName,
+    /// The client's name has a character other than a letter, a digit, a dot, a dash or an
+    /// underscore, or is longer than [`MCP_NAME_MAX`].
+    #[error("a client name holds only letters, digits, dots, dashes and underscores, up to 40")]
+    BadName,
+    /// Another client already has that name (whatever its case).
+    #[error("a client named {name} already has a token")]
+    NameTaken {
+        /// The name in use, as that client has it.
+        name: String,
+    },
     /// The socket path is longer than a Unix socket address holds (107 bytes).
     #[error("the socket path is longer than a Unix socket address holds")]
     PathTooLong,

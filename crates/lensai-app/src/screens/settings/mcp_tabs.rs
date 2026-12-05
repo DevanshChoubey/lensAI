@@ -212,6 +212,14 @@ fn result_words(data: &AiData, line: &McpActivity) -> (PillTone, String) {
         McpCallResult::Polled => (PillTone::Idle, "Status read".to_owned()),
         McpCallResult::Refused { reason } => (PillTone::Bad, format!("Refused: {reason}")),
         McpCallResult::RateLimited => (PillTone::Warn, "Over its call budget, refused".to_owned()),
+        McpCallResult::TokenCreated => (PillTone::Ok, "Created, shown once".to_owned()),
+        McpCallResult::TokenRevoked { disconnected: true } => (
+            PillTone::Idle,
+            format!("Revoked, {} disconnected", line.client_name),
+        ),
+        McpCallResult::TokenRevoked {
+            disconnected: false,
+        } => (PillTone::Idle, "Revoked".to_owned()),
         McpCallResult::Proposed { proposal } => {
             let state = data
                 .proposals
