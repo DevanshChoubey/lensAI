@@ -37,8 +37,10 @@ impl Api {
     /// [`McpError::EmptyName`], [`McpError::BadName`] or [`McpError::NameTaken`] for the name,
     /// checked before a token is made; [`McpError::Token`] when no random token can be made.
     pub fn mcp_add_named_client(&self, name: &str) -> Result<(McpClientId, McpToken), McpError> {
-        let none: [&str; 0] = [];
-        check_mcp_client_name(name, &none)?;
+        // Checked before a token is made, so a refused name says why on every platform; checked
+        // again under the lock that adds it.
+        let in_use: Vec<String> = self.mcp_clients().into_iter().map(|c| c.name).collect();
+        check_mcp_client_name(name, &in_use)?;
         let token = McpToken::generate()?;
         let now = self.clock.now();
         let core = &self.mcp.core;
