@@ -113,8 +113,18 @@ fn container(app: &str, name: &str, image: &str) -> Value {
     })
 }
 
-fn pod_spec(containers: &[Value], node: Option<&str>) -> Value {
+/// Where the pods of `app` may run: only the demo's log-shipper picks its nodes, as its row says.
+fn node_selector(app: &str) -> Value {
+    if app == "log-shipper" {
+        json!({"tier": "edge"})
+    } else {
+        json!({})
+    }
+}
+
+fn pod_spec(app: &str, containers: &[Value], node: Option<&str>) -> Value {
     json!({
+        "nodeSelector": node_selector(app),
         "nodeName": node,
         "containers": containers,
         "volumes": [{"name": "config", "configMap": {"name": "gateway-config"}}],
@@ -270,7 +280,7 @@ fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
     }
     json!({
         "metadata": metadata,
-        "spec": pod_spec(&specs, row.node.as_deref()),
+        "spec": pod_spec(app_of(&row.name), &specs, row.node.as_deref()),
         "status": {"phase": word(&row.phase), "containerStatuses": statuses, "conditions": conditions}
     })
 }
@@ -312,7 +322,7 @@ fn node_json(of: &ObjectRef, row: &NodeRow) -> Value {
                 "kubernetes.io/os": "linux",
                 "topology.kubernetes.io/zone": row.zone,
                 "node.kubernetes.io/instance-type": "m-large",
-                "tier": "general"
+                "tier": if row.name.starts_with("ip-10-4-2-57") { "edge" } else { "general" }
             }),
         );
     }
@@ -345,7 +355,7 @@ fn kind_json(of: &ObjectRef, row: &KindRow) -> Value {
     let metadata = meta(of, &of.name, row.created);
     let template = json!({
         "metadata": {"labels": {"app": of.name}},
-        "spec": pod_spec(&[container(&of.name, &of.name, &format!("registry.example.com/{}:1.0.0", of.name))], None)
+        "spec": pod_spec(&of.name, &[container(&of.name, &of.name, &format!("registry.example.com/{}:1.0.0", of.name))], None)
     });
     let mut object = match of.kind {
         ResourceKind::StatefulSet => json!({"spec": {
@@ -446,7 +456,7 @@ fn object(scenario: &Scenario, of: &ObjectRef) -> Option<Value> {
             Some(json!({
                 "metadata": meta(of, &row.name, row.created),
                 "spec": {"replicas": row.desired, "revisionHistoryLimit": 10, "progressDeadlineSeconds": 600,
-                    "template": {"metadata": {"labels": {"app": row.name}}, "spec": pod_spec(&specs, None)}},
+                    "template": {"metadata": {"labels": {"app": row.name}}, "spec": pod_spec(&row.name, &specs, None)}},
                 "status": {"conditions": conditions}
             }))
         }
