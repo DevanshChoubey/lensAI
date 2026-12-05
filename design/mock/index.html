@@ -4760,6 +4760,8 @@ const MCP_PROP = [
   ["propose.esync","Refresh or create an ExternalSecret","Write",""]];
 function mcpNotice(){
   const n = (tone, tt, body, acts="") => `<div class="notice ${tone}"><div style="flex:1;min-width:0"><div class="tt">${tt}</div>${body}${acts?`<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${acts}</div>`:""}</div></div>`;
+  if (S.mcprev==="done") return n("",`Token for ${MCP_CLIENT} revoked at 14:18:20`,`It stopped working at once. ${MCP_CLIENT} was disconnected and told "token revoked"; nothing ran. Add it again under Access tokens to give it a new token.`);
+  if (S.mcpadd==="added") return n("",`Client ${MCP_NEW_CLIENT} added at 14:20:05`,`Its token is shown below once. Copy it now, or copy the client config with it filled in: lensAI keeps only a hash.`);
   if (S.mcp==="port") return n("bad",`Could not start: 127.0.0.1:${MCP_PORT} is in use`,`Another program is already listening on that port. lensAI did not take it over, and nothing was started. Choose another port, or use a local socket.`,`<button class="btn" data-act="mcpport">Use port 47616 and start</button><button class="btn" data-act="mcpsock">Use a local socket instead</button>`);
   if (S.mcp==="stopped") return n("warn","Stopped at 14:15:02 while a client was connected",`You stopped the server. ${MCP_CLIENT} was disconnected and told "server stopped". Its waiting proposal (scale payments-gateway in staging-eu) was cancelled and its confirmation closed; nothing ran. Nothing listens now.`);
   if (S.mcp==="rotated") return n("", `Token for ${MCP_CLIENT} rotated at 14:16:40`,`The old token stopped working at once. ${MCP_CLIENT} was disconnected and needs the new token, shown below once. Copy it now: lensAI keeps only a hash.`);
@@ -4769,8 +4771,26 @@ function mcpNotice(){
   if (S.mcpprop==="declined") return n("",`Declined at 14:13:05: scale payments-gateway to 5`,`You declined the proposal from ${MCP_CLIENT}. Nothing ran. ${MCP_CLIENT} was told: declined by the user.`);
   return "";
 }
+const MCP_NEW_CLIENT = "desktop-agent", MCP_TOKEN_ADDED = "lensmcp-EXAMPLE-not-a-real-token-1e6f30b7";
+function mcpAddForm(){
+  const dup = S.mcpadd==="dup";
+  return `<div class="cli-form"><b>Add a client</b>
+    <label style="display:block;margin-top:8px">Name<input class="typename" style="margin-top:4px${dup?";border-color:var(--bad)":""}" value="${dup?MCP_CLIENT:MCP_NEW_CLIENT}" aria-label="Client name" ${dup?'aria-invalid="true"':""}></label>
+    <div class="${dup?"":"muted"}" style="font-size:12px;margin-top:4px${dup?";color:var(--bad)":""}">${dup?`A client named ${MCP_CLIENT} already has a token. Pick another name, or rotate that token instead.`:"Name it after the program that will use it. Letters, digits, dots, dashes and underscores, up to 40. The name shows in Clients and Activity."}</div>
+    <div class="muted" style="font-size:12px;margin-top:8px">lensAI creates a token for it and shows it once. Clients reach only the contexts ticked under Contexts.</div>
+    <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="mcpaddgo" ${dup?"disabled":""}>${ic("key")}Create token</button><button class="btn" data-act="mcpaddno">Cancel</button></div></div>`;
+}
+function openMcpRevoke(){
+  const on = mcpClient();
+  S.pending = {key:"mcprevoke"};
+  $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="rv-t"><div class="dialog-h"><span class="dic">${ic("warning")}</span><div><h2 id="rv-t" style="font-size:16px">Revoke the token for ${MCP_CLIENT}?</h2><div class="muted" style="font-size:12px">Recorded in MCP activity.</div></div></div>
+    <div class="dialog-b"><dl class="target"><dt>Client</dt><dd>${MCP_CLIENT}</dd><dt>Token</dt><dd>created 14:01 today</dd><dt>Now</dt><dd>${on?`<span class="st ok">Connected since 14:02:15</span>`:`<span class="st idle">Not connected</span>`}</dd></dl>
+    <ul style="margin:8px 0 8px 18px"><li>The token stops working at once. lensAI deletes its hash.</li>${on?`<li>${MCP_CLIENT} is disconnected and told "token revoked".</li>`:""}${mcpWaiting()?`<li>Its waiting proposal (scale payments-gateway in staging-eu) is cancelled and its confirmation closed. Nothing runs.</li>`:""}<li>Nothing it already did through lensAI is undone. To let it back, add it again and give it the new token.</li></ul></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger solid" data-act="mcprevgo">Revoke token</button></div></div>`;
+  $("#scrim").classList.add("open");
+}
 function mcpServerTab(){
-  const shown = S.mcp==="new" ? MCP_TOKEN : S.mcp==="rotated" ? MCP_TOKEN_NEW : "", none = S.mcp==="off";
+  const shown = S.mcpadd==="added" ? MCP_TOKEN_ADDED : S.mcprev==="done" ? "" : S.mcp==="new" ? MCP_TOKEN : S.mcp==="rotated" ? MCP_TOKEN_NEW : "", none = S.mcp==="off";
   const tokRow = (nm, tok, made) => `<div class="tokrow"><div style="min-width:0"><b>${nm}</b> <span class="muted">${made}</span></div>
     <div class="acts"><button class="btn ${tok?"primary":""}" data-act="mcpcopy" ${tok?"":`disabled title="Only a hash of the token is kept, so it cannot be copied again. Rotate to get a new one."`}>${ic("copy")}Copy</button><button class="btn" data-act="mcprotate">${ic("arrows-clockwise")}Rotate</button><button class="btn danger" data-act="mcprevoke">Revoke</button></div>
     <div class="tokv">${tok?`<code class="tok">${tok}</code><div class="ho-h">Shown once. It is masked when you leave this page.</div>`:`<span class="mono muted">••••••••••••••••</span>`}</div></div>`;
@@ -4783,8 +4803,9 @@ function mcpServerTab(){
       <div class="seg"><button aria-pressed="${S.mcptr!=="sock"}" data-act="mcptr" data-k="http" ${mcpOn()?"disabled":""}>HTTP on 127.0.0.1</button><button aria-pressed="${S.mcptr==="sock"}" data-act="mcptr" data-k="sock" ${mcpOn()?"disabled":""}>Local socket</button></div>
       <div style="margin-top:8px">${S.mcptr==="sock"?`<span class="mono">${MCP_SOCK}</span> <span class="muted">(mode 0600, removed when the server stops)</span>`:`<label class="muted">Port <input class="typename" style="width:110px;margin:0 0 0 6px;display:inline-block${S.mcp==="port"?";border-color:var(--bad)":""}" value="${MCP_PORT}" aria-label="Port" ${mcpOn()?"disabled":""}></label>`}</div></div></div>
     <div class="set-row"><div>Access tokens<div class="hint">One per client. A client without a valid token is refused. Shown once when created or rotated; lensAI keeps only a hash, and tokens never reach logs.</div></div><div>
-      ${none?`<div class="muted">No client tokens yet. Add a client to create one; you see its token once.</div>`:`${tokRow(MCP_CLIENT, shown, S.mcp==="rotated"?"rotated 14:16":"created 14:01")}${tokRow("terminal-agent","","created Nov 24")}`}
-      <div style="margin-top:8px"><button class="btn" data-act="mcpadd">${ic("plus")}Add a client</button></div></div></div>
+      ${none?`<div class="muted">No client tokens yet. Add a client to create one; you see its token once.</div>`:`${S.mcprev==="done"?"":tokRow(MCP_CLIENT, S.mcpadd==="added"?"":shown, S.mcp==="rotated"?"rotated 14:16":"created 14:01")}${tokRow("terminal-agent","","created Nov 24")}`}
+      ${S.mcpadd==="added"?tokRow(MCP_NEW_CLIENT, MCP_TOKEN_ADDED, "created 14:20"):""}
+      ${S.mcpadd==="form"||S.mcpadd==="dup"?mcpAddForm():`<div style="margin-top:8px"><button class="btn" data-act="mcpadd">${ic("plus")}Add a client</button></div>`}</div></div>
     <div class="set-row"><div>Client config<div class="hint">Generic JSON for MCP clients that read an "mcpServers" block. Your client's documentation says where it goes.${shown?"":" The token is not filled in after it was shown once."}</div></div><div>
       <pre class="code" style="border:1px solid var(--line);border-radius:var(--r-m);padding:8px 12px;white-space:pre-wrap;word-break:break-all">${cfg.replace(/</g,"&lt;")}</pre>
       <div style="margin-top:8px"><button class="btn" data-act="mcpcfg">${ic("copy")}Copy client config</button></div></div></div>`;
@@ -4815,13 +4836,16 @@ function mcpClientsTab(){
   const on = mcpClient();
   return `<div class="muted" style="padding:8px 0">The name is what the client reports, next to the token it used. Disconnect ends the session; the token keeps working until you rotate or revoke it.</div>
     <table class="t mcp-tbl"><thead><tr><th>Client</th><th>Connected since</th><th>Last call</th><th></th></tr></thead><tbody>
-    <tr><td class="nm nw">${MCP_CLIENT}<div class="sub">token ${MCP_CLIENT}</div></td><td class="nw">${on?`<span class="st ok">14:02:15</span>`:`<span class="st idle">Not connected</span>`}</td>
+    ${S.mcprev==="done"?"":`<tr><td class="nm nw">${MCP_CLIENT}<div class="sub">token ${MCP_CLIENT}</div></td><td class="nw">${on?`<span class="st ok">14:02:15</span>`:`<span class="st idle">Not connected</span>`}</td>
       <td>${on?(S.mcp==="refused"?`14:12:30 <span class="mono">read.list</span> on prod-payments, refused`:mcpWaiting()?`14:12:41 <span class="mono">propose.scale</span>, waiting for you`:`14:11:58 <span class="mono">read.events</span> on staging-eu`):S.mcp==="rotated"?"14:16:40, disconnected: token rotated":S.mcp==="stopped"?"14:15:02, disconnected: server stopped":"14:11:58 today"}</td>
-      <td class="num">${on?`<button class="btn danger" data-act="mcpdisc">Disconnect</button>`:""}</td></tr>
+      <td class="num">${on?`<button class="btn danger" data-act="mcpdisc">Disconnect</button>`:""}</td></tr>`}
+    ${S.mcpadd==="added"?`<tr><td class="nm nw">${MCP_NEW_CLIENT}<div class="sub">token ${MCP_NEW_CLIENT}</div></td><td><span class="st idle">Not connected</span></td><td class="muted">Never</td><td></td></tr>`:""}
     <tr><td class="nm nw">terminal-agent<div class="sub">token terminal-agent</div></td><td><span class="st idle">Not connected</span></td><td class="muted">yesterday 17:40</td><td></td></tr></tbody></table>`;
 }
 function mcpActivityTab(){
   const rows = [];
+  if (S.mcpadd==="added") rows.push(["14:20:05","you","token.create",`token ${MCP_NEW_CLIENT}`,`<span class="st ok">Created, shown once</span>`]);
+  if (S.mcprev==="done") rows.push(["14:18:20","you","token.revoke",`token ${MCP_CLIENT}`,`<span class="st idle">Revoked, ${MCP_CLIENT} disconnected</span>`]);
   if (S.mcp==="rotated") rows.push(["14:16:40","you","token.rotate",`token ${MCP_CLIENT}`,`<span class="st idle">Old token revoked, ${MCP_CLIENT} disconnected</span>`]);
   if (S.mcp==="stopped") rows.push(["14:15:02","you","server.stop","127.0.0.1:"+MCP_PORT,`<span class="st idle">Stopped, 1 client disconnected</span>`],["14:15:02",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",`<span class="st idle">Cancelled: server stopped; client told</span>`]);
   if (S.mcpprop) rows.push(["14:12:41",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",
@@ -5003,8 +5027,11 @@ const AI_ACTS = {
   mcpsock: () => { S.mcptr = "sock"; S.mcp = "new"; render(); toast(`Listening on ${MCP_SOCK}`); },
   mcpstop: () => { const was = mcpClient(); if (S.pending?.mcp) _closeOverlayBase(); S.mcp = was ? "stopped" : "off"; S.mcpprop = ""; render(); toast(was ? `MCP server stopped. ${MCP_CLIENT} was disconnected` : "MCP server stopped"); },
   mcprotate: () => { S.mcp = "rotated"; S.mcptab = "server"; S.mcpprop = ""; render(); },
-  mcprevoke: () => toast(`Mock: Revoke asks for confirmation, then the token stops working and its client is disconnected`),
-  mcpadd: () => toast("Mock: Add a client asks for a name, then shows its new token once"),
+  mcprevoke: () => { S.mcpadd = ""; openMcpRevoke(); },
+  mcprevgo: () => { const was = mcpClient(); _closeOverlayBase(); S.mcprev = "done"; S.mcpprop = ""; if (was) S.mcp = "new"; render(); toast(`Token for ${MCP_CLIENT} revoked`); },
+  mcpadd: () => { S.mcpadd = "form"; S.mcprev = ""; render(); setTimeout(()=>$('[aria-label="Client name"]')?.focus(),0); },
+  mcpaddgo: () => { S.mcpadd = "added"; render(); },
+  mcpaddno: () => { S.mcpadd = ""; render(); },
   mcpcopy: () => toast("Token copied. It is masked when you leave this page and cannot be shown again"),
   mcpcfg: () => toast("Client config copied"),
   mcpdisc: () => { S.mcp = "new"; S.mcpprop = ""; render(); toast(`${MCP_CLIENT} disconnected. Its token still works; rotate or revoke it to keep it out`); },
@@ -5055,9 +5082,12 @@ renderMockbar = function(){
     + sel("mcptr",[["http","MCP address: loopback port"],["sock","MCP address: Unix socket"]])
     + sel("mcptools",[["read","MCP tools: read"],["propose","MCP tools: propose"]])
     + sel("clidetect",[["","CLI detect: not run"],["1","CLI detect: PATH result"]])
-    + sel("cliedit",[["","CLI form: closed"],["0","CLI form: edit my-ai-cli"],["new","CLI form: add"]]));
+    + sel("cliedit",[["","CLI form: closed"],["0","CLI form: edit my-ai-cli"],["new","CLI form: add"]])
+    + sel("mcpadd",[["","MCP add client: closed"],["form","MCP add client: form"],["dup","MCP add client: name taken"],["added","MCP add client: token shown once"]])
+    + sel("mcprev",[["","MCP revoke: none"],["ask","MCP revoke: confirmation"],["done","MCP revoke: revoked"]]));
 };
-document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!["mcp","mcptab","mcpprop","cli","handoff","aitab","mcptr","mcptools","clidetect","cliedit"].includes(k)) return;
+document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!["mcp","mcptab","mcpprop","cli","handoff","aitab","mcptr","mcptools","clidetect","cliedit","mcpadd","mcprev"].includes(k)) return;
+  if (k==="mcpadd"||k==="mcprev"){ S.screen = "settings"; S.setPane = "mcp"; S.mcptab = "server"; if (!mcpOn()) S.mcp = "running"; if (k==="mcpadd") S.mcprev = ""; else { S.mcpadd = ""; if (S.mcprev==="done") S.mcp = "new"; } }
   if (k==="mcptr"||k==="mcptools"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcptools") S.mcptab = "tools"; else { S.mcptab = "server"; if (!mcpOn()) S.mcp = "new"; } }
   if (k==="clidetect"||k==="cliedit"){ S.screen = "settings"; S.setPane = "cli"; S.handoff = ""; if (k==="cliedit"&&S.cliedit==="0") S.cli = "ok"; }
   if (k==="mcp"||k==="mcptab"){ S.screen = "settings"; S.setPane = "mcp"; if (k==="mcp") S.mcpprop = ""; }
@@ -5066,6 +5096,7 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
   if (k==="aitab"){ if (S.aitab){ S.dock = true; S.dockTab = 3; S.aictx = S.aictx || S.ctx; S.aitool = S.aitab==="notfound" ? "1" : "0"; S.dockclosed = dockGone().filter(i=>i!==3).join(","); } else if (S.dockTab===3) S.dockTab = 0; }
   _closeOverlayBase(); render();
   if (S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
+  if (S.mcprev==="ask") openMcpRevoke();
   if (S.handoff){ if (k!=="hstep") S.hstep = "1"; drawHandoff(); }
 });
 
