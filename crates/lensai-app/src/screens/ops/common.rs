@@ -2,6 +2,7 @@
 //! facts and sections (`paneHead`, `dl.facts`, `.dsec` in `design/mock/index.html`), the tool
 //! panels and the notices. They draw what they are handed and count nothing (rule C5).
 
+pub(super) use super::more::table_fit;
 use super::{Keys, Out, Sub};
 use crate::screens::beside_pane;
 use crate::screens::name_cell::name_cell;
@@ -13,7 +14,8 @@ use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use crate::tick::tick_bare;
 use egui::{
-    Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
+    Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui,
+    UiBuilder, vec2,
 };
 use lensai_core::Reported;
 
@@ -130,31 +132,6 @@ fn table_ticks(
     (events.row_clicked, events.row_double_clicked, toggled)
 }
 
-/// [`table`] sized to its rows, for a table inside a panel or a pane section (the list tables
-/// fill the space left).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn table_fit(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    spec: (&'static str, &[Column]),
-    rows: &[Row],
-    current: Option<&str>,
-) -> (Option<usize>, Option<usize>) {
-    let rows_height =
-        table::row_height(ui.ctx()) * f32::from(u16::try_from(rows.len()).unwrap_or(u16::MAX));
-    let height = table::HEADER_HEIGHT + rows_height + 2.0;
-    let width = ui.available_width();
-    // Scoped by the table's id: sibling tables in one pane would otherwise share row ids.
-    ui.push_id(spec.0, |ui| {
-        ui.allocate_ui(vec2(width, height), |ui| {
-            ui.set_height(height);
-            table(ui, ctx, spec, rows, current)
-        })
-        .inner
-    })
-    .inner
-}
-
 /// The list and, when a row is open, its side pane beside it (or the pane alone, expanded).
 /// `above` draws what goes over the table (banners); `pane` draws the open row's pane.
 pub(super) struct ListPane<'r> {
@@ -208,7 +185,14 @@ pub(super) fn filtered_list_with_pane(
     let split = side_pane::begin(ui, sub.pane.mode());
     let mut picked = (None, None, None);
     split.list_ui(ui, |ui| {
-        above(ui, ctx);
+        // Content too wide for the list must not make it wider.
+        let room = ui.available_rect_before_wrap();
+        let mut head = ui.new_child(UiBuilder::new().max_rect(room));
+        above(&mut head, ctx);
+        let drawn = head.min_rect().intersect(room);
+        if drawn.height() > 0.0 {
+            ui.advance_cursor_after_rect(drawn);
+        }
         if hidden_all {
             return;
         }

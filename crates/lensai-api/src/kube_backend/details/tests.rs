@@ -480,7 +480,7 @@ fn a_config_maps_users_are_named_once_with_how_they_use_it() {
         json!({"volumes": [{"configMap": {"name": "settings-2"}}]}),
     );
     let web = json!({"metadata": {"name": "web"}, "spec": {"template": {"spec": uses}}});
-    let users = UsersRead {
+    let read = UsersRead {
         objects: vec![
             (ResourceKind::Pod, made),
             (ResourceKind::Pod, alone),
@@ -490,7 +490,7 @@ fn a_config_maps_users_are_named_once_with_how_they_use_it() {
         missing: Vec::new(),
     };
     let related = Related {
-        users,
+        users: read,
         ..Related::default()
     };
     let (found, missing) = details(
@@ -498,17 +498,22 @@ fn a_config_maps_users_are_named_once_with_how_they_use_it() {
         &json!({"metadata": {"name": "settings"}}),
         &related,
     );
-    let used = section(&found, "Used by");
-    assert_eq!((used.gist.as_str(), missing.len()), ("2", 0));
-    let [DetailsPart::Facts(facts)] = used.parts.as_slice() else {
-        panic!("{used:?}");
+    let by = section(&found, "Used by");
+    assert_eq!((by.gist.as_str(), missing.len()), ("2", 0));
+    let [DetailsPart::Facts(facts)] = by.parts.as_slice() else {
+        panic!("{by:?}");
     };
     let named: Vec<(&str, &str, &str)> = facts
         .iter()
         .flat_map(|f| f.lines.iter().map(move |l| (f.label.as_str(), l)))
         .filter_map(|(kind, line)| match line {
             DetailsValue::Ref { name, after, .. } => Some((kind, name.as_str(), after.as_str())),
-            _ => None,
+            DetailsValue::Text(_)
+            | DetailsValue::Status { .. }
+            | DetailsValue::Time(_)
+            | DetailsValue::Withheld { .. }
+            | DetailsValue::Unset(_)
+            | DetailsValue::Unknown { .. } => None,
         })
         .collect();
     let how = " (environment, volume)";

@@ -13,12 +13,19 @@ use lensai_core::{CrdKind, CustomRef};
 /// The table's share of the panel while an instance is open under it.
 const TABLE_SHARE: f32 = 0.5;
 
-/// The room the kind's panel keeps, and the instance's, which `selected` says is open.
+/// A panel lower than this has no room for both: the instance takes it.
+const ROOM_FOR_BOTH: f32 = 1100.0;
+
+/// The room the kind's panel keeps, and the instance's, which `selected` says is open. Where the
+/// instance has all of it, the panel is not drawn.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn split(ui: &Ui, selected: bool) -> (Rect, Option<Rect>) {
     let room = ui.available_rect_before_wrap();
     if !selected {
         return (room, None);
+    }
+    if room.height() < ROOM_FOR_BOTH {
+        return (room, Some(room));
     }
     let y = room.top() + room.height() * TABLE_SHARE;
     let above = Rect::from_min_max(room.min, pos2(room.right(), y));

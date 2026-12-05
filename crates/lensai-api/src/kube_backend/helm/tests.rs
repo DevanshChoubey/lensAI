@@ -344,7 +344,7 @@ fn a_releases_details_hold_the_chart_and_the_dates_and_no_values_notes_or_manife
     let stored = pack(&doc("payments-gateway", "payments", 15, "deployed"));
     let mut raw = raw("payments", "payments-gateway", 15, stored);
     raw.labels.insert("team".to_owned(), "platform".to_owned());
-    let found = super::values::details_of(&raw).ok().expect("details");
+    let found = super::values::details_of(&raw).expect("details");
     let shown = serde_json::to_string(&found).expect("json");
     assert!(!shown.contains("SENTINEL"), "{shown}");
     for said in [

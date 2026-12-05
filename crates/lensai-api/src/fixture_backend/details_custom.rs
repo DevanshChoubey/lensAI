@@ -36,7 +36,7 @@ fn object(
     of: &CustomRef,
     created: Option<SystemTime>,
     (labels, annotations): (Value, Value),
-    conditions: Value,
+    conditions: &Value,
 ) -> Value {
     json!({
         "metadata": {
@@ -70,7 +70,7 @@ fn delivered(scenario: &Scenario, of: &CustomRef) -> Option<Value> {
         of,
         row.created,
         (json!(row.labels), json!(row.annotations)),
-        conditions.cloned().unwrap_or_default(),
+        conditions.unwrap_or(&Value::Null),
     ))
 }
 
@@ -116,7 +116,7 @@ fn scaling(scenario: &Scenario, of: &CustomRef) -> Option<Value> {
     };
     let labels = json!({"app.kubernetes.io/managed-by": "Helm", "team": "platform"});
     let notes = json!({"example.com/owner": "platform-team"});
-    Some(object(of, None, (labels, notes), json!(conditions)))
+    Some(object(of, None, (labels, notes), &json!(conditions)))
 }
 
 /// An instance on the Custom resources screen.
@@ -138,7 +138,7 @@ fn instance(scenario: &Scenario, of: &CustomRef) -> Option<Value> {
         .collect();
     let labels = json!({"app.kubernetes.io/name": of.name});
     let notes = json!({"example.com/owner": "platform-team"});
-    Some(object(of, row.created, (labels, notes), json!(conditions)))
+    Some(object(of, row.created, (labels, notes), &json!(conditions)))
 }
 
 /// A custom object in full. One with no row is an error, as a deleted object is.

@@ -27,7 +27,12 @@ pub(crate) fn build(info: &Value, chart: &Value, labels: &Value, stored_in: &str
                 .flat_map(|f| f.lines.into_iter().map(move |line| (f.label.clone(), line)))
                 .map(|(label, line)| match line {
                     DetailsValue::Text(value) => text(format!("{label}: {value}")),
-                    other => other,
+                    other @ (DetailsValue::Status { .. }
+                    | DetailsValue::Time(_)
+                    | DetailsValue::Ref { .. }
+                    | DetailsValue::Withheld { .. }
+                    | DetailsValue::Unset(_)
+                    | DetailsValue::Unknown { .. }) => other,
                 });
             fact(name, lines.collect())
         })
@@ -42,6 +47,7 @@ pub(crate) fn build(info: &Value, chart: &Value, labels: &Value, stored_in: &str
         ("Labels", pairs(labels, false), "labels"),
     ] {
         match user_pairs(title, found) {
+            Some(section) if title == "Labels" => sections.push(section.opened()),
             Some(section) => sections.push(section),
             None => not_set.push(unset.to_owned()),
         }

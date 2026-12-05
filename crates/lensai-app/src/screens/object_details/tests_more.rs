@@ -1,12 +1,12 @@
 //! The panes of the objects with a screen of their own (operators, custom kinds, Helm releases),
-//! and who uses a Secret or ConfigMap, with the window buttons at either end.
+//! and who uses a Secret or `ConfigMap`, with the window buttons at either end.
 //!
 //! provenance: derived from the owner's question (Wave 25): every object's pane shows its labels
 //! and the rest. The object names are the demo fixture's, all fictional.
 
 use super::tests::{TALL, heading, open, staging};
 use crate::app::tests::wait_until;
-use crate::screens::kinds::rig::{H, go, see, shown};
+use crate::screens::kinds::rig::{H, WIDE, go, see, shown};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use lensai_core::WindowButtons;
@@ -113,6 +113,89 @@ fn a_secret_and_a_configmap_say_who_uses_them() {
         ] {
             open(&mut h, title, row);
             assert!(heading(&h, "Used by").is_some(), "{buttons:?}: {title}");
+        }
+    }
+}
+
+// derived: the coordinator's report: a row is one row height, 38 points, under the one before it.
+#[test]
+fn rows_keep_their_height_beside_an_open_pane() {
+    for (title, row, next) in [
+        ("StatefulSets", "fraud-score", "ledger-cache"),
+        ("Services", "checkout-api", "edge-proxy"),
+        (
+            "Pods",
+            "checkout-api-7d9f8c6b5-2xkqp",
+            "checkout-api-7d9f8c6b5-9wq4m",
+        ),
+    ] {
+        let mut h = staging(WindowButtons::Right, WIDE);
+        open(&mut h, title, row);
+        let y = |h: &H, name: &str| {
+            let first = h.get_all_by_label(name).next();
+            first.expect("the row").rect().center().y
+        };
+        let apart = y(&h, next) - y(&h, row);
+        assert!((apart.abs() - 38.0).abs() < 0.5, "{title}: {apart}");
+    }
+}
+
+// derived: nothing a screen says above its list is covered by it.
+#[test]
+fn an_operators_list_stays_under_its_heading_beside_a_pane() {
+    let mut h = staging(WindowButtons::Right, WIDE);
+    open_operator(&mut h, "KEDA scalers", "orders-worker");
+    let heading = h.get_by_label("ScaledObjects").rect();
+    let header = h.get_by_label("ScaledObject").rect();
+    assert!(heading.bottom() <= header.top(), "{heading} {header}");
+}
+
+// derived: a window of 900 points has no room for the table and an instance: the instance takes
+// the panel, the arrow keys still go from one to the next, and closing it brings the table back.
+#[test]
+fn in_a_short_window_an_instance_takes_the_panel() {
+    let mut h = staging(WindowButtons::Right, WIDE);
+    open_instance(&mut h);
+    assert!(heading(&h, "Labels").is_some());
+    assert!(!shown(&h, "dash-tls"), "the table is away");
+    h.key_press(egui::Key::ArrowUp);
+    see(&mut h, "dash-tls");
+    h.get_by_label("Close instance").click();
+    see(&mut h, "api-tls");
+}
+
+// derived: `used_by`: a pod is not named beside the Deployment that made it.
+#[test]
+fn a_secrets_users_are_its_workloads_not_their_pods() {
+    let mut h = staging(WindowButtons::Right, TALL);
+    open(&mut h, "Secrets", "payments-gateway-db");
+    assert!(!shown(&h, "payments-gateway-66b4d7c8f"));
+}
+
+// derived: what stands above a list ends where the pane starts; nothing is cut by the pane.
+#[test]
+fn what_is_above_a_list_ends_before_the_pane() {
+    for width in [1280.0, 1440.0] {
+        let size = egui::vec2(width, 900.0);
+        let mut h = staging(WindowButtons::Right, size);
+        open_operator(&mut h, "Argo CD applications", "checkout");
+        let sync = h.get_by_label_contains("Sync applications").rect();
+        let pane = h.get_by_label("Project").rect();
+        // The pane starts 12 points or more before its words.
+        assert!(sync.right() + 12.0 <= pane.left(), "{width}: {sync} {pane}");
+
+        let mut h = staging(WindowButtons::Right, size);
+        open_instance(&mut h);
+        let pane = heading(&h, "Labels").expect("the section").rect();
+        for (role, words) in [
+            (Role::Label, "12 kinds in 6 API groups"),
+            (Role::Button, "AppProject"),
+        ] {
+            let above = h.get_by_role_and_label(role, words).rect();
+            assert!(
+                above.right() <= pane.left(),
+                "{width}: {words} {above} {pane}"
+            );
         }
     }
 }
