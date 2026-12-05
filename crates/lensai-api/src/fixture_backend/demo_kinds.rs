@@ -24,7 +24,7 @@ const STATEFULSETS: Raw = &[
 ];
 const DAEMONSETS: Raw = &[
     &["node-exporter", "monitoring", "4", "3", "all nodes", "41d"],
-    &["log-shipper", "monitoring", "1", "1", "role=edge", "41d"],
+    &["log-shipper", "monitoring", "1", "1", "tier=edge", "41d"],
 ];
 const JOBS: Raw = &[
     &[
