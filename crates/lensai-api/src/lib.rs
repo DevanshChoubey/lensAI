@@ -88,7 +88,7 @@ pub use kubeconfig::kubeconfig_paths;
 pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
-pub use logs::{DEFAULT_LOG_CAPACITY, LogRequest, LogSink, LogStream};
+pub use logs::{DEFAULT_LOG_CAPACITY, LogRead, LogRequest, LogSink, LogStream};
 pub use mcp::bridge as mcp_bridge;
 pub use mcp::{MCP_NAME_MAX, McpError, McpToken, TokenError, check_mcp_client_name};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
