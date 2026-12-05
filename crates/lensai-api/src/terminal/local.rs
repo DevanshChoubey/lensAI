@@ -1072,16 +1072,12 @@ contexts:
     fn write_stand_in(real: &Path, tool: &str) {
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let path = real.join(tool);
-            std::fs::write(
-                &path,
-                format!(
+            crate::test_program::write(
+                &real.join(tool),
+                &format!(
                     "#!/bin/sh\nprintf 'REAL-{tool} KUBECONFIG=%s args=%s\\n' \"$KUBECONFIG\" \"$*\"\n"
                 ),
-            )
-            .unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            );
         }
         #[cfg(windows)]
         std::fs::write(
