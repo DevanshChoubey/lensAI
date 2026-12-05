@@ -20,6 +20,8 @@ use lensai_core::{Access, ApiGroupKinds, CrdKind, QueryResult};
 const MIN_CARD: f32 = 230.0;
 /// The gap between panels (`.grid{gap:14px}`).
 const GAP: f32 = 14.0;
+/// The width the filter and the count need on one line.
+const FILTER_LINE: f32 = 480.0;
 /// Height of one kind's row.
 const KIND_ROW: f32 = 24.0;
 /// Height of a group's heading and the space under it.
@@ -174,13 +176,20 @@ fn groups(
     (filter, cursor): (&mut String, &mut Option<CrdKind>),
     (open, nav): (Option<&CrdKind>, &mut Nav),
 ) -> Option<CrdKind> {
+    // Beside a pane the count stands under the filter: it would widen the list into the pane.
+    let narrow = ui.available_width() < FILTER_LINE;
     ui.horizontal(|ui| {
         let search = search_box(ui, theme, filter, "Filter by kind or API group");
         if std::mem::take(&mut nav.focus_filter) {
             search.request_focus();
         }
-        ui.label(RichText::new(count_words(all)).color(theme.palette.ink_3));
+        if !narrow {
+            ui.label(RichText::new(count_words(all)).color(theme.palette.ink_3));
+        }
     });
+    if narrow {
+        ui.label(RichText::new(count_words(all)).color(theme.palette.ink_3));
+    }
     ui.add_space(12.0);
     let shown = visible(all, filter);
     if shown.is_empty() {

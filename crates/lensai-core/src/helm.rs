@@ -222,8 +222,7 @@ pub struct ReleaseDetail {
     pub history: Vec<RevisionEntry>,
     /// The chart's notes of the newest revision. Shown openly; never logged or sent on.
     pub notes: String,
-    /// What else Helm stores of the newest revision, as a pane's sections: the chart's metadata,
-    /// the dates and the labels, never the values or the manifest. It serves panes only.
+    /// What else Helm stores, for panes only: chart, dates and labels, never values or manifest.
     pub details: ObjectDetails,
 }
 
@@ -234,7 +233,7 @@ impl fmt::Debug for ReleaseDetail {
             .field("revision", &self.row.revision)
             .field("revisions", &self.history.len())
             .field("notes_bytes", &self.notes.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

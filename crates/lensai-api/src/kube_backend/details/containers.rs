@@ -30,6 +30,15 @@ const SHOWN: [&str; 15] = [
     "restartPolicy",
 ];
 
+/// How often the container restarted, in words, or nothing when its status does not say.
+fn restarts(status: &Value) -> String {
+    match int(status, "restartCount") {
+        None => String::new(),
+        Some(1) => "1 restart".to_owned(),
+        Some(n) => format!("{n} restarts"),
+    }
+}
+
 pub(super) fn container(
     of: &ObjectRef,
     c: &Value,
@@ -104,12 +113,7 @@ pub(super) fn container(
     );
     // The pod's pane says above its own containers when each started and how often it did.
     let own = field == "containers";
-    let restarts = match status.and_then(|s| int(s, "restartCount")) {
-        Some(_) if own => String::new(),
-        None => String::new(),
-        Some(1) => "1 restart".to_owned(),
-        Some(n) => format!("{n} restarts"),
-    };
+    let restarts = status.filter(|_| !own).map_or_else(String::new, restarts);
     let mut facts = status.map_or_else(Vec::new, status_facts);
     facts.retain(|f| !own || !["Restarts", "Started"].contains(&f.label.as_str()));
     fold("Status", restarts, DetailsPart::Facts(facts));

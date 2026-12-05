@@ -432,6 +432,17 @@ fn table(
     }
 }
 
+/// Answers the arrow keys while an instance has the whole panel, and the table is not drawn.
+pub(super) fn step(ui: &Ui, state: &mut State, feed: Option<&Feed<'_, CustomList>>) {
+    let step = std::mem::take(&mut state.keys.step);
+    if let Some(QueryResult::Value(snapshot)) = feed.and_then(|f| f.result)
+        && let Some(list) = snapshot.value.first()
+    {
+        let shown = list::visible(&list.rows, "", state.sort);
+        move_selection(ui, state, &shown, step);
+    }
+}
+
 /// Moves the selected instance by `step` rows over the rows as shown (the keymap's `Rows`),
 /// starting at the first when none is selected, and scrolls it into view.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]

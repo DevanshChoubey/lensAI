@@ -173,6 +173,8 @@ pub(super) fn value(ui: &mut Ui, look: Look<'_>, line: &DetailsValue, exact: boo
             target,
             after,
         } => {
+            // As high as a line of text, so it stands level with its label.
+            ui.spacing_mut().interact_size.y = 0.0;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if !before.is_empty() {

@@ -98,7 +98,7 @@ async fn a_node_whose_pods_are_refused_everywhere_says_they_are_unknown() {
     let (details, missing) = value(result);
     assert_eq!(section(&details, "Requests").gist, "unknown");
     assert_eq!(section(&details, "Pods").gist, "not read");
-    assert!(!missing.is_empty());
+    assert_ne!(missing, Vec::<String>::new());
     let asked = |path: &str| seen.iter().any(|r| r.path == path);
     assert!(asked("/api/v1/pods") && asked("/api/v1/namespaces/shop/pods"));
 }

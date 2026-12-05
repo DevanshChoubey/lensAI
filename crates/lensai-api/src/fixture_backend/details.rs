@@ -183,6 +183,26 @@ fn containers_of(row: &PodRow) -> Vec<ContainerDetail> {
         .collect()
 }
 
+/// What made a pod that has no scripted detail, from its name: the kind and name, and for a
+/// Deployment's pod the hash its `ReplicaSet` is named after.
+fn maker_of<'a>(
+    scenario: &Scenario,
+    pod: &'a PodRow,
+) -> Option<(&'static str, &'a str, Option<&'a str>)> {
+    let (made_by, _) = pod.name.rsplit_once('-')?;
+    let deployed = made_by.rsplit_once('-').filter(|(app, _)| {
+        let mut all = rows(&scenario.deployments).0.into_iter();
+        all.any(|d| d.namespace == pod.namespace && d.name == *app)
+    });
+    if let Some((_, hash)) = deployed {
+        return Some(("ReplicaSet", made_by, Some(hash)));
+    }
+    let sets = scenario.kinds.get(&ResourceKind::StatefulSet);
+    let mut sets = rows(sets.map_or(&[][..], Vec::as_slice)).0.into_iter();
+    sets.any(|s| s.name == made_by && s.namespace.as_ref() == Some(&pod.namespace))
+        .then_some(("StatefulSet", made_by, None))
+}
+
 fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
     let detail = scenario
         .pod_details
@@ -218,6 +238,15 @@ fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
         name: row.name.clone(),
     };
     let mut metadata = meta(&pod_ref, app_of(&row.name), row.created);
+    if let Some((kind, name, hash)) = maker_of(scenario, row)
+        && let Some(map) = metadata.as_object_mut()
+    {
+        let owner = json!([{"apiVersion": "apps/v1", "kind": kind, "name": name, "controller": true, "uid": "u"}]);
+        map.insert("ownerReferences".to_owned(), owner);
+        if let Some(labels) = map.get_mut("labels").and_then(Value::as_object_mut) {
+            labels.extend(hash.map(|h| ("pod-template-hash".to_owned(), json!(h))));
+        }
+    }
     if let (Some(d), Some(map)) = (detail, metadata.as_object_mut()) {
         map.insert("labels".to_owned(), json!(d.labels));
         map.insert("annotations".to_owned(), json!(d.annotations));

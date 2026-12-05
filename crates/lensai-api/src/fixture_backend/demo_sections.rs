@@ -215,7 +215,7 @@ pub(super) fn sections(
         ResourceKind::CronJob => vec![cronjob(row)],
         ResourceKind::HorizontalPodAutoscaler => vec![section(
             "Scaling events",
-            SectionBody::Note("Scaled to 3 replicas 3h ago (cpu above target).".to_owned()),
+            SectionBody::Note("Scaled to 2 replicas 3h ago (cpu below target).".to_owned()),
         )],
         ResourceKind::NetworkPolicy => vec![section(
             "Effect",

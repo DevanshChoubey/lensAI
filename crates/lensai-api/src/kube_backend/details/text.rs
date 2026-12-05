@@ -80,8 +80,10 @@ pub(super) fn heading(field: &str) -> String {
         }
         if word.chars().filter(|c| c.is_uppercase()).count() > 1 {
             out.push_str(&word);
-        } else if ["dns", "ip", "uid", "id", "os", "pid", "ipc", "tls", "csi"]
-            .contains(&lower.as_str())
+        } else if [
+            "api", "dns", "ip", "uid", "id", "os", "pid", "ipc", "tls", "csi",
+        ]
+        .contains(&lower.as_str())
         {
             out.push_str(&lower.to_uppercase());
         } else if first {
