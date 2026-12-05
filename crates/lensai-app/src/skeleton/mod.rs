@@ -15,7 +15,8 @@ pub(crate) mod crest;
 mod shapes;
 
 pub(crate) use shapes::{
-    Tone as BarTone, area, bar, bar_in, cell, cell_shape, lines, log_lines, number, pill, ring,
+    Tone as BarTone, area, bar, bar_in, cell, cell_shape, lines, log_lines, number, paint, pill,
+    ring,
 };
 
 use crate::shell::SLOW_CONNECT;
