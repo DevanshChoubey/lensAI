@@ -23,7 +23,7 @@ use egui::{RichText, Ui};
 use lensai_api::ChangeKind;
 use lensai_core::esync::{
     Attention, EsRow, EsyncState, EsyncView, KeyNames, Link, Listed, Ownership, ProviderName,
-    SecretExists, SecretNode, Severity, StoreRef, StoreRow, Why,
+    SecretExists, SecretNode, Severity, StoreRef, StoreRow, Trace, Why,
 };
 use lensai_core::{OperatorFamily, QueryResult, ToolRead};
 use std::fmt::Write as _;
@@ -411,11 +411,25 @@ fn pane(
 /// The engine's trace of `es`: store, `ExternalSecret`, Secret, pods, each link with its field.
 fn trace_view(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, es: &EsRow) {
     let theme = ctx.theme;
-    common::heading(ui, &theme, "Trace");
     let Some(trace) = view.trace(&es.namespace, &es.name) else {
-        common::muted(ui, &theme, "This ExternalSecret is no longer in the view.");
+        common::section(ui, &theme, |ui| {
+            common::heading(ui, &theme, "Trace");
+            common::muted(ui, &theme, "This ExternalSecret is no longer in the view.");
+        });
         return;
     };
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Trace");
+        // The links between the cards bring their own gaps.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        trace_chain(ui, ctx, &trace, es);
+        ui.add_space(8.0);
+        common::muted(ui, &theme, &trace.other_users);
+    });
+}
+
+/// The cards of a trace, each with the link to the next.
+fn trace_chain(ui: &mut Ui, ctx: &ContentCtx<'_>, trace: &Trace, es: &EsRow) {
     match &trace.store {
         Link::Established { node, source } => {
             let provider = match &node.provider {
@@ -477,9 +491,6 @@ fn trace_view(ui: &mut Ui, ctx: &ContentCtx<'_>, view: &EsyncView, es: &EsRow) {
         }
         Link::NotEstablished { reason } => trace_link(ui, ctx, Err(reason)),
     }
-    common::section(ui, &theme, |ui| {
-        common::muted(ui, &theme, &trace.other_users);
-    });
 }
 
 fn trace_node(

@@ -323,9 +323,9 @@ fn pane(
 
 fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
     let theme = ctx.theme;
-    common::heading(ui, &theme, "Conditions");
     if d.conditions.is_empty() {
         common::section(ui, &theme, |ui| {
+            common::heading(ui, &theme, "Conditions");
             common::muted(ui, &theme, "The resource reports no conditions yet.");
         });
         return;
@@ -349,7 +349,10 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
         common::column("Reason", Some(140.0), false),
         common::column("Message", None, false),
     ];
-    common::table_fit(ui, ctx, ("flux-conditions", &columns), &rows, None);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Conditions");
+        common::table_fit(ui, ctx, ("flux-conditions", &columns), &rows, None);
+    });
 }
 
 /// The rows of every Flux kind in one list, the kinds that could not be listed, and whether any

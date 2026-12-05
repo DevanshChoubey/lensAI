@@ -8,6 +8,8 @@ mod pods;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_layout;
+#[cfg(test)]
 mod tests_more;
 
 use super::pill::PillTone;

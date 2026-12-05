@@ -318,7 +318,6 @@ fn object_facts(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
 /// Its triggers, metric health and conditions.
 fn triggers(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
     let theme = ctx.theme;
-    common::heading(ui, &theme, "Triggers");
     let rows: Vec<Row> = o
         .triggers
         .iter()
@@ -343,7 +342,10 @@ fn triggers(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &ScaledObject) {
         common::column("Metadata keys", None, false),
         common::column("Authentication", Some(140.0), false),
     ];
-    common::table_fit(ui, ctx, ("keda-triggers", &columns), &rows, None);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Triggers");
+        common::table_fit(ui, ctx, ("keda-triggers", &columns), &rows, None);
+    });
     if !o.health.is_empty() {
         let lines: Vec<String> = o
             .health
@@ -431,14 +433,16 @@ pub(super) fn conditions<'a>(
     if rows.is_empty() {
         return;
     }
-    common::heading(ui, &ctx.theme, "Conditions");
     let columns = vec![
         common::column("Type", Some(110.0), false),
         common::column("Status", Some(90.0), false),
         common::column("Reason", Some(140.0), false),
         common::column("Message", None, false),
     ];
-    common::table_fit(ui, ctx, (id, &columns), &rows, None);
+    common::section(ui, &ctx.theme, |ui| {
+        common::heading(ui, &ctx.theme, "Conditions");
+        common::table_fit(ui, ctx, (id, &columns), &rows, None);
+    });
 }
 
 /// VPA: the recommendations as reported; nothing is applied from here.
@@ -570,7 +574,6 @@ fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail, feed: &OpsFeed<'_>
             ],
         );
     });
-    common::heading(ui, &theme, "Recommendation per container");
     let rows: Vec<Row> = v
         .containers
         .iter()
@@ -597,7 +600,10 @@ fn vpa_pane(ui: &mut Ui, ctx: &ContentCtx<'_>, v: &VpaDetail, feed: &OpsFeed<'_>
         common::column("Target", Some(90.0), false),
         common::column("Upper", Some(90.0), false),
     ];
-    common::table_fit(ui, ctx, ("vpa-containers", &columns), &rows, None);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Recommendation per container");
+        common::table_fit(ui, ctx, ("vpa-containers", &columns), &rows, None);
+    });
     conditions(
         ui,
         ctx,
