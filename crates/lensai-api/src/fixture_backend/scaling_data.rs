@@ -192,15 +192,15 @@ fn mock_workloads() -> Vec<WorkloadInfo> {
         info(
             workload(ScalableKind::StatefulSet, "payments", "fraud-score"),
             "6102",
+            2,
             1,
-            0,
             ManagedBy::None,
         ),
         info(
             workload(ScalableKind::Deployment, "payments", "payments-gateway"),
             "6103",
             3,
-            3,
+            1,
             ManagedBy::ArgoCd {
                 app: "payments-gateway".into(),
             },

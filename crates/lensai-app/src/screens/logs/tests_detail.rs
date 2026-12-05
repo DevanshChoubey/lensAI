@@ -182,7 +182,7 @@ fn open_logs(h: &mut Harness<'static, App>) {
         .next()
         .expect("a Pods entry")
         .click();
-    wait_until(h, "live pods", |h| has_label(h, "Live, watching 8 pods"));
+    wait_until(h, "live pods", |h| has_label(h, "Live, watching 17 pods"));
     h.get_by_label(CHECKOUT).click();
     h.run_steps(2);
     h.key_press(egui::Key::Enter);

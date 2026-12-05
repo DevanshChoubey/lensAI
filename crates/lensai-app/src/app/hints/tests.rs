@@ -1,7 +1,7 @@
 //! The chrome through the whole app, over the demo fixtures (Wave 19 U9, U11, U18, U21).
 //! provenance: derived from design/mock/NOTES.md rows U9, U11, U18, U21 and the mock's
-//! "Wave 19" block; the demo's `staging-eu` holds 8 pods (observed in the existing app tests,
-//! "Live, watching 8 pods").
+//! "Wave 19" block; the demo's `staging-eu` holds 17 pods (observed in the existing app tests,
+//! "Live, watching 17 pods").
 
 use crate::app::tests::{harness_sized, has_label, wait_until};
 use egui_kittest::kittest::Queryable;
@@ -23,20 +23,21 @@ fn staging_pods() -> egui_kittest::Harness<'static, crate::app::App> {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h.run_steps(4);
     h
 }
 
 // U9: the Pods entry carries a neutral total from the same list the screen shows, a red count of
-// what is bad, and says what each counts. derived: the staging demo's 8 pods, by hand: Running
-// x4 are fine; ImagePullBackOff and two CrashLoopBackOff are failing (3); the Pending one is
-// waiting (1). That is the mock's "Pods 15 4 (3 failing, 1 pending)" at this list's size.
+// what is bad, and says what each counts. derived: the staging demo's 17 pods, by hand: 12 run
+// with every container ready; ImagePullBackOff, two CrashLoopBackOff and the node-exporter that
+// runs but is not ready are failing (4); the Pending one is waiting (1). That is the mock's
+// "Pods 15 4 (3 failing, 1 pending)" at this list's size.
 #[test]
 fn the_pods_entry_shows_the_lists_total_and_says_what_it_counts() {
     let h = staging_pods();
-    h.get_by_label("8 pods in the namespaces shown, 4 not ready (3 failing, 1 pending)");
+    h.get_by_label("17 pods in the namespaces shown, 5 not ready (4 failing, 1 pending)");
 }
 
 // U9: Nodes and Events get their red counts from the same lists. derived: the staging demo has

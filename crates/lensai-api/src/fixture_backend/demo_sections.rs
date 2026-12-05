@@ -197,7 +197,12 @@ fn cronjob(row: &KindRow) -> DetailSection {
         "Recent jobs",
         SectionBody::Rows {
             columns: ["Status", "Job", "Started"].map(str::to_owned).to_vec(),
-            rows: vec![run("29421840", 41), run("29421780", 101)],
+            rows: if row.name == "cart-cleanup" {
+                // Suspended: its last run was 2 days ago, as its row says.
+                vec![run("29418960", 2 * 1_440), run("29417520", 3 * 1_440)]
+            } else {
+                vec![run("29421840", 41), run("29421780", 101)]
+            },
         },
     )
 }

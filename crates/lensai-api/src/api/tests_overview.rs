@@ -145,7 +145,8 @@ fn a_complete_overview_counts_every_card() {
         by_kind,
         vec![
             (ResourceKind::StatefulSet, Some(2), Some(1), counted),
-            (ResourceKind::DaemonSet, Some(2), Some(2), counted),
+            // Only node-exporter has a pod on the unreachable node.
+            (ResourceKind::DaemonSet, Some(2), Some(1), counted),
             (ResourceKind::Job, Some(4), None, counted),
             (ResourceKind::Service, Some(4), None, counted),
             (ResourceKind::Ingress, Some(3), None, counted),

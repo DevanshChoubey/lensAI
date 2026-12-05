@@ -197,10 +197,15 @@ fn maker_of<'a>(
     if let Some((_, hash)) = deployed {
         return Some(("ReplicaSet", made_by, Some(hash)));
     }
-    let sets = scenario.kinds.get(&ResourceKind::StatefulSet);
-    let mut sets = rows(sets.map_or(&[][..], Vec::as_slice)).0.into_iter();
-    sets.any(|s| s.name == made_by && s.namespace.as_ref() == Some(&pod.namespace))
-        .then_some(("StatefulSet", made_by, None))
+    let listed = |kind| {
+        let sets = scenario.kinds.get(&kind).map_or(&[][..], Vec::as_slice);
+        let mut sets = rows(sets).0.into_iter();
+        sets.any(|s| s.name == made_by && s.namespace.as_ref() == Some(&pod.namespace))
+    };
+    if listed(ResourceKind::StatefulSet) {
+        return Some(("StatefulSet", made_by, None));
+    }
+    listed(ResourceKind::DaemonSet).then_some(("DaemonSet", made_by, None))
 }
 
 fn pod_json(scenario: &Scenario, of: &ObjectRef, row: &PodRow) -> Value {
@@ -557,7 +562,7 @@ fn related(scenario: &Scenario, of: &ObjectRef) -> Related {
                 p.node.as_deref() == Some(of.name.as_str())
             } else if of.kind == ResourceKind::PersistentVolumeClaim {
                 of.namespace.as_deref() == Some(&p.namespace)
-                    && of.name == format!("data-{}", p.name)
+                    && (of.name == p.name || of.name == format!("data-{}", p.name))
             } else {
                 of.namespace.as_deref() == Some(&p.namespace) && p.name.starts_with(&prefix)
             }

@@ -6,8 +6,8 @@
 //! `header`, `freshParts`, `lfField`, `lfMatch`, `noMatch`, the capture keydown handler and the
 //! namespace picker's `#nsq` field; shots in `design/mock-shots-w14/`; notes in
 //! `design/mock/NOTES.md`, "Compact list header and list filter"). Counts are hand-derived from the
-//! demo's `staging-eu` rows (`lensai-api` `fixture_backend/demo.rs`): 8 pods, 2 of them named
-//! `payments-gateway-...` and a third (`fraud-score-1`) in the `payments` namespace; 6 namespaces.
+//! demo's `staging-eu` rows (`lensai-api` `fixture_backend/demo.rs`): 17 pods, 3 of them named
+//! `payments-gateway-...` and 2 more (`fraud-score-...`) in the `payments` namespace; 6 namespaces.
 
 use super::tests::{harness_sized, has_label, wait_until};
 use super::*;
@@ -22,7 +22,7 @@ type H = Harness<'static, App>;
 
 const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 
-/// Opens `staging-eu` (Alt+2), then the Pods screen, and waits for its 8 live pods.
+/// Opens `staging-eu` (Alt+2), then the Pods screen, and waits for its 17 live pods.
 fn staging_pods() -> H {
     let backend = FixtureBackend::demo_dropping_after(Duration::from_hours(1));
     let (mut h, _clock) = harness_sized(backend, WIDE);
@@ -33,7 +33,7 @@ fn staging_pods() -> H {
     wait_until(&mut h, "the namespaces", |h| has_label(h, "Live, watching"));
     open(&mut h, "Pods");
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h
 }
@@ -92,7 +92,7 @@ fn the_header_is_one_row_with_the_filter_and_the_freshness_state() {
     let row = centre_y(&h, "Namespace scope: All namespaces");
     let field = centre_y(&h, "Filter pods");
     let state = h
-        .get_by_label_contains("Live, watching 8 pods")
+        .get_by_label_contains("Live, watching 17 pods")
         .rect()
         .center()
         .y;
@@ -115,7 +115,7 @@ fn the_header_is_one_row_with_the_filter_and_the_freshness_state() {
 fn the_accessible_name_of_the_freshness_state_is_the_whole_sentence() {
     // The short form is painted; the name keeps every word, so a screen reader hears the same.
     let h = staging_pods();
-    h.get_by_label("Live, watching 8 pods");
+    h.get_by_label("Live, watching 17 pods");
 }
 
 #[test]
@@ -123,17 +123,19 @@ fn slash_focuses_the_filter_and_typing_matches_name_or_namespace_with_a_count() 
     let mut h = staging_pods();
     filter(&mut h, "Filter pods", "payments");
     assert!(h.ctx.text_edit_focused(), "/ put the cursor in the field");
-    // Two pods named payments-gateway-..., and fraud-score-1 in the payments namespace (the
-    // list spans namespaces: scope All).
+    // Three pods named payments-gateway-..., and two named fraud-score-... in the payments
+    // namespace (the list spans namespaces: scope All).
     h.get_by_label("payments-gateway-66b4d7c8f-lm5sd");
     h.get_by_label("payments-gateway-66b4d7c8f-x2v9p");
+    h.get_by_label("payments-gateway-5f8c9d7b6-tk4vn");
+    h.get_by_label("fraud-score-0");
     h.get_by_label("fraud-score-1");
     assert!(h.query_by_label("cart-worker-5c8b7f9d4-hh2lz").is_none());
-    h.get_by_label("3 of 8");
+    h.get_by_label("5 of 17");
     h.get_by_label("Clear filter").click();
     h.run_steps(3);
     h.get_by_label("cart-worker-5c8b7f9d4-hh2lz");
-    assert!(h.query_by_label("3 of 8").is_none());
+    assert!(h.query_by_label("5 of 17").is_none());
 }
 
 #[test]
@@ -143,11 +145,11 @@ fn escape_clears_the_filter_then_leaves_it_then_reaches_the_pane() {
     h.run_steps(3);
     h.get_by_label("Close pod");
     filter(&mut h, "Filter pods", "cart");
-    h.get_by_label("1 of 8");
+    h.get_by_label("1 of 17");
     // First Esc: the text goes, the cursor stays, the pane stays.
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(h.query_by_label("1 of 8").is_none());
+    assert!(h.query_by_label("1 of 17").is_none());
     h.get_by_label("payments-gateway-66b4d7c8f-lm5sd");
     assert!(h.ctx.text_edit_focused(), "the first Esc keeps the cursor");
     h.get_by_label("Close pod");
@@ -170,7 +172,7 @@ fn a_filter_that_hides_every_row_says_so_with_the_total_and_a_clear_button() {
     let mut h = staging_pods();
     filter(&mut h, "Filter pods", "zzz");
     h.get_by_label_contains("No pods match \u{201c}zzz\u{201d}");
-    h.get_by_label_contains("The list has 8 pods");
+    h.get_by_label_contains("The list has 17 pods");
     // One in the field, one in the card.
     assert_eq!(h.get_all_by_label("Clear filter").count(), 2);
     h.get_all_by_label("Clear filter")
@@ -249,7 +251,7 @@ fn select_all_ticks_only_the_rows_the_filter_shows() {
 fn the_filter_belongs_to_its_context_and_screen() {
     let mut h = staging_pods();
     filter(&mut h, "Filter pods", "cart");
-    h.get_by_label("1 of 8");
+    h.get_by_label("1 of 17");
     // Another screen of the same context starts with an empty field.
     open(&mut h, "Deployments");
     wait_until(&mut h, "deployments", |h| {
@@ -274,7 +276,7 @@ fn the_filter_belongs_to_its_context_and_screen() {
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     h.run_steps(3);
     open(&mut h, "Pods");
-    wait_until(&mut h, "staging pods", |h| has_label(h, "1 of 8"));
+    wait_until(&mut h, "staging pods", |h| has_label(h, "1 of 17"));
     h.get_by_label("cart-worker-5c8b7f9d4-hh2lz");
     assert!(h.query_by_label("edge-proxy-6c9d8f7b4-4m2wx").is_none());
 }
