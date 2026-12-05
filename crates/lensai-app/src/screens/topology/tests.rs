@@ -65,12 +65,12 @@ fn ok() -> TopologyOutcome {
 #[test]
 fn every_node_of_the_ok_view_is_a_card_with_its_readiness() {
     // provenance: mock TOPO nodes: Service payments-gateway "1 of 3 ready" (ep), Deployment
-    // checkout-api "3/3", an external host with port 5432 and no readiness.
+    // checkout-api (the demo's two pods, not the mock's 3), an external host with port 5432 and no readiness.
     let h = harness(ok(), None);
     for label in [
         "Ingress shop.example.com in checkout, Not checked",
-        "Service checkout-api in checkout, 3 of 3 ready",
-        "Deployment checkout-api in checkout, 3 of 3 ready",
+        "Service checkout-api in checkout, 2 of 2 ready",
+        "Deployment checkout-api in checkout, 2 of 2 ready",
         "Service fraud-score in payments, 1 of 2 ready",
         "Service payments-gateway in payments, 1 of 3 ready",
         "StatefulSet fraud-score in payments, 1 of 2 ready",

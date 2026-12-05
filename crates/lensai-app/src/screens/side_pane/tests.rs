@@ -9,7 +9,7 @@
 //! the selection and the pane follows, Enter expands, the grip resizes between 320 and 720 px and
 //! at most 60% of the split, the width is kept for the session).
 
-use super::{DEFAULT_WIDTH, MAX_SHARE, MIN_WIDTH, clamp_width, stored_width};
+use super::{MAX_SHARE, MIN_WIDTH, clamp_width, dragged_width};
 use crate::app::App;
 use crate::app::tests::{harness_sized, has_label, wait_until};
 use egui_kittest::{
@@ -25,8 +25,13 @@ const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
 
 /// staging-eu of the demo with the Deployments list on screen.
 fn deployments() -> H {
+    deployments_in(WIDE)
+}
+
+/// The same in a window of `size` points.
+fn deployments_in(size: egui::Vec2) -> H {
     let backend = FixtureBackend::demo_dropping_after(Duration::from_hours(1));
-    let (mut h, _clock) = harness_sized(backend, WIDE);
+    let (mut h, _clock) = harness_sized(backend, size);
     wait_until(&mut h, "the context list", |h| {
         has_label(h, "Pick a context")
     });
@@ -172,12 +177,61 @@ fn the_arrows_move_the_selection_and_the_pane_follows() {
     assert_eq!(shown(&h), before);
 }
 
+/// The width the pane was dragged to.
+fn stored_width(ctx: &egui::Context) -> f32 {
+    dragged_width(ctx).expect("a dragged width")
+}
+
+/// How wide the open pane is drawn: from its handle to 8 points right of its close button.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn drawn_width(h: &H) -> f32 {
+    let right = h.get_by_label("Close deployment").rect().right() + 8.0;
+    right - h.get_by_label("Resize the pane").rect().center().x
+}
+
+// provenance: derived from the owner's request 2026-12-05: the right pane "should open at about
+// 50%" of the screen; "today it opens at about 20%" (380 of 1920 points). In smaller windows the
+// shares are the approved mock's (`design/mock-shots-w25`, measured from the pane's left rule to the
+// sheet's right edge): 48% of 1440 and 41% of 1280 points, rounded.
+#[test]
+fn the_pane_opens_at_about_half_the_window_whatever_its_size() {
+    for (window, wanted) in [
+        (1280.0, 41.0),
+        (1440.0, 48.0),
+        (1920.0, 50.0),
+        (2560.0, 50.0),
+    ] {
+        let mut h = deployments_in(egui::vec2(window, 900.0));
+        h.get_by_label("cart-worker").click();
+        h.run_steps(3);
+        let share = drawn_width(&h) / window * 100.0;
+        assert!((share - wanted).abs() < 0.5, "{share}% of {window}");
+    }
+}
+
+// derived: the owner's request: a width that was only the default must not keep the new default
+// from showing. A press on the handle that moves nothing is not a resize.
+#[test]
+fn a_press_on_the_handle_without_a_move_keeps_the_default() {
+    let mut h = deployments();
+    h.get_by_label("cart-worker").click();
+    h.run_steps(3);
+    let grip = h.get_by_label("Resize the pane").rect().center();
+    h.hover_at(grip);
+    h.drag_at(grip);
+    h.run_steps(2);
+    h.drop_at(grip);
+    h.run_steps(2);
+    assert_eq!(dragged_width(&h.ctx), None);
+}
+
 #[test]
 fn dragging_the_edge_resizes_and_clamps_and_the_width_is_kept() {
     let mut h = deployments();
     h.get_by_label("cart-worker").click();
     h.run_steps(3);
-    assert!((stored_width(&h.ctx) - DEFAULT_WIDTH).abs() < f32::EPSILON);
+    assert_eq!(dragged_width(&h.ctx), None);
+    let default = drawn_width(&h);
     let grip = h.get_by_label("Resize the pane").rect().center();
     let drag_to = |h: &H, x: f32| {
         h.hover_at(grip);
@@ -190,7 +244,7 @@ fn dragging_the_edge_resizes_and_clamps_and_the_width_is_kept() {
     h.drop_at(egui::pos2(0.0, grip.y));
     h.run_steps(2);
     assert!(stored_width(&h.ctx) <= 1440.0 * MAX_SHARE);
-    assert!(stored_width(&h.ctx) > DEFAULT_WIDTH);
+    assert!(stored_width(&h.ctx) > default);
     // Far to the right: narrower, but never below the minimum.
     let grip = h.get_by_label("Resize the pane").rect().center();
     h.hover_at(grip);
@@ -261,7 +315,7 @@ fn pods() -> H {
         .expect("a Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h.run_steps(16);
     h.ctx
@@ -283,7 +337,7 @@ fn a_single_click_on_a_pod_opens_its_pane_beside_the_list_with_four_tabs() {
     }
     assert!(h.query_by_label("Expand").is_some());
     assert!(
-        h.query_by_label("Live, watching 8 pods").is_some(),
+        h.query_by_label("Live, watching 17 pods").is_some(),
         "the list is still on screen"
     );
 }
@@ -297,7 +351,7 @@ fn a_double_click_on_a_pod_expands_and_the_collapse_button_returns() {
     wait_until(&mut h, "the page", |h| {
         h.query_by_label("Collapse").is_some()
     });
-    assert!(h.query_by_label("Live, watching 8 pods").is_none());
+    assert!(h.query_by_label("Live, watching 17 pods").is_none());
     h.get_by_label("Collapse").click();
     wait_until(&mut h, "the pane", |h| h.query_by_label("Expand").is_some());
     assert_eq!(h.state().open_detail(), Some(("payments", GATEWAY)));

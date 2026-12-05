@@ -1,7 +1,7 @@
 //! The node detail panel (`kindDetail` for nodes in `design/mock/index.html`): head with Cordon
 //! or Uncordon and Drain, the facts, the conditions and the taints. Everything shown is on the
-//! row or from the engine (rule C5). Use and history are on the Metrics tab (Wave 17). Left out,
-//! not faked: CPU and memory requests, labels (the row does not carry them), Kubelet log (not in
+//! row or from the engine (rule C5). Use and history are on the Metrics tab (Wave 17). Requests,
+//! labels and the rest are `object_details` (Wave 25). Left out, not faked: Kubelet log (not in
 //! the action set).
 
 use super::words::{
@@ -10,6 +10,7 @@ use super::words::{
 };
 use super::{RowKey, list};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -40,6 +41,7 @@ pub(super) fn show(
     row: Option<&NodeRow>,
     counts: &PodCounts,
     (tab, metrics): (&mut ObjectTab, impl FnOnce(&mut Ui)),
+    api: &lensai_api::Api,
 ) -> Option<Event> {
     let mut event = None;
     egui::ScrollArea::vertical()
@@ -55,9 +57,16 @@ pub(super) fn show(
                     match tab {
                         ObjectTab::Overview => {
                             facts(ui, ctx, row, counts);
-                            conditions(ui, ctx, row);
-                            taints(ui, ctx, row);
-                            not_shown(ui, &ctx.theme);
+                            let Some(of) = list::target_of(ctx, row) else {
+                                return;
+                            };
+                            let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
+                            // Until the whole node is read, the list's row has these.
+                            if read.value().is_none() {
+                                conditions(ui, ctx, row);
+                                taints(ui, ctx, row);
+                            }
+                            object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                     }
@@ -193,8 +202,8 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &NodeRow, counts: &PodCounts) {
     section(ui, &ctx.theme, |ui| {
         Grid::new("node-facts")
             .num_columns(2)
-            .spacing([12.0, 2.0])
-            .min_col_width(118.0)
+            .spacing([14.0, 2.0])
+            .min_col_width(object_details::key_width(ui))
             .show(ui, |ui| {
                 let label = |ui: &mut Ui, text: &str| {
                     ui.label(RichText::new(text).color(p.ink_3));
@@ -296,23 +305,6 @@ fn taints(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &NodeRow) {
         for taint in &row.taints {
             pill(ui, &p, taint_tone(taint), &taint_text(taint));
         }
-    });
-}
-
-/// What the mock shows here and this build cannot source, said once instead of faked.
-fn not_shown(ui: &mut Ui, theme: &Theme) {
-    section(ui, theme, |ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "CPU and memory use are on the Metrics tab. Requests are not shown, and \
-                     labels are not read yet.",
-                )
-                .size(12.0)
-                .color(theme.palette.ink_3),
-            )
-            .wrap(),
-        );
     });
 }
 

@@ -7,6 +7,7 @@ use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_long};
 use super::{RowKey, list};
 use crate::jobs::{self, Job};
 use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
@@ -14,7 +15,8 @@ use egui::{
     Align2, Button, CornerRadius, FontId, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, vec2,
 };
 use lensai_core::{
-    Action, ConditionStatus, DeploymentCondition, DeploymentRow, ObjectRef, RolloutState, age_since,
+    Action, ConditionStatus, DeploymentCondition, DeploymentRow, ObjectRef, ResourceKind,
+    RolloutState, age_since,
 };
 
 /// What the user did in the panel.
@@ -36,6 +38,7 @@ pub(super) fn show(
     key: &RowKey,
     row: Option<&DeploymentRow>,
     (tab, metrics): (&mut ObjectTab, impl FnOnce(&mut Ui)),
+    api: &lensai_api::Api,
 ) -> Option<Event> {
     let mut event = None;
     egui::ScrollArea::vertical()
@@ -52,7 +55,18 @@ pub(super) fn show(
                         ObjectTab::Overview => {
                             facts(ui, ctx, row);
                             notice(ui, &ctx.theme, row);
-                            conditions(ui, ctx, row);
+                            let of = ObjectRef {
+                                context: key.context.clone(),
+                                namespace: Some(key.namespace.clone()),
+                                kind: ResourceKind::Deployment,
+                                name: key.name.clone(),
+                            };
+                            let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
+                            // Until the whole object is read, the list's row has these.
+                            if read.value().is_none() {
+                                conditions(ui, ctx, row);
+                            }
+                            object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                     }
@@ -184,8 +198,8 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow) {
     section(ui, &ctx.theme, |ui| {
         Grid::new("deployment-facts")
             .num_columns(2)
-            .spacing([12.0, 8.0])
-            .min_col_width(118.0)
+            .spacing([14.0, 8.0])
+            .min_col_width(object_details::key_width(ui))
             .show(ui, |ui| {
                 let label = |ui: &mut Ui, text: &str| {
                     ui.label(RichText::new(text).color(p.ink_3));

@@ -320,6 +320,7 @@ pub(crate) use derived::{ProblemResults, problems_of};
 mod twin;
 mod wave7;
 pub use wave7::ProposalReview;
+mod details;
 mod kinds;
 mod mcp;
 #[cfg(any(unix, test))]

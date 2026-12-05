@@ -200,7 +200,7 @@ fn cell(
         }
         WHY => {
             let why = sanitize_log_text(problem.summary.clone());
-            text_cell_response(ui, RichText::new(&why).color(p.ink_2)).on_hover_text(&why);
+            text_cell_response(ui, RichText::new(&why).color(p.ink_2));
         }
         SINCE => {
             let text = problem.since.map_or_else(

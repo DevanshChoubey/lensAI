@@ -306,6 +306,7 @@ fn raw(revision: i64, data: Option<Vec<u8>>) -> RawRevision {
         name: "web".to_owned(),
         revision,
         data,
+        labels: std::collections::BTreeMap::new(),
     }
 }
 

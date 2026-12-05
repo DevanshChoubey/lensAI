@@ -5,12 +5,16 @@ use super::assemble::wipe;
 use super::decode::{Unreadable, decode, decode_checked};
 use super::rows::RawRevision;
 use super::store::one_revision;
-use super::stored::{ValuesDoc, WithManifest, WithNotes};
+use super::stored::{AboutDoc, ValuesDoc, WithManifest, WithNotes};
 use crate::helm::release_error;
 use crate::kube_backend::access_review::{Verdict, review};
+use crate::kube_backend::details::release;
 use crate::kube_backend::kube_error::CallError;
 use crate::reveal::RevealPermission;
-use lensai_core::{QueryError, QueryErrorKind, ReleaseRef, SecretValue, zero_in_place};
+use lensai_core::{
+    ObjectDetails, QueryError, QueryErrorKind, ReleaseRef, SecretValue, release_secret_name,
+    zero_in_place,
+};
 use lensai_kube::k8s_openapi::api::authorization::v1::ResourceAttributes;
 use lensai_kube::k8s_openapi::api::core::v1::Secret;
 use lensai_kube::k8s_openapi::serde_json;
@@ -25,6 +29,16 @@ fn data_of(raw: &RawRevision) -> Result<&[u8], Unreadable> {
 pub(super) fn notes_of(raw: &RawRevision) -> Result<String, Unreadable> {
     let mut doc: WithNotes = decode_checked(data_of(raw)?, &raw.name, raw.revision)?;
     Ok(doc.take_notes())
+}
+
+/// What else Helm stored of one revision, as a pane's sections.
+pub(super) fn details_of(raw: &RawRevision) -> Result<ObjectDetails, Unreadable> {
+    let doc: AboutDoc = decode(data_of(raw)?)?;
+    let info = serde_json::to_value(doc.info).map_err(|_| Unreadable::NotJson)?;
+    let chart = doc.chart.and_then(|c| c.metadata).unwrap_or_default();
+    let labels = serde_json::to_value(&raw.labels).map_err(|_| Unreadable::NotJson)?;
+    let stored_in = release_secret_name(&raw.name, raw.revision);
+    Ok(release::build(&info, &chart, &labels, &stored_in))
 }
 
 /// The rendered manifest of one revision, `""` when the chart renders nothing.

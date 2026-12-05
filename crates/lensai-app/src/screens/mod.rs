@@ -21,11 +21,15 @@ pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
 pub(crate) use kinds::DetailRead;
+mod beside_pane;
 mod logs;
 pub(crate) mod metrics;
+mod name_cell;
 mod namespaces;
 mod nodes;
 mod ns_cell;
+mod object_details;
+pub(crate) use object_details::read_again;
 mod object_pane;
 pub(crate) mod ops;
 mod overview;
@@ -467,8 +471,8 @@ impl Screens {
         pods::show(ui, ctx, &mut self.pods, result, connecting_since, false);
     }
 
-    /// Draws the Pods screen's body beside the open pod's side pane: the list drops its optional
-    /// columns.
+    /// Draws the Pods screen's body beside the open pod's side pane: whole columns go until the
+    /// rest fit, and the widths the user gave them wait.
     pub(crate) fn show_pods_beside_pane(
         &mut self,
         ui: &mut Ui,
@@ -718,12 +722,15 @@ fn target_link(ui: &mut Ui, theme: &Theme, text: &str, target: &Target) -> bool 
 /// A link cell (`.cite` in the mock: the info colour, underlined on hover).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn link_cell(ui: &mut Ui, theme: &Theme, text: &str) -> Response {
+    let font = name_cell::body(ui);
+    let shown = crate::shell::mid_fit(ui.painter(), text, &font, ui.available_width());
     let response = ui.add(
-        Label::new(RichText::new(text).color(theme.palette.info))
+        Label::new(RichText::new(&shown).color(theme.palette.info))
             .selectable(false)
-            .truncate()
+            .extend()
             .sense(Sense::click()),
     );
+    let response = name_cell::whole_name(response, text, &shown);
     if response.hovered() {
         ui.painter().hline(
             response.rect.x_range(),

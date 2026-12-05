@@ -14,7 +14,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
@@ -206,6 +206,9 @@ impl Ticks {
     }
 }
 
+/// The width the toolbar's words and buttons need on one line.
+const BAR_LINE: f32 = 500.0;
+
 /// What the toolbar asked for.
 #[derive(Clone, Copy)]
 enum Bar {
@@ -231,9 +234,17 @@ fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks)
     let name = format!("{n} applications");
     let namespace = common_namespace(&ticks.apps);
     let mut asked = None;
+    let said = RichText::new(said).color(theme.palette.ink_3);
+    // Beside a pane the words stand over the buttons: the buttons would reach into the pane.
+    let narrow = ui.available_width() < BAR_LINE;
+    if narrow {
+        ui.label(said.clone());
+    }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.label(RichText::new(said).color(theme.palette.ink_3));
+        if !narrow {
+            ui.label(said);
+        }
         let sync = a11::Action {
             kind: ChangeKind::ArgoSync,
             target: (namespace, "Application", &name),
@@ -300,7 +311,7 @@ fn filter_field<'a>(
 
 /// The list's columns, in the mock's order; the tick column only with the bulk sync.
 fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
-    let tick = bulk.then(|| common::column("", Some(28.0), false));
+    let tick = bulk.then(|| common::column("", Some(38.0), false));
     tick.into_iter()
         .chain([
             common::column("Application", None, false),
@@ -454,16 +465,24 @@ fn pane(
             common::facts(ui, &theme, "argo", &facts);
         }
     });
-    let Some(detail) = common::detail_value(ui, &theme, detail, "application") else {
-        return;
-    };
-    notes(ui, ctx, detail);
-    common::tabs(ui, &theme, &["Resources", "History"], tab);
-    if *tab == 1 {
-        history(ui, ctx, detail, expanded);
-    } else {
-        resources(ui, ctx, detail, expanded);
+    if let Some(detail) = common::detail_value(ui, &theme, detail, "application") {
+        notes(ui, ctx, detail);
+        common::tabs(ui, &theme, &["Resources", "History"], tab);
+        if *tab == 1 {
+            history(ui, ctx, detail, expanded);
+        } else {
+            resources(ui, ctx, detail, expanded);
+        }
     }
+    let what = (OperatorFamily::ArgoCd.group(), "Application");
+    more::custom(
+        ui,
+        ctx,
+        feed,
+        what,
+        (app.namespace.as_deref(), &app.name),
+        &[],
+    );
 }
 
 fn facts(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Vec<(&'static str, String)> {
@@ -565,11 +584,11 @@ fn resources(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
             enabled: wide,
             ..common::column("Namespace", Some(110.0), false)
         },
-        common::column("Sync", Some(100.0), false),
-        common::column("Health", Some(110.0), false),
+        common::column("Sync", Some(116.0), false),
+        common::column("Health", Some(126.0), false),
     ];
-    common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
     common::section(ui, &ctx.theme, |ui| {
+        common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
         common::muted(
             ui,
             &ctx.theme,
@@ -618,8 +637,8 @@ fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
         },
         common::column("Started by", Some(130.0), false),
     ];
-    common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
     common::section(ui, &theme, |ui| {
+        common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
         common::muted(
             ui,
             &theme,

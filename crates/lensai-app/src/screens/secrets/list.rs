@@ -3,9 +3,11 @@
 //! virtualised by the shared table (rule D10).
 
 use super::{Key, State};
+use crate::screens::beside_pane;
+use crate::screens::name_cell::name_cell;
 use crate::screens::ns_cell::with_age;
 use crate::screens::table::{self, Column, Sort, TableSpec};
-use crate::screens::{text_cell, text_cell_response};
+use crate::screens::text_cell;
 use crate::shell::{ContentCtx, matches_any};
 use crate::theme;
 use egui::{RichText, Ui};
@@ -118,7 +120,7 @@ pub(super) fn show(
 ) -> Picked {
     let mut columns = columns();
     if narrowed {
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
     }
     let spec = TableSpec {
         id: "secrets-table",
@@ -145,13 +147,7 @@ pub(super) fn show(
             };
             match col {
                 NAME => {
-                    text_cell_response(
-                        ui,
-                        RichText::new(&row.name)
-                            .font(theme::semibold_font(13.0))
-                            .color(p.ink),
-                    )
-                    .on_hover_text(&row.name);
+                    name_cell(ui, &row.name, theme::semibold_font(13.0), p.ink);
                 }
                 NAMESPACE => with_age(ui, &p, &row.namespace, |ui| {
                     text_cell(ui, RichText::new(&row.namespace).color(p.ink));

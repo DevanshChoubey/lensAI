@@ -12,6 +12,7 @@
 use super::{Key, Request};
 use crate::confirm::{RevealView, ShownView};
 use crate::jobs::{self, Job};
+use crate::screens::object_details;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{
@@ -26,7 +27,7 @@ pub(super) fn show(
     ctx: &ContentCtx<'_>,
     key: &Key,
     row: &SecretRow,
-    reveal: RevealView<'_>,
+    (reveal, api): (RevealView<'_>, &lensai_api::Api),
     out: &mut Vec<Request>,
 ) {
     ScrollArea::vertical()
@@ -37,6 +38,9 @@ pub(super) fn show(
             head(ui, ctx, key);
             facts(ui, ctx, row);
             keys(ui, ctx, key, row, reveal, out);
+            let of = key.object();
+            let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
+            object_details::show_in(ui, ctx, &of.context, &read);
         });
 }
 
@@ -163,8 +167,8 @@ fn facts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &SecretRow) {
     section(ui, &ctx.theme, |ui| {
         egui::Grid::new("secret-facts")
             .num_columns(2)
-            .spacing([12.0, 8.0])
-            .min_col_width(118.0)
+            .spacing([14.0, 8.0])
+            .min_col_width(object_details::key_width(ui))
             .show(ui, |ui| {
                 for (label, value) in [
                     ("Type", row.type_.clone()),

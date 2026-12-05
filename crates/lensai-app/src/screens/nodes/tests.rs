@@ -7,8 +7,9 @@
 //! conditions, taints, Cordon and Drain) and `CONFIRMS` (drain: "`DaemonSet` and static pods
 //! stay"); and rules A1 (a forbidden list is not an empty one; a figure that was not computed is
 //! not a number), A4, A7 (order: the name, whichever way the column runs) and D10. The pod counts
-//! are hand-counted from the fixture's eight staging-eu pods in `lensai-api`'s `demo.rs` (five on
-//! ip-10-4-1-21, two on ip-10-4-2-57, none elsewhere, one pending and unscheduled), against 58
+//! are hand-counted from the fixture's 17 staging-eu pods in `lensai-api`'s `demo.rs` (six on
+//! ip-10-4-1-21, five on ip-10-4-2-57, four on ip-10-4-3-08, one on ip-10-4-1-90, one pending and
+//! unscheduled), against 58
 //! allocatable pods per node. Ages are hand-derived from kubectl's `HumanDuration`. The status
 //! words ("Ready, cordoned") are the mock's; the other copy is this screen's own (`words.rs`).
 
@@ -62,7 +63,7 @@ fn demo_staging() -> H {
         has_label(h, "Live, watching 4 nodes")
     });
     // The pods watch answers on its own thread; the counts need it.
-    wait_until(&mut h, "pod counts", |h| has_label(h, "5 / 58"));
+    wait_until(&mut h, "pod counts", |h| has_label(h, "6 / 58"));
     h
 }
 
@@ -163,10 +164,10 @@ fn status_pills_say_ready_cordoned_and_unknown_as_the_rows_report_them() {
 #[test]
 fn the_pods_column_is_the_engines_count_over_allocatable() {
     let h = demo_staging();
+    h.get_by_label("6 / 58");
     h.get_by_label("5 / 58");
-    h.get_by_label("2 / 58");
-    // Two nodes run none of the eight listed pods.
-    assert_eq!(h.get_all_by_label("0 / 58").count(), 2);
+    h.get_by_label("4 / 58");
+    h.get_by_label("1 / 58");
 }
 
 #[test]
@@ -183,8 +184,8 @@ fn under_a_one_namespace_scope_the_pods_column_says_n_a_and_never_a_number() {
     wait_until(&mut h, "four n/a", |h| {
         h.query_all_by_label("n/a").count() == 4
     });
-    assert!(h.query_by_label("5 / 58").is_none());
-    assert!(h.query_by_label("0 / 58").is_none());
+    assert!(h.query_by_label("6 / 58").is_none());
+    assert!(h.query_by_label("1 / 58").is_none());
 }
 
 #[test]
@@ -273,8 +274,11 @@ fn enter_opens_the_detail_with_conditions_taints_and_the_three_actions() {
     h.get_by_label("Close node");
     h.get_by_label("Conditions");
     h.get_by_label("Taints");
-    // The fixture's own taint for a cordoned node, as kubectl writes it.
-    h.get_by_label("node.kubernetes.io/unschedulable:NoSchedule");
+    // The fixture's own taint for a cordoned node: since Wave 25 its key and its effect (the
+    // approved mock's `node25`).
+    wait_until(&mut h, "the whole node", |h| has_label(h, "Not set:"));
+    h.get_by_label("node.kubernetes.io/unschedulable");
+    h.get_by_label("NoSchedule");
     h.get_by_label("Uncordon");
     // provenance: derived from the owner's feedback ("a right pane should open in single click and
     // double click should expand that pane") and the mock's Esc rule (design/mock/NOTES.md, Object
@@ -292,8 +296,11 @@ fn enter_opens_the_detail_with_conditions_taints_and_the_three_actions() {
 fn the_detail_of_the_unreachable_node_shows_its_unknown_condition_and_taint() {
     let mut h = demo_staging();
     select_and_open(&mut h, N4);
-    h.get_by_label("NodeStatusUnknown");
-    h.get_by_label("node.kubernetes.io/unreachable:NoExecute");
+    // Since Wave 25 the whole node is read: its conditions table has the reason and the message.
+    wait_until(&mut h, "the whole node", |h| has_label(h, "Not set:"));
+    h.get_by_label("NodeStatusUnknown: Kubelet stopped posting node status.");
+    h.get_by_label("node.kubernetes.io/unreachable");
+    h.get_by_label("NoExecute");
 }
 
 #[test]

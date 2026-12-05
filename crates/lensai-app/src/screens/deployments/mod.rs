@@ -266,7 +266,7 @@ fn body(
             };
             state.metrics.show_in(ui, ctx, open, out);
         };
-        match detail::show(ui, ctx, &key, row, (&mut state.tab, metrics)) {
+        match detail::show(ui, ctx, &key, row, (&mut state.tab, metrics), api) {
             Some(detail::Event::Close) => state.pane.close(),
             Some(detail::Event::Confirm(action, target)) => {
                 out.push(Request::Confirm { action, target });

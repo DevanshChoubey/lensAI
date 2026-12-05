@@ -7,7 +7,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, Keys, OpsAsk, OpsFeed, OpsRequest, Out, Sub, words};
+use super::{DetailKey, Keys, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec};
@@ -281,6 +281,8 @@ fn pane(
     );
     summary(ui, ctx, r);
     details(ui, ctx, detail);
+    let what = (OperatorFamily::ArgoRollouts.group(), "Rollout");
+    more::custom(ui, ctx, feed, what, (r.namespace.as_deref(), &r.name), &[]);
 }
 
 /// Why it is paused and what its spec and status say.

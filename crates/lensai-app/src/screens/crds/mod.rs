@@ -23,6 +23,7 @@
 //!   did not return is a number made up (the mock's counts are sample data).
 
 mod groups;
+mod instance;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -189,14 +190,7 @@ pub(crate) fn show(
             None,
             &mut nav,
         );
-        let expand = groups::take_expand(ui.ctx());
-        if let Some(picked) = groups {
-            side_pane::picked(ui.ctx());
-            open(state, picked, out);
-            if expand {
-                state.pane.apply(side_pane::Event::Expand);
-            }
-        }
+        pick(ui, state, groups, out);
         return;
     };
     // With a pane open the keys act on its instances; Enter expands it.
@@ -231,18 +225,21 @@ pub(crate) fn show(
             Some(&crd),
             &mut nav,
         );
-        let expand = groups::take_expand(ui.ctx());
-        if let Some(picked) = picked {
-            side_pane::picked(ui.ctx());
-            open(state, picked, out);
-            if expand {
-                state.pane.apply(side_pane::Event::Expand);
-            }
-        }
+        pick(ui, state, picked, out);
     });
     let event = split.pane_ui(ui, &theme, ("Custom resource", "Close details"), |ui| {
         let feed = feed.as_ref().map(|(_, feed)| feed);
-        panel::show(ui, ctx, state, &crd, feed);
+        let (above, below) = instance::split(ui, state.selected.is_some());
+        if below == Some(above) {
+            panel::step(ui, state, feed);
+        } else {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(above), |ui| {
+                panel::show(ui, ctx, state, &crd, feed);
+            });
+        }
+        if let Some(room) = below {
+            instance::show(ui, ctx, state, (feeds.api, &crd), room);
+        }
     });
     if let Some(event) = event {
         if event == side_pane::Event::Close {
@@ -253,6 +250,18 @@ pub(crate) fn show(
     }
     // Rows that were not there to move over are not kept for a later frame.
     state.keys = Keys::default();
+}
+
+/// Opens the kind that was clicked, if one was; a double click also expands its pane.
+fn pick(ui: &Ui, state: &mut State, picked: Option<CrdKind>, out: &mut Vec<Request>) {
+    let expand = groups::take_expand(ui.ctx());
+    if let Some(picked) = picked {
+        side_pane::picked(ui.ctx());
+        open(state, picked, out);
+        if expand {
+            state.pane.apply(side_pane::Event::Expand);
+        }
+    }
 }
 
 /// Opens the pane of `crd`. A forbidden kind opens no watch, and one that was being watched

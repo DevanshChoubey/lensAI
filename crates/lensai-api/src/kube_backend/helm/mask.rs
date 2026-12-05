@@ -51,7 +51,7 @@ pub(super) fn sensitive_name(name: &str) -> bool {
 }
 
 /// Whether a string holds a URL with userinfo (`scheme://user:pass@host`).
-pub(super) fn has_userinfo(text: &str) -> bool {
+pub(in crate::kube_backend) fn has_userinfo(text: &str) -> bool {
     text.match_indices("://").any(|(at, _)| {
         text.get(at.saturating_add(3)..).is_some_and(|rest| {
             let authority = rest

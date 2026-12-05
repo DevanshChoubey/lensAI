@@ -53,6 +53,7 @@ use lensai_kube::client_cache::ClientCache;
 use lensai_kube::k8s_openapi::api::core::v1::{Namespace, Secret};
 use lensai_kube::kube::api::ListParams;
 use lensai_kube::kube::{Api, Client};
+pub(super) use mask::has_userinfo;
 use rows::{RawRevision, entry_of, newest_row, row_of, summary};
 use std::sync::{Arc, Once};
 use store::ReadFail;
@@ -219,6 +220,8 @@ async fn detail(cache: &ClientCache, release: &ReleaseRef) -> Result<ReleaseDeta
         .ok_or_else(|| not_stored(release))?;
     let notes =
         values::notes_of(newest).map_err(|why| newest_unreadable(release, number, why.reason()))?;
+    let details = values::details_of(newest)
+        .map_err(|why| newest_unreadable(release, number, why.reason()))?;
     let mut ordered: Vec<&RawRevision> = revisions.iter().collect();
     ordered.sort_by_key(|r| std::cmp::Reverse(r.revision));
     let history = ordered.into_iter().map(entry_of).collect();
@@ -226,6 +229,7 @@ async fn detail(cache: &ClientCache, release: &ReleaseRef) -> Result<ReleaseDeta
         row,
         history,
         notes,
+        details,
     })
 }
 

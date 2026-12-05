@@ -1012,15 +1012,6 @@ pub(super) fn tone_pill(ui: &mut Ui, theme: &Theme, tone: PillTone, text: &str) 
     pill(ui, &theme.palette, tone, text);
 }
 
-/// Rounded frame for a card in a section (`.ctr`).
-pub(super) fn card_frame(theme: &Theme) -> Frame {
-    Frame::new()
-        .fill(theme.palette.sheet)
-        .stroke(Stroke::new(1.0, theme.palette.line))
-        .corner_radius(CornerRadius::same(theme.radii.l))
-        .inner_margin(Margin::symmetric(12, 10))
-}
-
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

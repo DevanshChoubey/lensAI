@@ -53,7 +53,7 @@ pub(super) fn open_staging_pods(h: &mut AppHarness) {
         .next()
         .expect("a Pods entry in the sidebar or tab bar")
         .click();
-    wait_until(h, "live pods", |h| has_label(h, "Live, watching 8 pods"));
+    wait_until(h, "live pods", |h| has_label(h, "Live, watching 17 pods"));
 }
 
 /// Selects the gateway pod and presses Enter, as the user does.
@@ -88,7 +88,7 @@ fn enter_on_a_selected_pod_opens_its_detail_and_esc_goes_back() {
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     assert_eq!(h.state().open_detail(), None);
-    h.get_by_label("Live, watching 8 pods");
+    h.get_by_label("Live, watching 17 pods");
 }
 
 #[test]
@@ -129,14 +129,25 @@ fn the_overview_shows_each_containers_state_and_its_last_termination() {
     h.get_by_label("10.42.1.34");
     h.get_by_label("Burstable");
     h.get_by_label("ReplicaSet payments-gateway-66b4d7c8f");
-    h.get_by_label("payments-gateway");
+    // Since Wave 25 the rest is the whole object's: conditions in a table, labels in two columns.
+    wait_until(&mut h, "the whole pod", |h| has_label(h, "Not set:"));
+    // The service account, and the `app` label.
+    assert_eq!(h.get_all_by_label("payments-gateway").count(), 2);
     // Conditions, as the server sent them, with their reasons.
     h.get_by_label("PodScheduled");
-    h.get_all_by_label("ContainersNotReady")
-        .next()
-        .expect("the reason of the unready conditions");
+    let unready = "ContainersNotReady: containers with unready status: [gateway]";
+    assert_eq!(
+        h.get_all_by_label(unready).count(),
+        2,
+        "Ready, ContainersReady"
+    );
     // Labels and annotations are values, not blanks.
-    h.get_by_label("team=payments-core");
+    h.get_by_label("team");
+    h.get_by_label("payments-core");
+    h.get_by_label("Annotations").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Annotations").click();
+    h.run_steps(3);
     h.get_by_label("prometheus.io/scrape");
 }
 
@@ -558,7 +569,13 @@ fn a_long_annotation_keeps_its_whole_value_in_the_widget() {
     let backend = long_annotation_backend(&long);
     let mut h = bare(backend, "lab", "web", "api-1");
     wait_bare(&mut h, "the pod", |h| bare_has(h, "Annotations"));
+    // Since Wave 25 a long value starts folded, says its size and opens whole.
+    wait_bare(&mut h, "the whole pod", |h| bare_has(h, "Not set:"));
+    h.get_by_label("Annotations").click();
+    h.run_steps(3);
     h.get_by_label("example.com/last-applied");
+    h.get_by_label_contains("Show all (").click();
+    h.run_steps(3);
     h.get_by_label(&long);
 }
 
@@ -609,8 +626,9 @@ fn a_pod_with_nothing_to_list_says_so_in_each_section() {
     let mut h = bare(backend, "lab", "web", "api-1");
     wait_bare(&mut h, "the pod", |h| bare_has(h, "Annotations"));
     h.get_by_label("The pod spec lists no containers.");
-    h.get_by_label("The server reported no conditions.");
-    h.get_by_label("The pod has no labels.");
+    // Since Wave 25 one line names everything that is empty.
+    wait_bare(&mut h, "the whole pod", |h| bare_has(h, "Not set:"));
+    h.get_by_label_contains("Not set: labels, conditions, finalizers.");
     h.get_by_label("not assigned yet");
     h.get_by_label("no controller");
 }

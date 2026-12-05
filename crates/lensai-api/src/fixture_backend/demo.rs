@@ -149,9 +149,17 @@ fn kind_dev() -> Scenario {
     }
 }
 
+/// A pod whose one container runs and is ready.
+fn running(namespace: &str, name: &str, node: Option<&str>, age: Duration) -> PodRow {
+    pod(namespace, name, "Running", (1, 1), 0, node, age)
+}
+
 fn staging_pods() -> Vec<PodRow> {
     let n1 = Some("ip-10-4-1-21.example.internal");
     let n2 = Some("ip-10-4-2-57.example.internal");
+    let n3 = Some("ip-10-4-3-08.example.internal");
+    // Its kubelet stopped answering, so no pod on it is ready.
+    let n4 = Some("ip-10-4-1-90.example.internal");
     vec![
         pod(
             "checkout",
@@ -171,24 +179,9 @@ fn staging_pods() -> Vec<PodRow> {
             n2,
             3 * HOUR + 12 * MIN,
         ),
-        pod(
-            "checkout",
-            "cart-worker-5c8b7f9d4-hh2lz",
-            "Running",
-            (1, 1),
-            0,
-            n1,
-            6 * DAY,
-        ),
-        pod(
-            "ingress",
-            "edge-proxy-6c9d8f7b4-4m2wx",
-            "Running",
-            (1, 1),
-            0,
-            n1,
-            21 * DAY,
-        ),
+        running("checkout", "cart-worker-5c8b7f9d4-hh2lz", n1, 6 * DAY),
+        running("ingress", "edge-proxy-6c9d8f7b4-4m2wx", n1, 21 * DAY),
+        running("ledger-sync", "ledger-cache-0", n3, 70 * DAY),
         pod(
             "ledger-sync",
             "ledger-sync-api-84cf6d5b9-pp3fj",
@@ -198,6 +191,21 @@ fn staging_pods() -> Vec<PodRow> {
             n1,
             8 * MIN,
         ),
+        running("monitoring", "log-shipper-6tq4w", n2, 41 * DAY),
+        running("monitoring", "metrics-relay-7c6b9d5f8-vq3ks", n2, 55 * DAY),
+        running("monitoring", "node-exporter-4xk2p", n1, 41 * DAY),
+        running("monitoring", "node-exporter-7hn3d", n2, 41 * DAY),
+        running("monitoring", "node-exporter-b9qw6", n3, 41 * DAY),
+        pod(
+            "monitoring",
+            "node-exporter-m2zt8",
+            "Running",
+            (0, 1),
+            0,
+            n4,
+            2 * DAY,
+        ),
+        running("payments", "fraud-score-0", n3, 12 * DAY),
         pod(
             "payments",
             "fraud-score-1",
@@ -207,6 +215,7 @@ fn staging_pods() -> Vec<PodRow> {
             None,
             14 * MIN,
         ),
+        running("payments", "payments-gateway-5f8c9d7b6-tk4vn", n3, 9 * DAY),
         pod(
             "payments",
             "payments-gateway-66b4d7c8f-lm5sd",

@@ -9,6 +9,8 @@ use super::words::{
     version_text,
 };
 use super::{RowKey, State};
+use crate::screens::beside_pane;
+use crate::screens::name_cell::{self, name_cell};
 use crate::screens::pill::pill;
 use crate::screens::table::{self, Column, Sort, TableSpec};
 use crate::screens::{text_cell, text_cell_response};
@@ -169,7 +171,7 @@ pub(super) fn show(
 ) -> Picked {
     let mut columns = COLUMNS;
     if narrowed {
-        table::drop_optional(&mut columns);
+        beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
     }
     let spec = TableSpec {
         id: "nodes-table",
@@ -230,7 +232,10 @@ fn cell(
 ) {
     let p = ctx.theme.palette;
     match col {
-        NAME => text_cell(ui, RichText::new(&row.name).color(p.ink)),
+        NAME => {
+            let font = name_cell::body(ui);
+            name_cell(ui, &row.name, font, p.ink);
+        }
         STATUS => {
             let response = pill(ui, &p, status_tone(row), &status_label(row));
             if let Some(detail) = status_detail(row) {

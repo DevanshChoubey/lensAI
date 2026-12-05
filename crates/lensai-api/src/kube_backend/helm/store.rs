@@ -108,6 +108,7 @@ pub(super) async fn revisions_of(
                 namespace: namespace.to_owned(),
                 name: name.to_owned(),
                 revision,
+                labels: secret.metadata.labels.clone().unwrap_or_default(),
                 data: take_release(secret),
             });
         }
@@ -133,6 +134,7 @@ pub(super) async fn one_revision(
             namespace: namespace.to_owned(),
             name: name.to_owned(),
             revision,
+            labels: secret.metadata.labels.clone().unwrap_or_default(),
             data: take_release(secret),
         })),
         Ok(_) => Ok(None),

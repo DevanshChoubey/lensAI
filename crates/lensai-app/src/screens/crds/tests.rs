@@ -180,6 +180,9 @@ fn a_forbidden_kind_says_forbidden_and_opens_no_watch() {
     kind_button(&h, "Certificate").click();
     wait_until(&mut h, "the custom watch", |_| live.custom());
     // Opening the forbidden kind from an open one stops that watch and opens none.
+    // Beside the half-window pane the groups are one column: this one is below the fold.
+    kind_button(&h, "Constraint (forbidden)").scroll_to_me();
+    h.run_steps(4);
     kind_button(&h, "Constraint (forbidden)").click();
     wait_until(&mut h, "the watch to stop", |_| !live.custom());
     see(&mut h, "You cannot list Constraint instances here");

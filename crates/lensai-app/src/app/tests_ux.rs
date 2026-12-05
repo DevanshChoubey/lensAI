@@ -41,7 +41,7 @@ fn the_pod_page_names_a_long_context_with_a_middle_cut() {
         .expect("Pods entry")
         .click();
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h.get_by_label("payments-gateway-66b4d7c8f-lm5sd").click();
     h.run_steps(2);

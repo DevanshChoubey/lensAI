@@ -91,7 +91,7 @@ fn demo_staging() -> H {
     let backend = FixtureBackend::demo_dropping_after(Duration::from_hours(1));
     let mut h = open_pods(backend, egui::Key::Num2);
     wait_until(&mut h, "live pods", |h| {
-        has_label(h, "Live, watching 8 pods")
+        has_label(h, "Live, watching 17 pods")
     });
     h
 }
@@ -116,7 +116,7 @@ fn live_pods_show_the_backends_status_words_ready_restarts_and_age() {
     h.get_by_label("Pending");
     // Two CrashLoopBackOff pods and one ImagePullBackOff; the word is the backend's, not ours.
     assert_eq!(h.get_all_by_label("CrashLoopBackOff").count(), 2);
-    assert_eq!(h.get_all_by_label("Running").count(), 4);
+    assert_eq!(h.get_all_by_label("Running").count(), 13);
     h.get_all_by_label("3h12m")
         .next()
         .expect("age of the checkout pods");
@@ -124,8 +124,9 @@ fn live_pods_show_the_backends_status_words_ready_restarts_and_age() {
     h.get_all_by_label("2/2")
         .next()
         .expect("ready of checkout-api");
-    // ledger-sync-api, fraud-score-1 and the two payments-gateway pods are 0 of 1 ready.
-    assert_eq!(h.get_all_by_label("0/1").count(), 4);
+    // ledger-sync-api, fraud-score-1, the two new payments-gateway pods and the node-exporter of
+    // the unreachable node are 0 of 1 ready.
+    assert_eq!(h.get_all_by_label("0/1").count(), 5);
 }
 
 #[test]
@@ -299,7 +300,9 @@ fn filtering_by_name_ignores_case_and_a_miss_says_so() {
 fn picking_a_namespace_restarts_the_pods_watch_in_that_scope_and_drops_the_namespace_column() {
     let mut h = demo_staging();
     h.get_by_label("Namespace scope: All namespaces").click();
-    wait_until(&mut h, "the namespace list", |h| has_label(h, "monitoring"));
+    wait_until(&mut h, "the namespace list", |h| {
+        has_label(h, "kube-system")
+    });
     h.run_steps(3);
     // The pods table also has "checkout" cells; the popup's entry is the last one drawn.
     h.get_all_by_label("checkout")
@@ -371,7 +374,7 @@ fn the_title_has_no_plain_group_crumb_and_the_line_counts_rows() {
     // plain group label is dropped, since the sidebar and the tab already say it. This test
     // asserted the crumb above the title before the header became one row.
     assert!(h.query_by_label("Workloads").is_none());
-    h.get_by_label("Live, watching 8 pods");
+    h.get_by_label("Live, watching 17 pods");
 }
 
 #[test]

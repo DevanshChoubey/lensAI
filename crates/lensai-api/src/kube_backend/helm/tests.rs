@@ -59,6 +59,7 @@ pub(super) fn raw(namespace: &str, name: &str, revision: i64, data: Vec<u8>) -> 
         name: name.to_owned(),
         revision,
         data: Some(data),
+        labels: std::collections::BTreeMap::new(),
     }
 }
 
@@ -334,5 +335,24 @@ fn the_summary_decode_keeps_no_values_notes_or_manifest() {
     );
     for sentinel in ["VALUES-SENTINEL", "CHART-VALUES-SENTINEL", "NOTES-SENTINEL"] {
         assert!(!text.contains(sentinel));
+    }
+}
+
+#[test]
+fn a_releases_details_hold_the_chart_and_the_dates_and_no_values_notes_or_manifest() {
+    // provenance: derived from rule D7 and Helm's json tags (the document above).
+    let stored = pack(&doc("payments-gateway", "payments", 15, "deployed"));
+    let mut raw = raw("payments", "payments-gateway", 15, stored);
+    raw.labels.insert("team".to_owned(), "platform".to_owned());
+    let found = super::values::details_of(&raw).expect("details");
+    let shown = serde_json::to_string(&found).expect("json");
+    assert!(!shown.contains("SENTINEL"), "{shown}");
+    for said in [
+        "7.0.1",
+        "First deployed",
+        "platform",
+        "sh.helm.release.v1.payments-gateway.v15",
+    ] {
+        assert!(shown.contains(said), "{said}: {shown}");
     }
 }

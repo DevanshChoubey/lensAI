@@ -15,14 +15,14 @@ use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
 use super::filter::{self, Field};
 use super::scaling_lists::conditions;
-use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, Sub, more};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use egui::Ui;
 use lensai_api::ChangeKind;
 use lensai_core::{
-    KarpenterInputs, Known, NodeClaim, NodeClaimStage, NodePool, PendingPod, PoolLimit,
-    ProtectKind, Protection,
+    KarpenterInputs, Known, NodeClaim, NodeClaimStage, NodePool, OperatorFamily, PendingPod,
+    PoolLimit, ProtectKind, Protection,
 };
 
 /// The `NodePools` list's columns.
@@ -336,15 +336,20 @@ fn pane(
         });
     }
     pool_facts(ui, ctx, pool);
-    common::heading(ui, &theme, "NodeClaims");
-    let mut any = false;
-    for c in claims_of(karp, pool) {
-        any = true;
-        claim(ui, ctx, (karp, c), feed, out);
-    }
-    if !any {
-        common::muted(ui, &theme, "No NodeClaim carries this pool's label.");
-    }
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "NodeClaims");
+        let mut any = false;
+        for c in claims_of(karp, pool) {
+            if any {
+                ui.add_space(8.0);
+            }
+            any = true;
+            claim(ui, ctx, (karp, c), feed, out);
+        }
+        if !any {
+            common::muted(ui, &theme, "No NodeClaim carries this pool's label.");
+        }
+    });
     conditions(
         ui,
         ctx,
@@ -353,6 +358,8 @@ fn pane(
             .iter()
             .map(|c| (&c.kind, &c.status, &c.reason, &c.message)),
     );
+    let what = (OperatorFamily::Karpenter.group(), "NodePool");
+    more::custom(ui, ctx, feed, what, (None, &pool.name), more::CONDITIONS);
 }
 
 fn claim(
@@ -365,7 +372,7 @@ fn claim(
     let theme = ctx.theme;
     let p = theme.palette;
     let (what, name, protection) = mark(karp, c);
-    common::section(ui, &theme, |ui| {
+    ui.vertical(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new(&c.name)

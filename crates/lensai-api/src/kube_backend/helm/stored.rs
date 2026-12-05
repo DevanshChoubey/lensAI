@@ -8,8 +8,8 @@
 
 use lensai_core::ReleaseStatus;
 use lensai_kube::k8s_openapi::serde_json;
-use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 
 /// A release document. `M` is the manifest's type and `N` the notes'.
 #[derive(Deserialize)]
@@ -107,6 +107,27 @@ impl<M> StoredDoc<M, String> {
             .and_then(|i| i.notes.take())
             .unwrap_or_default()
     }
+}
+
+/// What a pane shows of the chart and the revision: the dates and `Chart.yaml`. The notes, the
+/// values, the templates and the manifest are not declared.
+#[derive(Deserialize)]
+pub(super) struct AboutDoc {
+    pub(super) info: Option<AboutInfo>,
+    pub(super) chart: Option<AboutChart>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct AboutInfo {
+    first_deployed: Option<String>,
+    last_deployed: Option<String>,
+    deleted: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct AboutChart {
+    pub(super) metadata: Option<serde_json::Value>,
 }
 
 /// The values document: only `config`, the values the user supplied.

@@ -167,7 +167,7 @@ fn cell(
             // One line, cut at the cell edge; the whole message is in the tooltip. The text is the
             // cluster's, so control characters are dropped before it is drawn (rule D5).
             let message = sanitize_log_text(event.message.clone());
-            text_cell_response(ui, RichText::new(&message).color(p.ink_2)).on_hover_text(&message);
+            text_cell_response(ui, RichText::new(&message).color(p.ink_2));
         }
         COUNT => text_cell(ui, RichText::new(event.count.to_string()).color(p.ink)),
         _ => {}
