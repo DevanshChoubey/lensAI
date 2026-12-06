@@ -8,7 +8,7 @@
 
 use super::a11;
 use super::argo_page::{DELETING, disabled};
-use super::argo_page_owned;
+use super::argo_page_owned::{self, EventsGap};
 use super::argo_page_tree::{grid, health_cell, key_of, sync_cell};
 use super::common::{self, Cell, Row};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, PageState};
@@ -82,12 +82,17 @@ pub(super) fn changes(
             "Recent events: the last 5 for each resource and what it owns, newest first. The \
              API server keeps events for about an hour.",
         );
-        if let Err(why) = &owned.events {
-            common::line(ui, &theme, why);
+        // The events not read, and the kinds not read: their events are missing below.
+        let mut issues = Vec::new();
+        match &owned.events {
+            Ok(_) => {}
+            Err(EventsGap::Reading(line)) => common::muted(ui, &theme, line),
+            Err(EventsGap::Issue(issue)) => issues.push(issue.clone()),
         }
-        // The kinds not read: their events are missing from the lists below.
+        issues.extend(owned.issues.iter().cloned());
+        super::issue_line::lines_inline(ui, ctx, "changes-gaps", &issues);
         for line in &owned.lines {
-            common::line(ui, &theme, line);
+            common::muted(ui, &theme, line);
         }
         let mut order: Vec<usize> = (0..d.resources.len()).collect();
         // The resource the issue named comes first.

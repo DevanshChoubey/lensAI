@@ -18,11 +18,12 @@
 //! Left out (listed in `docs/plans/wave-30.md`): Argo CD repository rows in Sources mode.
 
 use super::a11;
-use super::common::{self, Cell, ListPane, Row, Tone};
+use super::common::{self, Cell, ListPane, Row};
 use super::gitops_acts as acts;
 use super::gitops_head as head;
 use super::gitops_parts as parts;
 use super::gitops_sort as sort;
+use super::issue_line::{self, ListIssue};
 use super::{DetailKey, ListMode, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
@@ -48,42 +49,46 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    let flux_here = head::flux_installed(feed);
-    let absent = if flux_here {
-        head::argo_presence_line(feed)
-    } else {
-        None
-    };
-    if absent.is_none() && common::gate(ui, ctx, feed, (OperatorFamily::ArgoCd, "Argo CD"), out) {
+    let flux = head::flux_side(feed);
+    let flux_here = flux == head::ToolSide::Installed;
+    let argo_side = head::argo_side(feed);
+    // Argo CD gone (not installed, or not readable) while Flux is here: no Argo CD state screen.
+    let argo_gone = flux_here && argo_side != head::ToolSide::Installed;
+    if !argo_gone && common::gate(ui, ctx, feed, (OperatorFamily::ArgoCd, "Argo CD"), out) {
         return;
     }
     let listing = feed.argo.as_ref();
     let result = listing.and_then(|l| l.result);
     let started = listing.and_then(|l| l.started);
-    let side = match absent {
-        Some(line) => Some(head::ArgoSide::Line(line)),
-        None => head::argo_from_watch(result, flux_here),
+    let side = if argo_gone {
+        Some(head::ArgoSide::Gone(argo_side))
+    } else {
+        head::argo_from_watch(result, flux_here)
     };
-    let argo_line = match &side {
-        Some(head::ArgoSide::Line(line)) => Some(line.clone()),
-        Some(head::ArgoSide::Rows(_)) | None => None,
+    let argo_state = match &side {
+        Some(head::ArgoSide::Gone(state)) => state.clone(),
+        Some(head::ArgoSide::Rows(_)) | None => head::ToolSide::Installed,
     };
-    let (sets, flux, mut gaps) = others(feed, argo_line.is_none());
-    if argo_line.is_none() {
+    let argo_read = argo_state == head::ToolSide::Installed;
+    let (sets, flux_rows, mut issues) = others(feed, argo_read, &flux);
+    if argo_read {
         ctx.set_reading_again(listing.and_then(|l| l.reading_again));
     }
     let argo_n = match &side {
         Some(head::ArgoSide::Rows(rows)) => Some(rows.len() + sets.len()),
-        Some(head::ArgoSide::Line(_)) | None => None,
+        Some(head::ArgoSide::Gone(_)) | None => None,
     };
-    let flux_n = (flux_here && !feed.flux.is_empty()).then(|| gitops_items(&[], &[], &flux).len());
-    head::freshness(ui, ctx, feed, (argo_n, flux_n), argo_line.is_some());
+    let flux_n =
+        (flux_here && !feed.flux.is_empty()).then(|| gitops_items(&[], &[], &flux_rows).len());
+    head::freshness(ui, ctx, feed, (argo_n, flux_n), (&argo_state, &flux));
     ui.add_space(12.0);
     let theme = ctx.theme;
     let apps: &[ArgoAppRow] = match side {
         Some(head::ArgoSide::Rows(rows)) => rows,
-        Some(head::ArgoSide::Line(line)) => {
-            gaps.insert(0, line);
+        Some(head::ArgoSide::Gone(state)) => {
+            if let head::ToolSide::Out(issue) = state {
+                issues.insert(0, issue);
+            }
             &[]
         }
         None => {
@@ -93,6 +98,7 @@ pub(super) fn show(
             apps
         }
     };
+    let absent = absent_notes(ctx, (&argo_state, &flux));
     let pane_open = sub.pane.key().is_some();
     // With a pane open, the switch, tiles and bar stand in the list's column (`above`), so the
     // pane keeps the whole height beside it.
@@ -100,20 +106,20 @@ pub(super) fn show(
         let picked = parts::mode_switch(ui, sub.mode);
         pick_mode(sub, picked);
     }
-    let items = gitops_items(apps, &sets, &flux);
+    let items = gitops_items(apps, &sets, &flux_rows);
     match sub.mode {
         ListMode::Sources => {
             // The Flux objects' gaps too: "Used by" counts only the objects read.
-            let (sources, mut source_gaps) = sources_of(feed);
-            source_gaps.extend(gaps.iter().cloned());
-            let rows = source_summaries(&sources, &flux);
+            let (sources, mut source_gaps) = sources_of(feed, &flux);
+            source_gaps.extend(issues.iter().cloned());
+            let rows = source_summaries(&sources, &flux_rows);
             parts::sources(ui, ctx, &rows, &source_gaps);
             return;
         }
         ListMode::Projects => {
             // The ApplicationSets' gaps too: each project counts only the sets read.
             let (projects, mut project_gaps) = projects_of(feed);
-            project_gaps.extend(gaps.iter().cloned());
+            project_gaps.extend(issues.iter().cloned());
             let rows = project_summaries(&projects, &items);
             if let Some(name) = parts::projects(ui, ctx, &rows, &project_gaps) {
                 sub.mode = ListMode::Applications;
@@ -127,7 +133,7 @@ pub(super) fn show(
         ListMode::Applications => {}
     }
     if items.is_empty() {
-        parts::gaps_line(ui, ctx, &gaps);
+        issue_line::lines_inline(ui, ctx, "gitops", &issues);
         let partial = states::is_partial(result);
         states::empty_in_scope(ui, &theme, "GitOps applications", partial);
         return;
@@ -135,8 +141,9 @@ pub(super) fn show(
     let summary = GitOpsSummary::of(&items);
     let any_facet = sub.picks.values().any(|v| !v.is_empty());
     let mut asked = Asked::default();
+    let open_issue = sub.pane.key().and_then(|k| issue_line::index_of(k));
     if !pane_open {
-        parts::gaps_line(ui, ctx, &gaps);
+        asked.issue = issue_line::lines(ui, ctx, &issues, open_issue);
         asked.tile = parts::tiles(ui, ctx, (sub.tile, any_facet), &summary);
         parts::health_bar(ui, ctx, &summary);
     }
@@ -151,10 +158,15 @@ pub(super) fn show(
     let shown_apps: Vec<&ArgoAppRow> = shown.iter().filter_map(|i| app_of(apps, i)).collect();
     let ticks = Ticks::of(&mut sub.ticks, apps, &shown_apps);
     let gates = acts::gates(feed);
-    let all: Vec<Row> = ordered
+    let mut all: Vec<Row> = ordered
         .iter()
         .map(|i| row(ctx, i, apps, &sub.ticks, (bulk, &gates)))
         .collect();
+    // An open issue keeps the pane: its key is not a row's.
+    all.extend((0..issues.len()).map(|i| Row {
+        key: issue_line::key(i),
+        cells: Vec::new(),
+    }));
     let rows: Vec<Row> = shown
         .iter()
         .map(|i| row(ctx, i, apps, &sub.ticks, (bulk, &gates)))
@@ -172,7 +184,7 @@ pub(super) fn show(
     let above = |ui: &mut Ui, ctx: &mut ContentCtx<'_>, asked: &mut Asked| {
         if pane_open {
             asked.mode = parts::mode_switch(ui, mode);
-            parts::gaps_line(ui, ctx, &gaps);
+            asked.issue = issue_line::lines(ui, ctx, &issues, open_issue);
             asked.tile = parts::tiles(ui, ctx, (tile, any_facet), &summary);
             parts::health_bar(ui, ctx, &summary);
         }
@@ -187,6 +199,10 @@ pub(super) fn show(
     };
     let mut draw_pane =
         |ui: &mut Ui, ctx: &mut ContentCtx<'_>, key: &str, expanded: bool, tab: &mut usize| {
+            if let Some(issue) = issue_line::index_of(key).and_then(|i| issues.get(i)) {
+                issue_line::pane(ui, ctx, issue);
+                return;
+            }
             item_pane(
                 ui,
                 ctx,
@@ -218,7 +234,9 @@ pub(super) fn show(
                     egui::ScrollArea::vertical()
                         .id_salt("gitops-facets")
                         .max_height(room)
-                        .show(ui, |ui| parts::facets(ui, ctx, (&items, tile), &mut picks));
+                        .show(ui, |ui| {
+                            parts::facets(ui, ctx, (&items, tile), &mut picks, &absent);
+                        });
                 },
             );
             let width = ui.available_width();
@@ -271,6 +289,9 @@ pub(super) fn show(
     if let Some(key) = asked.card {
         sub.pane.select(key);
     }
+    if let Some(i) = asked.issue {
+        sub.pane.select(issue_line::key(i));
+    }
     apply(asked.bar, sub, ticks, out);
     let pressed = sub.pressed.take();
     if let Some(ask) = pressed
@@ -300,6 +321,8 @@ struct Asked {
     card: Option<String>,
     tile: Option<parts::TileClick>,
     mode: Option<ListMode>,
+    /// The issue line clicked: its details open in the side pane.
+    issue: Option<usize>,
 }
 
 /// Switches to `picked`, closing any pane (its row is not in the other mode).
@@ -340,156 +363,218 @@ fn controls(
     asked
 }
 
-/// The `ApplicationSets` and the Flux Kustomizations and `HelmReleases` read for the list, and a
-/// line for each read that has no rows to give (loading, refused, not installed).
-fn others(feed: &OpsFeed<'_>, argo: bool) -> (Vec<ArgoAppSetRow>, Vec<FluxRow>, Vec<String>) {
-    let mut gaps = Vec::new();
-    // Without Argo CD, the one Argo CD line says it all: no ApplicationSet lines too.
-    let sets_read = feed.argo_sets.as_ref().filter(|_| argo);
-    let sets = match sets_read.map(|l| states::classify(l.result)) {
+/// The notes under the Tool facet for a tool that is not installed (the mock's quiet "Not
+/// installed in <context>", `w29dc off`).
+fn absent_notes(
+    ctx: &ContentCtx<'_>,
+    (argo, flux): (&head::ToolSide, &head::ToolSide),
+) -> Vec<String> {
+    let context = ctx.context().map_or("this context", |c| c.name.as_str());
+    [("Argo CD", argo), ("Flux", flux)]
+        .into_iter()
+        .filter(|(_, side)| **side == head::ToolSide::NotInstalled)
+        .map(|(name, _)| format!("{name}: not installed in {context}"))
+        .collect()
+}
+
+/// The issue for a read of `what` that has no rows to give, or `None` when it has rows or is
+/// still loading (`loading` is set then). The server's words go behind the line.
+fn read_issue<T>(what: &str, body: &states::Body<'_, T>, loading: &mut bool) -> Option<ListIssue> {
+    match body {
+        states::Body::Rows { .. } => None,
+        states::Body::Connecting => {
+            *loading = true;
+            None
+        }
+        states::Body::Forbidden(e) => Some(ListIssue::with(
+            format!("{what} could not be read (refused)"),
+            e.message.clone(),
+        )),
+        states::Body::Failed(e) => Some(ListIssue::with(
+            format!("{what} could not be read ({})", failure_word(e.kind)),
+            e.message.clone(),
+        )),
+        states::Body::Unsupported(reason) => Some(ListIssue::with(
+            format!("{what} are not read here"),
+            (*reason).to_owned(),
+        )),
+    }
+}
+
+/// One word for why a read failed, for the line (the server's text is the detail).
+fn failure_word(kind: kubecortex_core::QueryErrorKind) -> &'static str {
+    use kubecortex_core::QueryErrorKind as K;
+    match kind {
+        K::ConnectionFailed => "no connection",
+        K::AuthExpired => "signed out",
+        K::BadKubeconfig => "kubeconfig",
+        K::NotServed => "not served",
+        K::Forbidden | K::Refused => "refused",
+        K::Unsupported => "unsupported",
+        K::Conflict | K::Other => "failed",
+    }
+}
+
+/// The issues for rows that are only part of the scope, or the last state of a dropped watch.
+fn row_issues<T>(what: &str, body: &states::Body<'_, T>, stale: &str) -> Vec<ListIssue> {
+    let mut out = Vec::new();
+    if let states::Body::Rows { live, missing, .. } = body {
+        if !live {
+            out.push(ListIssue::plain(stale));
+        }
+        if let Some(scope) = missing {
+            let names = scope.missing().unwrap_or_default().join(", ");
+            out.push(ListIssue::with(
+                format!("{what}: only part of the scope could be listed"),
+                names,
+            ));
+        }
+    }
+    out
+}
+
+/// The `ApplicationSets` and the Flux Kustomizations and `HelmReleases` read for the list, and an
+/// issue for each read that has no rows to give. A Flux that is not installed gives no issue.
+fn others(
+    feed: &OpsFeed<'_>,
+    argo: bool,
+    flux_side: &head::ToolSide,
+) -> (Vec<ArgoAppSetRow>, Vec<FluxRow>, Vec<ListIssue>) {
+    let mut issues = Vec::new();
+    let mut loading = false;
+    // Without Argo CD, its one issue (if any) says it all: no ApplicationSet issue too.
+    let sets = match feed.argo_sets.as_ref().filter(|_| argo) {
         None if !argo => Vec::new(),
         None => {
-            gaps.push("ApplicationSets are not read on this screen.".to_owned());
-            Vec::new()
-        }
-        Some(states::Body::Rows {
-            rows,
-            live,
-            missing,
-        }) => {
-            if !live {
-                gaps.push(STALE_SETS.to_owned());
-            }
-            if missing.is_some() {
-                gaps.push("ApplicationSets: only part of the scope could be listed.".to_owned());
-            }
-            rows.to_vec()
-        }
-        Some(states::Body::Connecting) => {
-            gaps.push("ApplicationSets: still reading.".to_owned());
-            Vec::new()
-        }
-        Some(states::Body::Forbidden(e) | states::Body::Failed(e)) => {
-            gaps.push(format!(
-                "ApplicationSets could not be listed: {}",
-                e.message
+            issues.push(ListIssue::plain(
+                "ApplicationSets are not read on this screen",
             ));
             Vec::new()
         }
-        Some(states::Body::Unsupported(reason)) => {
-            gaps.push(format!("ApplicationSets: {reason}"));
+        Some(listing) => {
+            let body = states::classify(listing.result);
+            issues.extend(row_issues("ApplicationSets", &body, STALE_SETS));
+            issues.extend(read_issue("ApplicationSets", &body, &mut loading));
+            match body {
+                states::Body::Rows { rows, .. } => rows.to_vec(),
+                states::Body::Connecting
+                | states::Body::Forbidden(_)
+                | states::Body::Failed(_)
+                | states::Body::Unsupported(_) => Vec::new(),
+            }
+        }
+    };
+    let flux = match flux_side {
+        head::ToolSide::NotInstalled | head::ToolSide::Out(_) => Vec::new(),
+        head::ToolSide::Installed if feed.flux.is_empty() => {
+            issues.push(ListIssue::plain("Flux is not read on this screen"));
             Vec::new()
         }
-    };
-    let flux = if feed.flux.is_empty() {
-        gaps.push("Flux is not read here, so no Flux object is listed.".to_owned());
-        Vec::new()
-    } else {
-        let (rows, refusals, waiting) = super::flux::merged(feed);
-        if waiting {
-            gaps.push("Flux: still reading.".to_owned());
+        head::ToolSide::Installed => {
+            let mut rows = Vec::new();
+            let mut stale = false;
+            for (kind, listing) in &feed.flux {
+                // A kind the API server does not route is not installed: no issue.
+                if matches!(listing.result, Some(QueryResult::Error(e)) if e.kind == kubecortex_core::QueryErrorKind::NotServed)
+                {
+                    continue;
+                }
+                let body = states::classify(listing.result);
+                let what = format!("Flux {}s", kind.kind_name());
+                if let states::Body::Rows { live: false, .. } = body {
+                    stale = true;
+                }
+                issues.extend(
+                    row_issues(&what, &body, STALE_FLUX)
+                        .into_iter()
+                        .filter(|i| i.short != STALE_FLUX),
+                );
+                issues.extend(read_issue(&what, &body, &mut loading));
+                if let states::Body::Rows { rows: r, .. } = body {
+                    rows.extend(r.iter().cloned());
+                }
+            }
+            if stale {
+                issues.push(ListIssue::plain(STALE_FLUX));
+            }
+            rows
         }
-        let stale = feed.flux.iter().any(|(_, l)| {
-            matches!(
-                states::classify(l.result),
-                states::Body::Rows { live: false, .. }
-            )
-        });
-        if stale {
-            gaps.push(STALE_FLUX.to_owned());
-        }
-        gaps.extend(refusals.into_iter().map(|r| format!("Flux {r}")));
-        rows.into_iter().cloned().collect()
     };
-    (sets, flux, gaps)
+    if loading {
+        issues.push(ListIssue::plain("Still reading part of the list"));
+    }
+    (sets, flux, issues)
 }
 
-/// Said when the `ApplicationSets`' watch has dropped: the rows are the last seen (rule A2).
+/// Said when the `ApplicationSets` watch has dropped: its rows are the last seen (rule A2).
 const STALE_SETS: &str = "ApplicationSets: the watch dropped; these rows are the last state \
                           seen, not live.";
 
 /// Said when a Flux watch has dropped: its rows are the last seen (rule A2).
 const STALE_FLUX: &str = "Flux: a watch dropped; its rows are the last state seen, not live.";
 
-/// The Flux sources read for the Sources mode, and what could not be read.
-fn sources_of(feed: &OpsFeed<'_>) -> (Vec<FluxRow>, Vec<String>) {
+/// The Flux sources read for the Sources mode, and an issue for each that could not be read. A
+/// Flux that is not installed gives none.
+fn sources_of(feed: &OpsFeed<'_>, flux_side: &head::ToolSide) -> (Vec<FluxRow>, Vec<ListIssue>) {
     let mut rows = Vec::new();
-    let mut gaps = Vec::new();
-    if feed.flux_sources.is_empty() {
-        gaps.push("Flux sources are not read here.".to_owned());
+    let mut issues = Vec::new();
+    match flux_side {
+        head::ToolSide::NotInstalled | head::ToolSide::Out(_) => return (rows, issues),
+        head::ToolSide::Installed => {}
     }
+    if feed.flux_sources.is_empty() {
+        issues.push(ListIssue::plain("Flux sources are not read here"));
+    }
+    let mut loading = false;
     for (kind, listing) in &feed.flux_sources {
-        match states::classify(listing.result) {
-            states::Body::Rows {
-                rows: r,
-                live,
-                missing,
-            } => {
-                if !live {
-                    gaps.push(format!(
-                        "{}: the watch dropped; these rows are the last state seen, not live.",
-                        kind.kind_name()
-                    ));
-                }
-                if missing.is_some() {
-                    gaps.push(format!(
-                        "{}: only part of the scope could be listed.",
-                        kind.kind_name()
-                    ));
-                }
-                rows.extend(r.iter().cloned());
-            }
-            states::Body::Connecting => gaps.push(format!("{}: still reading.", kind.kind_name())),
-            states::Body::Forbidden(e) | states::Body::Failed(e) => {
-                gaps.push(format!("{}: {}", kind.kind_name(), e.message));
-            }
-            states::Body::Unsupported(reason) => {
-                gaps.push(format!("{}: {reason}", kind.kind_name()));
-            }
+        if matches!(listing.result, Some(QueryResult::Error(e)) if e.kind == kubecortex_core::QueryErrorKind::NotServed)
+        {
+            continue;
+        }
+        let body = states::classify(listing.result);
+        let what = kind.kind_name();
+        let stale =
+            format!("{what}: the watch dropped; these rows are the last state seen, not live.");
+        issues.extend(row_issues(what, &body, &stale));
+        issues.extend(read_issue(
+            &format!("Flux {what} sources"),
+            &body,
+            &mut loading,
+        ));
+        if let states::Body::Rows { rows: r, .. } = body {
+            rows.extend(r.iter().cloned());
         }
     }
-    (rows, gaps)
+    if loading {
+        issues.push(ListIssue::plain("Still reading the Flux sources"));
+    }
+    (rows, issues)
 }
 
-/// The `AppProjects` read for the Projects mode, and what could not be read.
-fn projects_of(feed: &OpsFeed<'_>) -> (Vec<ArgoProjectRow>, Vec<String>) {
-    match feed
-        .argo_projects
-        .as_ref()
-        .map(|l| states::classify(l.result))
-    {
-        None => (
+/// The `AppProjects` read for the Projects mode, and an issue for what could not be read.
+fn projects_of(feed: &OpsFeed<'_>) -> (Vec<ArgoProjectRow>, Vec<ListIssue>) {
+    let Some(listing) = feed.argo_projects.as_ref() else {
+        return (
             Vec::new(),
-            vec!["AppProjects are not read on this screen.".to_owned()],
-        ),
-        Some(states::Body::Rows {
-            rows,
-            live,
-            missing,
-        }) => {
-            let mut gaps = Vec::new();
-            if !live {
-                gaps.push(
-                    "AppProjects: the watch dropped; these rows are the last state seen, not live."
-                        .to_owned(),
-                );
-            }
-            if missing.is_some() {
-                gaps.push("AppProjects: only part of the scope could be listed.".to_owned());
-            }
-            (rows.to_vec(), gaps)
-        }
-        Some(states::Body::Connecting) => {
-            (Vec::new(), vec!["AppProjects: still reading.".to_owned()])
-        }
-        Some(states::Body::Forbidden(e) | states::Body::Failed(e)) => (
-            Vec::new(),
-            vec![format!("AppProjects could not be listed: {}", e.message)],
-        ),
-        Some(states::Body::Unsupported(reason)) => {
-            (Vec::new(), vec![format!("AppProjects: {reason}")])
-        }
+            vec![ListIssue::plain("AppProjects are not read on this screen")],
+        );
+    };
+    let body = states::classify(listing.result);
+    let stale = "AppProjects: the watch dropped; these rows are the last state seen, not live.";
+    let mut issues = row_issues("AppProjects", &body, stale);
+    let mut loading = false;
+    issues.extend(read_issue("AppProjects", &body, &mut loading));
+    if loading {
+        issues.push(ListIssue::plain("Still reading the AppProjects"));
     }
+    let rows = match body {
+        states::Body::Rows { rows, .. } => rows.to_vec(),
+        states::Body::Connecting
+        | states::Body::Forbidden(_)
+        | states::Body::Failed(_)
+        | states::Body::Unsupported(_) => Vec::new(),
+    };
+    (rows, issues)
 }
 
 /// The Application row behind an item, when it is one.
@@ -830,7 +915,8 @@ pub(super) fn destination(a: &ArgoAppRow) -> String {
     }
 }
 
-/// The notice for values the app does not know: each one named, never counted as healthy.
+/// The line for values the app does not know (one compact line, Wave 30: no banners): each one
+/// named behind a click, never counted as healthy.
 fn unknown_banner(ui: &mut Ui, ctx: &ContentCtx<'_>, apps: &[ArgoAppRow]) {
     let mut lines = Vec::new();
     for a in apps {
@@ -847,11 +933,13 @@ fn unknown_banner(ui: &mut Ui, ctx: &ContentCtx<'_>, apps: &[ArgoAppRow]) {
     lines.push(
         "It is shown as reported and never mapped to a colour or counted as healthy.".to_owned(),
     );
-    common::notice(
+    issue_line::lines_inline(
         ui,
-        &ctx.theme,
-        Tone::Warn,
-        "An application reports a value this version does not know",
-        &lines,
+        ctx,
+        "unknown-values",
+        &[ListIssue::with(
+            "An application reports a value this version does not know",
+            lines.join("\n"),
+        )],
     );
 }

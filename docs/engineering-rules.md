@@ -163,6 +163,8 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
    Kubernetes desktop apps are used as design input. The mock (`design/mock/index.html`) is the
    design contract. "Lens" is a working name and appears in no product icon; factual
    compatibility labels are fine.
+6. UI: a UI wave is not done until each mock state is rendered from the app (examples/) and
+   compared side by side with the mock render; the plan records the comparison.
 
 ## G. The backend crates (imported under the MIT License)
 

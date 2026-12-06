@@ -15,10 +15,12 @@
 
 mod a11;
 mod argo;
+mod argo_graph;
 mod argo_page;
 mod argo_page_activity;
 mod argo_page_owned;
 mod argo_page_tree;
+mod argo_tree_items;
 mod common;
 mod delivery;
 mod delivery_lists;
@@ -29,6 +31,7 @@ mod gitops_acts;
 mod gitops_head;
 mod gitops_parts;
 mod gitops_sort;
+mod issue_line;
 mod karpenter;
 mod more;
 mod rollouts;
@@ -381,6 +384,8 @@ pub(super) struct PageState {
     /// The declared resource an issue's "Review changes" named (`Kind name`): Changes shows it
     /// first.
     pub(super) focus: Option<String>,
+    /// Wave 30: the Tree's filter picks (the expanded page's Filters column).
+    pub(super) picks: argo_tree_items::TreePicks,
 }
 
 /// The Tree tab's switches (the mock's `atview` and `atmode`).
@@ -390,6 +395,8 @@ pub(super) struct TreeView {
     pub(super) table: bool,
     /// Declared, Workloads or Everything.
     pub(super) scope: TreeScope,
+    /// Wave 30: the graph's zoom.
+    pub(super) zoom: argo_graph::GraphZoom,
 }
 
 /// Which objects the Tree shows.

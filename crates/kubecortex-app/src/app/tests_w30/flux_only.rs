@@ -4,7 +4,10 @@
 //! provenance: derived from the Wave 29 mock (`design/mock/index.html`): `w29Items` lists Argo CD
 //! and Flux objects side by side and `SCREENS["argo-apps"]` names a tool that cannot be read in
 //! one line ("Flux is not installed", "Flux cannot be listed") instead of blanking the list; the
-//! Argo CD line mirrors that wording. `demo_without_argo` keeps `staging-eu`'s Flux objects:
+//! Argo CD wording mirrors that. Wave 30 follow-up (owner, 2026-12-07): a tool that is not
+//! installed is quiet (the header's "Argo CD is not installed", no line in the list), and a
+//! refused one is one compact issue line ("... cannot be listed (refused)"), the server's words
+//! behind a click. `demo_without_argo` keeps `staging-eu`'s Flux objects:
 //! Kustomizations `apps`, `infra`, `nightly`, `fresh`, `syncing` and `HelmReleases` `ingress`,
 //! `legacy-chart` (`fixture_backend/delivery.rs`, `delivery_data.rs`), so 7 objects.
 
@@ -45,7 +48,11 @@ fn without_argo_cd_the_list_shows_the_flux_objects_and_one_line() {
     for name in FLUX_NAMES {
         assert!(shown(&h, name), "{name} is listed");
     }
-    assert!(shown(&h, "Argo CD is not installed in this context"));
+    assert!(shown(&h, "Argo CD is not installed"));
+    assert!(
+        !shown(&h, "could not be read"),
+        "not installed is not a failure"
+    );
     // The tiles count the Flux objects only: All = 7.
     assert!(shown(&h, "7\nAll"));
 }
@@ -63,7 +70,11 @@ fn with_argo_cd_forbidden_the_list_shows_the_flux_objects_and_the_refusal() {
         assert!(shown(&h, name), "{name} is listed");
     }
     assert!(shown(&h, "Argo CD cannot be listed"));
-    assert!(shown(&h, "This is a refusal, not an empty list"));
+    assert!(shown(&h, "Argo CD cannot be listed (refused)"));
+    assert!(
+        !shown(&h, "is forbidden"),
+        "the server's words wait behind a click"
+    );
 }
 
 #[test]

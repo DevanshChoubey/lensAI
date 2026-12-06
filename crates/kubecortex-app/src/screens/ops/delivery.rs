@@ -20,9 +20,9 @@ use egui::text::{LayoutJob, TextFormat};
 use egui::{Button, Color32, CornerRadius, FontId, Label, Rect, Sense, Stroke, Ui, pos2, vec2};
 use kubecortex_core::{
     ArgoAppRow, ArgoAppSetRow, FacetGroup, FacetPicks, FluxResourceKind, FluxRow, GitOpsItem,
-    GitOpsSummary, GitOpsTool, HealthSegment, OperatorFamily, OperatorPresence, QueryResult,
-    RolloutPick, RolloutRow, SummaryTile, argo_card, attention_lines, flux_card, gitops_items,
-    rollouts_card,
+    GitOpsSummary, GitOpsTool, HealthSegment, OperatorFamily, OperatorPresence, QueryErrorKind,
+    QueryResult, RolloutPick, RolloutRow, SummaryTile, argo_card, attention_lines, flux_card,
+    gitops_items, rollouts_card,
 };
 
 /// The three tools, which card each one is.
@@ -145,6 +145,14 @@ pub(super) fn show(
                 .iter()
                 .find(|s| s.family == family)
                 .map(|s| &s.presence);
+            // Every watch of the tool answered 404: the API server routes no such resource, so
+            // the tool is not installed whatever the presence read saw when the context opened.
+            let not_installed = OperatorPresence::NotInstalled { crd: crd_of(tool) };
+            let presence = if unrouted(feed, tool) {
+                Some(&not_installed)
+            } else {
+                presence
+            };
             let found = card(col, ctx, (tool, name, icon, go), presence, &data, out);
             if pick.is_none() {
                 pick = found;
@@ -171,16 +179,23 @@ pub(super) fn show(
     let flux_installed = statuses.iter().any(|s| {
         s.family == OperatorFamily::Flux && matches!(s.presence, OperatorPresence::Installed { .. })
     });
-    if flux_installed {
+    // Without Flux the strip is not drawn at all (the mock's `w29FluxOk`).
+    if flux_installed && !unrouted(feed, Tool::Flux) {
         delivery_lists::sources(ui, ctx, &data.sources);
-    } else {
-        common::muted(
-            ui,
-            &ctx.theme,
-            "Flux is not read here, so its sources are not shown.",
-        );
     }
     pick
+}
+
+/// Whether every watch of `tool` answered `NotServed` (a 404: no such resource is routed).
+fn unrouted(feed: &OpsFeed<'_>, tool: Tool) -> bool {
+    fn not_served<T>(result: Option<&QueryResult<T>>) -> bool {
+        matches!(result, Some(QueryResult::Error(e)) if e.kind == QueryErrorKind::NotServed)
+    }
+    match tool {
+        Tool::Argo => feed.argo.as_ref().is_some_and(|l| not_served(l.result)),
+        Tool::Flux => !feed.flux.is_empty() && feed.flux.iter().all(|(_, l)| not_served(l.result)),
+        Tool::Rollouts => feed.rollouts.as_ref().is_some_and(|l| not_served(l.result)),
+    }
 }
 
 fn context<'a>(ctx: &'a ContentCtx<'_>) -> &'a str {
@@ -349,10 +364,14 @@ fn gap_line(ui: &mut Ui, ctx: &ContentCtx<'_>, name: &str, gap: &Gap) {
     let theme = ctx.theme;
     match gap {
         Gap::Waiting => common::muted(ui, &theme, &format!("Reading {name} for this context.")),
-        Gap::Unread(reason) => common::line(
+        Gap::Unread(reason) => super::issue_line::lines_inline(
             ui,
-            &theme,
-            &format!("{name} could not be read: {reason}. Nothing is counted."),
+            ctx,
+            name,
+            &[super::issue_line::ListIssue::with(
+                format!("{name} could not be read; nothing is counted"),
+                reason.clone(),
+            )],
         ),
     }
 }

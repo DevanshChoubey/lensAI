@@ -4,16 +4,16 @@
 //! figure comes from `kubecortex_core` (rule C5); this module only draws it.
 
 use super::ListMode;
-use super::common::Tone;
 use super::common::{self, Cell, Row};
+use super::issue_line::{self, ListIssue};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::ContentCtx;
 use crate::theme::Palette;
 use egui::{Color32, CornerRadius, Frame, Margin, RichText, Sense, Ui, vec2};
 use kubecortex_core::{
-    ArgoAppSetRow, ArgoHealth, ArgoSync, FacetPicks, FluxState, GitOpsCell, GitOpsItem, GitOpsKind,
-    GitOpsSummary, HealthSegment, Lifecycle, ProjectSummary, SourceSummary, SummaryTile,
-    facet_counts,
+    ArgoAppSetRow, ArgoHealth, ArgoSync, FacetGroup, FacetPicks, FluxState, GitOpsCell, GitOpsItem,
+    GitOpsKind, GitOpsSummary, HealthSegment, Lifecycle, ProjectSummary, SourceSummary,
+    SummaryTile, facet_counts,
 };
 
 /// The Applications, Sources and Projects switch (the mock's `w29ModeSeg`). Returns the mode
@@ -157,6 +157,7 @@ pub(super) fn facets(
     ctx: &ContentCtx<'_>,
     (items, tile): (&[GitOpsItem], Option<SummaryTile>),
     picks: &mut FacetPicks,
+    absent: &[String],
 ) {
     let p = ctx.theme.palette;
     ui.horizontal(|ui| {
@@ -177,6 +178,11 @@ pub(super) fn facets(
                 } else {
                     set.insert(value);
                 }
+            }
+        }
+        if facet.group == FacetGroup::Tool {
+            for note in absent {
+                ui.label(RichText::new(note).size(12.0).color(p.ink_3));
             }
         }
     }
@@ -448,10 +454,10 @@ pub(super) fn sources(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     rows: &[SourceSummary],
-    gaps: &[String],
+    gaps: &[ListIssue],
 ) {
     let theme = ctx.theme;
-    gaps_line(ui, ctx, gaps);
+    issue_line::lines_inline(ui, ctx, "sources", gaps);
     common::muted(
         ui,
         &theme,
@@ -521,11 +527,11 @@ pub(super) fn projects(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     rows: &[ProjectSummary],
-    gaps: &[String],
+    gaps: &[ListIssue],
 ) -> Option<String> {
     let theme = ctx.theme;
     let p = theme.palette;
-    gaps_line(ui, ctx, gaps);
+    issue_line::lines_inline(ui, ctx, "projects", gaps);
     if rows.is_empty() {
         common::muted(ui, &theme, "No AppProject was read in this scope.");
         return None;
@@ -597,21 +603,6 @@ pub(super) fn projects(
         ui.add_space(6.0);
     }
     picked
-}
-
-/// What was not read, said above the list: never an empty list in its place (rule A1).
-pub(super) fn gaps_line(ui: &mut Ui, ctx: &ContentCtx<'_>, gaps: &[String]) {
-    if gaps.is_empty() {
-        return;
-    }
-    common::notice(
-        ui,
-        &ctx.theme,
-        Tone::Warn,
-        "Part of the list is not read",
-        gaps,
-    );
-    ui.add_space(8.0);
 }
 
 #[cfg(test)]

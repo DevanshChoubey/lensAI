@@ -89,20 +89,49 @@ fn shop_event(involved: (&str, &str), kind: EventType, reason: &str, minutes_ago
 }
 
 /// The objects the `checkout` Application's declared Deployment `shop/checkout-api` owns: one
-/// `ReplicaSet` and two Pods (one crash-looping); Jobs are refused (RBAC). Each step is the full
-/// list, live; the `Hang` keeps the watch open.
+/// `ReplicaSet` and two Pods (one crash-looping, 7 restarts; one Pending); Jobs are refused
+/// (RBAC). The Deployment itself (2 wanted, 2 updated, 1 available) for its found health; no
+/// `StatefulSet` or `DaemonSet`. Each step is the full list, live; the `Hang` keeps the watch
+/// open.
 fn owned_scripts(objects: &mut BTreeMap<(String, String), Vec<Step<CustomObject>>>) {
     let rs = "checkout-api-7d9f8c6b5";
+    let mut deployment = owned_object(
+        "checkout-api",
+        "8001",
+        ("", ""),
+        json!({"replicas": 2, "updatedReplicas": 2, "readyReplicas": 1, "availableReplicas": 1}),
+    );
+    deployment.lifecycle.owners.clear();
+    deployment
+        .fields
+        .insert("spec".to_owned(), json!({"replicas": 2}));
+    objects.insert(
+        ("apps".to_owned(), "deployments".to_owned()),
+        vec![
+            Step::Rows(vec![deployment], ResultScope::Complete),
+            Step::Hang,
+        ],
+    );
+    for plural in ["statefulsets", "daemonsets"] {
+        objects.insert(
+            ("apps".to_owned(), plural.to_owned()),
+            vec![Step::Rows(Vec::new(), ResultScope::Complete), Step::Hang],
+        );
+    }
     objects.insert(
         ("apps".to_owned(), "replicasets".to_owned()),
         vec![
             Step::Rows(
-                vec![owned_object(
-                    rs,
-                    "8101",
-                    ("Deployment", "checkout-api"),
-                    json!({}),
-                )],
+                vec![{
+                    let mut o = owned_object(
+                        rs,
+                        "8101",
+                        ("Deployment", "checkout-api"),
+                        json!({"replicas": 2, "readyReplicas": 1}),
+                    );
+                    o.fields.insert("spec".to_owned(), json!({"replicas": 2}));
+                    o
+                }],
                 ResultScope::Complete,
             ),
             Step::Hang,
@@ -117,7 +146,9 @@ fn owned_scripts(objects: &mut BTreeMap<(String, String), Vec<Step<CustomObject>
                         "checkout-api-7d9f8c6b5-2xkqp",
                         "8201",
                         ("ReplicaSet", rs),
-                        json!({"phase": "Running"}),
+                        json!({"phase": "Running", "containerStatuses": [{"name": "api",
+                            "ready": false, "restartCount": 7,
+                            "state": {"waiting": {"reason": "CrashLoopBackOff"}}}]}),
                     ),
                     owned_object(
                         "checkout-api-7d9f8c6b5-9wq4m",
@@ -242,6 +273,32 @@ impl FixtureBackend {
     }
 }
 
+impl FixtureBackend {
+    /// Like [`FixtureBackend::demo_with_owned`], with `staging-eu`'s `checkout` written by an
+    /// Argo CD 3 that keeps resource health in its app tree (`status.resourceHealthSource:
+    /// appTree`): no declared resource records a health. Wave 30: the Tree's found health.
+    pub fn demo_with_owned_app_tree() -> Self {
+        staging_with(|scenario| {
+            with_owned(scenario);
+            on_checkout(scenario, |o| {
+                if let Some(status) = o.fields.get_mut("status").and_then(Value::as_object_mut) {
+                    status.insert("resourceHealthSource".to_owned(), json!("appTree"));
+                    for r in status
+                        .get_mut("resources")
+                        .and_then(Value::as_array_mut)
+                        .into_iter()
+                        .flatten()
+                    {
+                        if let Some(fields) = r.as_object_mut() {
+                            fields.remove("health");
+                        }
+                    }
+                }
+            });
+        })
+    }
+}
+
 /// Sets the health of `checkout`'s declared Deployment `checkout-api` to Degraded.
 fn degrade_checkout_api(o: &mut CustomObject) {
     let resources = o
@@ -312,5 +369,44 @@ fn search_web() -> CustomObject {
             ),
         ]),
         lifecycle: ObjectLifecycle::default(),
+    }
+}
+
+/// Every Flux kind's watch in `scenario` answering 404 as an API server does for an API group it
+/// does not route (the body "404 page not found"): the CRDs are not installed.
+fn flux_not_served(scenario: &mut Scenario) {
+    for (key, steps) in &mut scenario.delivery.objects {
+        if key.0.ends_with(".fluxcd.io") {
+            *steps = vec![Step::Failed(
+                QueryErrorKind::NotServed,
+                "404 page not found".to_owned(),
+            )];
+        }
+    }
+}
+
+impl FixtureBackend {
+    /// Like [`FixtureBackend::demo_dropping_after`] with an hour's pause, with `staging-eu` as a
+    /// cluster that has Argo CD and no Flux: the Flux CRDs are absent (presence says so) and
+    /// every Flux watch answers 404. Wave 30: Flux not installed is not a read failure.
+    pub fn demo_without_flux_served() -> Self {
+        staging_with(|scenario| {
+            flux_not_served(scenario);
+            if let Some(statuses) = &mut scenario.delivery.presence {
+                for status in statuses
+                    .iter_mut()
+                    .filter(|s| s.family == OperatorFamily::Flux)
+                {
+                    *status = super::delivery::judged(OperatorFamily::Flux, CrdSeen::Absent);
+                }
+            }
+        })
+    }
+
+    /// Like [`FixtureBackend::demo_without_flux_served`], but the presence read (taken when the
+    /// context opened) still says Flux is installed: only the 404s of the Flux watches say it is
+    /// not (it was removed since, or the presence read is stale).
+    pub fn demo_flux_unrouted() -> Self {
+        staging_with(flux_not_served)
     }
 }

@@ -114,12 +114,15 @@ full app run under load. This wave does not touch it, and it passed three times 
   owned objects and events are not read here.
 - Owned kinds other than ReplicaSets, Jobs and Pods (for example a StatefulSet's or DaemonSet's
   ControllerRevisions, or objects an operator creates): the tree says which kinds it reads.
+  Deployments, StatefulSets and DaemonSets are read too, only for a declared one's found health.
+- A CronJob's found health is its newest Job's (by the controller's `<name>-<minutes>` naming);
+  its own status alone is not enough to say failed. A spec change the controller has not observed
+  yet reads as the state before it: the object read does not keep `metadata.generation`.
 
 ## Deferred
 
 - The Limited tree view (the mock's `atree=limited`): it draws dashed "cannot list" stubs under
   each owner. Wave 30 states a refused kind in a line instead. The stubs were not built.
-- The tree's facet filter (`w29Facets` over Kind, Sync and Health) and graph zoom.
 - On the side pane, the mock puts each resource's event count under its differences. Here the
   events are listed under the table instead.
 - Rollouts in Recent activity show pauses only, and only when `pauseConditions[].startTime` is
@@ -132,3 +135,52 @@ full app run under load. This wave does not touch it, and it passed three times 
 - The Argo CD one-line state on a Flux-only cluster mirrors the mock's Flux wording ("not
   installed in this context", "a refusal, not an empty list"). The mock draws no Argo CD-absent
   line of its own.
+
+## Fixes after review (2026-12-07)
+
+- A 404 ("the server could not find the requested resource", "404 page not found") on a list or
+  watch is `NotServed` at the source (`kube_backend/classify.rs`). A tool whose every watch
+  answers it is not installed: no rows, no warning, the quiet "Not installed in <context>" on the
+  home card and the Tool facet, whatever the presence read said when the context opened.
+- No banners: every partial read in Waves 29 and 30 is one compact line
+  (`screens/ops/issue_line.rs`): icon and short words ("Jobs could not be read in shop
+  (refused)"), the server's words behind a click (the side pane on the list, unfolded in place
+  elsewhere). Applied to the list, Sources, Projects, the home's tool cards, the Tree's and
+  Changes' refused kinds, the unknown-value notice, and the Flux resources screen.
+- The Tree's graph (`argo_graph.rs`, the mock's `w29Graph`): columns by depth, 210 by 64 cards,
+  curves from each parent's right edge to each child's left edge, faint for dimmed nodes; −,
+  level, + and Fit (to width, never above 100%); pan by scrolling. The expanded page has the
+  Filters column (Kind, Sync, Health; counts follow the other picks). The app-of-apps and health
+  notes are behind the (i) by the scope switch.
+- Found health (`kubecortex_core::found_health`): rules from the workload controllers' status
+  fields; owned objects always, a declared resource when Argo CD records none (appTree); marked
+  "found" in the table and outlined on graph cards, with the (i) and the card's hover saying it is
+  KubeCortex AI's reading, not the controller's verdict. No rule is "Unknown".
+
+## Visual comparison (2026-12-07, 1600x1000)
+
+App renders: `cargo run -p kubecortex-app --example delivery` (wgpu adapter found), copied to
+`scratchpad/dlv/w30-app-*.png`. Mock renders: headless Chrome on a copy of the mock with
+`#mockbar` hidden, `scratchpad/dlv/w30-mock-*.png`. The app's fixture data differ from the mock's
+(fictional both); the table compares layout and states, not names or counts.
+
+| Screen | Mock file | App file | Match / differs (why) |
+| --- | --- | --- | --- |
+| Home, all tools | w30-mock-home | w30-app-home | Differs (read from the Flux-not-installed pair, same cards): the app's tool cards show the summary tiles in boxes that wrap (3 + 1), the health legend in words and a "Found" chip; the mock has 4 numbers in a row and an (i). The app scrolls past the page title. Not fixed in this round. |
+| Home, dark | w30-mock-home-dark | w30-app-home-dark | Rendered both; not yet read side by side (open item). |
+| Home, Flux not installed | w30-mock-home-flux-not-installed | w30-app-home-flux-not-installed | Flux card matches: "Not installed in staging-eu" and Check again, no warning. Other cards differ as above. |
+| Home, one tool forbidden | w30-mock-home-forbid (Rollouts) | w30-app-home-argo-forbidden (Argo CD) | Rendered both; not yet read side by side (open item). The fixture refuses Argo CD, the mock Rollouts. |
+| List, Applications | w30-mock-list-apps | w30-app-list-apps | Differs (read from the not-installed pair, same list): the mock's tiles span the width with bigger numbers; its rows have a two-line name and source and a health edge. Facets, bar and table order match. Not fixed in this round. |
+| List, dark | w30-mock-list-apps-dark | w30-app-list-apps-dark | Rendered both; not yet read side by side (open item). |
+| List, Sources | w30-mock-list-sources | w30-app-list-sources | Rendered both; not yet read side by side (open item). |
+| List, Projects | w30-mock-list-projects | w30-app-list-projects | Rendered both; not yet read side by side (open item). |
+| List, cards | w30-mock-list-cards | w30-app-list-cards | Rendered both; not yet read side by side (open item). |
+| List, Flux not installed (404) | w30-mock-list-flux-not-installed | w30-app-list-argo-only | Matches the state: header "8 Argo CD objects; Flux is not installed", no warning, Tool facet note. Fixed here: the unknown-value notice was a multi-line amber box, now one line (mock: one line). |
+| List, Flux-only | (none: the mock has no Argo CD-absent state) | w30-app-list-flux-only | Rendered both; not yet read side by side (open item). |
+| Issue in the side pane | w30-mock-page-issue-pane | w30-app-list-issue-pane | Matches the pattern (app read; mock pattern from `w29IssueLine`): one line with icon and caret, the server's words in the pane. The mock's pane adds what to do and facts; the app's has the words only. |
+| Page, Graph, Everything | w30-mock-page-graph-all (and w29-app-tree-light) | w30-app-page-graph-all | Matches: columns by depth, fixed cards with kind icon, name and chips, bezier connectors, Filters column, zoom controls at the right. Differs: the page header above the tabs is the earlier pane layout (no issue lines in this fixture). |
+| Page, Graph, dark | w30-mock-page-graph-all-dark | w30-app-page-graph-all-dark | Rendered both; not yet read side by side (open item). |
+| Page, Graph, Workloads | w30-mock-page-graph-workloads | w30-app-page-graph-workloads | Rendered both; not yet read side by side (open item). (tests cover the scope). |
+| Page, Table (and filtered) | w30-mock-page-table | w30-app-page-table, w30-app-page-table-filtered | App read (filtered): indented owned rows, "owned" sync, found health; a Health pick keeps the matching Pod and what is above it. Fixed here: the Health column was too narrow for the found chips. Mock not read side by side. |
+| Page, Changes | w30-mock-page-changes | w30-app-page-changes | Rendered both; not yet read side by side (open item). |
+| Page, Activity | w30-mock-page-activity | w30-app-page-activity | Rendered both; not yet read side by side (open item). |

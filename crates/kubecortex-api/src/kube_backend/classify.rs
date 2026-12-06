@@ -37,6 +37,17 @@ pub(super) fn classify_watch_error(message: &str) -> (QueryErrorKind, String) {
     if lower.contains("forbidden") {
         return (QueryErrorKind::Forbidden, message.to_owned());
     }
+    // A list or watch of a group or resource the API server does not route: the CRD is not
+    // installed. Not a read failure (Wave 30).
+    if contains_any(
+        &lower,
+        &[
+            "404 page not found",
+            "the server could not find the requested resource",
+        ],
+    ) {
+        return (QueryErrorKind::NotServed, message.to_owned());
+    }
     if message.starts_with(NEEDS_LOGIN_MARKER)
         || contains_any(
             &lower,
@@ -161,6 +172,24 @@ mod tests {
 
     fn kind_of(message: &str) -> QueryErrorKind {
         classify_watch_error(message).0
+    }
+
+    #[test]
+    fn an_unrouted_list_is_not_served() {
+        // provenance: observed 2026-12-07, the owner's build on a cluster with Argo CD and no
+        // Flux: the Flux Kustomization and HelmRelease watches failed with "404 page not found"
+        // (the API server's body for a path it does not route). The second text is the
+        // `Status` message for an unrouted resource, as `write_error.rs` `NOT_ROUTED` already
+        // reads it for writes.
+        assert_eq!(
+            kind_of("ApiError: 404 page not found"),
+            QueryErrorKind::NotServed
+        );
+        assert_eq!(
+            kind_of("the server could not find the requested resource"),
+            QueryErrorKind::NotServed
+        );
+        assert_eq!(kind_of("pods \"x\" not found"), QueryErrorKind::Other);
     }
 
     #[test]

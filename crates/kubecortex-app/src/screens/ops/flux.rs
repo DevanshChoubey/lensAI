@@ -8,6 +8,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::issue_line::{self, ListIssue};
 use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
 use crate::screens::pill::pill;
 use crate::screens::states;
@@ -15,8 +16,8 @@ use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::Ui;
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
-    FluxDetail, FluxReady, FluxRow, FluxSourceRef, OperatorFamily, QueryResult, Reported,
-    RevisionChain, revision_chain,
+    FluxDetail, FluxReady, FluxRow, FluxSourceRef, OperatorFamily, QueryErrorKind, QueryResult,
+    Reported, RevisionChain, revision_chain,
 };
 use std::time::SystemTime;
 
@@ -39,6 +40,15 @@ pub(super) fn show(
         .map_or("this context", |c| c.name.as_str())
         .to_owned();
     let (items, refusals, waiting) = merged(feed);
+    // Every kind answered 404: Flux is not installed (no warning, the mock's `dv=notinst`).
+    let unrouted = !feed.flux.is_empty()
+        && feed.flux.iter().all(|(_, l)| {
+            matches!(l.result, Some(QueryResult::Error(e)) if e.kind == QueryErrorKind::NotServed)
+        });
+    if unrouted && items.is_empty() {
+        common::muted(ui, &theme, &format!("Flux is not installed in {name}."));
+        return;
+    }
     let started = feed.flux.iter().find_map(|(_, l)| l.started);
     freshness(ui, ctx, feed, (items.len(), waiting), started);
     ui.add_space(12.0);
@@ -47,13 +57,7 @@ pub(super) fn show(
             return states::loading(ui, &theme, ("Flux resources", &name), &columns(), started);
         }
         if !refusals.is_empty() {
-            common::notice(
-                ui,
-                &theme,
-                Tone::Bad,
-                "Flux resources could not be listed",
-                &refusals,
-            );
+            issue_line::lines_inline(ui, ctx, "flux-refusals", &refusals);
             return;
         }
         states::empty(ui, &theme, "Flux resources", "this scope", true);
@@ -74,15 +78,7 @@ pub(super) fn show(
         sub,
         (&list, &all),
         |ui, ctx| {
-            if !refusals.is_empty() {
-                common::notice(
-                    ui,
-                    &ctx.theme,
-                    Tone::Warn,
-                    "Some Flux kinds could not be listed",
-                    &refusals,
-                );
-            }
+            issue_line::lines_inline(ui, ctx, "flux-refusals", &refusals);
             if shown.is_empty() {
                 common::no_match(ui, ctx, ("Flux resource", "Flux resources"), items.len());
             }
@@ -453,7 +449,7 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
 
 /// The rows of every Flux kind in one list, the kinds that could not be listed, and whether any
 /// kind is still being read.
-pub(super) fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
+pub(super) fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<ListIssue>, bool) {
     let mut items: Vec<&FluxRow> = Vec::new();
     let mut refusals = Vec::new();
     let mut waiting = feed.flux.is_empty();
@@ -463,15 +459,28 @@ pub(super) fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, 
             states::Body::Rows { rows, missing, .. } => {
                 items.extend(rows.iter());
                 let missing = missing.and_then(kubecortex_core::ResultScope::missing);
-                let of = |what| format!("{}: {what}", kind.kind_name());
+                let of = |what| {
+                    ListIssue::with(
+                        format!("Flux {}s were read only in part", kind.kind_name()),
+                        format!("Not read: {what}"),
+                    )
+                };
                 refusals.extend(missing.unwrap_or_default().into_iter().map(of));
             }
-            states::Body::Forbidden(error) | states::Body::Failed(error) => {
-                refusals.push(format!("{}: {}", kind.kind_name(), error.message));
-            }
-            states::Body::Unsupported(reason) => {
-                refusals.push(format!("{}: {reason}", kind.kind_name()));
-            }
+            // A 404: the kind is not served, so Flux is not installed; not a failure.
+            states::Body::Failed(error) if error.kind == QueryErrorKind::NotServed => {}
+            states::Body::Forbidden(error) => refusals.push(ListIssue::with(
+                format!("Flux {}s could not be read (refused)", kind.kind_name()),
+                error.message.clone(),
+            )),
+            states::Body::Failed(error) => refusals.push(ListIssue::with(
+                format!("Flux {}s could not be read", kind.kind_name()),
+                error.message.clone(),
+            )),
+            states::Body::Unsupported(reason) => refusals.push(ListIssue::with(
+                format!("Flux {}s are not read here", kind.kind_name()),
+                reason,
+            )),
         }
     }
     (items, refusals, waiting)

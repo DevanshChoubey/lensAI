@@ -47,14 +47,24 @@ fn all_disabled_ending(h: &H, text: &str) -> bool {
 fn everything_shows_the_replicaset_and_pods_and_names_the_refused_jobs() {
     // Derived: Everything is the default scope (mock `atmode:"all"`). The Deployment owns the
     // ReplicaSet, which owns both Pods (ownerReferences in the fixture); Jobs answer Forbidden,
-    // so they are named as not read, never drawn as none.
+    // so they are named as not read, never drawn as none. Wave 30 (the owner's review,
+    // 2026-12-07: no banners, no raw HTTP text in the main view): the refusal is one compact
+    // line, "(refused)", and the server's words are behind a click, not in the line.
     let mut h = checkout(FixtureBackend::demo_with_owned());
     click(&mut h, "Table");
     wait_for(&mut h, "checkout-api-7d9f8c6b5-9wq4m");
     assert!(shown(&h, "checkout-api-7d9f8c6b5-2xkqp"), "the Running pod");
     assert!(shown(&h, "phase Pending"), "a pod's phase, as reported");
-    assert!(shown(&h, "Jobs could not be read in shop"), "the refusal");
-    assert!(shown(&h, "not an absence"), "said as a refusal");
+    assert!(
+        shown(&h, "Jobs could not be read in shop (refused)"),
+        "the refusal"
+    );
+    assert!(
+        !shown(&h, "jobs.batch is forbidden"),
+        "the server's words are not in the line"
+    );
+    click(&mut h, "Jobs could not be read in shop (refused)");
+    wait_for(&mut h, "jobs.batch is forbidden");
     assert!(shown(&h, "old-flags"), "Everything keeps the ConfigMap");
 }
 
@@ -101,8 +111,13 @@ fn changes_list_the_five_newest_events_of_the_deployment_and_what_it_owns() {
     ] {
         assert!(shown(&h, shown_now), "{shown_now}");
     }
-    // Derived: Jobs answer Forbidden, so their events cannot be told apart: Changes says so.
-    assert!(shown(&h, "Jobs could not be read in shop"), "the refusal");
+    // Derived: Jobs answer Forbidden, so their events cannot be told apart: Changes says so, in
+    // one compact line without the server's words.
+    assert!(
+        shown(&h, "Jobs could not be read in shop (refused)"),
+        "the refusal"
+    );
+    assert!(!shown(&h, "jobs.batch is forbidden"), "no raw server text");
     for hidden in [
         "SuccessfulCreate (ReplicaSet",
         "ScalingReplicaSet (Deployment checkout-api)",

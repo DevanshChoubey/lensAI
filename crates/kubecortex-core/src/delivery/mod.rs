@@ -12,6 +12,7 @@ mod attention;
 mod flux;
 mod flux_actions;
 mod flux_kinds;
+mod found_health;
 mod gitops;
 mod gitops_modes;
 mod gitops_sort;
@@ -30,6 +31,8 @@ mod story;
 mod tests_w29;
 #[cfg(test)]
 mod tests_w30;
+#[cfg(test)]
+mod tests_w30_found;
 #[cfg(test)]
 mod tests_w30_owned;
 #[cfg(test)]
@@ -57,6 +60,7 @@ pub use flux::{
 };
 pub use flux_actions::{reconcile_patch, resume_patch, suspend_patch};
 pub use flux_kinds::FluxResourceKind;
+pub use found_health::{Found, FoundHealth, found_health, newest_job};
 pub use gitops::{
     Cell as GitOpsCell, FluxState, GitOpsEvent, GitOpsItem, GitOpsKind, GitOpsTool, LastEvent,
     Lifecycle, PolicyKind, SourceLine, Urgency, gitops_items, recent_events, sort_by_name,

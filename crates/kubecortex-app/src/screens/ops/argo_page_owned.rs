@@ -1,9 +1,11 @@
 //! Wave 30: what the application page reads beyond the Application, for the Tree's Workloads
 //! and Everything scopes and the Changes tab's events. The page asks for the reads
 //! ([`OpsRequest::Owned`]) in the destination namespace; the walk and the event choice are
-//! `kubecortex_core`'s (`owned_tree`, `resource_events`). A kind that could not be read is named
-//! with its reason, never drawn as empty (rule A1).
+//! `kubecortex_core`'s (`owned_tree`, `resource_events`). A kind that could not be read is named,
+//! never drawn as empty (rule A1): one compact issue line ([`super::issue_line`]), the server's
+//! words behind a click.
 
+use super::issue_line::ListIssue;
 use super::{OpsFeed, OpsRequest, Out};
 use crate::screens::states::{self, Body};
 use kubecortex_core::{
@@ -15,10 +17,12 @@ use kubecortex_core::{
 pub(super) struct OwnedRead<'a> {
     /// The walk, once every kind has answered (some may be refused: see `lines`).
     pub(super) tree: Option<OwnedTree>,
-    /// What the Tree says about the walk: refusals, kinds not read, limits.
+    /// The kinds that could not be read, one compact line per reason.
+    pub(super) issues: Vec<ListIssue>,
+    /// What the Tree says about the walk that is not a failure: reading, limits.
     pub(super) lines: Vec<String>,
     /// The events in the destination namespace, or why there are none to show.
-    pub(super) events: Result<&'a [EventRow], String>,
+    pub(super) events: Result<&'a [EventRow], EventsGap>,
 }
 
 /// Asks for the reads (when the Application deploys to this cluster) and turns the answers into
@@ -34,8 +38,9 @@ pub(super) fn read<'a>(
             let words = refusal.words();
             return OwnedRead {
                 tree: None,
+                issues: Vec::new(),
                 lines: vec![words.clone()],
-                events: Err(words),
+                events: Err(EventsGap::Issue(ListIssue::plain(words))),
             };
         }
     };
@@ -43,10 +48,13 @@ pub(super) fn read<'a>(
     let Some(owned) = feed.owned.as_ref().filter(|o| o.namespace == namespace) else {
         return OwnedRead {
             tree: None,
+            issues: Vec::new(),
             lines: vec![format!(
                 "Reading what the declared resources own in {namespace}."
             )],
-            events: Err(format!("Reading the events in {namespace}.")),
+            events: Err(EventsGap::Reading(format!(
+                "Reading the events in {namespace}."
+            ))),
         };
     };
     let mut gaps: Vec<(OwnedKind, Gap)> = Vec::new();
@@ -67,7 +75,7 @@ pub(super) fn read<'a>(
             }
         })
         .collect();
-    let mut lines = gap_lines(&gaps, &namespace);
+    let (issues, mut lines) = gap_lines(&gaps, &namespace);
     let tree = owned_tree(&d.resources, &namespace, &reads);
     lines.extend(limits(&tree));
     lines.push(
@@ -78,6 +86,7 @@ pub(super) fn read<'a>(
     let events = events_of(owned.events.result, &namespace);
     OwnedRead {
         tree: Some(tree),
+        issues,
         lines,
         events,
     }
@@ -113,8 +122,9 @@ fn kind_read(
     }
 }
 
-/// One line per distinct reason, naming every kind it holds back ("`ReplicaSets` and Pods ...").
-fn gap_lines(gaps: &[(OwnedKind, Gap)], namespace: &str) -> Vec<String> {
+/// One line per distinct reason, naming every kind it holds back ("`ReplicaSets` and Pods ..."):
+/// the issues (reads that failed) and the plain lines (reads still on their way).
+fn gap_lines(gaps: &[(OwnedKind, Gap)], namespace: &str) -> (Vec<ListIssue>, Vec<String>) {
     let mut groups: Vec<(&Gap, Vec<&'static str>)> = Vec::new();
     for (kind, gap) in gaps {
         match groups.iter_mut().find(|(g, _)| *g == gap) {
@@ -122,26 +132,30 @@ fn gap_lines(gaps: &[(OwnedKind, Gap)], namespace: &str) -> Vec<String> {
             None => groups.push((gap, vec![kind.plural_words()])),
         }
     }
-    groups
-        .into_iter()
-        .map(|(gap, kinds)| {
-            let plural = and_list(&kinds);
-            match gap {
-                Gap::Partial => {
-                    format!("{plural} were read only in part in {namespace}, so none is drawn.")
-                }
-                Gap::Reading => format!("Reading {plural} in {namespace}."),
-                Gap::Forbidden(message) => format!(
-                    "{plural} could not be read in {namespace}: {message}. This is a refusal, \
-                     not an absence: none is drawn."
-                ),
-                Gap::Failed(message) => {
-                    format!("{plural} could not be read in {namespace}: {message}. None is drawn.")
-                }
-                Gap::Unsupported(reason) => format!("{plural} are not read here: {reason}."),
-            }
-        })
-        .collect()
+    let mut issues = Vec::new();
+    let mut lines = Vec::new();
+    for (gap, kinds) in groups {
+        let plural = and_list(&kinds);
+        match gap {
+            Gap::Partial => issues.push(ListIssue::plain(format!(
+                "{plural} were read only in part in {namespace}, so none is drawn"
+            ))),
+            Gap::Reading => lines.push(format!("Reading {plural} in {namespace}.")),
+            Gap::Forbidden(message) => issues.push(ListIssue::with(
+                format!("{plural} could not be read in {namespace} (refused)"),
+                message.clone(),
+            )),
+            Gap::Failed(message) => issues.push(ListIssue::with(
+                format!("{plural} could not be read in {namespace}"),
+                message.clone(),
+            )),
+            Gap::Unsupported(reason) => issues.push(ListIssue::with(
+                format!("{plural} are not read here"),
+                reason.clone(),
+            )),
+        }
+    }
+    (issues, lines)
 }
 
 /// "A", "A and B", "A, B and C".
@@ -183,11 +197,20 @@ fn limits(tree: &OwnedTree) -> Vec<String> {
     lines
 }
 
+/// Why the events are not listed.
+#[derive(Debug, Clone)]
+pub(super) enum EventsGap {
+    /// Still on their way: a plain line, not an issue.
+    Reading(String),
+    /// Not read: a compact issue line.
+    Issue(ListIssue),
+}
+
 /// The events of the namespace, or why they cannot be shown.
 fn events_of<'a>(
     result: Option<&'a QueryResult<Vec<EventRow>>>,
     namespace: &str,
-) -> Result<&'a [EventRow], String> {
+) -> Result<&'a [EventRow], EventsGap> {
     match states::classify(result) {
         Body::Rows {
             rows,
@@ -196,21 +219,23 @@ fn events_of<'a>(
         } => Ok(rows),
         Body::Rows {
             missing: Some(_), ..
-        } => Err(format!(
-            "The events in {namespace} were read only in part, so none is listed."
-        )),
-        Body::Connecting => Err(format!("Reading the events in {namespace}.")),
-        Body::Forbidden(e) => Err(format!(
-            "The events in {namespace} could not be read: {}. This is a refusal, not an \
-             absence of events.",
-            e.message
-        )),
-        Body::Failed(e) => Err(format!(
-            "The events in {namespace} could not be read: {}.",
-            e.message
-        )),
-        Body::Unsupported(reason) => Err(format!(
-            "The events in {namespace} are not read here: {reason}."
-        )),
+        } => Err(EventsGap::Issue(ListIssue::plain(format!(
+            "The events in {namespace} were read only in part, so none is listed"
+        )))),
+        Body::Connecting => Err(EventsGap::Reading(format!(
+            "Reading the events in {namespace}."
+        ))),
+        Body::Forbidden(e) => Err(EventsGap::Issue(ListIssue::with(
+            format!("The events in {namespace} could not be read (refused)"),
+            e.message.clone(),
+        ))),
+        Body::Failed(e) => Err(EventsGap::Issue(ListIssue::with(
+            format!("The events in {namespace} could not be read"),
+            e.message.clone(),
+        ))),
+        Body::Unsupported(reason) => Err(EventsGap::Issue(ListIssue::with(
+            format!("The events in {namespace} are not read here"),
+            reason,
+        ))),
     }
 }
