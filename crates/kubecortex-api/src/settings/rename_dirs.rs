@@ -19,6 +19,8 @@ const CONFIG_PAIRS: [(&str, &str); 2] = [
 ];
 /// The pre-rename name under the cache directory, and the new one.
 const CACHE_PAIR: (&str, &str) = ("lensai", "kubecortex");
+/// The pre-rename tools folder under the home directory (the toolbox's `~/.kubecortex/bin`).
+const HOME_PAIR: (&str, &str) = (".lensai", ".kubecortex");
 
 /// What happened to one directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +49,14 @@ pub struct DirOutcome {
     pub result: DirMigration,
 }
 
-/// Copies each pre-rename directory under `config_dir` and `cache_dir` to its new name when only
-/// the old one exists. Never removes anything and never fails; each outcome says what happened.
+/// Copies each pre-rename directory under `config_dir`, `cache_dir` and `home_dir` to its new name
+/// when only the old one exists. Never removes anything and never fails; each outcome says what happened.
 pub fn migrate_renamed_dirs(
     config_dir: Option<&Path>,
     cache_dir: Option<&Path>,
     home_dir: Option<&Path>,
 ) -> Vec<DirOutcome> {
-    let _home = home_dir;
+    let _span = tracing::info_span!("migrate_renamed_dirs").entered();
     let config = config_dir.into_iter().flat_map(|dir| {
         CONFIG_PAIRS
             .iter()
@@ -63,8 +65,12 @@ pub fn migrate_renamed_dirs(
     let cache = cache_dir
         .into_iter()
         .map(|dir| (dir.join(CACHE_PAIR.0), dir.join(CACHE_PAIR.1)));
+    let home = home_dir
+        .into_iter()
+        .map(|dir| (dir.join(HOME_PAIR.0), dir.join(HOME_PAIR.1)));
     config
         .chain(cache)
+        .chain(home)
         .map(|(from, to)| {
             let result = migrate_dir(&from, &to);
             DirOutcome { from, to, result }

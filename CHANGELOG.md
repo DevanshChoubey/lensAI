@@ -11,10 +11,10 @@ wave plans in `docs/plans/`.
   `kubecortex-mcp-bridge`, the crates are `kubecortex-*`, the app id and desktop file are `kubecortex`, the
   MCP socket is `<runtime dir>/kubecortex/mcp.sock`, and environment variables are `KUBECORTEX_*`.
 - **Nothing is lost on the first launch after the update.** When `<config>/kubecortex`,
-  `<config>/app.kubecortex.desktop` or `<cache>/kubecortex` does not exist and the lensAI one
-  (`lensai`, `app.lensai.desktop`) does, everything in it is copied across: `settings.toml` with its
+  `<config>/app.kubecortex.desktop`, `<cache>/kubecortex` or `~/.kubecortex` does not exist and the
+  lensAI one (`lensai`, `app.lensai.desktop`, `~/.lensai`) does, everything in it is copied across: `settings.toml` with its
   protected contexts and AI CLI tools, `settings.json`, pasted kubeconfigs, assistant skills, the Argo CD
-  cache and anything else there. The old
+  cache, the kubectl, helm and krew the toolbox installed, and anything else there. The old
   directory is left in place. A copy that fails reads the old settings in place, so no production flag
   is dropped. The assistant's API key is read from the old `lensai` keychain item and copied to the new
   one. `LENSAI_*` environment variables are still read when the `KUBECORTEX_*` one is unset, terminal
