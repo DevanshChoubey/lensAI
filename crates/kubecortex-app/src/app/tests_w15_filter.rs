@@ -26,7 +26,9 @@ use std::time::Duration;
 
 type H = Harness<'static, App>;
 
-const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+// Wave 29: the GitOps list holds 15 rows under its tiles and health bar, and the table draws
+// only the rows in view, so the window is tall enough for every row.
+const WIDE: egui::Vec2 = egui::vec2(1440.0, 1500.0);
 
 fn shown(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
@@ -97,7 +99,7 @@ fn argo_placeholder_names_the_matched_fields() {
     let h = argo();
     assert_eq!(
         placeholder(&h, "Filter applications").as_deref(),
-        Some("Filter by name, project or namespace")
+        Some("Filter by name, project, namespace or kind")
     );
 }
 
@@ -105,7 +107,9 @@ fn argo_placeholder_names_the_matched_fields() {
 fn argo_matches_the_name() {
     let mut h = argo();
     filter(&mut h, "Filter applications", "check");
-    h.get_by_label("1 of 7");
+    // Wave 29: the list holds 15 objects (7 Applications, 1 ApplicationSet, 5 Kustomizations,
+    // 2 HelmReleases; the mock's `w29Items`); only checkout says "check".
+    h.get_by_label("1 of 15");
     // Wave 20: the text also names the namespace `checkout`, which the list offers; the row too.
     assert!(h.query_all_by_label("checkout").count() >= 1);
     assert!(!shown(&h, "catalog"));
@@ -116,7 +120,9 @@ fn argo_matches_the_destination_namespace() {
     // Only checkout deploys to `shop`; its name does not say so.
     let mut h = argo();
     filter(&mut h, "Filter applications", "shop");
-    h.get_by_label("1 of 7");
+    // Wave 29: of the 15 objects only checkout deploys to `shop`; Flux objects have no
+    // destination namespace.
+    h.get_by_label("1 of 15");
     h.get_by_label("checkout");
     assert!(!shown(&h, "batch-jobs"));
 }
@@ -127,7 +133,9 @@ fn argo_matches_the_project() {
     // says "default".
     let mut h = argo();
     filter(&mut h, "Filter applications", "default");
-    h.get_by_label("7 of 7");
+    // Wave 29: the 7 Applications plus the ApplicationSet team-apps, whose template names
+    // project `default` (delivery_data.rs); the Flux objects have no project.
+    h.get_by_label("8 of 15");
     h.get_by_label("preview-7");
 }
 
@@ -153,7 +161,8 @@ fn argo_no_match_says_so_with_the_total_and_keeps_the_unknown_notice() {
     let mut h = argo();
     filter(&mut h, "Filter applications", "zz-nothing");
     h.get_by_label_contains("No applications match \u{201c}zz-nothing\u{201d}");
-    h.get_by_label_contains("The list has 7 applications");
+    // Wave 29: the list holds 15 objects.
+    h.get_by_label_contains("The list has 15 applications");
     h.get_by_label_contains("This is the filter, not an empty cluster.");
     // preview-7 is hidden, its unknown health is still named above the list.
     assert!(shown(

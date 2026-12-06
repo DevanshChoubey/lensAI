@@ -13,7 +13,7 @@ use kubecortex_core::WindowButtons;
 
 /// An operator's screen and an object on it.
 pub(super) const OPERATORS: [(&str, &str); 8] = [
-    ("Argo CD applications", "checkout"),
+    ("GitOps applications", "checkout"),
     ("Flux resources", "legacy-chart"),
     ("Rollouts", "checkout-api"),
     ("Karpenter", "general"),
@@ -183,7 +183,7 @@ fn what_is_above_a_list_ends_before_the_pane() {
     ] {
         let size = egui::vec2(width, 900.0);
         let mut h = staging(buttons, size);
-        open_operator(&mut h, "Argo CD applications", "checkout");
+        open_operator(&mut h, "GitOps applications", "checkout");
         let sync = h.get_by_label_contains("Sync applications").rect();
         let pane = heading(&h, "Object").expect("the section").rect();
         assert!(sync.right() <= pane.left(), "{width}: {sync} {pane}");

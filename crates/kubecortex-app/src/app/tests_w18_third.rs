@@ -137,7 +137,8 @@ fn argo_cd_loads_under_its_own_headers() {
     headers_while_loading(
         "Argo CD applications",
         "Loading Argo CD applications from lab",
-        &["Application", "Health", "Sync", "Last sync"],
+        // Wave 29: the GitOps list's columns (the mock's `w29ListApps`).
+        &["Name", "Project", "Sync", "Health", "Source", "Activity"],
         &["Strategy", "Interval"],
     );
 }
