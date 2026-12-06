@@ -127,6 +127,8 @@ pub struct SourceSummary {
     pub namespace: Option<String>,
     /// Its name.
     pub name: String,
+    /// Wave 30: `spec.url`, when the kind has one.
+    pub url: Option<String>,
     /// The fetch state, from its Ready condition.
     pub state: Cell<FluxState>,
     /// The last fetched revision, as reported.
@@ -159,6 +161,7 @@ pub fn source_summaries(sources: &[FluxRow], flux: &[FluxRow]) -> Vec<SourceSumm
                 kind: s.kind,
                 namespace: s.namespace.clone(),
                 name: s.name.clone(),
+                url: s.url.clone(),
                 state: flux_cell(s),
                 revision: s.revision.value().cloned(),
                 fetched_since: s.ready_since,

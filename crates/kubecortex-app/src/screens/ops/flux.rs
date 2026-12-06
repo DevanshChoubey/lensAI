@@ -501,6 +501,8 @@ mod tests {
             interval: None,
             created: None,
             ready_since: None,
+            url: None,
+            destination: None,
         }
     }
 

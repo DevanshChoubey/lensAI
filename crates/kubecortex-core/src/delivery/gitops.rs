@@ -464,7 +464,7 @@ impl GitOpsItem {
             name: row.name.clone(),
             resource_version: row.resource_version.clone(),
             project: None,
-            destination: None,
+            destination: row.destination.clone(),
             lifecycle: Lifecycle::Active,
             sync: Cell::NotApplicable,
             health: Cell::NotApplicable,
