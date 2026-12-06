@@ -171,7 +171,7 @@ pub enum Urgency {
     Settled,
 }
 
-/// What happened last to an object, for the list's LastEvent column.
+/// What happened last to an object, for the list's Activity column.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GitOpsEvent {
     /// An Argo CD operation is running.
@@ -265,7 +265,7 @@ pub struct SourceLine {
     pub more: Option<u32>,
 }
 
-/// One row of the GitOps applications list.
+/// One row of the `GitOps` applications list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitOpsItem {
     /// The kind (and so the tool).
@@ -481,7 +481,7 @@ impl GitOpsItem {
     }
 }
 
-fn flux_cell(row: &FluxRow) -> Cell<FluxState> {
+pub(super) fn flux_cell(row: &FluxRow) -> Cell<FluxState> {
     if row.suspended {
         return Cell::Value(FluxState::Suspended);
     }
@@ -621,7 +621,7 @@ pub fn sort_by_name(items: &mut [GitOpsItem]) {
 /// time are left out (they cannot be placed in time). Ties keep the list's order.
 pub fn recent_events(items: &[GitOpsItem], limit: usize) -> Vec<&GitOpsItem> {
     let mut timed: Vec<&GitOpsItem> = items.iter().filter(|i| i.activity.at.is_some()).collect();
-    timed.sort_by(|a, b| b.activity.at.cmp(&a.activity.at));
+    timed.sort_by_key(|i| std::cmp::Reverse(i.activity.at));
     timed.truncate(limit);
     timed
 }

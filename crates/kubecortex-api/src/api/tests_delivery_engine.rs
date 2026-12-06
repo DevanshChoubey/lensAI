@@ -390,7 +390,7 @@ fn w29_terminate_with_no_running_operation_is_refused_before_any_patch() {
         matches!(refused, Err(DeliveryPrepareError::Refused(_))),
         "{refused:?}"
     );
-    assert!(backend.applied_patches().is_empty());
+    assert_eq!(backend.applied_patches().len(), 0);
 }
 
 #[test]

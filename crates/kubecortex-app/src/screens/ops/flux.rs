@@ -199,7 +199,7 @@ pub(super) fn key_of(row: &FluxRow) -> String {
     )
 }
 
-fn detail_key(row: &FluxRow) -> DetailKey {
+pub(super) fn detail_key(row: &FluxRow) -> DetailKey {
     DetailKey::Flux {
         kind: row.kind,
         namespace: row.namespace.clone().unwrap_or_default(),
@@ -235,7 +235,7 @@ fn row(r: &FluxRow) -> Row {
     }
 }
 
-fn pane(
+pub(super) fn pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     (r, detail): (&FluxRow, Option<&QueryResult<FluxDetail>>),
@@ -453,7 +453,7 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
 
 /// The rows of every Flux kind in one list, the kinds that could not be listed, and whether any
 /// kind is still being read.
-fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
+pub(super) fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
     let mut items: Vec<&FluxRow> = Vec::new();
     let mut refusals = Vec::new();
     let mut waiting = feed.flux.is_empty();

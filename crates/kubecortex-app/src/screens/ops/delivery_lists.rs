@@ -67,10 +67,10 @@ pub(super) fn attention(
                 common::muted(ui, &theme, "Nothing the tools report needs attention.");
             }
             for (index, line) in lines.iter().take(visible(total, expanded)).enumerate() {
-                if let Some(pick) = attention_row(ui, ctx, index, line) {
-                    if picked.is_none() {
-                        picked = Some(pick);
-                    }
+                if let Some(pick) = attention_row(ui, ctx, index, line)
+                    && picked.is_none()
+                {
+                    picked = Some(pick);
                 }
             }
             if total > ATTENTION_CAP {
@@ -118,8 +118,9 @@ fn attention_row(
                 .strong(),
         );
         ui.label(RichText::new(&line.title).color(p.ink));
-        let link = ui.add(Button::new(RichText::new(&line.object).color(p.accent)).frame(false));
-        if link.clicked() {
+        let object_link =
+            ui.add(Button::new(RichText::new(&line.object).color(p.accent)).frame(false));
+        if object_link.clicked() {
             picked = Some(open_pick(line));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -175,10 +176,9 @@ pub(super) fn activity(
                 if ui
                     .add(Button::new(RichText::new(object).color(p.accent)).frame(false))
                     .clicked()
+                    && picked.is_none()
                 {
-                    if picked.is_none() {
-                        picked = Some(HomePick::Open(OpsScreen::ArgoApps, item.key()));
-                    }
+                    picked = Some(HomePick::Open(OpsScreen::ArgoApps, item.key()));
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let failed = item.activity.kind.is_failure();
@@ -273,7 +273,7 @@ fn source_card(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &FluxRow) {
 
 #[cfg(test)]
 mod tests {
-    //! provenance: derived from the Wave 29 mock (design/mock/index.html, "Delivery home (Wave 29)",
+    //! provenance: derived from the Wave 29 mock (`design/mock/index.html`, "Delivery home (Wave 29)",
     //! owner approved 2026-12-06): "+N more issues" after five lines, and "Show fewer" after it.
     use super::*;
 

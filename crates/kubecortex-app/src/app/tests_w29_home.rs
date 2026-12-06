@@ -1,4 +1,4 @@
-//! provenance: derived from the Wave 29 mock (design/mock/index.html, "Delivery home (Wave 29)", owner approved 2026-12-06; the "Wave 29 (2026-12-06)" block). Expected numbers are worked out by hand from the demo fixture (kubecortex-api/src/fixture_backend/delivery.rs and delivery_data.rs), never copied from a run of the code.
+//! provenance: derived from the Wave 29 mock (`design/mock/index.html`, "Delivery home (Wave 29)", owner approved 2026-12-06; the "Wave 29 (2026-12-06)" block). Expected numbers are worked out by hand from the demo fixture (`kubecortex-api/src/fixture_backend/delivery.rs` and `delivery_data.rs`), never copied from a run of the code.
 //!
 //! Through the whole app: one card per tool with clickable counts, the Needs attention list, the
 //! Flux sources strip, and the states of a tool that is not installed or refused.
@@ -8,9 +8,9 @@
 //! Suspended/Synced, `legacy-api` Missing/OutOfSync, `mystery` Unknown/Unknown, `preview-7`
 //! Hibernating (an unknown health). So 7 Applications, 3 out of sync, 1 degraded, 0 sync failed.
 //! Flux: Kustomizations `apps` Ready, `infra` Ready False, `nightly` suspended, `fresh` with no
-//! Ready condition, `syncing` Unknown; HelmReleases `ingress` Ready, `legacy-chart` suspended. So 7
+//! Ready condition, `syncing` Unknown; `HelmReleases` `ingress` Ready, `legacy-chart` suspended. So 7
 //! objects, 1 failing (`infra`), 2 suspended. The OCI and Helm repository kinds have no script, so
-//! only the GitRepository `flux-system` (Ready True) is read. Rollouts: one, `checkout-api`.
+//! only the `GitRepository` `flux-system` (Ready True) is read. Rollouts: one, `checkout-api`.
 //! `kind-dev` (Alt+1): Argo Rollouts not installed; Argo CD and Flux installed with no script.
 //! `prod-payments` (Alt+3): Argo CD listing forbidden.
 
@@ -91,8 +91,10 @@ fn the_cards_show_the_counts_worked_out_by_hand() {
     assert!(count_shown(&h, 7, "Objects"));
     assert!(count_shown(&h, 1, "Failing"));
     assert!(count_shown(&h, 2, "Suspended"));
-    // Rollouts: one.
+    // Rollouts: one, `checkout-api`, waiting at its pause step (status.phase Paused, a
+    // CanaryPauseStep condition, spec.paused false): the mock counts it as paused.
     assert!(count_shown(&h, 1, "Rollouts"));
+    assert!(count_shown(&h, 1, "Paused"));
 }
 
 #[test]

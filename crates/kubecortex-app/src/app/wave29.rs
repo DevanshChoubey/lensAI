@@ -29,7 +29,7 @@ pub(super) struct Wave29 {
     latest_sources: Vec<(FluxResourceKind, Latest<FluxRow>, SystemTime)>,
 }
 
-/// Whether `screen` shows the Wave 29 reads: the Delivery home (sources strip) and the GitOps
+/// Whether `screen` shows the Wave 29 reads: the Delivery home (sources strip) and the `GitOps`
 /// applications list (`ApplicationSet` rows, Sources and Projects modes).
 fn wanted(screen: Screen) -> bool {
     let Screen::Ops(screen) = screen else {

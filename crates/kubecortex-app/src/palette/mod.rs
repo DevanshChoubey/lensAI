@@ -375,7 +375,7 @@ fn entries(source: &Source<'_>) -> Vec<Entry> {
                 icon: item.icon(),
                 label: item.title().to_owned(),
                 kind: "Screen".to_owned(),
-                text: item.title().to_owned(),
+                text: item.search_words(),
                 unavailable: None,
             });
         }

@@ -106,6 +106,18 @@ pub enum NavItem {
 }
 
 impl NavItem {
+    /// What the Go to palette matches besides the title: the `GitOps` list also answers to its
+    /// old name and the tools it lists (Wave 29 renamed "Argo CD applications").
+    pub fn search_words(self) -> String {
+        if self == Self::ArgoApps {
+            return format!(
+                "{} (Argo CD applications, Flux Kustomizations and HelmReleases)",
+                self.title()
+            );
+        }
+        self.title().to_owned()
+    }
+
     /// The label (the mock's `TITLES`).
     pub fn title(self) -> &'static str {
         match self {
@@ -140,7 +152,7 @@ impl NavItem {
             Self::RolesAndBindings => "Roles and bindings",
             Self::HelmReleases => "Helm releases",
             Self::DeliveryHome => "Delivery",
-            Self::ArgoApps => "Argo CD applications",
+            Self::ArgoApps => "GitOps applications",
             Self::FluxResources => "Flux resources",
             Self::Rollouts => "Rollouts",
             Self::CustomResources => "Custom resources",

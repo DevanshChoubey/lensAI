@@ -1,4 +1,4 @@
-//! Wave 29: the figures over the GitOps list: the summary counts (which double as filters), the
+//! Wave 29: the figures over the `GitOps` list: the summary counts (which double as filters), the
 //! health bar, and the counted facets. Every figure is counted here from [`GitOpsItem`]s, so the
 //! screen counts nothing (rule C5). A value this version does not know, and "no value", get their
 //! own segment and facet entry and are never counted as healthy.

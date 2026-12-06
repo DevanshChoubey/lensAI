@@ -204,6 +204,10 @@ impl HealthSource {
 
 impl ArgoAppRow {
     /// Parses one Application. Never fails: what cannot be read is `Absent` or `Unsupported`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one read per Application field, in the order of its status; split, it would hide the order"
+    )]
     pub fn from_object(o: &CustomObject) -> Self {
         let status = |path: &[&str]| field_text(o, "status", path);
         let health = Reported::parse(status(&["health", "status"]), ArgoHealth::parse);

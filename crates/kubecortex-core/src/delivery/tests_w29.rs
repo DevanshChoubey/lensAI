@@ -1,4 +1,4 @@
-//! Wave 29 (Delivery depth): the new Application fields, the new requests, the GitOps list, its
+//! Wave 29 (Delivery depth): the new Application fields, the new requests, the `GitOps` list, its
 //! figures, issues, activity and the Flux revision chain.
 //!
 //! provenance (derived; read 2026-12-06 unless noted):
@@ -255,7 +255,7 @@ fn an_owning_applicationset_is_a_warning_on_auto_sync() {
     assert_eq!(warnings[0].kind, WarningKind::OwnerMayRevert);
     assert!(warnings[0].title.contains("platform-addons"));
     assert!(warnings.iter().any(|w| w.kind == WarningKind::Disruptive));
-    assert!(auto_sync_warnings(&detail("x", json!({})), true).is_empty());
+    assert_eq!(auto_sync_warnings(&detail("x", json!({})), true).len(), 0);
 }
 
 #[test]
@@ -468,7 +468,10 @@ fn a_failed_sync_is_an_issue_with_the_controllers_text_and_our_reading_is_marked
         .find(|i| i.found_by == FoundBy::KubeCortex)
         .unwrap();
     assert_eq!(ours.level, IssueLevel::Warning);
-    assert!(app_issues(&detail("ok", status("Healthy", "Synced"))).is_empty());
+    assert_eq!(
+        app_issues(&detail("ok", status("Healthy", "Synced"))).len(),
+        0
+    );
 }
 
 #[test]
@@ -600,4 +603,157 @@ fn keys_keep_the_wave_10_form_for_applications_and_recent_events_are_newest_firs
         .collect();
     // payments changed at 14:18, hook-failed finished at 14:09; nothing else records a time.
     assert_eq!(recent, vec!["payments", "hook-failed"]);
+}
+
+// ---- the list's modes and its facet counts ----
+
+#[test]
+fn facet_counts_follow_the_other_groups_and_the_tile_but_list_every_value() {
+    // derived: the mock's `w29Facets`: each group is counted over the items that pass the tile
+    // and every other group's picks (`w29Pass(i, p, g)` skips its own group), and every value
+    // any item has is listed, a zero count included.
+    let list = items();
+    let mut picks = FacetPicks::new();
+    picks.insert(FacetGroup::Tool, ["Flux".to_owned()].into());
+    let counted = facet_counts(&list, None, &picks);
+    let tool = counted
+        .iter()
+        .find(|f| f.group == FacetGroup::Tool)
+        .unwrap();
+    // Its own group is not narrowed by its own pick.
+    assert_eq!(
+        tool.values,
+        vec![("Argo CD".to_owned(), 8), ("Flux".to_owned(), 2)]
+    );
+    let kind = counted
+        .iter()
+        .find(|f| f.group == FacetGroup::Kind)
+        .unwrap();
+    assert!(kind.values.contains(&("Application".to_owned(), 0)));
+    assert!(kind.values.contains(&("Kustomization".to_owned(), 1)));
+    // The tile narrows every group: out of sync is drifted, broken, gone (all Argo CD).
+    let by_tile = facet_counts(&list, Some(SummaryTile::OutOfSync), &FacetPicks::new());
+    let tool = by_tile
+        .iter()
+        .find(|f| f.group == FacetGroup::Tool)
+        .unwrap();
+    assert_eq!(
+        tool.values,
+        vec![("Argo CD".to_owned(), 3), ("Flux".to_owned(), 0)]
+    );
+    assert!(in_view(&list[0], None, &FacetPicks::new()));
+    let shown = list
+        .iter()
+        .filter(|i| in_view(i, Some(SummaryTile::OutOfSync), &FacetPicks::new()))
+        .count();
+    assert_eq!(shown, 3);
+}
+
+#[test]
+fn projects_count_their_applications_and_sets_by_health_as_reported() {
+    // derived: the mock's `w29ListProjects`: per AppProject, its Applications counted, its
+    // ApplicationSets named apart, each application's own health counted (a project has none).
+    let in_default = |name: &str, health: &str| {
+        app(
+            name,
+            json!({"spec": {"project": "default"},
+                   "status": {"health": {"status": health}, "sync": {"status": "Synced"}}}),
+        )
+    };
+    let apps = vec![
+        in_default("a", "Healthy"),
+        in_default("b", "Healthy"),
+        in_default("c", "Degraded"),
+        app("loose", status("Healthy", "Synced")),
+    ];
+    let sets = vec![ArgoAppSetRow::from_object(&object(
+        "argocd",
+        "preview-envs",
+        "2",
+        json!({"spec": {"template": {"spec": {"project": "previews"}}}}),
+    ))];
+    let list = gitops_items(&apps, &sets, &[]);
+    let default = ArgoProjectRow::from_object(&object(
+        "argocd",
+        "default",
+        "1",
+        json!({"spec": {"description": "everything else",
+                        "destinations": [{"server": "https://kubernetes.default.svc", "namespace": "*"}]}}),
+    ));
+    let rows = project_summaries(&[default], &list);
+    let names: Vec<&str> = rows.iter().map(|p| p.name.as_str()).collect();
+    // `previews` is named only by the ApplicationSet's template: listed, marked not read. The
+    // application with no project is in none.
+    assert_eq!(names, vec!["default", "previews"]);
+    let d = &rows[0];
+    assert!(d.listed);
+    assert_eq!(d.description.as_deref(), Some("everything else"));
+    assert_eq!((d.applications, d.sets), (3, 0));
+    assert_eq!(
+        d.health,
+        vec![(HealthSegment::Healthy, 2), (HealthSegment::Degraded, 1)]
+    );
+    assert_eq!(
+        d.destinations,
+        vec!["https://kubernetes.default.svc, *".to_owned()]
+    );
+    let p = &rows[1];
+    assert!(!p.listed);
+    assert_eq!((p.applications, p.sets), (0, 1));
+}
+
+#[test]
+fn sources_report_their_fetch_state_and_who_uses_them() {
+    // derived: Flux source-controller docs (fluxcd.io/flux/components/source/gitrepositories/,
+    // read 2026-12-06): the Ready condition is the fetch state, `status.artifact.revision` the
+    // last fetched revision; a Kustomization names its source in `spec.sourceRef`.
+    let git = flux(
+        FluxResourceKind::GitRepository,
+        "platform",
+        json!({"spec": {"interval": "1m"},
+               "status": {"conditions": [{"type": "Ready", "status": "False", "reason": "GitOperationFailed",
+                          "lastTransitionTime": "2026-12-06T14:00:00Z"}]}}),
+    );
+    let user = flux(
+        FluxResourceKind::Kustomization,
+        "payments",
+        json!({"spec": {"sourceRef": {"kind": "GitRepository", "name": "platform"}}}),
+    );
+    let other = flux(
+        FluxResourceKind::Kustomization,
+        "elsewhere",
+        json!({"spec": {"sourceRef": {"kind": "GitRepository", "name": "other"}}}),
+    );
+    let rows = source_summaries(&[git], &[user, other]);
+    assert_eq!(rows.len(), 1);
+    let s = &rows[0];
+    assert_eq!(s.name, "platform");
+    assert_eq!(s.state, GitOpsCell::Value(FluxState::Failing));
+    assert_eq!(s.used_by, vec!["Kustomization payments".to_owned()]);
+    assert_eq!(s.interval.as_deref(), Some("1m"));
+    assert!(s.fetched_since.is_some());
+}
+
+#[test]
+fn a_rollout_waiting_at_a_pause_step_counts_as_paused() {
+    // derived: the Wave 29 mock's Rollouts card counts `checkout-web` ("Paused at step 2 of 5",
+    // `st:["warn","Paused"]`) as paused although nobody set `spec.paused`; and Argo Rollouts'
+    // docs (argo-rollouts.readthedocs.io/en/stable/features/specification/, read 2026-12-06):
+    // a canary `pause` step sets `status.phase` Paused with a `CanaryPauseStep` pause condition.
+    let step = RolloutRow::from_object(&object(
+        "shop",
+        "checkout-api",
+        "9",
+        json!({"spec": {"paused": false, "strategy": {"canary": {"steps": [{"pause": {}}]}}},
+               "status": {"phase": "Paused", "currentStepIndex": 0,
+                          "pauseConditions": [{"reason": "CanaryPauseStep"}]}}),
+    ));
+    let running = RolloutRow::from_object(&object(
+        "shop",
+        "api",
+        "9",
+        json!({"spec": {"strategy": {"canary": {}}}, "status": {"phase": "Healthy"}}),
+    ));
+    let card = rollouts_card(&[step, running]);
+    assert_eq!((card.rollouts, card.paused), (2, 1));
 }

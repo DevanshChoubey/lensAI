@@ -578,6 +578,10 @@ impl Running {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per request the Delivery screens can ask for"
+    )]
     fn ops_open(&self, context: ContextId, ask: OpsAsk) -> OpsOpen {
         let api = &self.api;
         let mut warnings = Vec::new();

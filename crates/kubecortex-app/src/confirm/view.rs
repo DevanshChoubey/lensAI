@@ -35,6 +35,10 @@ pub(super) enum Press {
 
 /// What the user did this frame.
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent things a frame can report, read one by one"
+)]
 pub(super) struct Reaction {
     /// The strongest button pressed this frame (see [`Press`]).
     pub(super) pressed: Option<Press>,

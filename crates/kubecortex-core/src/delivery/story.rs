@@ -78,6 +78,10 @@ fn words_of(kind: &str) -> String {
 }
 
 /// The issues of one Application, worst first, in the order found within a level.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one block per source of an issue, worst first; the order is the point"
+)]
 pub fn app_issues(detail: &ArgoAppDetail) -> Vec<Issue> {
     let row = &detail.row;
     let mut out = Vec::new();
@@ -307,7 +311,7 @@ pub fn attention_lines(items: &[GitOpsItem], rollouts: &[RolloutRow]) -> Vec<Att
         .filter_map(item_line)
         .chain(rollouts.iter().filter_map(rollout_line))
         .collect();
-    out.sort_by(|a, b| a.level.cmp(&b.level));
+    out.sort_by_key(|l| l.level);
     out
 }
 
@@ -453,7 +457,11 @@ pub fn source_failing(row: &FluxRow) -> bool {
 pub fn rollouts_card(rollouts: &[RolloutRow]) -> RolloutsCard {
     RolloutsCard {
         rollouts: n(rollouts.len()),
-        paused: n(rollouts.iter().filter(|r| r.paused).count()),
+        // Paused by someone (`spec.paused`) or waiting at a pause step (`status.phase` Paused).
+        paused: n(rollouts
+            .iter()
+            .filter(|r| r.paused || r.phase == Reported::Value(RolloutPhase::Paused))
+            .count()),
         analysis_failing: n(rollouts
             .iter()
             .filter(|r| {

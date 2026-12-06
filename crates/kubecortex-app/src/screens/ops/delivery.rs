@@ -95,7 +95,7 @@ struct Board<'a> {
     rollouts: Reading<'a, RolloutRow>,
     /// Each Flux source kind's listing.
     sources: Vec<(FluxResourceKind, Reading<'a, FluxRow>)>,
-    /// Every GitOps item that could be read (an unread tool contributes none).
+    /// Every `GitOps` item that could be read (an unread tool contributes none).
     items: Vec<GitOpsItem>,
     /// The Argo CD items of `items`.
     argo_items: Vec<GitOpsItem>,
@@ -157,8 +157,11 @@ pub(super) fn show(
     };
     let lines = attention_lines(&data.items, rollout_rows);
     ui.columns(2, |cols| {
-        let attention = delivery_lists::attention(&mut cols[0], ctx, &lines);
-        let activity = delivery_lists::activity(&mut cols[1], ctx, &data.items);
+        let [left, right] = cols else {
+            return;
+        };
+        let attention = delivery_lists::attention(left, ctx, &lines);
+        let activity = delivery_lists::activity(right, ctx, &data.items);
         if pick.is_none() {
             pick = attention.or(activity);
         }
@@ -525,6 +528,11 @@ fn segment_color(p: &crate::theme::Palette, seg: &HealthSegment) -> Color32 {
 }
 
 /// The health bar: one segment per value, then the words and counts under it.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "counts of objects in one context, far below 2^24"
+)]
 fn health_bar(ui: &mut Ui, ctx: &ContentCtx<'_>, segments: &[(String, u32, Color32)]) {
     let theme = ctx.theme;
     let total = segments
@@ -570,10 +578,8 @@ fn counts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &[Count]) -> Option<HomePick> 
                         .stroke(Stroke::new(1.0, theme.palette.line))
                         .corner_radius(CornerRadius::same(theme.radii.m))
                         .min_size(vec2(104.0, 52.0));
-                    if ui.add(button).clicked() {
-                        if picked.is_none() {
-                            picked = Some(pick.clone());
-                        }
+                    if ui.add(button).clicked() && picked.is_none() {
+                        picked = Some(pick.clone());
                     }
                 }
                 None => {

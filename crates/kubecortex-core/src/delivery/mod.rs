@@ -13,6 +13,7 @@ mod flux;
 mod flux_actions;
 mod flux_kinds;
 mod gitops;
+mod gitops_modes;
 mod gitops_view;
 mod json;
 mod kinds;
@@ -51,6 +52,9 @@ pub use gitops::{
     Cell as GitOpsCell, FluxState, GitOpsEvent, GitOpsItem, GitOpsKind, GitOpsTool, LastEvent,
     Lifecycle, PolicyKind, SourceLine, Urgency, gitops_items, recent_events, sort_by_name,
     sort_by_urgency,
+};
+pub use gitops_modes::{
+    ProjectSummary, SourceSummary, facet_counts, in_view, project_summaries, source_summaries,
 };
 pub use gitops_view::{
     Facet, FacetGroup, FacetPicks, GitOpsSummary, HealthSegment, SummaryTile, facets, health_word,

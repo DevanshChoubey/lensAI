@@ -24,6 +24,7 @@ mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;
+mod gitops_parts;
 mod karpenter;
 mod more;
 mod rollouts;
@@ -298,9 +299,9 @@ struct Sub {
     tab: usize,
     /// The ticked rows' keys (Argo CD applications), kept while the filter hides them.
     ticks: BTreeSet<String>,
-    /// Wave 29: the summary tile picked on the GitOps list (a second click clears it).
+    /// Wave 29: the summary tile picked on the `GitOps` list (a second click clears it).
     tile: Option<SummaryTile>,
-    /// Wave 29: the facet values picked on the GitOps list.
+    /// Wave 29: the facet values picked on the `GitOps` list.
     picks: FacetPicks,
     /// Wave 29: Applications, Sources or Projects.
     mode: ListMode,
@@ -312,7 +313,7 @@ struct Sub {
     page: PageState,
 }
 
-/// What the GitOps applications list shows (the mock's `amode`).
+/// What the `GitOps` applications list shows (the mock's `amode`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum ListMode {
     /// Argo CD Applications and `ApplicationSets`, Flux Kustomizations and `HelmReleases`.

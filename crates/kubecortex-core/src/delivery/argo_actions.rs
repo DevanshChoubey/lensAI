@@ -32,6 +32,10 @@ impl RefreshKind {
 /// What a sync asks for. Every option is off by default; an option that is off writes nothing,
 /// so the controller's own defaults apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one switch per Argo CD sync option, as its API writes them"
+)]
 #[serde(default)]
 pub struct SyncOptions {
     /// Delete resources that are no longer in Git (`operation.sync.prune`).
