@@ -74,6 +74,9 @@ pub struct FluxRow {
     pub interval: Option<String>,
     /// `metadata.creationTimestamp`.
     pub created: Option<SystemTime>,
+    /// Wave 29: the `Ready` condition's `lastTransitionTime`: when it last changed.
+    #[serde(default)]
+    pub ready_since: Option<SystemTime>,
 }
 
 fn ready_condition(o: &CustomObject) -> Option<&Value> {
@@ -190,6 +193,7 @@ impl FluxRow {
             target: target_of(kind, o),
             interval: field_text(o, "spec", &["interval"]).map(str::to_owned),
             created: o.created,
+            ready_since: cond.and_then(|c| time(c, &["lastTransitionTime"])),
         }
     }
 }

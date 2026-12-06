@@ -166,7 +166,7 @@ fn no_list_beside_a_pane_loses_the_names_of_its_rows() {
                 for name in others {
                     named(&h, title, name);
                 }
-                if title == "Argo CD applications" {
+                if title == "GitOps applications" {
                     let sync = h.get_by_label_contains("Sync applications").rect();
                     assert!(sync.right() <= left, "{sync} {left}");
                 }

@@ -22,7 +22,9 @@ use std::time::Duration;
 
 type H = Harness<'static, App>;
 
-const WIDE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+// Wave 29: the GitOps list holds 15 rows under its tiles and health bar, and the table draws
+// only the rows in view, so the window is tall enough for every row.
+const WIDE: egui::Vec2 = egui::vec2(1440.0, 1500.0);
 
 fn shown(h: &H, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
@@ -133,7 +135,8 @@ fn a_ticked_row_the_filter_hides_stays_ticked_and_is_counted() {
     tick(&mut h, "catalog");
     tick(&mut h, "checkout");
     filter(&mut h, "check");
-    h.get_by_label("1 of 7");
+    // Wave 29: the list holds 15 objects; only checkout says "check".
+    h.get_by_label("1 of 15");
     assert!(shown(&h, "2 selected, 1 hidden by the filter"));
     assert!(
         h.query_by_label("Select catalog").is_none(),

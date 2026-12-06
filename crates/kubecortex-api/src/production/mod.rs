@@ -41,6 +41,13 @@ pub enum ChangeKind {
     ArgoSync,
     /// Argo CD refresh: annotates the Application so Argo CD compares again.
     ArgoRefresh,
+    /// Wave 29: stop the running Argo CD operation.
+    ArgoTerminate,
+    /// Wave 29: turn an Application's automated sync on or off (a change to its spec, which
+    /// lives in Git).
+    ArgoAutoSync,
+    /// Wave 29: sync an earlier revision from the Application's history.
+    ArgoRollback,
     /// Flux reconcile: applies what Git already holds.
     FluxReconcile,
     /// Flux suspend.
@@ -143,8 +150,11 @@ impl ChangeKind {
             | Self::PinReplicas
             | Self::ScaledObjectPause
             | Self::ScaleStatefulSet
+            | Self::ArgoAutoSync
             | Self::ExternalSecretCreate => ProductionClass::PullRequestNotDrafted,
             Self::ArgoRefresh
+            | Self::ArgoTerminate
+            | Self::ArgoRollback
             | Self::FluxSuspend
             | Self::FluxResume
             | Self::RolloutPromoteFull
@@ -181,6 +191,9 @@ impl ChangeKind {
             Self::HelmValuesReveal => "a Helm values reveal",
             Self::ArgoSync => "an Argo CD sync",
             Self::ArgoRefresh => "an Argo CD refresh",
+            Self::ArgoTerminate => "an Argo CD terminate",
+            Self::ArgoAutoSync => "an Argo CD auto-sync change",
+            Self::ArgoRollback => "an Argo CD rollback",
             Self::FluxReconcile => "a Flux reconcile",
             Self::FluxSuspend => "a Flux suspend",
             Self::FluxResume => "a Flux resume",

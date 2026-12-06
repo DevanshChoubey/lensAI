@@ -6,11 +6,15 @@
 
 mod argo;
 mod argo_actions;
+mod argo_ops;
 mod argo_secrets;
 mod attention;
 mod flux;
 mod flux_actions;
 mod flux_kinds;
+mod gitops;
+mod gitops_modes;
+mod gitops_view;
 mod json;
 mod kinds;
 mod managed_reading;
@@ -18,14 +22,21 @@ mod patch;
 mod reported;
 mod rollout_actions;
 mod rollouts;
+mod story;
+#[cfg(test)]
+mod tests_w29;
 
 pub use argo::{
-    ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoCondition, ArgoDestination, ArgoHistoryEntry,
-    ArgoProjectRow, ArgoResource, ArgoSource, AutoSync, Initiator, OperationPhase, OperationState,
-    SyncSummary,
+    ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoCondition, ArgoDeletion, ArgoDestination,
+    ArgoHistoryEntry, ArgoProjectRow, ArgoResource, ArgoSource, AutoSync, HealthSource, Initiator,
+    OperationPhase, OperationState, SyncSummary,
 };
 pub use argo_actions::{
     RefreshKind, SyncOptions, refresh_patch, sync_effect, sync_patch, sync_warnings,
+};
+pub use argo_ops::{
+    SyncResource, auto_sync_patch, auto_sync_warnings, rollback_patch, sync_selected_patch,
+    terminate_patch,
 };
 pub use argo_secrets::{
     ALLOWED_SECRET_KEYS, ARGO_SECRET_TYPE_LABEL, ArgoClusterRow, ArgoRepoRow, ArgoSecrets,
@@ -37,6 +48,18 @@ pub use flux::{
 };
 pub use flux_actions::{reconcile_patch, resume_patch, suspend_patch};
 pub use flux_kinds::FluxResourceKind;
+pub use gitops::{
+    Cell as GitOpsCell, FluxState, GitOpsEvent, GitOpsItem, GitOpsKind, GitOpsTool, LastEvent,
+    Lifecycle, PolicyKind, SourceLine, Urgency, gitops_items, recent_events, sort_by_name,
+    sort_by_urgency,
+};
+pub use gitops_modes::{
+    ProjectSummary, SourceSummary, facet_counts, in_view, project_summaries, source_summaries,
+};
+pub use gitops_view::{
+    Facet, FacetGroup, FacetPicks, GitOpsSummary, HealthSegment, SummaryTile, facets, health_word,
+    needs_attention, passes, sync_word,
+};
 pub use kinds::KindPresence;
 pub use managed_reading::{ManagedByEvidence, ManagedByReading, ObjectMarks, TrackingKnowledge};
 pub use patch::{DeliveryWarning, PatchSubresource, Refusal, WarningKind};
@@ -46,4 +69,9 @@ pub use rollouts::{
     AnalysisPhase, AnalysisRef, AnalysisRole, AnalysisRunRow, AnalysisState, MetricResult,
     ReplicaCounts, RolloutDetail, RolloutRow, RolloutStep, RolloutStepKind, RolloutStrategy,
     StepProgress, StepState,
+};
+pub use story::{
+    ArgoCard, AttentionLine, FluxCard, FoundBy, Issue, IssueLevel, OperationEntry, Outcome,
+    RevisionChain, RolloutsCard, app_activity, app_issues, argo_card, attention_lines, flux_card,
+    revision_chain, rollouts_card, source_failing,
 };

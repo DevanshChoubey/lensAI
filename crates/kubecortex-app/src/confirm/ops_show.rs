@@ -123,6 +123,9 @@ impl Confirmations {
         // A ticket may answer at any moment: look again soon.
         ctx.request_repaint_after(Duration::from_millis(100));
         let reaction = ops_view::draw(dialog, ctx, theme);
+        if reaction.resync {
+            dialog.resync(api);
+        }
         match reaction.pressed {
             Some(Press::Confirm) => dialog.confirm(api),
             Some(Press::Next) => dialog.next(api),

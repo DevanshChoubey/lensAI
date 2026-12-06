@@ -15,11 +15,16 @@
 
 mod a11;
 mod argo;
+mod argo_page;
+mod argo_page_activity;
+mod argo_page_tree;
 mod common;
 mod delivery;
+mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;
+mod gitops_parts;
 mod karpenter;
 mod more;
 mod rollouts;
@@ -34,8 +39,9 @@ use crate::shell::{ContentCtx, OpsScreen};
 use egui::Ui;
 use kubecortex_core::esync::EsyncState;
 use kubecortex_core::{
-    ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow, OperatorStatus,
-    ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome, ScalingInputs, WorkloadRef,
+    ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, ContextId, FacetPicks, FluxDetail,
+    FluxResourceKind, FluxRow, OperatorStatus, ProtectKind, QueryResult, RolloutDetail, RolloutRow,
+    ScalingHome, ScalingInputs, SummaryTile, SyncResource, WorkloadRef,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
@@ -49,6 +55,13 @@ pub(crate) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] = [
     FluxResourceKind::Kustomization,
     FluxResourceKind::HelmRelease,
+];
+
+/// Wave 29: the Flux source kinds the Delivery home's strip and the Sources mode list.
+pub(crate) const FLUX_SOURCE_KINDS: [FluxResourceKind; 3] = [
+    FluxResourceKind::GitRepository,
+    FluxResourceKind::OciRepository,
+    FluxResourceKind::HelmRepository,
 ];
 
 /// One watch as an operator screen sees it.
@@ -107,6 +120,12 @@ pub(crate) struct OpsFeed<'a> {
     /// The Api and the open context: the replica history the engine keeps
     /// (`Api::replica_history`) and the production gate (`Api::production_gate`, rule A11).
     pub api: Option<(&'a kubecortex_api::Api, &'a ContextId)>,
+    /// Wave 29: the Argo CD `ApplicationSets`.
+    pub argo_sets: Option<Listing<'a, ArgoAppSetRow>>,
+    /// Wave 29: the Argo CD `AppProjects`.
+    pub argo_projects: Option<Listing<'a, ArgoProjectRow>>,
+    /// Wave 29: the Flux sources, one watch per kind of [`FLUX_SOURCE_KINDS`].
+    pub flux_sources: Vec<(FluxResourceKind, Listing<'a, FluxRow>)>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -148,12 +167,56 @@ pub(crate) enum DetailKey {
 /// (dry run, bound to the version shown) and opens the confirmation (rules A4, A5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OpsAsk {
-    /// Sync an Argo CD application (`Api::prepare_argo_sync`).
+    /// Sync an Argo CD application (`Api::prepare_argo_sync`). The dialog offers the sync
+    /// options and prepares again when one changes.
     ArgoSync {
         /// Its namespace.
         namespace: String,
         /// Its name.
         name: String,
+    },
+    /// Wave 29: sync only the ticked resources (`Api::prepare_argo_sync_selected`).
+    ArgoSyncSelected {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The ticked resources.
+        resources: Vec<SyncResource>,
+    },
+    /// Wave 29: refresh (`hard`: drop the manifest cache first; `Api::prepare_argo_refresh`).
+    ArgoRefresh {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// Hard refresh.
+        hard: bool,
+    },
+    /// Wave 29: stop the running operation (`Api::prepare_argo_terminate`).
+    ArgoTerminate {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+    /// Wave 29: turn automated sync on or off (`Api::prepare_argo_auto_sync`).
+    ArgoAutoSync {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// On or off.
+        on: bool,
+    },
+    /// Wave 29: sync the revision of history entry `id` again (`Api::prepare_argo_rollback`).
+    ArgoRollback {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The history entry.
+        id: i64,
     },
     /// Ask Flux to reconcile now (`Api::prepare_flux_reconcile`).
     FluxReconcile {
@@ -236,6 +299,75 @@ struct Sub {
     tab: usize,
     /// The ticked rows' keys (Argo CD applications), kept while the filter hides them.
     ticks: BTreeSet<String>,
+    /// Wave 29: the summary tile picked on the `GitOps` list (a second click clears it).
+    tile: Option<SummaryTile>,
+    /// Wave 29: the facet values picked on the `GitOps` list.
+    picks: FacetPicks,
+    /// Wave 29: Applications, Sources or Projects.
+    mode: ListMode,
+    /// Wave 29: the card view instead of the table.
+    cards: bool,
+    /// Wave 29: sorted by name instead of most urgent first.
+    by_name: bool,
+    /// Wave 29: the application page's own memory (Tree view, ticks, open issue).
+    page: PageState,
+}
+
+/// What the `GitOps` applications list shows (the mock's `amode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum ListMode {
+    /// Argo CD Applications and `ApplicationSets`, Flux Kustomizations and `HelmReleases`.
+    #[default]
+    Applications,
+    /// The Flux sources.
+    Sources,
+    /// The Argo CD `AppProjects`.
+    Projects,
+}
+
+/// The application page's memory between frames. Owned by `argo_page`.
+#[derive(Debug, Clone, Default)]
+pub(super) struct PageState {
+    /// Free for the page's own use: which Tree view, which mode, whether the table is shown.
+    pub(super) tree: TreeView,
+    /// The declared resources ticked for a selective sync, by `Kind/namespace/name`.
+    pub(super) ticks: BTreeSet<String>,
+    /// The issue whose details are open, by index.
+    pub(super) issue: Option<usize>,
+    /// Whether every issue is listed (after "+N more").
+    pub(super) all_issues: bool,
+    /// Whether the controller's text of the open issue is unfolded.
+    pub(super) raw: bool,
+}
+
+/// The Tree tab's switches (the mock's `atview` and `atmode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct TreeView {
+    /// The table instead of the graph.
+    pub(super) table: bool,
+    /// Declared, Workloads or Everything.
+    pub(super) scope: TreeScope,
+}
+
+/// Which objects the Tree shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum TreeScope {
+    /// What the Application declares (`status.resources`).
+    Declared,
+    /// Declared plus the workloads' pods.
+    Workloads,
+    /// Everything the Application owns.
+    #[default]
+    Everything,
+}
+
+/// What a click on the Delivery home asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum HomePick {
+    /// Open this row's side pane on that screen.
+    Open(OpsScreen, String),
+    /// Open that screen's list filtered by a summary tile and facet picks.
+    Filter(OpsScreen, Option<SummaryTile>, FacetPicks),
 }
 
 /// What the operator screens remember between frames. No value and no ticket.
@@ -307,9 +439,21 @@ pub(crate) fn show(
     let mut asks = Vec::new();
     a11::banner(ui, ctx, feed);
     if screen == OpsScreen::DeliveryHome
-        && let Some((target, key)) = delivery::show(ui, ctx, feed, &mut asks)
+        && let Some(pick) = delivery::show(ui, ctx, feed, &mut asks)
     {
-        state.subs.entry(target).or_default().pane.select(key);
+        let target = match pick {
+            HomePick::Open(target, key) => {
+                state.subs.entry(target).or_default().pane.select(key);
+                target
+            }
+            HomePick::Filter(target, tile, picks) => {
+                let sub = state.subs.entry(target).or_default();
+                sub.tile = tile;
+                sub.picks = picks;
+                sub.mode = ListMode::Applications;
+                target
+            }
+        };
         asks.push(Out::Go(nav_of(target)));
     }
     let sub = state.subs.entry(screen).or_default();

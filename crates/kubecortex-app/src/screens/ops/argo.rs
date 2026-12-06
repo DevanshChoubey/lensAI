@@ -1,34 +1,39 @@
-//! Argo CD applications (`SCREENS["argo-apps"]`, `argoBody` and `PANE_DETAIL["argo-apps"]` in
-//! `design/mock/index.html`): the list from `Api::watch_argo_apps`, the side pane, and the full
-//! details (two fact columns, Resources and History) when it is expanded. Sync is an
-//! [`OpsAsk::ArgoSync`]; the dialog shows the engine's dry run and warnings.
+//! The `GitOps` applications list (`SCREENS["argo-apps"]` and `w29ListApps` in
+//! `design/mock/index.html`, Wave 29): Argo CD Applications and `ApplicationSets` and Flux
+//! Kustomizations and `HelmReleases` in one table, most urgent first, with summary tiles, a health
+//! bar, counted facets, a card view, and the Sources and Projects modes ([`super::gitops_parts`]).
+//! The Application side pane and page are [`super::argo_page`]; Flux rows open the Flux pane.
 //!
 //! The tick column and the toolbar's "Sync N applications" (Wave 15): ticks are kept while the
 //! filter hides their rows and counted ("N selected, M hidden by the filter"), and the sync
-//! covers every ticked application ([`OpsRequest::SyncMany`]). On a protected context (rule A11)
-//! there is no bulk sync at all (owner decision 2026-12-01): no tick column, no toolbar, one
-//! muted line instead; each application's own Sync stays.
+//! covers every ticked application ([`OpsRequest::SyncMany`]). Only Applications not being
+//! deleted can be ticked. On a protected context (rule A11) there is no bulk sync at all (owner
+//! decision 2026-12-01): no tick column, no toolbar, one muted line instead.
 //!
-//! Left out (listed in the report): Refresh and Hard refresh (the mock draws none of them on this
-//! screen's rows).
+//! Left out (listed in `docs/plans/wave-29.md`): the per-row Sync and Reconcile buttons (each
+//! pane has them), header re-sorting by column, and Argo CD repository rows in Sources mode.
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
-use super::{DetailKey, OpsAsk, OpsFeed, OpsRequest, Out, Sub, more, words};
-use crate::screens::pill::pill;
+use super::gitops_parts as parts;
+use super::{DetailKey, ListMode, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::{RichText, Ui};
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
-    ArgoAppDetail, ArgoAppRow, AutoSync, Initiator, OperatorFamily, QueryResult, Reported,
+    ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, FacetGroup, FluxRow, GitOpsItem, GitOpsKind,
+    GitOpsSummary, OperatorFamily, QueryResult, Reported, gitops_items, in_view, project_summaries,
+    sort_by_name, source_summaries,
 };
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
-const ICON: &str = egui_phosphor::regular::GIT_BRANCH;
-
 /// Draws the screen.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the list's parts in the order drawn; the parts themselves live in gitops_parts"
+)]
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -54,55 +59,458 @@ pub(super) fn show(
     let Some(apps) = apps_or_state(ui, ctx, feed, (result, started)) else {
         return;
     };
-    if apps.is_empty() {
+    let pane_open = sub.pane.key().is_some();
+    // With a pane open, the switch, tiles and bar stand in the list's column (`above`), so the
+    // pane keeps the whole height beside it.
+    if !pane_open || sub.mode != ListMode::Applications {
+        let picked = parts::mode_switch(ui, sub.mode);
+        pick_mode(sub, picked);
+    }
+    let (sets, flux, gaps) = others(feed);
+    let items = gitops_items(apps, &sets, &flux);
+    match sub.mode {
+        ListMode::Sources => {
+            // The Flux objects' gaps too: "Used by" counts only the objects read.
+            let (sources, mut source_gaps) = sources_of(feed);
+            source_gaps.extend(gaps.iter().cloned());
+            let rows = source_summaries(&sources, &flux);
+            parts::sources(ui, ctx, &rows, &source_gaps);
+            return;
+        }
+        ListMode::Projects => {
+            // The ApplicationSets' gaps too: each project counts only the sets read.
+            let (projects, mut project_gaps) = projects_of(feed);
+            project_gaps.extend(gaps.iter().cloned());
+            let rows = project_summaries(&projects, &items);
+            if let Some(name) = parts::projects(ui, ctx, &rows, &project_gaps) {
+                sub.mode = ListMode::Applications;
+                sub.tile = None;
+                sub.picks.clear();
+                sub.picks
+                    .insert(FacetGroup::Project, std::iter::once(name).collect());
+            }
+            return;
+        }
+        ListMode::Applications => {}
+    }
+    if items.is_empty() {
+        parts::gaps_line(ui, ctx, &gaps);
         let partial = states::is_partial(result);
-        states::empty_in_scope(ui, &theme, "Argo CD applications", partial);
+        states::empty_in_scope(ui, &theme, "GitOps applications", partial);
         return;
     }
-    let shown = filter_field(ui, ctx, sub, apps);
+    let summary = GitOpsSummary::of(&items);
+    let any_facet = sub.picks.values().any(|v| !v.is_empty());
+    let mut asked = Asked::default();
+    if !pane_open {
+        parts::gaps_line(ui, ctx, &gaps);
+        asked.tile = parts::tiles(ui, ctx, (sub.tile, any_facet), &summary);
+        parts::health_bar(ui, ctx, &summary);
+    }
+    let mut ordered = items.clone();
+    if sub.by_name {
+        sort_by_name(&mut ordered);
+    }
+    let shown = filter_field(ui, ctx, sub, &ordered);
     let bulk = !protected(feed);
-    let (ticks, all, rows) = table_rows(ctx, &mut sub.ticks, (apps, &shown), bulk);
-    let mut bar = None;
+    if !bulk {
+        sub.ticks.clear();
+    }
+    let shown_apps: Vec<&ArgoAppRow> = shown.iter().filter_map(|i| app_of(apps, i)).collect();
+    let ticks = Ticks::of(&mut sub.ticks, apps, &shown_apps);
+    let all: Vec<Row> = ordered
+        .iter()
+        .map(|i| row(ctx, i, apps, &sub.ticks, bulk))
+        .collect();
+    let rows: Vec<Row> = shown
+        .iter()
+        .map(|i| row(ctx, i, apps, &sub.ticks, bulk))
+        .collect();
     let list = ListPane {
         id: "argo-apps",
         columns: columns(bulk),
         rows: &rows,
         labels: ("Application", "Close details"),
     };
-    common::filtered_list_with_pane(
-        ui,
-        ctx,
-        sub,
-        (&list, &all),
-        |ui, ctx| {
-            bar = bulk_bar(ui, ctx, feed, (&ticks, bulk));
-            // The notice names every application it is about, shown or hidden by the filter.
-            unknown_banner(ui, ctx, apps);
-            if shown.is_empty() {
-                common::no_match(ui, ctx, ("application", "applications"), apps.len());
-            }
-        },
-        |ui, ctx, key, expanded, tab| {
-            let Some(app) = apps.iter().find(|a| key_of(a) == key) else {
-                return;
-            };
-            out.push(Out::Ops(OpsRequest::Read(detail_key(app))));
-            let detail = feed
-                .argo_detail
-                .as_ref()
-                .filter(|d| *d.key == detail_key(app))
-                .and_then(|d| d.result);
-            pane(ui, ctx, (app, detail), (expanded, tab), feed, out);
-        },
-    );
-    apply(bar, sub, ticks, out);
+    let mut page_state = std::mem::take(&mut sub.page);
+    let mut picks = std::mem::take(&mut sub.picks);
+    let flags = (sub.by_name, sub.cards && !pane_open);
+    let (tile, mode) = (sub.tile, sub.mode);
+    let above = |ui: &mut Ui, ctx: &mut ContentCtx<'_>, asked: &mut Asked| {
+        if pane_open {
+            asked.mode = parts::mode_switch(ui, mode);
+            parts::gaps_line(ui, ctx, &gaps);
+            asked.tile = parts::tiles(ui, ctx, (tile, any_facet), &summary);
+            parts::health_bar(ui, ctx, &summary);
+        }
+        let controls = controls(ui, ctx, feed, (&ticks, bulk), flags);
+        asked.bar = controls.bar;
+        asked.by_name = controls.by_name;
+        asked.cards = controls.cards;
+        unknown_banner(ui, ctx, apps);
+        if shown.is_empty() {
+            common::no_match(ui, ctx, ("application", "applications"), items.len());
+        }
+    };
+    let mut draw_pane =
+        |ui: &mut Ui, ctx: &mut ContentCtx<'_>, key: &str, expanded: bool, tab: &mut usize| {
+            item_pane(
+                ui,
+                ctx,
+                (key, expanded, tab),
+                (apps, &sets, &mut page_state),
+                feed,
+                out,
+            );
+        };
+    if pane_open {
+        common::filtered_list_with_pane(
+            ui,
+            ctx,
+            sub,
+            (&list, &all),
+            |ui, ctx| above(ui, ctx, &mut asked),
+            &mut draw_pane,
+        );
+    } else {
+        // Both columns end at the bottom of the window: each scrolls on its own, so no row is
+        // ever out of reach below the fold.
+        let room = ui.available_height();
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(FACETS, room),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(FACETS);
+                    egui::ScrollArea::vertical()
+                        .id_salt("gitops-facets")
+                        .max_height(room)
+                        .show(ui, |ui| parts::facets(ui, ctx, (&items, tile), &mut picks));
+                },
+            );
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, room),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_max_height(room);
+                    if flags.1 {
+                        above(ui, ctx, &mut asked);
+                        asked.card = egui::ScrollArea::vertical()
+                            .id_salt("gitops-cards")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| parts::cards(ui, ctx, &shown))
+                            .inner;
+                        return;
+                    }
+                    common::filtered_list_with_pane(
+                        ui,
+                        ctx,
+                        sub,
+                        (&list, &all),
+                        |ui, ctx| above(ui, ctx, &mut asked),
+                        &mut draw_pane,
+                    );
+                },
+            );
+        });
+    }
+    sub.page = page_state;
+    sub.picks = picks;
+    if asked.by_name {
+        sub.by_name = !sub.by_name;
+    }
+    if asked.cards {
+        sub.cards = !sub.cards;
+    }
+    pick_mode(sub, asked.mode);
+    match asked.tile {
+        Some(parts::TileClick::ClearAll) => {
+            sub.tile = None;
+            sub.picks.clear();
+        }
+        Some(parts::TileClick::Set(tile)) => sub.tile = tile,
+        None => {}
+    }
+    if let Some(key) = asked.card {
+        sub.pane.select(key);
+    }
+    apply(asked.bar, sub, ticks, out);
     common::muted(
         ui,
         &theme,
         "Health and sync come from each Application's status, written by the Argo CD \
-         controller. KubeCortex AI shows them as reported. Click a row for its details; double click \
-         for the full page.",
+         controller; Flux readiness from each object's Ready condition. KubeCortex AI shows them \
+         as reported. Click a row for its details; double click for the full page.",
     );
+}
+
+/// The facet column's width.
+const FACETS: f32 = 210.0;
+
+/// What the controls above the list asked for this frame.
+#[derive(Default)]
+struct Asked {
+    bar: Option<Bar>,
+    by_name: bool,
+    cards: bool,
+    card: Option<String>,
+    tile: Option<parts::TileClick>,
+    mode: Option<ListMode>,
+}
+
+/// Switches to `picked`, closing any pane (its row is not in the other mode).
+fn pick_mode(sub: &mut Sub, picked: Option<ListMode>) {
+    if let Some(mode) = picked {
+        sub.mode = mode;
+        sub.pane = crate::screens::side_pane::Pane::default();
+    }
+}
+
+/// The bulk toolbar (or the protected line), the sort switch and the view switch.
+fn controls(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    (ticks, bulk): (&Ticks, bool),
+    (by_name, cards): (bool, bool),
+) -> Asked {
+    let theme = ctx.theme;
+    let mut asked = Asked {
+        bar: bulk_bar(ui, ctx, feed, (ticks, bulk)),
+        ..Asked::default()
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let order = if by_name {
+            "Sorted by name"
+        } else {
+            "Most urgent first"
+        };
+        ui.label(RichText::new(order).color(theme.palette.ink_3));
+        let other = if by_name {
+            "Most urgent first"
+        } else {
+            "Sort by name"
+        };
+        if common::button(ui, &theme, ("", other), false) {
+            asked.by_name = true;
+        }
+        let view = if cards { "Table" } else { "Cards" };
+        if common::button(ui, &theme, ("", view), false) {
+            asked.cards = true;
+        }
+    });
+    ui.add_space(8.0);
+    asked
+}
+
+/// The `ApplicationSets` and the Flux Kustomizations and `HelmReleases` read for the list, and a
+/// line for each read that has no rows to give (loading, refused, not installed).
+fn others(feed: &OpsFeed<'_>) -> (Vec<ArgoAppSetRow>, Vec<FluxRow>, Vec<String>) {
+    let mut gaps = Vec::new();
+    let sets = match feed.argo_sets.as_ref().map(|l| states::classify(l.result)) {
+        None => {
+            gaps.push("ApplicationSets are not read on this screen.".to_owned());
+            Vec::new()
+        }
+        Some(states::Body::Rows {
+            rows,
+            live,
+            missing,
+        }) => {
+            if !live {
+                gaps.push(STALE_SETS.to_owned());
+            }
+            if missing.is_some() {
+                gaps.push("ApplicationSets: only part of the scope could be listed.".to_owned());
+            }
+            rows.to_vec()
+        }
+        Some(states::Body::Connecting) => {
+            gaps.push("ApplicationSets: still reading.".to_owned());
+            Vec::new()
+        }
+        Some(states::Body::Forbidden(e) | states::Body::Failed(e)) => {
+            gaps.push(format!(
+                "ApplicationSets could not be listed: {}",
+                e.message
+            ));
+            Vec::new()
+        }
+        Some(states::Body::Unsupported(reason)) => {
+            gaps.push(format!("ApplicationSets: {reason}"));
+            Vec::new()
+        }
+    };
+    let flux = if feed.flux.is_empty() {
+        gaps.push("Flux is not read here, so no Flux object is listed.".to_owned());
+        Vec::new()
+    } else {
+        let (rows, refusals, waiting) = super::flux::merged(feed);
+        if waiting {
+            gaps.push("Flux: still reading.".to_owned());
+        }
+        let stale = feed.flux.iter().any(|(_, l)| {
+            matches!(
+                states::classify(l.result),
+                states::Body::Rows { live: false, .. }
+            )
+        });
+        if stale {
+            gaps.push(STALE_FLUX.to_owned());
+        }
+        gaps.extend(refusals.into_iter().map(|r| format!("Flux {r}")));
+        rows.into_iter().cloned().collect()
+    };
+    (sets, flux, gaps)
+}
+
+/// Said when the `ApplicationSets`' watch has dropped: the rows are the last seen (rule A2).
+const STALE_SETS: &str = "ApplicationSets: the watch dropped; these rows are the last state \
+                          seen, not live.";
+
+/// Said when a Flux watch has dropped: its rows are the last seen (rule A2).
+const STALE_FLUX: &str = "Flux: a watch dropped; its rows are the last state seen, not live.";
+
+/// The Flux sources read for the Sources mode, and what could not be read.
+fn sources_of(feed: &OpsFeed<'_>) -> (Vec<FluxRow>, Vec<String>) {
+    let mut rows = Vec::new();
+    let mut gaps = Vec::new();
+    if feed.flux_sources.is_empty() {
+        gaps.push("Flux sources are not read here.".to_owned());
+    }
+    for (kind, listing) in &feed.flux_sources {
+        match states::classify(listing.result) {
+            states::Body::Rows {
+                rows: r,
+                live,
+                missing,
+            } => {
+                if !live {
+                    gaps.push(format!(
+                        "{}: the watch dropped; these rows are the last state seen, not live.",
+                        kind.kind_name()
+                    ));
+                }
+                if missing.is_some() {
+                    gaps.push(format!(
+                        "{}: only part of the scope could be listed.",
+                        kind.kind_name()
+                    ));
+                }
+                rows.extend(r.iter().cloned());
+            }
+            states::Body::Connecting => gaps.push(format!("{}: still reading.", kind.kind_name())),
+            states::Body::Forbidden(e) | states::Body::Failed(e) => {
+                gaps.push(format!("{}: {}", kind.kind_name(), e.message));
+            }
+            states::Body::Unsupported(reason) => {
+                gaps.push(format!("{}: {reason}", kind.kind_name()));
+            }
+        }
+    }
+    (rows, gaps)
+}
+
+/// The `AppProjects` read for the Projects mode, and what could not be read.
+fn projects_of(feed: &OpsFeed<'_>) -> (Vec<ArgoProjectRow>, Vec<String>) {
+    match feed
+        .argo_projects
+        .as_ref()
+        .map(|l| states::classify(l.result))
+    {
+        None => (
+            Vec::new(),
+            vec!["AppProjects are not read on this screen.".to_owned()],
+        ),
+        Some(states::Body::Rows {
+            rows,
+            live,
+            missing,
+        }) => {
+            let mut gaps = Vec::new();
+            if !live {
+                gaps.push(
+                    "AppProjects: the watch dropped; these rows are the last state seen, not live."
+                        .to_owned(),
+                );
+            }
+            if missing.is_some() {
+                gaps.push("AppProjects: only part of the scope could be listed.".to_owned());
+            }
+            (rows.to_vec(), gaps)
+        }
+        Some(states::Body::Connecting) => {
+            (Vec::new(), vec!["AppProjects: still reading.".to_owned()])
+        }
+        Some(states::Body::Forbidden(e) | states::Body::Failed(e)) => (
+            Vec::new(),
+            vec![format!("AppProjects could not be listed: {}", e.message)],
+        ),
+        Some(states::Body::Unsupported(reason)) => {
+            (Vec::new(), vec![format!("AppProjects: {reason}")])
+        }
+    }
+}
+
+/// The Application row behind an item, when it is one.
+fn app_of<'a>(apps: &'a [ArgoAppRow], item: &GitOpsItem) -> Option<&'a ArgoAppRow> {
+    match item.kind {
+        GitOpsKind::Application => apps.iter().find(|a| key_of(a) == item.key()),
+        GitOpsKind::ApplicationSet | GitOpsKind::Kustomization | GitOpsKind::HelmRelease => None,
+    }
+}
+
+/// The pane of the row `key`: an Application's page, an `ApplicationSet`'s facts, or the Flux
+/// object's pane.
+fn item_pane(
+    ui: &mut Ui,
+    ctx: &mut ContentCtx<'_>,
+    (key, expanded, tab): (&str, bool, &mut usize),
+    (apps, sets, page): (&[ArgoAppRow], &[ArgoAppSetRow], &mut super::PageState),
+    feed: &OpsFeed<'_>,
+    out: &mut Vec<Out>,
+) {
+    if let Some(app) = apps.iter().find(|a| key_of(a) == key) {
+        out.push(Out::Ops(OpsRequest::Read(detail_key(app))));
+        let detail = feed
+            .argo_detail
+            .as_ref()
+            .filter(|d| *d.key == detail_key(app))
+            .and_then(|d| d.result);
+        super::argo_page::pane(ui, ctx, (app, detail), (expanded, tab, page), feed, out);
+        return;
+    }
+    if let Some(set) = sets.iter().find(|s| {
+        format!(
+            "ApplicationSet/{}/{}",
+            s.namespace.as_deref().unwrap_or(""),
+            s.name
+        ) == key
+    }) {
+        parts::set_pane(ui, ctx, set);
+        return;
+    }
+    let flux = feed
+        .flux
+        .iter()
+        .filter_map(|(_, l)| l.result)
+        .filter_map(|r| match r {
+            QueryResult::Value(snapshot) => Some(snapshot.value.iter()),
+            QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
+        })
+        .flatten()
+        .find(|r| super::flux::key_of(r) == key);
+    if let Some(row) = flux {
+        out.push(Out::Ops(OpsRequest::Read(super::flux::detail_key(row))));
+        let detail = feed
+            .flux_detail
+            .as_ref()
+            .filter(|d| *d.key == super::flux::detail_key(row))
+            .and_then(|d| d.result);
+        super::flux::pane(ui, ctx, (row, detail), expanded, feed, out);
+    }
 }
 
 /// The applications to draw, or `None` after drawing the loading, failed or unsupported state.
@@ -139,23 +547,6 @@ fn apps_or_state<'a>(
 /// The line in place of the bulk toolbar on a protected context (the mock's `prod-bulk` line).
 const NO_BULK: &str = "Sync several at once: not offered on production. Sync each application on \
                        its own; each asks for its name typed.";
-
-/// The ticks read against the list, then every row and the rows shown. On a protected context
-/// (`bulk` false) there are no ticks, since nothing could use them, and no tick column.
-fn table_rows(
-    ctx: &ContentCtx<'_>,
-    ticks: &mut BTreeSet<String>,
-    (apps, shown): (&[ArgoAppRow], &[&ArgoAppRow]),
-    bulk: bool,
-) -> (Ticks, Vec<Row>, Vec<Row>) {
-    if !bulk {
-        ticks.clear();
-    }
-    let read = Ticks::of(ticks, apps, shown);
-    let all = apps.iter().map(|a| row(ctx, a, ticks, bulk)).collect();
-    let rows = shown.iter().map(|a| row(ctx, a, ticks, bulk)).collect();
-    (read, all, rows)
-}
 
 /// The bulk toolbar, or on a protected context the line in its place (no toolbar at all).
 fn bulk_bar(
@@ -285,22 +676,25 @@ fn common_namespace(apps: &[(String, String)]) -> Option<&str> {
     })
 }
 
-/// Draws the header filter and returns the applications it lets through. ↓ or Enter in the
-/// field moves to the first of them.
+/// Draws the header filter and returns the objects it, the tile and the facets let through, in
+/// the list's order. ↓ or Enter in the field moves to the first of them.
 fn filter_field<'a>(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     sub: &mut Sub,
-    apps: &'a [ArgoAppRow],
-) -> Vec<&'a ArgoAppRow> {
+    items: &'a [GitOpsItem],
+) -> Vec<&'a GitOpsItem> {
     let filter = ctx.filter().to_owned();
-    let shown: Vec<&ArgoAppRow> = apps.iter().filter(|a| matches(a, &filter)).collect();
+    let shown: Vec<&GitOpsItem> = items
+        .iter()
+        .filter(|i| in_view(i, sub.tile, &sub.picks) && matches(i, &filter))
+        .collect();
     let spec = FilterSpec {
         noun: "applications",
         shown: shown.len(),
-        total: apps.len(),
+        total: items.len(),
         by_namespace: true,
-        hint: Some("Filter by name, project or namespace"),
+        hint: Some("Filter by name, project, namespace or kind"),
         to_rows: true,
     };
     if ctx.filter_field(ui, &spec) {
@@ -314,24 +708,26 @@ fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
     let tick = bulk.then(|| common::column("", Some(38.0), false));
     tick.into_iter()
         .chain([
-            common::column("Application", None, false),
+            common::column("Name", None, false),
+            common::column("Project", Some(110.0), true),
+            common::column("Sync", Some(150.0), false),
             common::column("Health", Some(150.0), false),
-            common::column("Sync", Some(120.0), false),
-            common::column("Destination", Some(170.0), true),
-            common::column("Git revision", Some(120.0), true),
-            common::column("Last sync", Some(90.0), false),
+            common::column("Source", Some(200.0), true),
+            common::column("Activity", Some(200.0), true),
         ])
         .collect()
 }
 
-/// Whether the header filter lets `app` through: its name, its project or the namespace it
-/// deploys to (the mock's `lfAny(a.n, a.proj, a.dest)`). Its own namespace is not matched: every
-/// Application lives in Argo CD's namespace, so it would match every row.
-pub(super) fn matches(app: &ArgoAppRow, filter: &str) -> bool {
+/// Whether the header filter lets `item` through: its name, its project, the namespace it
+/// deploys to or its kind (the mock's `lfAny(i.n, i.proj, i.dest, i.kind)`). An Application's
+/// own namespace is not matched: every Application lives in Argo CD's namespace, so it would
+/// match every row.
+pub(super) fn matches(item: &GitOpsItem, filter: &str) -> bool {
     let fields = [
-        Some(app.name.as_str()),
-        app.project.as_deref(),
-        app.destination.namespace.as_deref(),
+        Some(item.name.as_str()),
+        item.project.as_deref(),
+        item.destination.as_deref(),
+        Some(item.kind.label()),
     ];
     matches_any(filter, fields.into_iter().flatten())
 }
@@ -349,32 +745,39 @@ fn detail_key(app: &ArgoAppRow) -> DetailKey {
     }
 }
 
-fn row(ctx: &ContentCtx<'_>, a: &ArgoAppRow, ticks: &BTreeSet<String>, bulk: bool) -> Row {
-    let (ht, hl) = words::health(&a.health);
-    let (st, sl) = words::sync(&a.sync);
-    let key = key_of(a);
-    let tick = bulk.then(|| Cell::Tick(ticks.contains(&key), format!("Select {}", a.name)));
+fn row(
+    ctx: &ContentCtx<'_>,
+    item: &GitOpsItem,
+    apps: &[ArgoAppRow],
+    ticks: &BTreeSet<String>,
+    bulk: bool,
+) -> Row {
+    let key = item.key();
+    // Only an Application that is not being deleted can be synced with others.
+    let tick = bulk.then(|| match app_of(apps, item) {
+        Some(app) if app.deleting.is_none() => {
+            Cell::Tick(ticks.contains(&key), format!("Select {}", app.name))
+        }
+        Some(_) | None => Cell::Text(String::new()),
+    });
+    let [sync, health] = parts::status_cells(item);
     Row {
         cells: tick
             .into_iter()
             .chain([
-                Cell::Name(a.name.clone()),
-                Cell::Pill(ht, hl),
-                Cell::Pill(st, sl),
-                Cell::Text(destination(a)),
-                Cell::Text(
-                    a.git_revision
-                        .clone()
-                        .unwrap_or_else(|| "not set".to_owned()),
-                ),
-                Cell::Muted(common::ago(a.last_sync, ctx.view.now, "never")),
+                Cell::NameSub(item.name.clone(), parts::kind_line(item)),
+                Cell::Text(item.project.clone().unwrap_or_else(|| "—".to_owned())),
+                sync,
+                health,
+                Cell::Text(parts::source_words(item)),
+                Cell::Muted(parts::activity_words(item, ctx.view.now)),
             ])
             .collect(),
         key,
     }
 }
 
-fn destination(a: &ArgoAppRow) -> String {
+pub(super) fn destination(a: &ArgoAppRow) -> String {
     let d = &a.destination;
     let cluster = d
         .name
@@ -411,238 +814,4 @@ fn unknown_banner(ui: &mut Ui, ctx: &ContentCtx<'_>, apps: &[ArgoAppRow]) {
         "An application reports a value this version does not know",
         &lines,
     );
-}
-
-fn pane(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    (app, detail): (&ArgoAppRow, Option<&QueryResult<ArgoAppDetail>>),
-    (expanded, tab): (bool, &mut usize),
-    feed: &OpsFeed<'_>,
-    out: &mut Vec<Out>,
-) {
-    let theme = ctx.theme;
-    let p = theme.palette;
-    let ns = app.namespace.as_deref().unwrap_or("");
-    common::head(
-        ui,
-        ctx,
-        (ICON, &format!("Application in {ns}"), &app.name),
-        |ui| {
-            let (t, l) = words::health(&app.health);
-            pill(ui, &p, t, &l);
-            let (t, l) = words::sync(&app.sync);
-            pill(ui, &p, t, &l);
-            common::muted(ui, &theme, "as reported by the Argo CD controller");
-        },
-        |ui| {
-            let icon = egui_phosphor::regular::ARROWS_CLOCKWISE;
-            let sync = a11::Action {
-                kind: ChangeKind::ArgoSync,
-                target: (Some(ns), "Application", &app.name),
-                button: (icon, "Sync"),
-                primary: expanded,
-            };
-            if a11::action(ui, ctx, feed, &sync) {
-                out.push(Out::Ops(OpsRequest::Confirm(OpsAsk::ArgoSync {
-                    namespace: ns.to_owned(),
-                    name: app.name.clone(),
-                })));
-            }
-        },
-    );
-    let facts = facts(ctx, app);
-    common::section(ui, &theme, |ui| {
-        if expanded {
-            let (left, right) = facts.split_at(4);
-            ui.columns(2, |cols| {
-                if let [a, b] = cols {
-                    common::facts(a, &theme, "argo-l", left);
-                    common::facts(b, &theme, "argo-r", right);
-                }
-            });
-        } else {
-            common::facts(ui, &theme, "argo", &facts);
-        }
-    });
-    if let Some(detail) = common::detail_value(ui, &theme, detail, "application") {
-        notes(ui, ctx, detail);
-        common::tabs(ui, &theme, &["Resources", "History"], tab);
-        if *tab == 1 {
-            history(ui, ctx, detail, expanded);
-        } else {
-            resources(ui, ctx, detail, expanded);
-        }
-    }
-    let what = (OperatorFamily::ArgoCd.group(), "Application");
-    more::custom(
-        ui,
-        ctx,
-        feed,
-        what,
-        (app.namespace.as_deref(), &app.name),
-        &[],
-    );
-}
-
-fn facts(ctx: &ContentCtx<'_>, a: &ArgoAppRow) -> Vec<(&'static str, String)> {
-    let not_set = || "not set".to_owned();
-    let source = a.source.as_ref().map_or_else(not_set, |s| {
-        let at = s.path.as_ref().or(s.chart.as_ref());
-        match at {
-            Some(path) => format!("{}, path {path}", s.repo_url),
-            None => s.repo_url.clone(),
-        }
-    });
-    let policy = match a.policy {
-        AutoSync::Manual => "Manual".to_owned(),
-        AutoSync::Automated { prune, self_heal } => format!(
-            "Automated{}{}",
-            if prune { ", prune" } else { "" },
-            if self_heal { ", self heal" } else { "" }
-        ),
-    };
-    vec![
-        ("Project", a.project.clone().unwrap_or_else(not_set)),
-        ("Source", source),
-        (
-            "Git revision",
-            a.git_revision.clone().unwrap_or_else(not_set),
-        ),
-        (
-            "Live revision",
-            a.live_revision.clone().unwrap_or_else(not_set),
-        ),
-        ("Destination", destination(a)),
-        ("Sync policy", policy),
-        ("Last sync", common::ago(a.last_sync, ctx.view.now, "never")),
-    ]
-}
-
-/// The conditions, or the differences the engine found between Git and the cluster.
-fn notes(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail) {
-    let theme = ctx.theme;
-    let summary = &d.summary;
-    if d.conditions.is_empty() && summary.out_of_sync == 0 {
-        return;
-    }
-    common::section(ui, &theme, |ui| {
-        for c in &d.conditions {
-            let lines: Vec<String> = c.message.iter().cloned().collect();
-            common::notice(ui, &theme, Tone::Warn, &c.kind, &lines);
-        }
-        if summary.out_of_sync > 0 {
-            let title = match summary.out_of_sync {
-                1 => "1 difference between Git and the cluster".to_owned(),
-                n => format!("{n} differences between Git and the cluster"),
-            };
-            let mut lines: Vec<String> = summary
-                .out_of_sync_resources
-                .iter()
-                .map(|r| match &r.namespace {
-                    Some(ns) => format!("{} {ns}/{}", r.kind, r.name),
-                    None => format!("{} {}", r.kind, r.name),
-                })
-                .collect();
-            if !summary.field_diff_unsupported.is_empty() {
-                lines.push(summary.field_diff_unsupported.clone());
-            }
-            common::notice(ui, &theme, Tone::Info, &title, &lines);
-        }
-    });
-}
-
-fn resources(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
-    let rows: Vec<Row> = d
-        .resources
-        .iter()
-        .map(|r| {
-            let (st, sl) = words::sync(&r.sync);
-            let health = match &r.health {
-                Reported::Absent => Cell::Muted("none reported".to_owned()),
-                other @ (Reported::Value(_) | Reported::Unsupported { .. }) => {
-                    let (t, l) = words::health(other);
-                    Cell::Pill(t, l)
-                }
-            };
-            Row {
-                key: format!("{}/{}", r.kind, r.name),
-                cells: vec![
-                    Cell::Text(r.kind.clone()),
-                    Cell::Name(r.name.clone()),
-                    Cell::Text(r.namespace.clone().unwrap_or_default()),
-                    Cell::Pill(st, sl),
-                    health,
-                ],
-            }
-        })
-        .collect();
-    let columns = vec![
-        common::column("Kind", Some(110.0), false),
-        common::column("Name", None, false),
-        crate::screens::table::Column {
-            enabled: wide,
-            ..common::column("Namespace", Some(110.0), false)
-        },
-        common::column("Sync", Some(116.0), false),
-        common::column("Health", Some(126.0), false),
-    ];
-    common::section(ui, &ctx.theme, |ui| {
-        common::table_fit(ui, ctx, ("argo-resources", &columns), &rows, None);
-        common::muted(
-            ui,
-            &ctx.theme,
-            "Resources come from the Application's status.",
-        );
-    });
-}
-
-fn history(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, wide: bool) {
-    let theme = ctx.theme;
-    if d.history.is_empty() {
-        common::section(ui, &theme, |ui| {
-            common::muted(ui, &theme, "No sync has run yet, so there is no history.");
-        });
-        return;
-    }
-    let rows: Vec<Row> = d
-        .history
-        .iter()
-        .map(|h| Row {
-            key: h.id.to_string(),
-            cells: vec![
-                Cell::Text(h.id.to_string()),
-                Cell::Text(
-                    h.revision
-                        .clone()
-                        .unwrap_or_else(|| "not recorded".to_owned()),
-                ),
-                Cell::Muted(common::ago(h.deployed_at, ctx.view.now, "not recorded")),
-                Cell::Text(h.source_path.clone().unwrap_or_default()),
-                Cell::Text(match &h.initiator {
-                    Initiator::User { username } => username.clone(),
-                    Initiator::Automated => "automated sync".to_owned(),
-                    Initiator::Unknown => "not recorded".to_owned(),
-                }),
-            ],
-        })
-        .collect();
-    let columns = vec![
-        common::column("Id", Some(50.0), false),
-        common::column("Revision", None, false),
-        common::column("Deployed", Some(100.0), false),
-        crate::screens::table::Column {
-            enabled: wide,
-            ..common::column("Source path", Some(140.0), false)
-        },
-        common::column("Started by", Some(130.0), false),
-    ];
-    common::section(ui, &theme, |ui| {
-        common::table_fit(ui, ctx, ("argo-history", &columns), &rows, None);
-        common::muted(
-            ui,
-            &theme,
-            "Argo CD keeps a limited number of syncs. Older ones are gone.",
-        );
-    });
 }

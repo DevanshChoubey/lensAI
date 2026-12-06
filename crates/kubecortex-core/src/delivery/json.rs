@@ -79,6 +79,7 @@ pub(super) mod tests {
                 | Value::String(_)
                 | Value::Array(_) => BTreeMap::new(),
             },
+            lifecycle: crate::operators::ObjectLifecycle::default(),
         }
     }
 }

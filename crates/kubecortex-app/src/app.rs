@@ -39,6 +39,7 @@ mod unavailable;
 mod ux;
 mod wave11;
 mod wave24;
+mod wave29;
 mod wave4;
 mod wave5;
 mod wave6;
@@ -779,6 +780,12 @@ mod tests_w26;
 mod tests_w27;
 #[cfg(test)]
 mod tests_w28;
+#[cfg(test)]
+mod tests_w29_home;
+#[cfg(test)]
+mod tests_w29_list;
+#[cfg(test)]
+mod tests_w29_page;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

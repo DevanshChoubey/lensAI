@@ -16,7 +16,7 @@
 use super::Running;
 use super::rereading::{Stash, read_at};
 use super::wave4::{Opened, Read};
-use crate::confirm::{BulkItem, BulkOpen, OpsEnd, OpsOpen, OpsPrep, OpsStart};
+use crate::confirm::{BulkItem, BulkOpen, OpsEnd, OpsOpen, OpsPrep, OpsStart, SyncChoice};
 use crate::screens::ops::{
     Detail, DetailKey, FLUX_KINDS, Listing, OpsAsk, OpsFeed, OpsRequest, SNAPSHOT_EVERY, Snap,
 };
@@ -26,8 +26,8 @@ use kubecortex_api::{Api, MappedWatch};
 use kubecortex_core::esync::EsyncState;
 use kubecortex_core::{
     ArgoAppDetail, ArgoAppRow, ContextId, CustomObject, FluxDetail, FluxResourceKind, FluxRow,
-    NamespaceScope, OperatorStatus, ProtectKind, QueryResult, RolloutAction, RolloutDetail,
-    RolloutRow, ScalingHome, ScalingInputs, SyncOptions, WorkloadRef,
+    NamespaceScope, OperatorStatus, ProtectKind, QueryResult, RefreshKind, RolloutAction,
+    RolloutDetail, RolloutRow, ScalingHome, ScalingInputs, SyncOptions, WorkloadRef,
 };
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -124,6 +124,8 @@ pub(super) struct Wave11 {
     esync_scope: Option<NamespaceScope>,
     /// The watches' latest answers, taken once a frame in [`Wave11::sync`].
     latest: Latest11,
+    /// Wave 29: `ApplicationSets`, `AppProjects` and the Flux sources.
+    w29: super::wave29::Wave29,
 }
 
 /// The rows of the lists a refresh restarted.
@@ -166,7 +168,8 @@ fn wants(screen: Screen) -> (bool, bool, bool) {
     };
     match screen {
         OpsScreen::DeliveryHome => (true, true, true),
-        OpsScreen::ArgoApps => (true, false, false),
+        // Wave 29: the GitOps applications list shows Flux Kustomizations and HelmReleases too.
+        OpsScreen::ArgoApps => (true, true, false),
         OpsScreen::Flux => (false, true, false),
         OpsScreen::Rollouts => (false, false, true),
         OpsScreen::ScalingHome
@@ -219,6 +222,7 @@ impl Wave11 {
         }
         self.scaling.refresh(now);
         self.esync.refresh(now);
+        self.w29.refresh();
         self.presence_asked = false;
     }
 
@@ -295,6 +299,9 @@ impl Wave11 {
             scaling_home: self.home.as_ref(),
             esync: matches!(screen, Screen::Ops(OpsScreen::SecretSync)).then(|| self.esync.feed()),
             api: current.map(|context| (api, context)),
+            argo_sets: self.w29.sets(),
+            argo_projects: self.w29.projects(),
+            flux_sources: self.w29.sources(),
         })
     }
 
@@ -433,6 +440,7 @@ impl Wave11 {
             self.rollout_detail = None;
         }
         self.sync_snapshots(api, egui, context, run);
+        self.w29.sync(api, context, run);
         self.latest = self.read_latest();
     }
 
@@ -553,7 +561,7 @@ impl Running {
             OpsRequest::SyncMany(apps) => {
                 let tickets =
                     self.api
-                        .prepare_argo_sync_many(&context, &apps, SyncOptions { prune: false });
+                        .prepare_argo_sync_many(&context, &apps, SyncOptions::default());
                 // The Api answers in the order asked; each ticket keeps its own namespace.
                 let items = apps
                     .into_iter()
@@ -570,19 +578,94 @@ impl Running {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per request the Delivery screens can ask for"
+    )]
     fn ops_open(&self, context: ContextId, ask: OpsAsk) -> OpsOpen {
         let api = &self.api;
         let mut warnings = Vec::new();
         let ((verb, namespace, kind, name), start) = match ask {
             OpsAsk::ArgoSync { namespace, name } => {
-                let t = api.prepare_argo_sync(
-                    &context,
-                    &namespace,
-                    &name,
-                    SyncOptions { prune: false },
-                );
+                let t = api.prepare_argo_sync(&context, &namespace, &name, SyncOptions::default());
                 (
                     at("Sync application", Some(namespace), "Application", name),
+                    OpsStart::Sync(SyncChoice::default(), OpsPrep::Delivery(t)),
+                )
+            }
+            OpsAsk::ArgoSyncSelected {
+                namespace,
+                name,
+                resources,
+            } => {
+                let t = api.prepare_argo_sync_selected(
+                    &context,
+                    (&namespace, &name),
+                    SyncOptions::default(),
+                    resources.clone(),
+                );
+                let choice = SyncChoice {
+                    options: SyncOptions::default(),
+                    resources,
+                };
+                (
+                    at("Sync resources", Some(namespace), "Application", name),
+                    OpsStart::Sync(choice, OpsPrep::Delivery(t)),
+                )
+            }
+            OpsAsk::ArgoRefresh {
+                namespace,
+                name,
+                hard,
+            } => {
+                let kind = if hard {
+                    RefreshKind::Hard
+                } else {
+                    RefreshKind::Normal
+                };
+                let t = api.prepare_argo_refresh(&context, &namespace, &name, kind);
+                let verb = if hard { "Hard refresh" } else { "Refresh" };
+                (
+                    at(verb, Some(namespace), "Application", name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
+            }
+            OpsAsk::ArgoTerminate { namespace, name } => {
+                let t = api.prepare_argo_terminate(&context, &namespace, &name);
+                (
+                    at("Terminate operation", Some(namespace), "Application", name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
+            }
+            OpsAsk::ArgoAutoSync {
+                namespace,
+                name,
+                on,
+            } => {
+                let t = api.prepare_argo_auto_sync(&context, &namespace, &name, on);
+                let verb = if on {
+                    "Enable auto-sync"
+                } else {
+                    "Suspend auto-sync"
+                };
+                (
+                    at(verb, Some(namespace), "Application", name),
+                    OpsStart::Prepared(OpsPrep::Delivery(t)),
+                )
+            }
+            OpsAsk::ArgoRollback {
+                namespace,
+                name,
+                id,
+            } => {
+                let t = api.prepare_argo_rollback(&context, (&namespace, &name), id, false);
+                (
+                    at(
+                        "Roll back application",
+                        Some(namespace),
+                        "Application",
+                        name,
+                    ),
                     OpsStart::Prepared(OpsPrep::Delivery(t)),
                 )
             }

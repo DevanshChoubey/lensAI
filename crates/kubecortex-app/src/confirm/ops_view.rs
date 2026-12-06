@@ -220,6 +220,7 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
                     ));
                 }
                 notice(ui, theme, tone, &lines);
+                sync_options(ui, d, theme, &mut reaction);
                 for line in &d.early {
                     notice(ui, theme, Tone::Warn, std::slice::from_ref(line));
                 }
@@ -419,4 +420,74 @@ fn go_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction)
     if response.clicked() {
         reaction.press(if pin { Press::Next } else { Press::Confirm });
     }
+}
+
+/// Wave 29: the sync options and what each asks of Argo CD (the mock's `CONFIRMS["argo-sync"]`).
+/// A change prepares the sync again, so the dry run and warnings above match what is ticked.
+const SYNC_OPTIONS: [(&str, &str); 6] = [
+    (
+        "Prune",
+        "Delete live objects that are no longer in Git. Off: they stay and show as needing prune.",
+    ),
+    (
+        "Dry run",
+        "Argo CD works out the sync and reports it, and applies nothing.",
+    ),
+    (
+        "Apply only",
+        "Apply each object and skip the PreSync, Sync and PostSync hooks.",
+    ),
+    (
+        "Force",
+        "Delete and recreate objects that cannot be patched. Pods restart; this can cause downtime.",
+    ),
+    (
+        "Replace",
+        "Replace each object instead of applying it: live fields that are not in Git are dropped.",
+    ),
+    (
+        "Server-side apply",
+        "Apply on the API server with field ownership; fields another manager owns are left alone.",
+    ),
+];
+
+fn sync_options(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, reaction: &mut Reaction) {
+    let ready = matches!(d.stage, Stage::Ready);
+    let Some(choice) = &mut d.sync else {
+        return;
+    };
+    let p = theme.palette;
+    let o = &mut choice.options;
+    let flags: [&mut bool; 6] = [
+        &mut o.prune,
+        &mut o.dry_run,
+        &mut o.apply_only,
+        &mut o.force,
+        &mut o.replace,
+        &mut o.server_side_apply,
+    ];
+    Frame::new()
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(CornerRadius::same(theme.radii.m))
+        .inner_margin(Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
+            ui.label(RichText::new("Sync options").strong().color(p.ink));
+            for (flag, (name, what)) in flags.into_iter().zip(SYNC_OPTIONS) {
+                ui.horizontal(|ui| {
+                    let clicked = ui
+                        .add_enabled_ui(ready, |ui| crate::tick::tick_bare(ui, &p, *flag, name))
+                        .inner;
+                    if clicked {
+                        *flag = !*flag;
+                        reaction.resync = true;
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(name).color(p.ink));
+                        ui.label(RichText::new(what).size(12.0).color(p.ink_3));
+                    });
+                });
+            }
+        });
 }

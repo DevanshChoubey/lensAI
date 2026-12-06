@@ -4,7 +4,7 @@
 //! their own provenance. Health and sync stay closed; an unknown string is `Unsupported`.
 
 use super::attention::Attention;
-use super::json::{field, field_text, items, text, time, walk};
+use super::json::{count, field, field_text, items, text, time, walk};
 use super::reported::Reported;
 use crate::operators::{ArgoHealth, ArgoSync, CustomObject, UnknownStatus};
 use serde::{Deserialize, Serialize};
@@ -152,10 +152,62 @@ pub struct ArgoAppRow {
     pub attention: Attention,
     /// `metadata.creationTimestamp`.
     pub created: Option<SystemTime>,
+    /// Wave 29: `status.operationState` (phase, message, start and finish).
+    pub last_operation: Option<OperationState>,
+    /// Wave 29: who asked for the last operation (`status.operationState.operation.initiatedBy`).
+    pub operation_by: Initiator,
+    /// Wave 29: `status.operationState.retryCount`, when the controller retried.
+    pub operation_retries: Option<u32>,
+    /// Wave 29: set while a delete waits on finalizers (`metadata.deletionTimestamp`).
+    pub deleting: Option<ArgoDeletion>,
+    /// Wave 29: the `ApplicationSet` that owns this Application (`metadata.ownerReferences`).
+    /// Its template wins: a change made here can be reverted by it.
+    pub owner_set: Option<String>,
+    /// Wave 29: the Applications this one declares (`status.resources` of kind `Application`):
+    /// an app of apps.
+    pub child_apps: Vec<String>,
+    /// Wave 29: where Argo CD keeps each resource's health (`status.resourceHealthSource`).
+    pub health_source: HealthSource,
+}
+
+/// A delete in progress on an Application.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArgoDeletion {
+    /// `metadata.deletionTimestamp`.
+    pub since: SystemTime,
+    /// `metadata.finalizers` still holding it, in the server's order.
+    pub finalizers: Vec<String>,
+}
+
+/// Where Argo CD keeps each resource's health (`status.resourceHealthSource`). Argo CD 3 keeps
+/// it outside the Application by default, so `status.resources[].health` is empty: the app shows
+/// "not recorded", never a value of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HealthSource {
+    /// Not set, or `inline`: each resource's health is in `status.resources`.
+    Inline,
+    /// `appTree`: kept in Argo CD's resource tree, outside the object.
+    AppTree,
+    /// A value this version does not know, shown as reported.
+    Other(String),
+}
+
+impl HealthSource {
+    fn parse(text: Option<&str>) -> Self {
+        match text {
+            None | Some("inline") => Self::Inline,
+            Some("appTree") => Self::AppTree,
+            Some(other) => Self::Other(other.to_owned()),
+        }
+    }
 }
 
 impl ArgoAppRow {
     /// Parses one Application. Never fails: what cannot be read is `Absent` or `Unsupported`.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one read per Application field, in the order of its status; split, it would hide the order"
+    )]
     pub fn from_object(o: &CustomObject) -> Self {
         let status = |path: &[&str]| field_text(o, "status", path);
         let health = Reported::parse(status(&["health", "status"]), ArgoHealth::parse);
@@ -177,6 +229,12 @@ impl ArgoAppRow {
                 .max_by_key(|h| h.get("id").and_then(Value::as_i64).unwrap_or(i64::MIN))
         });
         let policy = match spec.and_then(|s| walk(s, &["syncPolicy", "automated"])) {
+            // `enabled: false` turns the block off (argo-cd `SyncPolicyAutomated.Enabled`).
+            Some(auto @ Value::Object(_))
+                if auto.get("enabled").and_then(Value::as_bool) == Some(false) =>
+            {
+                AutoSync::Manual
+            }
             Some(auto @ Value::Object(_)) => AutoSync::Automated {
                 prune: auto.get("prune").and_then(Value::as_bool).unwrap_or(false),
                 self_heal: auto
@@ -227,8 +285,40 @@ impl ArgoAppRow {
                 u32::try_from(items(s, &["conditions"]).len()).unwrap_or(u32::MAX)
             }),
             created: o.created,
+            last_operation: operation_of(o),
+            operation_by: field(o, "status", &["operationState", "operation"])
+                .map_or(Initiator::Unknown, initiator_of),
+            operation_retries: status_value
+                .and_then(|s| count(s, &["operationState", "retryCount"])),
+            deleting: o.lifecycle.deleting_since.map(|since| ArgoDeletion {
+                since,
+                finalizers: o.lifecycle.finalizers.clone(),
+            }),
+            owner_set: o
+                .lifecycle
+                .owners
+                .iter()
+                .find(|w| w.kind == "ApplicationSet")
+                .map(|w| w.name.clone()),
+            child_apps: status_value.map_or_else(Vec::new, |s| {
+                items(s, &["resources"])
+                    .iter()
+                    .filter(|r| text(r, &["kind"]) == Some("Application"))
+                    .filter_map(|r| text(r, &["name"]).map(str::to_owned))
+                    .collect()
+            }),
+            health_source: HealthSource::parse(status(&["resourceHealthSource"])),
         }
     }
+}
+
+fn operation_of(o: &CustomObject) -> Option<OperationState> {
+    field(o, "status", &["operationState"]).map(|s| OperationState {
+        phase: Reported::parse(text(s, &["phase"]), OperationPhase::parse),
+        message: text(s, &["message"]).map(str::to_owned),
+        started_at: time(s, &["startedAt"]),
+        finished_at: time(s, &["finishedAt"]),
+    })
 }
 
 /// A condition of an Application or `ApplicationSet`.
@@ -420,12 +510,7 @@ impl ArgoAppDetail {
                 .collect()
         });
         history.sort_by_key(|h| std::cmp::Reverse(h.id));
-        let operation = field(o, "status", &["operationState"]).map(|s| OperationState {
-            phase: Reported::parse(text(s, &["phase"]), OperationPhase::parse),
-            message: text(s, &["message"]).map(str::to_owned),
-            started_at: time(s, &["startedAt"]),
-            finished_at: time(s, &["finishedAt"]),
-        });
+        let operation = operation_of(o);
         let summary = summarize(&resources);
         Self {
             row: ArgoAppRow::from_object(o),

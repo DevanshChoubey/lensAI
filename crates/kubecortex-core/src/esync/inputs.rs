@@ -169,6 +169,7 @@ fn reduced(object: &CustomObject, spec: Value, status: Value) -> CustomObject {
         labels: std::collections::BTreeMap::default(),
         annotations: std::collections::BTreeMap::default(),
         fields: std::collections::BTreeMap::default(),
+        lifecycle: crate::operators::ObjectLifecycle::default(),
     };
     copy.fields.insert("spec".to_owned(), spec);
     copy.fields.insert("status".to_owned(), status);

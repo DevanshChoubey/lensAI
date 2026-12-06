@@ -300,6 +300,24 @@ impl FixtureBackend {
         Self::new(demo::contexts(drop_after))
     }
 
+    /// Like [`FixtureBackend::demo_dropping_after`] with an hour's pause, with `staging-eu`'s
+    /// Flux Kustomization watch dropped right after its list: the rows are the last state seen
+    /// (Wave 29: the `GitOps` list must say so, rule A2).
+    pub fn demo_with_flux_dropped() -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(3600));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu"
+                && let Some(steps) = scenario.delivery.objects.get_mut(&(
+                    "kustomize.toolkit.fluxcd.io".to_owned(),
+                    "kustomizations".to_owned(),
+                ))
+            {
+                steps.push(Step::Dropped);
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// Like [`FixtureBackend::demo`], with `staging-eu` answering Edit YAML applies as `apply`
     /// says: accepted, rejected by the mock's admission webhook, or moved (the mock's conflict).
     pub fn demo_with_apply(apply: &ApplyBehavior) -> Self {

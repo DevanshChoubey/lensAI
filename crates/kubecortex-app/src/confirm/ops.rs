@@ -21,7 +21,7 @@ use kubecortex_api::{
 };
 use kubecortex_core::{
     ActionOutcome, ActionRisk, ContextId, DryRun, ObjectOp, ObjectRef, QueryError, ScalingInputs,
-    WorkloadRef,
+    SyncOptions, SyncResource, WorkloadRef,
 };
 use std::fmt;
 
@@ -54,6 +54,18 @@ pub enum OpsStart {
     Object(String, OpsPrep),
     /// The engine refused before any plan (for example the object is no longer listed).
     Refused(String),
+    /// Wave 29: an Argo CD sync whose options the dialog offers; a change prepares it again.
+    Sync(SyncChoice, OpsPrep),
+}
+
+/// What an Argo CD sync asks for: the options, and the resources of a selective sync (empty
+/// for the whole application).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncChoice {
+    /// The sync options; all off at first (Prune too).
+    pub options: SyncOptions,
+    /// The ticked resources of a selective sync; empty syncs everything.
+    pub resources: Vec<SyncResource>,
 }
 
 /// What the app hands over to open the dialog.
@@ -172,6 +184,8 @@ pub(super) struct OpsDialog {
     pub(super) focused: bool,
     /// The debug container a confirmed plan adds.
     pub(super) debug: Option<String>,
+    /// Wave 29: the sync options, on an Argo CD sync.
+    pub(super) sync: Option<SyncChoice>,
 }
 
 impl fmt::Debug for OpsDialog {
@@ -186,8 +200,13 @@ impl fmt::Debug for OpsDialog {
 impl OpsDialog {
     pub(super) fn open(open: OpsOpen, chip: ContextChip) -> Self {
         let mut title = None;
+        let mut sync = None;
         let stage = match open.start {
             OpsStart::Prepared(prep) => Stage::Preparing(prep),
+            OpsStart::Sync(choice, prep) => {
+                sync = Some(choice);
+                Stage::Preparing(prep)
+            }
             OpsStart::Object(words, prep) => {
                 title = Some(words);
                 Stage::Preparing(prep)
@@ -217,7 +236,34 @@ impl OpsDialog {
             typed: String::new(),
             focused: false,
             debug: None,
+            sync,
         }
+    }
+
+    /// Wave 29: prepares the sync again with the options now ticked. The old plan is dropped:
+    /// it was dry-run with other options.
+    pub(super) fn resync(&mut self, api: &Api) {
+        let Some(choice) = &self.sync else {
+            return;
+        };
+        if !matches!(self.stage, Stage::Ready | Stage::Unavailable(_)) {
+            return;
+        }
+        let namespace = self.namespace.clone().unwrap_or_default();
+        let ticket = if choice.resources.is_empty() {
+            api.prepare_argo_sync(&self.context, &namespace, &self.name, choice.options)
+        } else {
+            api.prepare_argo_sync_selected(
+                &self.context,
+                (&namespace, &self.name),
+                choice.options,
+                choice.resources.clone(),
+            )
+        };
+        self.stage = Stage::Preparing(OpsPrep::Delivery(ticket));
+        self.plan = None;
+        self.facts = None;
+        self.focused = false;
     }
 
     /// The number typed on the Pin stage, when it is one.

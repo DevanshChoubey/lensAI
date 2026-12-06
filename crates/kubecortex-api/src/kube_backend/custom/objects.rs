@@ -52,6 +52,23 @@ pub(in crate::kube_backend) fn convert(object: &DynamicObject) -> Converted<Cust
         Ok(created) => created,
         Err(problem) => return (key, Err(bad(problem))),
     };
+    let deleting_since = match time_of(meta.deletion_timestamp.as_ref(), "deletion time") {
+        Ok(at) => at,
+        Err(problem) => return (key, Err(bad(problem))),
+    };
+    let lifecycle = kubecortex_core::ObjectLifecycle {
+        deleting_since,
+        finalizers: meta.finalizers.clone().unwrap_or_default(),
+        owners: meta
+            .owner_references
+            .iter()
+            .flatten()
+            .map(|o| kubecortex_core::OwnerMark {
+                kind: o.kind.clone(),
+                name: o.name.clone(),
+            })
+            .collect(),
+    };
     let fields: BTreeMap<String, kubecortex_kube::k8s_openapi::serde_json::Value> =
         if let kubecortex_kube::k8s_openapi::serde_json::Value::Object(map) = &object.data {
             map.iter()
@@ -69,6 +86,7 @@ pub(in crate::kube_backend) fn convert(object: &DynamicObject) -> Converted<Cust
         labels: meta.labels.clone().unwrap_or_default(),
         annotations: meta.annotations.clone().unwrap_or_default(),
         fields,
+        lifecycle,
     };
     (key, Ok(row))
 }
@@ -169,6 +187,39 @@ mod tests {
             vec!["spec", "status"]
         );
         assert_eq!(row.fields["status"]["health"]["status"], json!("Healthy"));
+    }
+
+    #[test]
+    fn deletion_time_finalizers_and_owners_are_kept() {
+        // derived: Kubernetes API reference, ObjectMeta (kubernetes.io/docs/reference/kubernetes-
+        // api/common-definitions/object-meta/, read 2026-12-06): `deletionTimestamp` is set when
+        // a graceful delete was asked for and finalizers hold the object; `finalizers` is a list
+        // of strings; `ownerReferences[]` carry `kind` and `name`. Wave 29 shows a deletion in
+        // the header and warns when an ApplicationSet owns the Application.
+        let mut o = object("argocd", "promo-banner", "9", json!({}));
+        o.metadata.deletion_timestamp =
+            Some(serde_json::from_value(json!("2026-12-06T10:00:00Z")).unwrap());
+        o.metadata.finalizers = Some(vec!["resources-finalizer.argocd.argoproj.io".into()]);
+        o.metadata.owner_references = Some(vec![
+            serde_json::from_value(json!({"apiVersion": "argoproj.io/v1alpha1",
+                "kind": "ApplicationSet", "name": "preview-envs", "uid": "u-1"}))
+            .unwrap(),
+        ]);
+        let row = convert(&o).1.unwrap();
+        assert!(row.lifecycle.deleting_since.is_some());
+        assert_eq!(
+            row.lifecycle.finalizers,
+            vec!["resources-finalizer.argocd.argoproj.io".to_owned()]
+        );
+        assert_eq!(
+            row.lifecycle.owners,
+            vec![kubecortex_core::OwnerMark {
+                kind: "ApplicationSet".into(),
+                name: "preview-envs".into()
+            }]
+        );
+        let plain = convert(&object("argocd", "x", "1", json!({}))).1.unwrap();
+        assert_eq!(plain.lifecycle, kubecortex_core::ObjectLifecycle::default());
     }
 
     #[test]

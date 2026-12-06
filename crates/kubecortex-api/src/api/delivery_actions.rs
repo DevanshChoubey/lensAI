@@ -43,13 +43,13 @@ pub enum DeliveryPrepareError {
 }
 
 /// What an action patch is: the body, the verb on the button and the sentence under it.
-struct Built {
-    patch: Value,
-    subresource: PatchSubresource,
-    verb: String,
-    risk: ActionRisk,
-    effect: String,
-    warnings: Vec<DeliveryWarning>,
+pub(super) struct Built {
+    pub(super) patch: Value,
+    pub(super) subresource: PatchSubresource,
+    pub(super) verb: String,
+    pub(super) risk: ActionRisk,
+    pub(super) effect: String,
+    pub(super) warnings: Vec<DeliveryWarning>,
 }
 
 fn target_of(context: &ContextId, crd: &CrdKind, object: &CustomObject) -> GatedPatchTarget {
@@ -73,7 +73,7 @@ fn requested_at(now: std::time::SystemTime) -> Result<String, Refusal> {
 
 impl Api {
     /// Reads the object, builds the patch from it and dry-runs it, all in one ticket.
-    fn prepare_delivery(
+    pub(super) fn prepare_delivery(
         &self,
         context: &ContextId,
         crd: CrdKind,
@@ -188,7 +188,7 @@ impl Api {
                     patch: sync_patch(&detail, options)?,
                     subresource: PatchSubresource::Main,
                     verb: "Sync".to_owned(),
-                    risk: if options.prune {
+                    risk: if options.is_destructive() {
                         ActionRisk::Destructive
                     } else {
                         ActionRisk::Write

@@ -3412,6 +3412,10 @@ function openConfirm(key, el){
    Deep links: #screen=delivery&dv=mixed, #screen=argo-apps, #screen=argo-app&app=payments-gateway&asub=history,
    #screen=flux&fsel=payments, #screen=rollout, #confirm=argo-sync|argo-sync-bulk|flux-reconcile|rollout-promote,
    #screen=deployments&gsel=deployments:2 (Managed by chip).
+   Wave 29 (Delivery depth) redraws argo-apps and argo-app further down: #screen=argo-apps&afilt=tile:deg, &aview=grid,
+   &amode=sources|projects; #screen=argo-app&app=payments-gateway (&asub=changes|activity, &atview=table, &atree=limited,
+   &aiss=0, &aop=failed|ok|running), &app=promo-banner|storefront-root|flux.payments, #confirm=argo-refresh|argo-hard-refresh|
+   argo-autosync|argo-terminate|argo-rollback|argo-sync-sel. Full list in the Wave 29 block.
    ===================================================================== */
 const HEALTH = {Healthy:"ok", Progressing:"warn", Degraded:"bad", Suspended:"idle", Missing:"warn", Unknown:"idle"};
 const SYNC = {Synced:"ok", OutOfSync:"warn", Unknown:"idle"};
@@ -7286,6 +7290,1005 @@ renderMockbar = function(){
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
   $("#mockbar").insertAdjacentHTML("beforeend", sel("rail",[["off","W28: no cluster rail"],["on","W28: cluster rail (before)"]]) + sel("wos",[["linux","W28: Linux/Windows window pill"],["mac","W28: macOS system buttons"]]) + sel("w28ctx",[["open","W28: a cluster open"],["none","W28: no cluster open"]]));
 };
+
+/* =====================================================================
+   Wave 29 (2026-12-06): Delivery depth. Owner compared the Delivery screens with another GitOps desktop app and asked
+   for its capabilities, drawn in this mock's own panels, chips, tables and notices (clean room: capabilities only).
+   List (#screen=argo-apps), now "GitOps applications": Argo CD Applications and ApplicationSets plus Flux
+   Kustomizations and HelmReleases in one table, each row with a tool badge. The Flux resources screen stays.
+   - Mode switch: Applications | Sources (Git, Helm and OCI sources with fetch state) | Projects (AppProjects).
+   - Summary counts (computed, clickable, a second click clears) and a health bar. Unknown, unsupported and "no value"
+     rows get their own neutral segments and are never counted as healthy.
+   - Counted facets (AND across groups, OR within): Tool, Kind, Lifecycle, Sync, Health, Flux state, Sync policy,
+     Project, Destination namespace. A value KubeCortex AI does not know is listed as reported.
+   - Default sort by urgency: failed last operation, Terminating, Degraded, Missing, OutOfSync, Suspended,
+     Progressing, unknown values, Synced. Headers re-sort.
+   - Rows: health edge, tool badge and kind line, a "Sync failed" badge even when sync says Synced, Source (repo,
+     branch and path), Activity (Sync attempt, Deployed, Applied, Apply attempt, Status changed, Pending deletion).
+   - List or card view. Ticks, bulk sync, the side pane, the unknown-value notice, the filter box and the protected
+     context rule are unchanged.
+   Application page (#screen=argo-app&app=..., also the expanded pane):
+   - Actions: Sync (with options), Refresh, Hard refresh, Terminate (only while an operation runs), Suspend or
+     Enable auto-sync, Rollback (Activity rows), Selective sync (tick declared nodes in the Tree). Every write confirms.
+   - Issues band: KubeCortex AI's own reading of the status and events, each with cause, effect and next step, and
+     the controller's raw text under "Error details". An issue that names a resource jumps to its row in Changes.
+   - A deletion banner on a Terminating application (finalizer, the controller that owns it, its pod state).
+   - Tabs: Tree (graph or table), Changes (per resource: field differences, the last 5 events, Open), Activity
+     (in-progress operation pinned, outcome chips, Rollback). Wave 10's Resources and History are folded in.
+   - Health provenance: a health value is the controller's verdict. Owned objects (ReplicaSets, Jobs, Pods) have none;
+     problems KubeCortex AI read itself carry "Found by KubeCortex AI" and never become a health value.
+   - Tree: Declared / Workloads / Everything, counted facets, zoom; child Applications open their own page; a Flux
+     Kustomization draws its source and dependsOn to the left; resources on another cluster are unexpanded leaves;
+     a partial RBAC refusal shows "Limited view" and stubs where objects could not be listed.
+   - Flux pages show a revision chain: source fetched, applied, objects managed.
+   Deep links: #screen=argo-apps&afilt=health:Degraded,tool:argo  #screen=argo-apps&afilt=tile:deg
+     #screen=argo-apps&aview=grid  #screen=argo-apps&amode=sources  #screen=argo-apps&amode=projects
+     #screen=argo-apps&asort=name  #screen=argo-app&app=payments-gateway (Tree)  &atview=table  &atmode=declared
+     &asub=changes&achg=dep  &asub=activity  &aiss=0 (error details open)  &atree=limited  &aop=failed|ok|running
+     &atick=svc,cm  &gsel=argo-app:cj  #screen=argo-app&app=promo-banner (Terminating)  &app=storefront-root (app of
+     apps)  &app=checkout-api (lineage crumb)  &app=checkout-api-dr (another cluster)  &app=flux.payments  &app=flux.checkout
+     &app=preview-envs (ApplicationSet)
+     #screen=argo-app&app=payments-gateway&confirm=argo-sync|argo-refresh|argo-hard-refresh|argo-autosync|argo-rollback|argo-sync-sel
+     #screen=argo-app&app=cart-worker&confirm=argo-terminate   &asopt=prune,ssa pre-ticks sync options
+   Mock-only state: afilt, aview list|grid, amode apps|sources|projects, asort, asub tree|changes|activity,
+     atview graph|table, atmode declared|workloads|all, atree ok|limited, aop data|failed|ok|running, aiss, achg, atick.
+   ===================================================================== */
+Object.assign(S, {afilt:"", aview:"list", amode:"apps", asort:"urgency", atree:"ok", aop:"data", aiss:"", atview:"graph", atmode:"all", atf:"", atzoom:"fit", atick:"", achg:"", asopt:"", araw:"0"});
+S.asub = "tree";
+const w29Age = m => m==null ? "never" : m<60 ? `${m}m ago` : m<1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`;
+const W29_POL = {"Automated, self-heal on":"selfheal", "Automated, self-heal off":"auto", "Manual":"manual"};
+const w29Auto = a => W29_POL[a.pol]==="auto" || W29_POL[a.pol]==="selfheal";
+
+/* ---- data: existing applications gain source, operation and ownership fields ---- */
+const W29_PATCH = {
+  "checkout-api":{repo:"storefront/deploy", br:"main", path:"apps/checkout-api/staging-eu", parent:"storefront-root", op:{ph:"Succeeded", age:120, by:"Argo CD (automated)", rev:"9c41e07"}},
+  "payments-gateway":{repo:"payments/deploy", br:"main", path:"payments/deploy/staging-eu", op:{ph:"Failed", age:11, retries:3, by:"Priya Nair", rev:"7f3a0c8", started:"14:02:48", finished:"14:09:31",
+    msg:"one or more synchronization tasks completed unsuccessfully (retried 3 times)",
+    full:`Operation phase: Failed\nMessage: one or more synchronization tasks completed unsuccessfully, reason: error when patching "/dev/shm/3881046203": admission webhook "images.policy.example.com" denied the request: Deployment payments/payments-gateway: image registry.example.com/payments-gateway:6.4.2 is not allowed: images must come from registry.example.com/approved/ (retried 3 times).\nSync result: Deployment payments/payments-gateway SyncFailed; ConfigMap payments/payments-gateway-config not applied (the operation stopped when the Deployment failed)\nRevision: 7f3a0c8 (main)\nInitiated by: priya.nair@example.com`},
+    acts:[{age:41, tag:["idle","Status changed"], what:"Health changed from Healthy to Degraded", by:"Argo CD controller", src:"Event"},{age:17, tag:["info","Requested"], what:"Refresh requested", by:"Priya Nair", src:"Event"}]},
+  "cart-worker":{repo:"storefront/deploy", br:"main", path:"apps/cart-worker/staging-eu", parent:"storefront-root", live:"main @ 7f3a0c8",
+    drift:["Deployment cart-worker: annotation sidecar.example.com/injected-at on the pod template is rewritten after every apply"],
+    op:{ph:"Running", age:1, by:"Argo CD (automated)", rev:"7f3a0c8", started:"14:19:02"},
+    hist:[[34,"main @ 7f3a0c8","9m ago","apps/cart-worker/staging-eu","Argo CD (automated)"],[33,"main @ 7f3a0c8","21m ago","apps/cart-worker/staging-eu","Argo CD (automated)"],[32,"main @ 7f3a0c8","33m ago","apps/cart-worker/staging-eu","Argo CD (automated)"],[31,"main @ 2d90a41","2d ago","apps/cart-worker/staging-eu","Argo CD (automated)"]]},
+  "fraud-score":{repo:"payments/deploy", br:"main", path:"payments/fraud-score/staging-eu", wk:"StatefulSet", op:{ph:"Succeeded", age:4320, by:"Priya Nair", rev:"5a1c3e9"}},
+  "ledger-sync":{repo:"ledger/deploy", br:"release-1.9", path:"deploy/staging-eu", op:null},
+  "edge-proxy":{repo:"platform/addons", br:"main", path:"ingress/edge-proxy", owner:"platform-addons", op:{ph:"Succeeded", age:30240, by:"Argo CD (automated)", rev:"e7710c2"}, chg:{age:4, what:"Comparison failed: the repository server did not answer"}},
+  "metrics-relay":{repo:"platform/addons", br:"main", path:"monitoring/metrics-relay", owner:"platform-addons", op:{ph:"Succeeded", age:79200, by:"Priya Nair", rev:"61fd0aa"}},
+  "legacy-batch":{repo:"platform/legacy", br:"main", path:"batch", op:{ph:"Succeeded", age:17280, by:"Priya Nair", rev:"0c9e1b5"}, chg:{age:7200, what:"Health changed to Hibernating"}},
+};
+ARGO.forEach(a => Object.assign(a, {kind:"Application"}, W29_PATCH[a.n]||{}));
+ARGO.push(
+  {n:"invoice-renderer", kind:"Application", proj:"billing", h:"Degraded", s:"Synced", dest:"billing", git:"main @ a4d19c2", live:"main @ a4d19c2", last:"11m ago", pol:"Automated, self-heal on", drift:[], repo:"billing/deploy", br:"main", path:"invoice-renderer/staging-eu", nohealth:true,
+    hist:[[12,"main @ 9e3b5a0","2d ago","invoice-renderer/staging-eu","Argo CD (automated)"],[11,"main @ 41c07d2","6d ago","invoice-renderer/staging-eu","Argo CD (automated)"]],
+    op:{ph:"Failed", age:11, retries:3, by:"Argo CD (automated)", rev:"a4d19c2", started:"14:03:10", finished:"14:09:52", msg:"one or more synchronization tasks completed unsuccessfully (retried 3 times)",
+      full:`Operation phase: Failed\nMessage: one or more synchronization tasks completed unsuccessfully (retried 3 times)\nSync result: Deployment billing/invoice-renderer Synced (configured); Service billing/invoice-renderer Synced (unchanged); ConfigMap billing/invoice-renderer-config Synced (unchanged)\nHook: Job billing/invoice-renderer-migrate PostSync Failed: Job has reached the specified backoff limit (BackoffLimitExceeded)\nRevision: a4d19c2 (main)\nInitiated by: automated sync policy`}},
+  {n:"promo-banner", kind:"Application", proj:"checkout", h:"Healthy", s:"Synced", dest:"checkout", git:"main @ 6b0e2f1", live:"main @ 6b0e2f1", last:"6d ago", pol:"Automated, self-heal off", drift:[], repo:"storefront/deploy", br:"main", path:"apps/promo-banner/staging-eu", parent:"storefront-root",
+    op:{ph:"Succeeded", age:8640, by:"Argo CD (automated)", rev:"6b0e2f1"},
+    term:{age:42, fin:"resources-finalizer.argocd.argoproj.io", ctl:"Argo CD application controller", pod:"argocd-application-controller-0", podSt:"Running", podRead:"1m ago", wait:"PersistentVolumeClaim checkout/promo-banner-cache", waitFin:"kubernetes.io/pvc-protection", user:"pod checkout/promo-banner-6f9c7d5b8-zq4lm", by:"Priya Nair"}},
+  {n:"storefront-root", kind:"Application", proj:"platform", h:"Healthy", s:"Synced", dest:"argocd", git:"main @ 3d7a9e0", live:"main @ 3d7a9e0", last:"2h ago", pol:"Automated, self-heal on", drift:[], repo:"storefront/apps", br:"main", path:"staging-eu", op:{ph:"Succeeded", age:120, by:"Argo CD (automated)", rev:"3d7a9e0"}},
+  {n:"checkout-api-dr", kind:"Application", proj:"checkout", h:"Healthy", s:"Synced", dest:"checkout", cluster:"dr-west", git:"main @ 9c41e07", live:"main @ 9c41e07", last:"2h ago", pol:"Automated, self-heal on", drift:[], repo:"storefront/deploy", br:"main", path:"apps/checkout-api/dr-west", parent:"storefront-root", op:{ph:"Succeeded", age:118, by:"Argo CD (automated)", rev:"9c41e07"}},
+  {n:"preview-envs", kind:"ApplicationSet", proj:"previews", dest:"", repo:"storefront/web", br:"pull requests", path:"deploy/preview", gen:["preview-pr-412","preview-pr-415"], generator:"Pull request generator: open pull requests on git.example.com/storefront/web labelled preview",
+    conds:[["ErrorOccurred","False","Successfully generated parameters for all Applications"],["ParametersGenerated","True","Successfully generated parameters for all Applications"],["ResourcesUpToDate","True","All applications have been generated successfully"]], op:null, chg:{age:62, what:"Generated preview-pr-415"}},
+  {n:"preview-pr-412", kind:"Application", proj:"previews", h:"Healthy", s:"Synced", dest:"preview-pr-412", git:"pr-412 @ 1a2b3c4", live:"pr-412 @ 1a2b3c4", last:"5h ago", pol:"Automated, self-heal on", drift:[], repo:"storefront/web", br:"pr-412", path:"deploy/preview", owner:"preview-envs", op:{ph:"Succeeded", age:300, by:"Argo CD (automated)", rev:"1a2b3c4"}},
+  {n:"preview-pr-415", kind:"Application", proj:"previews", h:"Progressing", s:"Synced", dest:"preview-pr-415", git:"pr-415 @ 77de019", live:"pr-415 @ 77de019", last:"1h ago", pol:"Automated, self-heal on", drift:[], repo:"storefront/web", br:"pr-415", path:"deploy/preview", owner:"preview-envs", op:{ph:"Succeeded", age:61, by:"Argo CD (automated)", rev:"77de019"}},
+  {n:"platform-addons", kind:"ApplicationSet", proj:"platform", dest:"", repo:"platform/addons", br:"main", path:"{{name}}", gen:["edge-proxy","metrics-relay"], generator:"List generator: 2 elements (ingress/edge-proxy, monitoring/metrics-relay)",
+    conds:[["ErrorOccurred","False","Successfully generated parameters for all Applications"],["ResourcesUpToDate","True","All applications have been generated successfully"]], op:null, chg:{age:30240, what:"Generated edge-proxy and metrics-relay"}},
+);
+const w29Repo = a => `https://git.example.com/${a.repo || a.proj+"/deploy"}.git`;
+const w29Set = a => a.kind==="ApplicationSet";
+const w29Hist = a => a.hist || argoHist(a);
+/* Flux: one source fails to fetch while the Kustomization that reads it stays Ready */
+Object.assign(FLUX[0], {src:"GitRepository/storefront", rev:"main@sha1:91be3d0", msg:"Applied revision main@sha1:91be3d0"});
+Object.assign(FLUX[2], {rev:"main@sha1:8d20be4", msg:"Applied revision main@sha1:8d20be4"});
+const W29_FX = {checkout:{dest:"checkout", wl:"checkout-api", deps:[], n:14}, payments:{dest:"payments", wl:"payments-gateway", deps:["ingress"], n:9}, ingress:{dest:"ingress", wl:"edge-proxy", deps:[], n:6}, "metrics-relay":{dest:"monitoring", wl:"metrics-relay", deps:[], n:5}, "ledger-sync":{dest:"ledger-sync", wl:"ledger-sync-api", deps:[], n:7}};
+const W29_SRC = [
+  {k:"GitRepository", n:"platform", ns:"flux-system", url:"https://git.example.com/platform/fleet.git", ref:"branch main", ready:"True", rev:"main@sha1:8d20be4", fetched:"1m ago", every:"1m", users:["Kustomization payments","Kustomization ingress"]},
+  {k:"GitRepository", n:"storefront", ns:"flux-system", url:"https://git.example.com/storefront/fleet.git", ref:"branch main", ready:"False", reason:"GitOperationFailed", msg:"failed to checkout and determine revision: unable to clone 'https://git.example.com/storefront/fleet.git': authentication required: invalid credentials", rev:"main@sha1:91be3d0", fetched:"3h ago", every:"5m", users:["Kustomization checkout"]},
+  {k:"HelmRepository", n:"metrics", ns:"monitoring", url:"https://charts.example.com/metrics", ref:"index", ready:"True", rev:"sha256:4e1a07c2", fetched:"10m ago", every:"10m", users:["HelmRelease metrics-relay"]},
+  {k:"OCIRepository", n:"ledger-charts", ns:"ledger-sync", url:"oci://registry.example.com/charts/ledger-sync", ref:"tag 1.8.2", ready:"True", rev:"1.8.2@sha256:9b07d1e4", fetched:"3d ago", every:"1h", users:["HelmRelease ledger-sync"]},
+];
+const W29_PROJ = {checkout:{desc:"Storefront services", dests:["staging-eu / checkout","dr-west / checkout"]}, payments:{desc:"Payment services", dests:["staging-eu / payments"]}, ledger:{desc:"Ledger exports", dests:["staging-eu / ledger-sync"]}, platform:{desc:"Shared add-ons and app-of-apps roots", dests:["staging-eu / *"]}, billing:{desc:"Invoices", dests:["staging-eu / billing"]}, previews:{desc:"Pull request previews", dests:["staging-eu / preview-*"]}};
+{ const d = NAV.find(g=>g[0]==="Delivery"); const e = d && d[1].find(x=>x[0]==="argo-apps"); if (e){ e[1]="GitOps applications"; e[2]=()=>ARGO.length+w29FluxList().length; e[3]=()=>ARGO.some(a=>a.h==="Degraded")||w29FluxList().some(f=>!f.susp&&f.ready==="False"); } }
+W19_BAD["argo-apps"] = () => [ARGO.length+w29FluxList().length, ARGO.filter(a=>a.kind==="Application"&&!a.term&&a.h==="Degraded").length + w29FluxList().filter(f=>!f.susp&&f.ready==="False").length, "degraded or failing"];
+TITLES["argo-apps"] = "GitOps applications";
+
+/* ---- the last operation, through one accessor (the mockbar's aop override applies to the open application) ---- */
+function w29Op(a){
+  if (!a || a.kind!=="Application") return null;
+  if (S.aop==="data" || a.n!==S.app) return a.op || null;
+  const rev = (a.git.split("@ ")[1]||a.git);
+  if (S.aop==="failed") return a.op?.ph==="Failed" ? a.op : {ph:"Failed", age:3, retries:2, by:"Priya Nair", rev, started:"14:15:20", finished:"14:17:44", msg:"one or more synchronization tasks completed unsuccessfully (retried 2 times)", full:`Operation phase: Failed\nMessage: one or more synchronization tasks completed unsuccessfully, reason: the server could not find the requested resource (retried 2 times)\nRevision: ${rev}`};
+  if (S.aop==="running") return {ph:"Running", age:1, by:"Priya Nair", rev, started:"14:19:02"};
+  return {ph:"Succeeded", age:2, by:"Priya Nair", rev};
+}
+const w29Cur = () => { const k = S.app||""; if (k.startsWith("flux.")){ const f = FLUX.find(x=>x.n===k.slice(5)); if (f) return {tool:"flux", f, key:k}; } const a = ARGO.find(x=>x.n===k) || ARGO[1]; return {tool:"argo", a, key:a.n}; };
+const w29ByKey = k => k.startsWith("flux.") ? (f => f && {tool:"flux", f, key:k})(FLUX.find(x=>x.n===k.slice(5))) : (a => a && {tool:"argo", a, key:k})(ARGO.find(x=>x.n===k));
+const w29Flux = f => f.susp ? "Suspended" : READY[f.ready] ? READY[f.ready][1] : f.ready;
+
+/* Flux rows only when this context has Flux and lets us list it (the Delivery tool gate) */
+const w29FluxOk = () => toolGate("flux")==="ok";
+const w29FluxList = () => w29FluxOk() ? FLUX : [];
+/* ---- list items: Argo CD and Flux objects in one shape ---- */
+function w29Items(){
+  return [...ARGO.map(a => { const set = w29Set(a), term = !!a.term, op = w29Op(a);
+    return {key:a.n, tool:"argo", a, kind:a.kind, n:a.n, proj:a.proj, dest:set?"na":a.dest, life:term?"Terminating":"Active", sync:set||term?"na":a.s, health:set||term?"na":a.h, flux:"na",
+      pol:set?"na":(W29_POL[a.pol]||a.pol), url:w29Repo(a), br:a.br||"main", path:a.path||"", op, failed:op?.ph==="Failed",
+      age: term ? 0 : Math.min(op?.age ?? 1e9, a.chg?.age ?? 1e9)}; }),
+    ...w29FluxList().map(f => { const x = W29_FX[f.n]||{}, src = W29_SRC.find(s=>`${s.k}/${s.n}`===f.src);
+      return {key:"flux."+f.n, tool:"flux", f, kind:f.k, n:f.n, proj:"na", dest:x.dest||"na", life:"Active", sync:"na", health:"na", flux:w29Flux(f), pol:"na",
+        url:src?.url || f.src, br:src?.ref || "", path:f.path, failed:!f.susp&&f.ready==="False", age:{"1m ago":1,"3m ago":3,"14m ago":14,"3d ago":4320}[f.last] ?? 1e9}; })];
+}
+const W29_G = [
+  ["tool","Tool",["argo","flux"],{argo:"Argo CD", flux:"Flux"}],
+  ["kind","Kind",["Application","ApplicationSet","Kustomization","HelmRelease"]],
+  ["life","Lifecycle",["Active","Terminating"]],
+  ["sync","Sync",["Synced","OutOfSync","Unknown"]],
+  ["health","Health",["Healthy","Progressing","Degraded","Suspended","Missing","Unknown"]],
+  ["flux","Flux state",["Ready","Failing","Reconciling","Suspended"]],
+  ["pol","Sync policy",["auto","selfheal","manual"],{auto:"Automated", selfheal:"Automated + self-heal", manual:"Manual"}],
+  ["proj","Project",null],
+  ["dest","Destination namespace",null],
+];
+const W29_NA = "No value";
+const W29_NA_T = "Rows with no value for this group: ApplicationSets and Flux objects have no Argo CD sync, health or project, and a Terminating application's last values are hidden.";
+const W29_TILE = {oos:i=>i.sync==="OutOfSync", deg:i=>i.health==="Degraded"||i.flux==="Failing", susp:i=>i.health==="Suspended"||i.flux==="Suspended", prog:i=>i.health==="Progressing"||i.flux==="Reconciling"};
+const w29Toks = s => (s||"").split(",").filter(Boolean);
+function w29Parse(s){ const g = {}; let tile = ""; w29Toks(s).forEach(t => { const i = t.indexOf(":"), k = t.slice(0,i), v = t.slice(i+1); if (k==="tile") tile = v; else (g[k] = g[k]||new Set()).add(v); }); return {g, tile}; }
+const w29Pass = (i, p, skip) => (!p.tile || !W29_TILE[p.tile] || W29_TILE[p.tile](i)) && Object.entries(p.g).every(([k,set]) => k===skip || set.has(String(i[k])));
+const w29Toggle = (s, tok) => { const l = w29Toks(s); return (l.includes(tok) ? l.filter(x=>x!==tok) : [...l, tok]).join(","); };
+const w29Rank = i => i.failed ? 0 : i.life==="Terminating" ? 1 : (i.health==="Degraded"||i.flux==="Failing") ? 2 : i.health==="Missing" ? 3 : i.sync==="OutOfSync" ? 4 : (i.health==="Suspended"||i.flux==="Suspended") ? 5 : (i.health==="Progressing"||i.flux==="Reconciling") ? 6
+  : i.tool==="argo" && i.kind==="Application" && (!HEALTH[i.health] || !SYNC[i.sync]) ? 6.5 : (i.sync==="Synced"||i.flux==="Ready") ? 7 : 8;
+const W29_SORT = {urgency:(x,y)=>w29Rank(x)-w29Rank(y)||x.age-y.age, name:(x,y)=>x.n.localeCompare(y.n), proj:(x,y)=>String(x.proj).localeCompare(String(y.proj)), activity:(x,y)=>x.age-y.age};
+function w29ActText(i){
+  if (i.tool==="flux"){ const f = i.f; return f.susp ? [`Status changed (suspended) · ${f.last}`,""] : f.ready==="False" ? [`Apply attempt failed · ${f.last}`,"bad"] : f.ready==="True" ? [`Applied · ${f.last}`,""] : [`Status changed · ${f.last}`,""]; }
+  const a = i.a, op = i.op;
+  if (a.term) return [`Pending deletion ${a.term.age}m`,"warn"];
+  if (w29Set(a)) return [`${a.chg.what} · ${w29Age(a.chg.age)}`,""];
+  if (a.chg && (!op || a.chg.age < op.age)) return [`Status changed · ${w29Age(a.chg.age)}`,""];
+  if (!op) return ["No sync has run","muted"];
+  return {Failed:[`Sync attempt failed${op.retries?`, retried ${op.retries} times`:""} · ${w29Age(op.age)}`,"bad"], Running:[`Sync attempt running · started ${w29Age(op.age)}`,"warn"], Succeeded:[`Deployed · ${w29Age(op.age)}`,""]}[op.ph] || [`Unsupported operation phase: ${op.ph}`,"muted"];
+}
+const w29EdgeOf = i => i.life==="Terminating" ? "idle" : i.tool==="flux" ? ({Ready:"ok", Failing:"bad", Reconciling:"warn", Suspended:"idle"}[i.flux] || "none") : w29Set(i.a) ? "none" : (HEALTH[i.health] || "none");
+const w29Tool = t => `<span class="badge w29tool">${t==="flux"?"Flux":"Argo CD"}</span>`;
+function w29KindLine(i){
+  const a = i.a;
+  if (i.tool==="flux") return `${w29Tool("flux")} ${i.kind} · ${i.f.ns}`;
+  if (w29Set(a)) return `${w29Tool("argo")} ApplicationSet · generates ${a.gen.length} applications`;
+  return `${w29Tool("argo")} Application<span class="w29pk"> · ${a.proj}</span>${a.owner?` · from ${a.owner}`:""}${a.parent?` · in ${a.parent}`:""}${a.cluster?` · cluster ${a.cluster}`:""}`;
+}
+const w29Dash = t => `<span class="muted" title="${t}">—</span>`;
+function w29SyncCell(i){
+  if (i.tool==="flux") return `<span title="Flux readiness (the Ready condition), not an Argo CD sync status">${fluxChip(i.f)}</span>`;
+  if (i.life==="Terminating") return w29Dash("Hidden while the application is being deleted: the last value may be stale");
+  if (w29Set(i.a)) return w29Dash("An ApplicationSet has no sync status; see the applications it generates");
+  return syncChip(i.sync);
+}
+function w29HealthCell(i){
+  if (i.tool==="flux") return w29Dash("Flux reports readiness for this object, not health");
+  if (i.life==="Terminating") return w29Dash("Hidden while the application is being deleted: the last value may be stale");
+  if (w29Set(i.a)) return w29Dash("An ApplicationSet has no health; see the applications it generates");
+  return healthChip(i.health);
+}
+const w29Badges = i => `${i.failed&&i.tool==="argo"?` <span class="badge bad">Sync failed</span>`:""}${i.life==="Terminating"?` <span class="st warn">Terminating</span>`:""}`;
+function w29RowAct(i){
+  if (i.tool==="flux") return `<button title="Reconcile" aria-label="Reconcile ${i.n}" data-confirm="flux-reconcile" data-name="${i.f.n}" data-ns="${i.f.ns}" data-kind="${i.f.k}" ${i.f.susp?"disabled":""}>${ic("arrows-clockwise")}</button>`;
+  if (w29Set(i.a)) return "";
+  return `<button title="${i.a.term?"Sync is off while the application is being deleted":"Sync"}" aria-label="Sync ${i.n}" data-confirm="argo-sync" data-name="${i.n}" data-ns="argocd" data-kind="Application" ${i.a.term?"disabled":""}>${ic("arrows-clockwise")}</button>`;
+}
+const w29CanTick = i => i.tool==="argo" && i.kind==="Application" && !i.a.term;
+
+/* facet column, shared by the list and the tree */
+function w29Facets(groups, items, p, actName, filterStr, clearAct){
+  const sel = w29Parse(filterStr).g;
+  const body = groups.map(([g, label, known, labels]) => {
+    const pool = items.filter(i => w29Pass(i, p, g)), counts = {};
+    pool.forEach(i => { const v = String(i[g]); counts[v] = (counts[v]||0)+1; });
+    const all = new Set(items.map(i=>String(i[g])));
+    const vals = [...(known||[]), ...[...all].filter(v => !(known||[]).includes(v) && v!=="na").sort(), ...(all.has("na")?["na"]:[])];
+    if (!vals.length) return "";
+    return `<div class="w29-fg"><div class="w29-fgt">${label}</div>${vals.map(v => { const on = sel[g]?.has(v), n = counts[v]||0, unk = known && !known.includes(v) && v!=="na";
+      const lb = v==="na" ? W29_NA : labels?.[v] || v;
+      return `<label class="w29f ${n||on?"":"zero"}" ${v==="na"?`title="${W29_NA_T}"`:unk?`title="Shown as reported. KubeCortex AI does not know this value, so it is never counted as healthy."`:""}><input type="checkbox" data-act="${actName}" data-k="${g}:${v}" ${on?"checked":""}><span class="lb" title="${lb}">${lb}${unk?` <span class="badge">unsupported</span>`:""}</span><span class="c">${n}</span></label>`; }).join("")}</div>`;
+  }).join("");
+  return `<aside class="w29-facets"><div class="fh"><span>Filters</span>${filterStr?`<a data-act="${clearAct}">Clear</a>`:""}</div>${body}</aside>`;
+}
+
+/* ---- the list screen ---- */
+const W29_BAR = [["Healthy","var(--ok)","Healthy"],["flux:Ready","color-mix(in srgb,var(--ok) 55%,var(--sheet))","Flux ready"],["Progressing","var(--warn)","Progressing"],["flux:Reconciling","color-mix(in srgb,var(--warn) 55%,var(--sheet))","Flux reconciling"],
+  ["Degraded","var(--bad)","Degraded"],["flux:Failing","color-mix(in srgb,var(--bad) 60%,var(--sheet))","Flux failing"],["Missing","color-mix(in srgb,var(--warn) 40%,var(--sheet-3))","Missing"],
+  ["Suspended","var(--ink-3)","Suspended"],["flux:Suspended","var(--ink-3)","Flux suspended"],["Terminating","var(--ink-2)","Terminating"],["Unknown","var(--line-2)","Unknown"],["appset","var(--sheet-3)","No health (ApplicationSet)"]];
+const w29BarKey = i => i.tool==="flux" ? "flux:"+i.flux : i.life==="Terminating" ? "Terminating" : w29Set(i.a) ? "appset" : i.health;
+function w29Bar(items){
+  const c = {}; items.forEach(i => { const k = w29BarKey(i); c[k] = (c[k]||0)+1; });
+  const known = W29_BAR.map(b=>b[0]), extra = Object.keys(c).filter(k=>!known.includes(k));
+  const segs = [...W29_BAR.filter(b=>c[b[0]]).map(b=>[b[0],b[1],b[2],c[b[0]]]), ...extra.map(k=>[k,"repeating-linear-gradient(45deg,var(--line-2) 0 3px,var(--sheet-3) 3px 6px)",`Unsupported: ${k.replace("flux:","Flux ")}`,c[k]])];
+  return `<div class="w29-bar" role="img" aria-label="${segs.map(s=>`${s[2]} ${s[3]}`).join(", ")}">${segs.map(s=>`<span style="flex:${s[3]};background:${s[1]}" title="${s[2]}: ${s[3]}"></span>`).join("")}</div>
+    <div class="w29-leg">${segs.map(s=>`<span><i style="background:${s[1]}"></i>${s[2]} <b>${s[3]}</b></span>`).join("")}</div>`;
+}
+function w29Tiles(items){
+  const p = w29Parse(S.afilt), argoApps = items.filter(i=>i.tool==="argo"&&i.kind==="Application").length, sets = items.filter(i=>i.kind==="ApplicationSet").length, fl = items.filter(i=>i.tool==="flux").length;
+  const t = [["","All",items.length,"",`${argoApps} applications, ${sets} ApplicationSets, ${fl} Flux`],["oos","Out of sync",items.filter(W29_TILE.oos).length,"warn","Argo CD sync status"],["deg","Degraded or failing",items.filter(W29_TILE.deg).length,"bad","Argo CD health, Flux Ready=False"],["susp","Suspended",items.filter(W29_TILE.susp).length,"idle","Argo CD health, Flux spec.suspend"],["prog","Progressing",items.filter(W29_TILE.prog).length,"warn","Argo CD health, Flux reconciling"]];
+  return `<div class="w29-tiles">${t.map(([k,l,n,c,sub]) => `<button class="w29-tile ${c}" data-act="w29tile" data-k="${k}" aria-pressed="${k ? p.tile===k : !S.afilt}" title="${k?`${sub}. Click to filter, again to clear.`:"Show everything: clears every filter"}"><span class="n">${n}</span><span class="l">${l}</span>${k?"":`<span class="s">${sub}</span>`}</button>`).join("")}</div>`;
+}
+function w29ModeSeg(){ return `<div class="seg" role="tablist" aria-label="What to list">${[["apps","Applications"],["sources","Sources"],["projects","Projects"]].map(([k,l])=>`<button data-act="w29mode" data-k="${k}" aria-pressed="${S.amode===k}">${l}</button>`).join("")}</div>`; }
+function w29ListApps(items, prod, sel){
+  const p = w29Parse(S.afilt), split = S.gsel?.kind==="argo-apps";   /* beside the pane: one Status column, which the narrow-list rule keeps */
+  const shown = items.filter(i => lfAny(i.n, String(i.proj), String(i.dest), i.kind) && w29Pass(i, p)).sort(W29_SORT[S.asort]||W29_SORT.urgency);
+  const hiddenSel = sel.filter(k=>!shown.some(i=>i.key===k)).length;
+  const unk = ARGO.filter(a => a.kind==="Application" && !a.term && (!HEALTH[a.h]||!SYNC[a.s]));
+  const unkNamed = unk.filter(a=>!HEALTH[a.h]);
+  const th = (k,l,cls="") => `<th class="${cls}"><a class="w29sort" data-act="w29sort" data-k="${k}" aria-sort="${S.asort===k?"ascending":"none"}">${l}${S.asort===k?` ${ic("caret-up")}`:""}</a></th>`;
+  const bar = prod ? `<div class="muted prod-bulk" style="margin:0 0 10px">Sync several at once: not offered on production. Sync each application on its own; each asks for its name typed.</div>`
+    : `<span class="muted">${sel.length?`${sel.length} selected${hiddenSel?`, ${hiddenSel} hidden by the filter`:""}`:""}</span>
+    <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":'disabled title="Tick Argo CD applications to sync several at once"'}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}`;
+  const chips = w29Toks(S.afilt).map(t => { const [g,v] = [t.slice(0,t.indexOf(":")), t.slice(t.indexOf(":")+1)], G = W29_G.find(x=>x[0]===g);
+    const lb = g==="tile" ? {oos:"Out of sync",deg:"Degraded or failing",susp:"Suspended",prog:"Progressing",failed:"Sync failed"}[v]||v : `${G?G[1]:g}: ${v==="na"?W29_NA:G?.[3]?.[v]||v}`;
+    return `<button class="chip w29chip" data-act="w29untok" data-k="${t}" title="Remove this filter">${lb} ${ic("x")}</button>`; }).join("");
+  const row = i => { const [at, ac] = w29ActText(i);
+    return `<tr class="w29r e-${w29EdgeOf(i)}" data-gsel="argo-apps:${i.key}" aria-selected="${isSel("argo-apps",i.key)}">${prod?"":`<td class="w29tk">${w29CanTick(i)?`<input type="checkbox" aria-label="Select ${i.n}" data-act="argotick" data-k="${i.n}" ${sel.includes(i.n)?"checked":""}>`:""}</td>`}
+      <td class="w29nm"><div class="nm">${i.n}${w29Badges(i)}</div><div class="sub">${w29KindLine(i)}</div></td>
+      <td class="opt w29proj">${i.proj==="na"?w29Dash("Flux objects have no Argo CD project"):i.proj}</td>${split?`<td><div class="w29stk">${w29SyncCell(i)}${w29HealthCell(i)}</div></td>`:`<td>${w29SyncCell(i)}</td><td>${w29HealthCell(i)}</td>`}
+      <td class="opt w29src"><div class="mono ell" title="${i.url}">${i.url.replace("https://","")}</div><div class="sub ell" title="${i.br} · ${i.path}">${i.br?`${i.br} · `:""}<span class="mono">${i.path}</span></div></td>
+      <td class="opt w29act"><div class="ell ${ac==="bad"?"w29bad":ac==="warn"?"w29warn":ac==="muted"?"muted":""}" title="${at}">${at}</div></td>
+      <td class="num"><span class="rowacts">${w29RowAct(i)}</span></td></tr>`; };
+  const card = i => { const [at, ac] = w29ActText(i);
+    return `<div class="w29card e-${w29EdgeOf(i)}" data-gsel="argo-apps:${i.key}" aria-selected="${isSel("argo-apps",i.key)}">
+      <div class="top">${!prod&&w29CanTick(i)?`<input type="checkbox" aria-label="Select ${i.n}" data-act="argotick" data-k="${i.n}" ${sel.includes(i.n)?"checked":""}>`:""}<div style="min-width:0;flex:1"><div class="nm ell">${i.n}</div><div class="sub">${w29KindLine(i)}</div></div><span class="rowacts" style="opacity:1">${w29RowAct(i)}</span></div>
+      <div class="chips">${w29SyncCell(i)}${w29HealthCell(i)}${w29Badges(i)}</div>
+      <dl><dt>Project</dt><dd>${i.proj==="na"?"—":i.proj}</dd><dt>Source</dt><dd class="mono ell" title="${i.url}">${i.url.replace("https://","")}</dd><dt>Path</dt><dd class="ell">${i.br?`${i.br} · `:""}<span class="mono">${i.path}</span></dd><dt>Activity</dt><dd class="ell ${ac==="bad"?"w29bad":ac==="warn"?"w29warn":""}">${at}</dd></dl></div>`; };
+  const list = !shown.length ? noMatch("applications", items.length, false)
+    : S.aview==="grid" ? `<div class="w29grid">${shown.map(card).join("")}</div>`
+    : `<table class="t w29t"><thead><tr>${prod?"":`<th style="width:28px"></th>`}${th("name","Name")}${th("proj","Project","opt w29proj")}${split?"<th>Status</th>":"<th>Sync</th><th>Health</th>"}<th class="opt">Source</th>${th("activity","Activity","opt")}<th></th></tr></thead><tbody>${shown.map(row).join("")}</tbody></table>`;
+  return `${w29Tiles(items)}${w29Bar(items)}
+    <div class="w29-body">${w29Facets(W29_G, items, p, "w29facet", S.afilt, "w29clear")}<div class="w29-main" style="min-width:0">
+      <div class="toolbar w29tb">${bar}<span class="sp" style="flex:1"></span><span class="muted">${S.asort==="urgency"?"Most urgent first":`Sorted by ${{name:"name",proj:"project",activity:"latest activity"}[S.asort]} · <a data-act="w29sort" data-k="urgency">most urgent first</a>`}</span>
+        <div class="seg" aria-label="View"><button data-act="w29view" data-k="list" aria-pressed="${S.aview!=="grid"}" title="Table">${ic("list")}</button><button data-act="w29view" data-k="grid" aria-pressed="${S.aview==="grid"}" title="Cards">${ic("squares-four")}</button></div></div>
+      ${chips?`<div class="w29chips">${chips}<a data-act="w29clear">Clear all</a></div>`:""}
+      ${unkNamed.length?`<div class="w29line warn">${ic("warning")}<span><span class="mono">${unkNamed[0].n}</span> reports health <code>${unkNamed[0].h}</code>, which this version doesn't know. Shown as reported, never as healthy.</span></div>`:""}
+      ${list}
+    </div></div>`;
+}
+function w29ListSources(){
+  const argoRepos = [...new Set(ARGO.filter(a=>a.kind==="Application").map(w29Repo))].map(u => ({u, apps:ARGO.filter(a=>a.kind==="Application"&&w29Repo(a)===u)}));
+  const fluxOk = w29FluxOk(), srcs = fluxOk ? W29_SRC : [], bad = srcs.filter(s=>s.ready==="False");
+  return `${fluxOk?"":`<div class="notice"><div><div class="tt">No Flux sources listed</div>${toolGate("flux")==="forbid"?"Your credentials cannot list Flux sources here, so none are shown. This is a refusal, not an empty list.":"Flux is not installed in this context, so only the Git repositories Argo CD applications use are listed."}</div></div>`}${bad.map(s => { const users = s.users.map(u => { const f = FLUX.find(x=>`${x.k} ${x.n}`===u); return f ? `${u} (${w29Flux(f)})` : u; }).join(", ");
+      return `<div class="w29line warn" title="${s.reason}: ${s.msg}">${ic("warning")}<span><b>${s.k} ${s.n}</b> has not fetched for ${s.fetched.replace(" ago","")}: new commits are not landing. ${users} still reads Ready on <span class="mono">${s.rev}</span>.</span></div>`; }).join("")}
+    <div class="panel" style="padding:0;margin-bottom:14px"><table class="t"><thead><tr><th>Source</th><th>URL</th><th>Fetch ${w29Info("Flux sources report their own fetch state. Argo CD keeps repository state in its API server, so for Argo CD only the revision each application last compared against is shown.")}</th><th>Last fetched revision</th><th class="opt">Fetched</th><th class="opt">Used by</th></tr></thead><tbody>
+    ${srcs.map(s=>`<tr style="cursor:default" class="w29r e-${s.ready==="True"?"ok":s.ready==="False"?"bad":"none"}"><td><div class="nm">${s.n}</div><div class="sub">${w29Tool("flux")} ${s.k} · ${s.ns}</div></td><td class="mono ell" style="max-width:260px" title="${s.url}">${s.url}<div class="sub">${s.ref}, every ${s.every}</div></td>
+      <td>${s.ready==="True"?'<span class="st ok">Fetched</span>':s.ready==="False"?'<span class="st bad">Failing</span>':`<span class="st idle">Unsupported: ${s.ready}</span>`}</td><td class="mono">${s.rev}</td><td class="opt muted">${s.fetched}</td><td class="opt" style="white-space:normal">${s.users.join(", ")}</td></tr>`).join("")}
+    ${argoRepos.map(r=>`<tr style="cursor:default" class="w29r e-none"><td><div class="nm">${r.u.replace("https://git.example.com/","").replace(".git","")}</div><div class="sub">${w29Tool("argo")} Git repository</div></td><td class="mono ell" style="max-width:260px" title="${r.u}">${r.u}</td>
+      <td><span class="muted" title="Argo CD keeps repository connection state in its API server, not in a Kubernetes resource KubeCortex AI reads">not reported</span></td><td class="mono">${[...new Set(r.apps.map(a=>a.git))].slice(0,2).join(", ")}</td><td class="opt muted">—</td><td class="opt" style="white-space:normal">${r.apps.length} ${r.apps.length===1?"application":"applications"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+function w29ListProjects(){
+  const projs = [...new Set(ARGO.map(a=>a.proj))];
+  return `<div class="panel" style="padding:0"><table class="t"><thead><tr><th>AppProject</th><th class="num">Applications</th><th>Health of its applications ${w29Info("Each application's own health, counted as reported. A project has no health of its own.")}</th><th class="opt">Destinations allowed</th></tr></thead><tbody>
+    ${projs.map(p => { const apps = ARGO.filter(a=>a.proj===p&&a.kind==="Application"), sets = ARGO.filter(a=>a.proj===p&&w29Set(a)).length, c = {};
+      apps.forEach(a => { const k = a.term ? "Terminating" : a.h; c[k]=(c[k]||0)+1; });
+      return `<tr data-act="w29proj" data-k="${p}"><td><div class="nm">${p}</div><div class="sub">${W29_PROJ[p]?.desc||""}</div></td><td class="num">${apps.length}${sets?`<div class="sub">+ ${sets} ApplicationSet${sets>1?"s":""}</div>`:""}</td>
+        <td style="white-space:normal"><div style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(c).map(([h,n]) => h==="Terminating" ? `<span class="st warn">${n} Terminating</span>` : HEALTH[h] ? `<span class="st ${HEALTH[h]}">${n} ${h}</span>` : `<span class="st idle">${n} Unsupported: ${h}</span>`).join("")}</div></td>
+        <td class="opt" style="white-space:normal">${(W29_PROJ[p]?.dests||[]).join(", ")}</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+SCREENS["argo-apps"] = () => {
+  const sel = argoSel(), prod = isProd(ctx()), items = w29Items();
+  const p = w29Parse(S.afilt), shownN = items.filter(i => lfAny(i.n, String(i.proj), String(i.dest), i.kind) && w29Pass(i, p)).length;
+  const body = S.amode==="sources" ? w29ListSources() : S.amode==="projects" ? w29ListProjects() : w29ListApps(items, prod, sel);
+  return header("GitOps applications", `<a data-go="delivery">Delivery</a>`, w29FluxOk() ? `${ARGO.length} Argo CD and ${FLUX.length} Flux objects` : `${ARGO.length} Argo CD objects; Flux ${toolGate("flux")==="forbid"?"cannot be listed":"is not installed"}`, "", S.amode==="apps" ? {noun:"applications", total:items.length, shown:shownN, ph:"Filter by name, project, namespace or kind"} : null)
+    + wrap(`<div class="w29mode">${w29ModeSeg()}</div>${body}`);
+};
+
+/* ---- resource trees ---- */
+const W29_WL = ["Deployment","StatefulSet","DaemonSet","ReplicaSet","CronJob","Job","Pod"];
+const W29_KIC = {Application:"git-branch", ApplicationSet:"git-fork", Kustomization:"arrows-clockwise", HelmRelease:"package", GitRepository:"git-branch", Deployment:"stack", StatefulSet:"stack-simple", ReplicaSet:"copy", Pod:"cube", Service:"share-network", ConfigMap:"file-code", CronJob:"clock-counter-clockwise", Job:"lightning", HorizontalPodAutoscaler:"gauge", PodDisruptionBudget:"shield", ServiceMonitor:"chart-line", ServiceAccount:"identification-card", PersistentVolumeClaim:"cylinder"};
+const W29_PODFIND = {CrashLoopBackOff:true, ImagePullBackOff:true, Pending:true, Error:true};
+function w29PodNode(p, parent){ const f = W29_PODFIND[p.st] ? `${p.st}${p.rs?`, ${p.rs} restarts`:""}` : ""; return {id:"pod-"+p.name, kind:"Pod", name:p.name, ns:p.ns, parent, pod:p.name, found:f, msg:`Phase ${p.st}, ready ${p.ready}`}; }
+function w29TreeArgo(a){
+  const N = (id, kind, name, parent, o={}) => Object.assign({id, kind, name, ns:a.dest, parent, decl:parent==="app"}, o);
+  const root = {id:"app", kind:"Application", name:a.n, ns:"argocd", root:true, sync:a.s, health:a.h, decl:false};
+  const H = h => a.nohealth ? "" : h;
+  if (a.n==="payments-gateway") return [root,
+    N("dep","Deployment","payments-gateway","app",{sync:"OutOfSync", health:"Degraded", msg:"Deployment does not have minimum availability: 1 of 3 replicas available", dep:2,
+      drift:["spec.template.spec.containers[gateway].image: 6.4.2 in Git, 7.0.0 live","spec.replicas: 2 in Git, 3 live"],
+      ev:[["14:09:31","Warning","OperationFailed","Sync of revision 7f3a0c8: admission webhook images.policy.example.com denied the patch of this Deployment"],["14:06:41","Warning","BackOff","Pod payments-gateway-66b4d7c8f-lm5sd: back-off restarting failed container gateway"],["14:01:03","Normal","ScalingReplicaSet","Scaled up replica set payments-gateway-66b4d7c8f to 2"]]}),
+    N("rs1","ReplicaSet","payments-gateway-66b4d7c8f","dep",{msg:"0 of 2 pods ready (image 7.0.0)"}), ...PODS.filter(p=>p.name.startsWith("payments-gateway-66b4d7c8f")).map(p=>w29PodNode(p,"rs1")),
+    N("rs0","ReplicaSet","payments-gateway-5f7c9b8d6","dep",{msg:"1 of 1 pods ready (previous revision)"}), ...PODS.filter(p=>p.name.startsWith("payments-gateway-5f7c9b8d6")).map(p=>w29PodNode(p,"rs0")),
+    N("dep2","Deployment","payments-callback","app",{sync:"Synced", health:"Healthy", msg:"2 of 2 replicas available", ev:[["3d","Normal","ScalingReplicaSet","Scaled up replica set payments-callback-7b9d5c4f8 to 2"]]}),
+    N("rs2","ReplicaSet","payments-callback-7b9d5c4f8","dep2",{msg:"2 of 2 pods ready"}),
+    N("p4","Pod","payments-callback-7b9d5c4f8-c2k8w","rs2",{msg:"Phase Running, ready 1/1"}), N("p5","Pod","payments-callback-7b9d5c4f8-r5n7d","rs2",{msg:"Phase Running, ready 1/1"}),
+    N("cj","CronJob","payments-settlement","app",{sync:"Synced", health:"Degraded", msg:"The last Job it scheduled failed", ev:[["13:31:40","Warning","BackoffLimitExceeded","Job payments-settlement-29421900 has reached the specified backoff limit"],["13:30:00","Normal","SuccessfulCreate","Created job payments-settlement-29421900"],["12:30:00","Normal","SawCompletedJob","Saw completed job: payments-settlement-29421840, status: Complete"]]}),
+    N("j1","Job","payments-settlement-29421900","cj",{found:"Failed: BackoffLimitExceeded", msg:"0 of 1 succeeded, 2 failed"}),
+    N("jp1","Pod","payments-settlement-29421900-8mxqz","j1",{found:"Error, exit code 1", msg:"Phase Failed"}), N("jp2","Pod","payments-settlement-29421900-tw4hd","j1",{found:"Error, exit code 1", msg:"Phase Failed"}),
+    N("j0","Job","payments-settlement-29421840","cj",{msg:"1 of 1 succeeded"}), N("jp0","Pod","payments-settlement-29421840-5vb2c","j0",{msg:"Phase Succeeded"}),
+    N("cm","ConfigMap","payments-gateway-config","app",{sync:"OutOfSync", health:"", drift:["data.LEDGER_DB_HOST: ledger-db.payments.svc in Git, ledger-db-2.payments.svc live"]}),
+    N("svc","Service","payments-gateway","app",{sync:"Synced", health:"Healthy"}),
+    N("hpa","HorizontalPodAutoscaler","payments-gateway","app",{sync:"Synced", health:"Healthy", ev:[["13:58","Normal","SuccessfulRescale","New size: 3; reason: cpu resource utilization above target"]]}),
+    N("pdb","PodDisruptionBudget","payments-gateway","app",{sync:"Synced", health:""}),
+    N("sm","ServiceMonitor","payments-gateway","app",{sync:"Synced", health:""}),
+    N("sa","ServiceAccount","payments-gateway","app",{sync:"Synced", health:""}),
+  ];
+  if (a.n==="storefront-root") return [root, ...ARGO.filter(x=>x.parent===a.n).map(x => N("app-"+x.n,"Application",x.n,"app",{ns:"argocd", sync:"Synced", health:"", child:x.n, msg:`Destination ${x.cluster||S.ctx}, namespace ${x.dest}`}))];
+  if (a.cluster) return [root, N("dep","Deployment",a.n.replace("-dr",""),"app",{sync:a.s, health:H(a.h), remote:a.cluster}), N("svc","Service",a.n.replace("-dr",""),"app",{sync:a.s, health:H("Healthy"), remote:a.cluster})];
+  const wk = a.wk || "Deployment", wl = a.n, nodes = [root];
+  const di = DEPLOYS.findIndex(d=>d.name===wl && d.ns===a.dest);
+  nodes.push(N("dep", wk, wl, "app", {sync:a.s, health:H(a.h), dep:di>=0&&wk==="Deployment"?di:undefined, drift:a.drift.filter(d=>d.startsWith(wk+" ")).map(d=>d.replace(/^[^:]*:\s*/,"")), ev:EVENTS.filter(e=>e.obj===`${wk}/${wl}`).slice(0,5).map(e=>[e.t,e.type,e.reason,e.msg])}));
+  if (a.h!=="Missing" && !a.term){
+    const pods = PODS.filter(p=>p.owner===wl && p.ns===a.dest);
+    const mk = (parent, hash) => (pods.length ? pods : HEALTH[a.h] ? [0,1].map(i=>({name:`${wl}-${hash}-${["k2m4q","t8z1w"][i]}`, ns:a.dest, st:a.h==="Progressing"&&i===1?"Pending":"Running", ready:a.h==="Progressing"&&i===1?"0/1":"1/1", rs:0})) : []).map(p=>w29PodNode(p,parent));
+    if (wk==="StatefulSet") nodes.push(...mk("dep"));
+    else { const hash = pods[0]?.name.split("-").slice(-2,-1)[0] || "6d8f7c9b5"; nodes.push(N("rs","ReplicaSet",`${wl}-${hash}`,"dep",{msg: HEALTH[a.h] ? "" : "Scaled to 0 replicas"})); nodes.push(...mk("rs", hash)); }
+  }
+  nodes.push(N("svc","Service",wl,"app",{sync:a.s==="OutOfSync"?"Synced":a.s, health:H(a.h==="Missing"?"Missing":a.h==="Unknown"?"Unknown":HEALTH[a.h]?"Healthy":"")}));
+  nodes.push(N("cm","ConfigMap",wl+"-config","app",{sync:a.s, health:"", drift:a.drift.filter(d=>d.startsWith("ConfigMap ")).map(d=>d.replace(/^[^:]*:\s*/,""))}));
+  if (a.term) nodes.push(N("pvc","PersistentVolumeClaim",wl+"-cache","app",{sync:"Synced", health:"", msg:`Deletion requested 42m ago; held by finalizer ${a.term.waitFin} while ${a.term.user} uses it`, found:"Blocked"}));
+  if (a.term) nodes.forEach(n => { if (n.decl){ n.sync = ""; n.health = ""; n.termHide = true; } });
+  if (a.n==="invoice-renderer"){ nodes.push(N("hook","Job","invoice-renderer-migrate","app",{hook:"PostSync", sync:"", health:"", found:"Failed: BackoffLimitExceeded", msg:"PostSync hook, created by the last sync", ev:[["14:09:50","Warning","BackoffLimitExceeded","Job has reached the specified backoff limit"],["14:04:02","Normal","SuccessfulCreate","Created pod: invoice-renderer-migrate-q7v2c"]]})); nodes.push(N("hookp","Pod","invoice-renderer-migrate-q7v2c","hook",{found:"Error, exit code 2", msg:"Phase Failed: migration 0042_add_tax_region failed: column tax_region already exists"})); }
+  return nodes;
+}
+function w29TreeFlux(f){
+  const x = W29_FX[f.n]||{dest:f.ns, wl:f.n, deps:[]}, N = (id, kind, name, parent, o={}) => Object.assign({id, kind, name, ns:x.dest, parent, decl:parent==="app"}, o);
+  const root = {id:"app", kind:f.k, name:f.n, ns:f.ns, root:true, flux:true};
+  const src = W29_SRC.find(s=>`${s.k}/${s.n}`===f.src);
+  const nodes = [root, {id:"src", kind:f.src.split("/")[0], name:f.src.split("/")[1], ns:f.ns, side:"left", found:src&&src.ready==="False"?"Fetch failing":"", msg:src?`Fetched ${src.rev}, ${src.fetched}`:"Source", srcRow:src},
+    ...x.deps.map(d=>({id:"dep-"+d, kind:"Kustomization", name:d, ns:"flux-system", side:"left", msg:"dependsOn: applied first", fluxDep:d}))];
+  const di = DEPLOYS.findIndex(d=>d.name===x.wl && d.ns===x.dest);
+  nodes.push(N("dep","Deployment",x.wl,"app",{dep:di>=0?di:undefined, ev:EVENTS.filter(e=>e.obj===`Deployment/${x.wl}`).slice(0,5).map(e=>[e.t,e.type,e.reason,e.msg]).concat(f.ready==="False"?[["14:18:02","Warning","ReconciliationFailed",f.msg]]:[])}));
+  const pods = PODS.filter(p=>p.owner===x.wl && p.ns===x.dest);
+  if (pods.length){ nodes.push(N("rs","ReplicaSet",pods[0].name.split("-").slice(0,-1).join("-"),"dep")); nodes.push(...pods.map(p=>w29PodNode(p,"rs"))); }
+  nodes.push(N("svc","Service",x.wl,"app"), N("cm","ConfigMap",x.wl+"-config","app"));
+  return nodes;
+}
+function w29Tree(o){
+  let nodes = o.tool==="flux" ? w29TreeFlux(o.f) : w29TreeArgo(o.a);
+  if (S.atree!=="ok" && o.tool==="argo" && !o.a.cluster && o.a.n!=="storefront-root"){   /* partial RBAC refusal: pods (and, on payments-gateway, jobs) cannot be listed */
+    const gone = new Set(nodes.filter(n => n.kind==="Pod" || (o.a.n==="payments-gateway" && n.kind==="Job")).map(n=>n.id));
+    const stubs = [...new Set(nodes.filter(n=>gone.has(n.id) && !gone.has(n.parent)).map(n=>n.parent))];
+    nodes = nodes.filter(n=>!gone.has(n.id)).concat(stubs.map(p => ({id:"lim-"+p, kind:nodes.find(n=>n.id===p).kind==="CronJob"?"Job":"Pod", name:"cannot list", parent:p, lim:true, ns:o.a.dest})));
+  }
+  return nodes;
+}
+const w29NodeSync = n => n.root||n.side||n.lim ? "na" : n.decl ? (n.sync || (n.hook ? "hook" : "none")) : "owned";
+const w29NodeHealth = n => n.root||n.side||n.lim ? "na" : n.health || "none";
+const W29_TG = [["kind","Kind",null],["sync","Sync",["Synced","OutOfSync","Unknown"],{owned:"Owned", hook:"Hook", none:"No sync status"}],["health","Health",["Healthy","Progressing","Degraded","Suspended","Missing","Unknown"],{none:"No health"}]];
+function w29Visible(nodes){
+  const byId = Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const inMode = n => n.root || n.side || (S.atmode==="declared" ? n.decl : S.atmode==="workloads" ? (()=>{ let c = n; while (c && !c.root){ if (!W29_WL.includes(c.kind)) return false; c = byId[c.parent]; } return true; })() : true);
+  const pool = nodes.filter(inMode);
+  const items = pool.filter(n=>!n.root&&!n.side&&!n.lim).map(n=>({n, kind:n.kind, sync:w29NodeSync(n), health:w29NodeHealth(n)}));
+  const p = w29Parse(S.atf), pass = new Set(items.filter(i=>w29Pass(i,p)).map(i=>i.n.id));
+  const keep = new Set(["app", ...pool.filter(n=>n.side).map(n=>n.id)]);
+  pass.forEach(id => { let c = byId[id]; while (c && !keep.has(c.id)){ keep.add(c.id); c = byId[c.parent]; } });
+  pool.filter(n=>n.lim && keep.has(n.parent)).forEach(n=>keep.add(n.id));   /* "cannot list" stubs are not counted, only drawn */
+  return {vis:pool.filter(n=>keep.has(n.id)).map(n=>Object.assign({}, n, {dim:!n.root && !n.side && !n.lim && !pass.has(n.id)})), items, p};
+}
+const W29_NW = 210, W29_NH = 64, W29_CW = 246, W29_RH = 74;
+function w29NodeCard(n, o, x, y){
+  const ticks = w29Toks(S.atick), hc = n.lim ? "none" : n.root ? (o.tool==="flux" ? ({Ready:"ok",Failing:"bad",Suspended:"idle",Reconciling:"warn"}[w29Flux(o.f)]||"none") : (o.a.term ? "idle" : HEALTH[o.a.h]||"none")) : n.health ? (HEALTH[n.health]||"none") : "none";
+  const canTick = o.tool==="argo" && n.decl && !n.remote && !n.child && !o.a.term;
+  const chips = n.root ? (o.tool==="flux" ? fluxChip(o.f) : o.a.term ? '<span class="st warn">Terminating</span>' : `${syncChip(o.a.s)}${healthChip(o.a.h)}`)
+    : n.termHide ? `<span class="muted w29nh" title="Hidden while the application is being deleted: the last values may be stale">hidden while deleting</span>${n.found?`<span class="st bad w29found">${n.found}</span>`:""}`
+    : n.lim ? `<span class="muted">forbidden: not read</span>`
+    : n.remote ? `<span class="st idle" title="On another cluster. KubeCortex AI reads one cluster per tab, so what it owns is not expanded.">${n.remote} · not expanded</span>`
+    : `${n.decl&&n.sync?syncChip(n.sync):""}${n.health?healthChip(n.health):n.decl&&!n.child&&o.tool==="argo"?`<span class="muted w29nh">${o.a.nohealth?"not recorded":"no health reported"}</span>`:""}${n.found?`<span class="st bad w29found" title="Found by KubeCortex AI from the object's own status. Not the controller's verdict.">${n.found}</span>`:""}${n.side&&!n.found?`<span class="muted w29nh">${n.msg}</span>`:""}`;
+  return `<div class="w29n e-${hc} ${n.dim?"dim":""} ${n.lim?"lim":""} ${n.root?"root":""}" style="left:${x}px;top:${y}px" role="button" tabindex="0" data-act="w29node" data-k="${n.id}" aria-pressed="${S.gsel?.kind==="argo-app"&&S.gsel.key===n.id}" title="${n.kind} ${n.name}${n.msg?` — ${n.msg}`:""}">
+    <span class="k">${ic(W29_KIC[n.kind]||"cube")}${n.kind}${n.hook?` · ${n.hook} hook`:""}${n.child||n.root?` ${w29Tool(o.tool)}`:""}<span class="sp"></span>${canTick?`<input type="checkbox" aria-label="Pick ${n.kind} ${n.name} for selective sync" data-act="w29tick" data-k="${n.id}" ${ticks.includes(n.id)?"checked":""}>`:""}${n.child?`<button class="w29chev" data-act="w29child" data-k="${n.child}" title="Open application ${n.child}" aria-label="Open application ${n.child}">${ic("caret-right")}</button>`:""}</span>
+    <span class="nm" title="${n.name}">${n.name}</span><span class="ch">${chips}</span></div>`;
+}
+function w29Graph(vis, o){
+  const kids = {}; vis.forEach(n=>{ if (n.parent && !n.side) (kids[n.parent]=kids[n.parent]||[]).push(n); });
+  const left = vis.filter(n=>n.side), off = left.length ? 1 : 0, pos = {}; let row = 0;
+  const walk = (n, d) => { const ch = kids[n.id]||[]; if (!ch.length) pos[n.id] = {d, r:row++}; else { ch.forEach(c=>walk(c, d+1)); const rs = ch.map(c=>pos[c.id].r); pos[n.id] = {d, r:Math.min(...rs)}; } };
+  walk(vis.find(n=>n.root), off);
+  left.forEach((n,i) => pos[n.id] = {d:0, r:pos.app.r + i});
+  const rows = Math.max(row, ...left.map(n=>pos[n.id].r+1)), depth = Math.max(...Object.values(pos).map(p=>p.d));
+  const W = (depth+1)*W29_CW - (W29_CW-W29_NW), H = rows*W29_RH - (W29_RH-W29_NH);
+  const X = p => p.d*W29_CW, Y = p => p.r*W29_RH;
+  const lines = vis.filter(n=>n.parent&&pos[n.parent]&&!n.side).map(n => { const a = pos[n.parent], b = pos[n.id], x1 = X(a)+W29_NW, y1 = Y(a)+W29_NH/2, x2 = X(b), y2 = Y(b)+W29_NH/2, m = (x1+x2)/2; return `<path d="M${x1} ${y1} C${m} ${y1},${m} ${y2},${x2} ${y2}" ${n.dim?'opacity=".4"':""}/>`; })
+    .concat(left.map(n => { const a = pos[n.id], b = pos.app, x1 = X(a)+W29_NW, y1 = Y(a)+W29_NH/2, x2 = X(b), y2 = Y(b)+W29_NH/2, m = (x1+x2)/2; return `<path class="src" d="M${x1} ${y1} C${m} ${y1},${m} ${y2},${x2} ${y2}"/>`; }));
+  const z = S.atzoom==="fit" ? 1 : (+S.atzoom||100)/100;
+  return `<div class="w29tscroll"><div class="w29sizer" style="width:${W*z}px;height:${H*z}px"><div class="w29tree" data-w="${W}" data-h="${H}" style="width:${W}px;height:${H}px;transform:scale(${z})"><svg width="${W}" height="${H}" aria-hidden="true">${lines.join("")}</svg>${vis.map(n=>w29NodeCard(n, o, X(pos[n.id]), Y(pos[n.id]))).join("")}</div></div></div>`;
+}
+function w29NodeHealthText(n, o){
+  if (n.lim) return `<span class="muted">Not read: forbidden</span>`;
+  if (n.root) return o.tool==="flux" ? fluxChip(o.f) : healthChip(o.a.h);
+  if (n.termHide) return `<span class="muted" title="Hidden while the application is being deleted: the last value may be stale">—</span>${n.found?` <span class="st bad w29found">${n.found}</span>`:""}`;
+  const found = n.found ? ` <span class="st bad w29found" title="Found by KubeCortex AI, not the controller's verdict">${n.found}</span>` : "";
+  if (n.health) return healthChip(n.health) + found;
+  if (o.tool==="flux") return `<span class="muted">none reported</span>${found}`;
+  if (n.child) return `<span class="muted">not rolled up</span>`;
+  return `<span class="muted">${n.decl ? (o.a.nohealth ? "not recorded" : "no health reported") : "no controller verdict"}</span>${found}`;
+}
+function w29TreeTable(vis, o, wide){
+  const byId = Object.fromEntries(vis.map(n=>[n.id,n])), depth = n => { let d = 0, c = n; while (c && c.parent && !c.side){ d++; c = byId[c.parent]; } return d; };
+  const ticks = w29Toks(S.atick), canTick = n => o.tool==="argo" && n.decl && !n.remote && !n.child && !o.a.term;
+  return `<table class="t w29tt-t"><thead><tr>${o.tool==="argo"?'<th style="width:28px"></th>':""}<th>Kind</th><th>Name</th><th>Sync</th><th>Health</th></tr></thead><tbody>${vis.filter(n=>!n.root).map(n=>`<tr data-act="w29node" data-k="${n.id}" class="${n.dim?"w29dim":""}" aria-selected="${S.gsel?.kind==="argo-app"&&S.gsel.key===n.id}">${o.tool==="argo"?`<td>${canTick(n)?`<input type="checkbox" aria-label="Pick ${n.name}" data-act="w29tick" data-k="${n.id}" ${ticks.includes(n.id)?"checked":""}>`:""}</td>`:""}
+    <td class="w29ind" style="--d:${n.side?0:Math.max(0,depth(n)-1)}">${n.side?`${ic("arrow-left")} `:""}${n.kind}${n.hook?` <span class="badge">${n.hook} hook</span>`:""}</td><td class="nm ell" style="max-width:260px" title="${n.ns?`${n.remote?n.remote+" / ":""}${n.ns} / `:""}${n.name}">${n.name}${n.remote?`<div class="sub">${n.remote} / ${n.ns}</div>`:""}</td>
+    <td>${n.decl&&n.sync?syncChip(n.sync):n.decl&&n.hook?'<span class="muted">hook</span>':n.side?'<span class="muted">source</span>':'<span class="muted">owned</span>'}</td><td>${w29NodeHealthText(n, o)}</td></tr>`).join("")}</tbody></table>`;
+}
+function w29TreeTab(o, wide){
+  const all = w29Tree(o), {vis, items, p} = w29Visible(all), table = !wide || S.atview==="table";
+  const ticks = w29Toks(S.atick).filter(id=>all.some(n=>n.id===id&&n.decl));
+  const lim = S.atree!=="ok" && o.tool==="argo" && all.some(n=>n.lim) ? `<div class="w29line warn in">${ic("lock-simple")}<span><b>Limited view.</b> You cannot <code>list pods</code>${o.a.n==="payments-gateway"?" or <code>list jobs</code>":""} in ${o.a.dest}; dashed stubs mark what could not be read, not what is absent.</span></div>` : "";
+  const remote = o.tool==="argo" && o.a.cluster ? `<div class="w29line in">${ic("globe")}<span>Resources on <b>${o.a.cluster}</b>, not expanded. Open a tab on ${o.a.cluster} to see what they own.</span></div>` : "";
+  const prov = w29Info(o.tool==="flux" ? "Flux records which objects it applied, not their health. Red chips are problems KubeCortex AI read from the objects themselves." : `Health on a declared resource is the Argo CD controller's verdict${o.a.nohealth?" (this controller does not record it)":""}. Owned objects get none. Red chips are problems KubeCortex AI read from the objects themselves.`);
+  const bar = `<div class="w29tbar">${wide?`<div class="seg" aria-label="Show as"><button data-act="w29tview" data-k="graph" aria-pressed="${!table}">${ic("tree-structure")}Graph</button><button data-act="w29tview" data-k="table" aria-pressed="${table}">${ic("list")}Table</button></div>`:""}
+    <div class="seg" aria-label="Which resources"><button data-act="w29tmode" data-k="declared" aria-pressed="${S.atmode==="declared"}" title="Only what Git declares">Declared</button><button data-act="w29tmode" data-k="workloads" aria-pressed="${S.atmode==="workloads"}" title="Workloads and what they own">Workloads</button><button data-act="w29tmode" data-k="all" aria-pressed="${S.atmode==="all"}">Everything</button></div>
+    ${prov}<span class="sp" style="flex:1"></span>
+    ${o.tool==="argo"&&!o.a.term?`<button class="btn" data-confirm="argo-sync-sel" data-name="${o.a.n}" data-ns="argocd" data-kind="Application" ${ticks.length?"":"disabled"} title="${ticks.length?"":"Tick declared resources in the tree to sync only those"}">${ic("arrows-clockwise")}Sync ${ticks.length||""} ${ticks.length===1?"resource":"resources"}</button>`:""}
+    ${!table?`<div class="seg w29zoom"><button data-act="w29zoom" data-k="-" title="Zoom out" aria-label="Zoom out">${ic("minus")}</button><button data-act="w29zoom" data-k="100" title="Actual size">${S.atzoom==="fit"?"Fit":S.atzoom+"%"}</button><button data-act="w29zoom" data-k="+" title="Zoom in" aria-label="Zoom in">${ic("plus")}</button><button data-act="w29zoom" data-k="fit" title="Fit to width" aria-label="Fit to width" aria-pressed="${S.atzoom==="fit"}">${ic("arrows-out-line-horizontal")}</button></div>`:""}</div>`;
+  return `${bar}${lim}${remote}<div class="w29tt">${wide?w29Facets(W29_TG, items, p, "w29tf", S.atf, "w29tfclear"):""}<div class="w29tmain">${table?w29TreeTable(vis, o, wide):w29Graph(vis, o)}</div></div>`;
+}
+
+/* Issues: one compact line each under the header (at most two, then "+N more"); the detail opens in the side pane.
+   Each issue: what happened in one or two sentences, what to do, and the controller's own text, collapsed. */
+const w29Info = t => `<span class="w29i" title="${t}" aria-label="${t}" tabindex="0">${ic("info")}</span>`;
+function w29Issues(o){
+  if (o.tool==="flux"){ const f = o.f, src = W29_SRC.find(s=>`${s.k}/${s.n}`===f.src), out = [];
+    if (f.ready==="False") out.push({id:"fluxfail", sev:"bad", word:"Failed", title:"Admission webhook refused the image", res:"dep", resl:"Deployment payments-gateway",
+      what:`The dry run of ${f.rev} was denied by images.policy.example.com, so nothing from it was applied. The cluster keeps ${f.ok}.`, todo:"Move the image to registry.example.com/approved/ or change it in Git, then reconcile.", raw:`Ready=False, reason ReconciliationFailed\n${f.msg}`});
+    if (src && src.ready==="False") out.push({id:"src", sev:"warn", word:"Stale", title:"Source can't fetch; new commits aren't landing", res:"src", resl:`${src.k} ${src.n}`,
+      what:`${src.k} ${src.n} has not fetched for ${src.fetched.replace(" ago","")}: the credentials were refused. ${f.k} ${f.n} still reads Ready on ${src.rev}.`, todo:`Fix the Secret ${src.k} ${src.n} authenticates with, then reconcile the source.`, raw:`Ready=False, reason ${src.reason}\n${src.msg}`});
+    return out; }
+  const a = o.a, op = w29Op(a), out = [];
+  if (w29Set(a)) return out;
+  if (a.term) out.push({id:"term", sev:"warn", word:"Deleting", title:`Deletion waiting on ${a.term.wait.replace(/ \S+\//," ")}`, header:true, res:"pvc", resl:"PersistentVolumeClaim promo-banner-cache",
+    what:`${a.term.by} asked to delete it ${a.term.age}m ago. The ${a.term.ctl} holds the finalizer <code>${a.term.fin}</code> and deletes the resources first; the claim keeps <code>${a.term.waitFin}</code> while ${a.term.user} mounts it.`,
+    todo:"Find out why that pod still runs, or remove it. Removing a finalizer by hand can leave the volume behind.",
+    facts:[["Controller pod", `<span class="mono">${a.term.pod}</span> <span class="st ok">${a.term.podSt}</span> <span class="muted">read ${a.term.podRead}</span>`]],
+    raw:`metadata.deletionTimestamp: 2026-12-06T13:37:12Z\nmetadata.finalizers: [${a.term.fin}]\n${a.term.wait}: metadata.finalizers [${a.term.waitFin}], used by ${a.term.user}`});
+  if (op?.ph==="Failed" && a.n==="payments-gateway" && S.aop==="data") out.push({id:"webhook", sev:"bad", word:"Failed", title:"Admission webhook refused the image", res:"dep", resl:"Deployment payments-gateway", op,
+    what:"images.policy.example.com denied payments-gateway:6.4.2, the image in Git, because it is not under registry.example.com/approved/. The sync gave up after 3 retries and applied nothing.",
+    todo:"Push the image to the approved registry or change it in Git, then sync again.", raw:op.full});
+  else if (op?.ph==="Failed" && a.n==="invoice-renderer" && S.aop!=="ok" && S.aop!=="running") out.push({id:"hook", sev:"bad", word:"Failed", title:"PostSync migration hook failed", res:"hook", resl:"Job invoice-renderer-migrate", op,
+    what:"Every resource was applied, so sync reads Synced. The hook then failed 3 times (column tax_region already exists), so the operation failed and health is Degraded.",
+    todo:"Fix migration 0042_add_tax_region in Git, then sync.", raw:op.full});
+  else if (op?.ph==="Failed") out.push({id:"opfail", sev:"bad", word:"Failed", title:"The last sync failed", op, what:op.msg, todo:"Fix the cause in the controller's message, then sync again.", raw:op.full});
+  if (a.n==="payments-gateway") out.push({id:"job", sev:"bad", word:"Failed", title:"Settlement job hit its retry limit", res:"cj", resl:"CronJob payments-settlement",
+    what:"Job payments-settlement-29421900 has 2 failed pods and reached its retry limit, so the CronJob reads Degraded. The CronJob itself matches Git.",
+    todo:"Read the logs of the failed pods, fix the cause, then let the next schedule run or start a job by hand.", raw:"Job payments/payments-settlement-29421900: BackoffLimitExceeded: Job has reached the specified backoff limit"});
+  if (a.n==="cart-worker") out.push({id:"loop", sev:"warn", word:"Drift loop", title:"Something rewrites the pods after every sync", res:"dep", resl:"Deployment cart-worker", found:true,
+    what:"Three syncs at 7f3a0c8 succeeded in 33 minutes, yet it is OutOfSync again. Only the annotation sidecar.example.com/injected-at differs, so a webhook or another controller writes it after each apply.",
+    todo:"Stop the writer, or add the field to ignoreDifferences.", raw:"Deployment checkout/cart-worker: live spec.template.metadata.annotations[sidecar.example.com/injected-at] = 2026-12-06T14:19:05Z; desired: (absent)"});
+  if (a.drift.length && !w29Auto(a) && !a.cond) out.push({id:"drift", sev:"warn", word:"Drift", title:`${a.drift.length} ${a.drift.length===1?"object differs":"objects differ"} from Git`, tab:"changes", resl:"Changes",
+    what:"Auto-sync is off, so nothing puts Git's values back. A sync would overwrite the live edits.", todo:"Review the changes before you sync, and commit any live edit you want to keep.", raw:a.drift.join("\n")});
+  if (a.cond) out.push({id:"cond", sev:"warn", word:"Unknown", title:"Git and the cluster could not be compared", what:a.cond, todo:"Check the repository server, then refresh.", btn:"argo-refresh", raw:a.cond});
+  if (a.h==="Missing") out.push({id:"missing", sev:"warn", word:"Missing", title:"Resources in Git are not in the cluster", tab:"changes", resl:"Changes", what:"No sync has run and auto-sync is off. A sync would create 6 resources.", todo:"Review the changes, then sync.", raw:a.drift.join("\n")});
+  return out;
+}
+const w29IssueKey = id => "iss-"+id;
+function w29IssueLine(x){
+  return `<div class="w29il ${x.sev}" role="button" tabindex="0" data-act="w29iss" data-k="${x.id}" aria-pressed="${S.gsel?.kind==="argo-app"&&S.gsel.key===w29IssueKey(x.id)}">${ic(x.sev==="bad"?"warning-circle":"warning")}<b>${x.word}</b><span class="t">${x.title}</span>${x.found?`<span class="badge w29fb" title="Our reading of the status and events, not something the controller reported">Found by KubeCortex AI</span>`:""}${x.resl?`<a data-act="w29jump" data-k="${x.res||""}" data-tab="${x.tab||""}">${x.resl}</a>`:""}<span class="sp"></span>${ic("caret-right")}</div>`;
+}
+function w29IssuesBand(o){
+  const iss = w29Issues(o).filter(x=>!x.header); if (!iss.length) return "";
+  const all = S.aiss==="all", shown = all ? iss : iss.slice(0,2);
+  return `<div class="w29iss">${shown.map(w29IssueLine).join("")}${iss.length>2?`<button class="w29more" data-act="w29more">${all?"Show fewer":`+${iss.length-2} more ${iss.length-2===1?"issue":"issues"}`}</button>`:""}</div>`;
+}
+function w29IssuePane(o, x, mode){
+  const raw = `<details class="w29raw" ${S.araw==="1"?"open":""}><summary>${ic("caret-right")}Controller message</summary><pre class="w29pre">${x.raw}</pre></details>`;
+  const btn = x.btnHtml ? x.btnHtml : x.btn ? `<button class="btn" data-confirm="${x.btn}" data-name="${o.a.n}" data-ns="argocd" data-kind="Application">${ic("arrow-clockwise")}Refresh</button>`
+    : x.tab ? `<button class="btn" data-act="w29jump" data-k="" data-tab="${x.tab}">Review changes</button>`
+    : x.res ? `<button class="btn" data-act="w29jump" data-k="${x.res}">Open ${x.resl}</button>` : "";
+  return `${paneBar(mode, "Issue")}${paneHead(x.sev==="bad"?"warning-circle":"warning", `${x.word} · ${x.obj || (o.tool==="flux"?`${o.f.k} ${o.f.n}`:`Application ${o.a.n}`)}`, x.ns || (o.tool==="flux"?(o.f.ns||"flux-system"):"argocd"), x.title, x.found?`<span class="badge w29fb">Found by KubeCortex AI</span>`:"", "")}
+    <div class="dsec w29ip"><p>${x.what}</p>${x.facts?`<dl class="facts">${x.facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`:""}<p>${x.todo}</p>${btn?`<div style="margin-top:8px">${btn}</div>`:""}
+    ${x.op?`<div class="muted w29opf">Phase ${x.op.ph} · ${x.op.started}–${x.op.finished} · revision <span class="mono">${x.op.rev}</span> · ${x.op.by}${x.op.retries?` · ${x.op.retries} retries`:""}</div>`:""}</div>
+    <div class="dsec">${raw}</div>`;
+}
+
+/* ---- Changes and Activity ---- */
+function w29ChangesTab(o, wide){
+  const nodes = w29Tree(o).filter(n=>n.decl), drift = o.tool==="argo" ? o.a.drift : [];
+  const sum = o.tool==="flux" ? `<div class="w29line">${ic("info")}<span>Flux reapplies each interval and does not list field differences.</span></div>`
+    : drift.length ? `<div class="w29line">${ic("git-diff")}<span><b>${drift.length} ${drift.length===1?"object differs":"objects differ"} from Git</b> · ${drift.map(d=>d.split(":")[0]).join(", ")}</span></div>` : `<div class="w29line">${ic("check")}<span>Git and the cluster match.</span></div>`;
+  return `<div class="w29sum">${sum}</div><table class="t w29chg"><thead><tr><th>Resource</th><th>Sync</th><th>Health</th><th>Differences from Git</th>${wide?`<th>Recent events ${w29Info("The last 5 events for the resource and what it owns. The API server keeps events for about an hour.")}</th>`:""}<th></th></tr></thead><tbody>
+    ${nodes.map(n => `<tr id="w29c-${n.id}" class="${S.achg===n.id?"w29hl":""}" style="cursor:default"><td><div class="nm">${n.name}</div><div class="sub">${n.kind}${n.hook?` · ${n.hook} hook`:""}${n.remote?` · ${n.remote}`:""}</div></td>
+      <td>${n.sync?syncChip(n.sync):o.tool==="flux"?'<span class="muted">applied</span>':'<span class="muted">none</span>'}</td><td>${w29NodeHealthText(n, o)}</td>
+      <td style="white-space:normal;min-width:180px">${(n.drift||[]).length?n.drift.map(d=>`<div class="w29diff">${d}</div>`).join(""):`<span class="muted">${n.sync==="OutOfSync"?"differs; fields not listed":"none"}</span>`}${!wide&&(n.ev||[]).length?`<div class="sub" style="margin-top:4px">${n.ev.length} recent ${n.ev.length===1?"event":"events"}</div>`:""}</td>
+      ${wide?`<td style="white-space:normal;min-width:240px">${(n.ev||[]).slice(0,5).map(e=>`<div class="w29ev ${e[1]==="Warning"?"w":""}"><span class="mono">${e[0]}</span> <b>${e[2]}</b> ${e[3]}</div>`).join("")||'<span class="muted">none in the last hour</span>'}</td>`:""}
+      <td class="num"><button class="btn" data-act="w29node" data-k="${n.id}">Open</button></td></tr>`).join("")}</tbody></table>`;
+}
+function w29ActivityTab(o, wide){
+  if (o.tool==="flux"){ const f = o.f;
+    const R = {True:[["ok","Succeeded"],"Applied"], False:[["bad","Failed"],"Apply attempt"], Unknown:[["info","In progress"],"Apply attempt"]}[f.ready] || [["idle",`Unsupported: ${f.ready}`],"Status changed"];
+    const rows = [[f.last, f.susp?["idle","Suspended"]:R[0], f.susp?"Status changed (suspended)":R[1], f.rev, "Flux (interval)"], ...(f.ready==="False"?[[f.ok.split(", ")[1], ["ok","Succeeded"], "Applied", f.ok.split(", ")[0], "Flux (interval)"]]:[])];
+    return `<table class="t"><thead><tr><th>When</th><th>Outcome</th><th>What ${w29Info("Flux keeps only the last applied and last attempted revision.")}</th><th>Revision</th><th>By</th></tr></thead><tbody>${rows.map(r=>`<tr style="cursor:default"><td class="muted">${r[0]}</td><td><span class="st ${r[1][0]}">${r[1][1]}</span></td><td>${r[2]}</td><td class="mono">${r[3]}</td><td>${r[4]}</td></tr>`).join("")}</tbody></table> `; }
+  const a = o.a, op = w29Op(a), hist = w29Hist(a), auto = w29Auto(a);
+  const rbDis = auto ? "Argo CD does not roll back while auto-sync is on. Suspend auto-sync first." : a.term ? "Not while the application is being deleted" : "";
+  const rows = [];
+  if (op?.ph==="Running") rows.push({pin:true, when:`started ${w29Age(op.age)}`, age:op.age, chip:["info","In progress"], what:"Sync attempt", rev:op.rev, by:op.by});
+  if (op?.ph==="Failed") rows.push({when:w29Age(op.age), age:op.age, chip:["bad","Failed"], what:`Sync attempt${op.retries?`, retried ${op.retries} times`:""}`, rev:op.rev, by:op.by, src:"operation state"});
+  hist.forEach((h,i) => rows.push({when:h[2], age:{"never":1e9}[h[2]] ?? (parseInt(h[2])*(h[2].includes("d")?1440:h[2].includes("h")?60:1)), chip:["ok","Succeeded"], what:"Deployed", rev:h[1].replace("main @ ","").replace(/^\S+ @ /,""), by:h[4], id:h[0], cur:i===0}));
+  (a.acts||[]).forEach(x => rows.push({when:w29Age(x.age), age:x.age, chip:x.tag, what:x.what, rev:"", by:x.by}));
+  if (a.chg) rows.push({when:w29Age(a.chg.age), age:a.chg.age, chip:["idle","Status changed"], what:a.chg.what, rev:"", by:"Argo CD controller"});
+  if (a.term) rows.push({pin:true, when:`${a.term.age}m ago`, age:a.term.age, chip:["warn","Pending deletion"], what:"Deletion requested", rev:"", by:a.term.by});
+  rows.sort((x,y)=>(y.pin?1:0)-(x.pin?1:0) || x.age-y.age);
+  return `<table class="t w29acts"><thead><tr><th>When</th><th>Outcome</th><th>What ${w29Info("Deployed rows are Argo CD's sync history: the last 10 successful syncs. Failed and running attempts come from the operation state, status changes from events (kept about an hour).")}</th><th>Revision</th>${wide?"<th>Started by</th>":""}<th></th></tr></thead><tbody>
+    ${rows.map(r=>`<tr style="cursor:default" class="${r.pin?"w29pin":""}"><td class="muted">${r.pin?`${ic("push-pin")} `:""}${r.when}</td><td><span class="st ${r.chip[0]}">${r.chip[1]}</span></td><td style="white-space:normal">${r.what}${r.id?` <span class="muted">#${r.id}</span>`:""}</td><td class="mono">${r.rev||'<span class="muted">—</span>'}</td>${wide?`<td>${r.by}</td>`:""}
+      <td class="num">${r.pin&&r.chip[1]==="In progress"?`<button class="btn" data-confirm="argo-terminate" data-name="${a.n}" data-ns="argocd" data-kind="Application">${ic("stop")}Terminate</button>`
+        : r.id?`<button class="btn" data-confirm="argo-rollback" data-name="${a.n}" data-ns="argocd" data-kind="Application" data-rev="${r.id}" ${r.cur||rbDis?"disabled":""} title="${r.cur?"This revision is deployed now":rbDis||`Roll back to #${r.id}`}">${ic("arrow-counter-clockwise")}Rollback</button>`:""}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">No operation has run yet.</td></tr>`}</tbody></table>`;
+}
+
+/* ---- the application page ---- */
+function w29Acts(o, compact){
+  if (o.tool==="flux") return `<button class="btn ${compact?"":"primary"}" data-confirm="flux-reconcile" data-name="${o.f.n}" data-ns="${o.f.ns}" data-kind="${o.f.k}" ${o.f.susp?'disabled title="Suspended: Flux ignores a reconcile request until it is resumed"':""}>${ic("arrows-clockwise")}Reconcile</button>`;
+  const a = o.a; if (w29Set(a)) return "";
+  const term = a.term, op = w29Op(a), running = op?.ph==="Running", auto = w29Auto(a);
+  const B = (key, icon, label, dis, tip, cls="") => `<button class="btn ${cls} ${compact?"w29ib":""}" data-confirm="${key}" data-name="${a.n}" data-ns="argocd" data-kind="Application" ${dis?"disabled":""} title="${tip||label}" aria-label="${label}">${ic(icon)}${compact?"":label}</button>`;
+  const termTip = "Not while the application is being deleted";
+  return B("argo-refresh","arrow-clockwise","Refresh",false,"Ask the controller to compare Git with the cluster again")
+    + B("argo-hard-refresh","broom","Hard refresh",false,"Also drop the cached manifests and render them from Git again")
+    + B("argo-terminate","stop","Terminate",!running,running?"Stop the running sync operation":"No operation is running")
+    + B("argo-autosync",auto?"pause":"play",auto?"Suspend auto-sync":"Enable auto-sync",!!term,term?termTip:"")
+    + (compact ? B("argo-sync","arrows-clockwise","Sync",!!term,term?termTip:"Sync…").replace("w29ib","w29ib primary") : B("argo-sync","arrows-clockwise","Sync…",!!term,term?termTip:"Choose options, then sync","primary"));
+}
+function w29Chips(o){
+  if (o.tool==="flux") return `<span title="The Ready condition, written by the Flux controller">${fluxChip(o.f)}</span><span class="muted">${w29Tool("flux")} ${o.f.k}</span>`;
+  const a = o.a; if (w29Set(a)) return `<span class="muted" title="An ApplicationSet has no sync or health of its own">${w29Tool("argo")} ApplicationSet · generates ${a.gen.length} applications</span>`;
+  if (a.term) return `<span class="st warn">Deleting</span><a class="w29termln" data-act="w29iss" data-k="term" title="Sync and health are hidden while it is deleted. Click for the finalizer and controller">${a.term.age}m · waiting on ${a.term.wait.replace(/ \S+\//," ")}</a>`;
+  return `<span class="w29chips2" title="From the Application's status, written by the Argo CD controller">${healthChip(a.h)}${syncChip(a.s)}</span><span class="muted">${w29Tool("argo")} Application${a.owner?` from ${a.owner}`:""}</span>`;
+}
+function w29LastOp(a){ const op = w29Op(a);
+  if (!op) return "never";
+  return {Succeeded:`succeeded ${w29Age(op.age)}`, Failed:`<span class="w29bad">failed ${w29Age(op.age)}</span>`, Running:`<span class="w29warn">running since ${op.started}</span>`}[op.ph] || `unsupported phase ${op.ph}`; }
+function w29Facts(o, wide){
+  let f;
+  if (o.tool==="flux"){ const x = o.f, src = W29_SRC.find(s=>`${s.k}/${s.n}`===x.src);
+    f = [["Source", `<span class="mono" title="${src?src.url:""}">${x.src}</span>`],["Path", `<span class="mono">${x.path}</span>`],["Applies to", `${S.ctx} / ${(W29_FX[x.n]||{}).dest||x.ns}`],["Interval", x.k==="HelmRelease"?"10m":"5m"]]; }
+  else { const a = o.a;
+    if (w29Set(a)) f = [["Project",a.proj],["Generator",a.generator],["Template",`<span class="mono">${w29Repo(a).replace("https://","")}</span> · <span class="mono">${a.path}</span>`]];
+    else f = [["Project",a.proj],["Source",`<span class="mono" title="${w29Repo(a)}">${w29Repo(a).replace("https://","").replace(".git","")}</span> · ${a.br||"main"} · <span class="mono">${a.path||"deploy/"+S.ctx}</span>`],["Destination",`${a.cluster||S.ctx} / ${a.dest}`],["Policy",{selfheal:"auto, self-heal", auto:"auto", manual:"manual"}[W29_POL[a.pol]]||a.pol],["Revision",`<span class="mono">${a.git.replace("main @ ","")}</span>${a.live!==a.git?` <span class="muted">live</span> <span class="mono">${a.live.replace("main @ ","")}</span>`:""}`],["Last sync", w29LastOp(a)]]; }
+  return wide ? `<div class="dsec w29facts">${f.map(([k,v])=>`<span><span class="muted">${k}</span> ${v}</span>`).join("")}</div>`
+    : `<div class="dsec"><dl class="facts">${f.map(([k,v])=>`<dt>${k}</dt><dd style="overflow-wrap:anywhere;white-space:normal">${v}</dd>`).join("")}</dl></div>`;
+}
+function w29Chain(f){ const src = W29_SRC.find(s=>`${s.k}/${s.n}`===f.src), x = W29_FX[f.n]||{};
+  const step = (cls, a, b) => `<span class="w29step ${cls}"><span class="muted">${a}</span> ${b}</span>`;
+  return `<div class="dsec w29chain">${step(src?.ready==="False"?"bad":"", "Fetched", src?`<span class="mono">${src.rev}</span> · ${src.fetched}${src.ready==="False"?' <span class="w29bad">fetch failing</span>':""}`:'<span class="muted">not reported</span>')}${ic("arrow-right")}
+    ${step(f.ready==="False"?"bad":"", "Applied", f.ready==="False"?`<span class="mono">${f.ok.split(", ")[0]}</span> · ${f.ok.split(", ")[1]} <span class="w29bad">${f.rev.split(":").pop()} failed</span>`:`<span class="mono">${f.rev}</span> · ${f.last}`)}${ic("arrow-right")}
+    ${step("", "Manages", `${x.n||"?"} objects`)}</div>`;
+}
+function w29SetBody(a, wide){
+  return `${w29Facts({tool:"argo",a}, wide)}
+    <div class="dsec"><h3>Conditions</h3><table class="t"><tbody>${a.conds.map(c=>`<tr style="cursor:default"><td>${c[0]}</td><td>${(c[0]==="ErrorOccurred" ? {False:"ok", True:"bad"} : {True:"ok", False:"warn"})[c[1]] ? `<span class="st ${(c[0]==="ErrorOccurred" ? {False:"ok", True:"bad"} : {True:"ok", False:"warn"})[c[1]]}">${c[1]}</span>` : `<span class="st idle">Unsupported: ${c[1]}</span>`}</td><td style="white-space:normal">${c[2]}</td></tr>`).join("")}</tbody></table></div>
+    <div class="dsec"><h3>Generated applications</h3><table class="t"><thead><tr><th>Application</th><th>Sync</th><th>Health</th></tr></thead><tbody>${a.gen.map(n=>ARGO.find(x=>x.n===n)).filter(Boolean).map(x=>`<tr data-act="w29goapp" data-k="${x.n}"><td class="nm">${x.n}</td><td>${syncChip(x.s)}</td><td>${healthChip(x.h)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function w29Body(o, wide){
+  if (o.tool==="argo" && w29Set(o.a)) return w29SetBody(o.a, wide);
+  const tabs = [["tree", wide?"Tree":"Resources"],["changes","Changes"],["activity","Activity"]];
+  const tab = S.asub==="changes"||S.asub==="activity" ? S.asub : S.asub==="history" ? "activity" : "tree";
+  return `${o.tool==="flux"?w29Chain(o.f):""}${w29Facts(o, wide)}${w29IssuesBand(o)}
+    <div class="subtabs" role="tablist">${tabs.map(([id,l])=>`<button role="tab" data-act="argotab" data-k="${id}" aria-selected="${tab===id}">${l}</button>`).join("")}</div>
+    ${tab==="changes"?w29ChangesTab(o, wide):tab==="activity"?w29ActivityTab(o, wide):w29TreeTab(o, wide)}`;
+}
+argoBody = function(a, wide){ return w29Body({tool:"argo", a, key:a.n}, wide); };
+PANE_DETAIL["argo-apps"] = (key, mode) => {
+  const o = w29ByKey(key) || w29Cur(), wide = mode==="expanded", nm = o.tool==="flux" ? o.f.n : o.a.n;
+  const kname = o.tool==="flux" ? o.f.k : o.a.kind, ns = o.tool==="flux" ? o.f.ns : "argocd";
+  return `${paneBar(mode, kname)}${paneHead(W29_KIC[kname]||"git-branch", kname, ns, nm, w29Chips(o), w29Acts(o, !wide))}${w29Body(o, wide)}`;
+};
+SCREENS["argo-app"] = () => {
+  const o = w29Cur(), nm = o.tool==="flux" ? o.f.n : o.a.n, par = o.tool==="argo" ? (o.a.parent || o.a.owner) : "";
+  const crumbs = `<a data-go="delivery">Delivery</a> / ${par?`<a data-act="w29child" data-k="${par}">${par}</a>`:`<a data-go="argo-apps">GitOps applications</a>`}`;
+  const what = o.tool==="flux" ? `${o.f.k} ${nm} in ${o.f.ns}` : `${o.a.kind} ${nm} in argocd`;
+  return header(nm, crumbs, what, `<span class="w29hacts">${w29Acts(o, false)}</span>`)
+    + wrap(`<div class="panel" style="padding:0"><div class="dsec" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${w29Chips(o)}</div>${w29Body(o, true)}</div>`);
+};
+/* a tree node opens the side pane on the application page; a Deployment uses the Deployments pane, a child Application its own */
+PANE_DETAIL["argo-app"] = (key, mode) => {
+  const o = w29Cur();
+  if (String(key).startsWith("iss-")){ const x = w29Issues(o).find(i=>w29IssueKey(i.id)===key); return x ? w29IssuePane(o, x, mode) : `${paneBar(mode,"Issue")}<div class="dsec muted">This issue is gone: the controller no longer reports it.</div>`; }
+  const n = w29Tree(o).find(x=>x.id===key);
+  if (!n) return `${paneBar(mode,"Resource")}<div class="dsec muted">This resource is not in the tree any more.</div>`;
+  if (n.dep!==undefined && DEPLOYS[n.dep]) return kindDetail("deployments", n.dep, mode);
+  if (n.child) return PANE_DETAIL["argo-apps"](n.child, mode);
+  const byId = Object.fromEntries(w29Tree(o).map(x=>[x.id,x])), chain = []; let c = n; while (c){ chain.unshift(`${c.kind} ${c.name}`); c = byId[c.parent]; if (c&&c.side) break; }
+  const syncTxt = n.side ? "Not applicable: a source" : n.lim ? "Not read" : n.decl ? (n.sync ? `${syncChip(n.sync)} <span class="muted">from the Application's status</span>` : n.hook ? `<span class="muted">A ${n.hook} hook has no sync status; it runs with each sync</span>` : '<span class="muted">none reported</span>') : `<span class="muted">Not tracked. Argo CD tracks sync only for what Git declares; this object is created by its owner.</span>`;
+  const hTxt = n.lim ? '<span class="muted">Not read: your credentials cannot list this kind here</span>'
+    : n.health ? `${healthChip(n.health)} <span class="muted">the ${o.tool==="flux"?"Flux":"Argo CD"} controller's verdict</span>`
+    : o.tool==="argo" && n.decl && o.a.nohealth ? '<span class="muted">Not recorded. Argo CD 3 does not store resource health in the Application by default, and KubeCortex AI does not fill it in.</span>'
+    : n.decl && o.tool==="argo" ? '<span class="muted">None reported. Argo CD has no health check for this kind.</span>'
+    : `<span class="muted">No controller verdict. ${o.tool==="flux"?"Flux does not record health for inventory objects.":"Argo CD records health only for declared resources."}</span>`;
+  const found = n.found ? `<dt>Found by KubeCortex AI</dt><dd><span class="st bad w29found">${n.found}</span> <span class="muted">read from the object's own status, not the controller's verdict</span></dd>` : "";
+  const open = n.pod && PODS.some(p=>p.name===n.pod) ? `<button class="btn" data-open="${n.pod}">${ic("cube")}Open pod</button>` : "";
+  return `${paneBar(mode, n.kind)}${paneHead(W29_KIC[n.kind]||"cube", n.kind, n.remote?`${n.ns} on ${n.remote}`:n.ns, n.name, n.found?`<span class="st bad w29found">${n.found}</span>`:"", open)}
+    <div class="dsec"><dl class="facts"><dt>Sync</dt><dd style="white-space:normal">${syncTxt}</dd><dt>Health</dt><dd style="white-space:normal">${hTxt}</dd>${found}<dt>In Git</dt><dd>${n.decl?"Yes, declared by the application":n.side?"A source of the application":"No, owned by "+(byId[n.parent]?`${byId[n.parent].kind} ${byId[n.parent].name}`:"its parent")}</dd><dt>Path</dt><dd style="white-space:normal">${chain.join(" → ")}</dd>${n.msg?`<dt>Status</dt><dd style="white-space:normal">${n.msg}</dd>`:""}</dl></div>
+    ${(n.drift||[]).length?`<div class="dsec"><h3>Differences from Git</h3>${n.drift.map(d=>`<div class="w29diff">${d}</div>`).join("")}</div>`:""}
+    ${(n.ev||[]).length?`<div class="dsec"><h3>Recent events</h3>${n.ev.slice(0,5).map(e=>`<div class="w29ev ${e[1]==="Warning"?"w":""}"><span class="mono">${e[0]}</span> <b>${e[2]}</b> ${e[3]}</div>`).join("")}</div>`:""}`;
+};
+
+/* ---- confirmations: four places per key (DELIV_KEYS, delivConfirm, delivEl, DELIV_NOTE). The dialog names the
+   object that was clicked, not whatever S.app happened to be. ---- */
+const W29_KEYS = ["argo-refresh","argo-hard-refresh","argo-autosync","argo-terminate","argo-rollback","argo-sync-sel"];
+DELIV_KEYS.push(...W29_KEYS);
+Object.assign(DELIV_NOTE, {"argo-refresh":"Refresh requested. The controller compares Git with the cluster again; the page updates when it reports",
+  "argo-hard-refresh":"Hard refresh requested. The repo server renders the manifests again; the page updates when the controller reports",
+  "argo-autosync":"Sync policy change sent. The page shows the new policy when the Application is read again",
+  "argo-terminate":"Terminate requested. The controller stops the operation; objects already applied stay",
+  "argo-rollback":"Rollback requested. Argo CD decides what it applies; the page updates when it reports",
+  "argo-sync-sel":"Sync requested for the picked resources. The controller decides what it applies; the page updates when it reports"});
+const _openConfirmW29 = openConfirm;
+openConfirm = function(key, el){
+  const d = el?.dataset || {};
+  S._cfApp = key.startsWith("argo-") && key!=="argo-sync-bulk" && d.name && ARGO.some(a=>a.n===d.name) ? d.name : "";
+  S._cfFlux = key==="flux-reconcile" && d.name && FLUX.some(f=>f.n===d.name) ? d.name : "";
+  S._cfRev = d.rev || "";
+  return _openConfirmW29(key, el);
+};
+const w29Ctrl = `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next depends on the Argo CD controller</div>KubeCortex AI only writes the request and stops. The controller decides what it does and when. The screen shows the result once the controller reports it, and keeps the old values until then.</div></div>`;
+const w29Dry = (a, field) => `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (${field}, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`;
+const W29_SOPTS = [["prune","Prune","Delete live objects that are no longer in Git. Off: they stay and show as needing prune."],["dry","Dry run","Argo CD works out the sync and reports it, and applies nothing."],["apply","Apply only","Apply each object and skip the PreSync, Sync and PostSync hooks."],["force","Force","Delete and recreate objects that cannot be patched. Pods restart; this can cause downtime."],["replace","Replace","Replace each object instead of applying it: live fields that are not in Git are dropped."],["ssa","Server-side apply","Apply on the API server with field ownership; fields another manager owns are left alone."]];
+function w29Confirm(key){
+  const a = ARGO.find(x=>x.n===S.app) || ARGO[1];
+  if (key==="argo-refresh") return {verb:"Refresh application", kind:"Application", write:true, block:false,
+    effect:`Sets the annotation <code>argocd.argoproj.io/refresh: normal</code> on Application ${a.n}. That only asks the Argo CD controller to read Git again and compare it with the cluster. It does not sync and changes nothing in the cluster; the controller removes the annotation when it is done.`,
+    dry:w29Dry(a,"metadata.annotations"), extra:w29Ctrl};
+  if (key==="argo-hard-refresh") return {verb:"Hard refresh application", kind:"Application", write:true, block:false,
+    effect:`Sets <code>argocd.argoproj.io/refresh: hard</code> on Application ${a.n}. Like Refresh it asks the controller to compare again, and it also has the repo server drop its cached manifests for this application and render them from Git again. It does not sync or change anything in the cluster.`,
+    dry:w29Dry(a,"metadata.annotations"), extra:`<div class="notice warn" style="margin:8px 0"><div><div class="tt">Slower, and it loads the repo server</div>Rendering from scratch can take minutes for a large Helm chart or Kustomize tree. Use it when a refresh keeps showing manifests you know changed.</div></div>${w29Ctrl}`};
+  if (key==="argo-autosync"){ const on = w29Auto(a), heal = W29_POL[a.pol]==="selfheal";
+    const owner = a.owner ? `<div class="notice warn" style="margin:8px 0"><div><div class="tt">ApplicationSet ${a.owner} owns this Application</div>The ApplicationSet controller rewrites the Application's spec from its template, so it may switch auto-sync back ${on?"on":"off"} at its next reconcile, often within minutes. Change the template in Git to make this stick.</div></div>`
+      : a.parent ? `<div class="notice warn" style="margin:8px 0"><div><div class="tt">Application ${a.parent} manages this Application from Git</div>This Application's own manifest is synced by ${a.parent}${ARGO.find(x=>x.n===a.parent&&W29_POL[x.pol]==="selfheal")?", which has self-heal on, so it will put the old policy back at its next sync":". Its next sync puts the old policy back"}. Change the manifest in Git to make this stick.</div></div>`
+      : `<div class="muted" style="margin:8px 0">No tracking annotation on this Application names another application, so nothing known will put the old policy back. If its manifest is synced from Git somewhere else, that sync can.</div>`;
+    return {verb:on?"Suspend auto-sync":"Enable auto-sync", kind:"Application", write:true, block:false,
+      effect: on ? `Removes <code>spec.syncPolicy.automated</code> from Application ${a.n}. The controller stops syncing when Git changes${heal?" and stops undoing edits made in the cluster (self-heal)":""}. Nothing in the cluster changes now; the application shows OutOfSync when Git moves on.`
+        : `Sets <code>spec.syncPolicy.automated</code> (prune off, self-heal off) on Application ${a.n}. The controller then syncs whenever Git and the cluster differ${a.drift.length?`, starting now with the ${a.drift.length} known ${a.drift.length===1?"difference":"differences"}: live edits are overwritten`:""}.`,
+      dry:w29Dry(a,"spec.syncPolicy"), extra:owner+w29Ctrl}; }
+  if (key==="argo-terminate"){ const op = w29Op(a);
+    return {verb:"Terminate operation", kind:"Application", write:false, block:!op||op.ph!=="Running",
+      effect:`Asks Argo CD to stop the sync operation on ${a.n}${op?.ph==="Running"?` that started at ${op.started} (revision ${op.rev})`:""}. Objects already applied stay as they are; a hook Job that already started keeps running until it ends.`,
+      dry: op?.ph==="Running" ? w29Dry(a,"operation") : "No operation is running, so there is nothing to terminate.", extra:w29Ctrl}; }
+  if (key==="argo-rollback"){ const h = w29Hist(a).find(x=>String(x[0])===S._cfRev) || w29Hist(a)[1] || w29Hist(a)[0];
+    return {verb:`Roll back to #${h?h[0]:"?"}`, kind:"Application", write:false, block:w29Auto(a)||!!a.term,
+      effect:`Asks Argo CD to sync ${a.n} to history entry #${h?h[0]:"?"}, revision ${h?h[1]:"?"} (deployed ${h?h[2]:"?"}), instead of what Git says now. Afterwards the application shows OutOfSync until Git matches, and auto-sync stays off.`,
+      dry: w29Auto(a) ? "Refused before sending: Argo CD does not roll back while auto-sync is on. Suspend auto-sync first." : w29Dry(a,"operation.sync"),
+      extra:`<div class="notice warn" style="margin:8px 0"><div><div class="tt">Live values are replaced with the old revision's</div>Edits made in the cluster since then are lost. Git is not changed: the next sync from Git undoes the rollback.</div></div>${w29Ctrl}`}; }
+  if (key==="argo-sync-sel"){ const nodes = w29Tree({tool:"argo", a}).filter(n=>w29Toks(S.atick).includes(n.id)&&n.decl);
+    return {verb:`Sync ${nodes.length} ${nodes.length===1?"resource":"resources"}`, kind:"Application", write:true, block:!nodes.length,
+      effect:`Asks Argo CD to sync only these resources of ${a.n} to Git revision ${a.git.split("@ ")[1]||a.git}. Everything else in the application is left as it is and keeps its sync status.`,
+      dry:w29Dry(a,"operation.sync.resources"), extra:`<table class="t" style="margin:8px 0"><thead><tr><th>Kind</th><th>Name</th><th>Sync</th></tr></thead><tbody>${nodes.map(n=>`<tr style="cursor:default"><td>${n.kind}</td><td class="nm">${n.name}</td><td>${n.sync?syncChip(n.sync):'<span class="muted">none</span>'}</td></tr>`).join("")}</tbody></table>
+        <div class="muted" style="margin:0 0 8px">Hooks do not run on a selective sync, and objects that depend on others in the application may fail until those sync too.</div>${w29Ctrl}`}; }
+}
+const _delivConfirmW29 = delivConfirm;
+delivConfirm = function(key){
+  const keepApp = S.app, keepF = S.fsel;
+  if (S._cfApp) S.app = S._cfApp;
+  if (S._cfFlux) S.fsel = S._cfFlux;
+  try {
+    if (W29_KEYS.includes(key)) return w29Confirm(key);
+    const c = _delivConfirmW29(key);
+    if (key==="argo-sync"){ const a = ARGO.find(x=>x.n===S.app) || ARGO[1], on = w29Toks(S.asopt);
+      if (a.term) return Object.assign(c, {block:true, dry:"Refused before sending: the application is being deleted."});
+      c.verb = "Sync application";
+      c.extra = `<div class="w29opts"><div class="tt">Sync options</div>${W29_SOPTS.map(([k,l,t])=>`<label class="w29opt"><input type="checkbox" data-w29opt="${k}" ${on.includes(k)?"checked":""}><span><b>${l}</b><span class="muted">${t}</span></span></label>`).join("")}
+        <div class="notice bad" id="w29fw" style="margin:6px 0 0;${on.includes("force")||on.includes("replace")?"":"display:none"}"><div><div class="tt">Force or Replace is on</div>Objects may be deleted and recreated. Pods restart, and live fields that are not in Git are dropped.</div></div></div>` + (c.extra||"");
+    }
+    return c;
+  } finally { S.app = keepApp; S.fsel = keepF; }
+};
+const _delivElW29 = delivEl;
+delivEl = function(key){ return W29_KEYS.includes(key) ? {dataset:{name:S.app||"payments-gateway", ns:"argocd", kind:"Application", rev:key==="argo-rollback"?"20":""}} : _delivElW29(key); };
+document.addEventListener("change", e => { const k = e.target?.dataset?.w29opt; if (!k) return; S.asopt = w29Toggle(S.asopt, k); const w = document.getElementById("w29fw"), on = w29Toks(S.asopt); if (w) w.style.display = on.includes("force")||on.includes("replace") ? "" : "none"; });
+
+/* ---- Delivery home counts computed from the data ---- */
+DTOOLS.argo.cnt = () => { const apps = ARGO.filter(a=>a.kind==="Application"); return `${apps.length} applications and ${ARGO.length-apps.length} ApplicationSets, ${apps.filter(a=>!a.term&&a.s==="OutOfSync").length} out of sync, ${apps.filter(a=>!a.term&&a.h==="Degraded").length} degraded, ${apps.filter(a=>w29Op(a)?.ph==="Failed").length} with a failed last sync`; };
+DTOOLS.argo.go = "argo-apps";
+
+/* ---- actions ---- */
+const W29_ACTS = {
+  w29tile: el => { const k = el.dataset.k; if (!k){ S.afilt = ""; } else { const l = w29Toks(S.afilt).filter(t=>!t.startsWith("tile:")), on = w29Parse(S.afilt).tile===k; S.afilt = (on ? l : [...l, "tile:"+k]).join(","); } render(); },
+  w29facet: el => { S.afilt = w29Toggle(S.afilt, el.dataset.k); render(); },
+  w29untok: el => { S.afilt = w29Toks(S.afilt).filter(t=>t!==el.dataset.k).join(","); render(); },
+  w29clear: () => { S.afilt = ""; render(); },
+  w29view: el => { S.aview = el.dataset.k; render(); },
+  w29mode: el => { S.amode = el.dataset.k; S.gsel = null; render(); },
+  w29sort: el => { S.asort = el.dataset.k===S.asort ? "urgency" : el.dataset.k; render(); },
+  w29proj: el => { S.amode = "apps"; S.afilt = "proj:"+el.dataset.k; render(); },
+  w29tview: el => { S.atview = el.dataset.k; render(); },
+  w29tmode: el => { S.atmode = el.dataset.k; render(); },
+  w29tf: el => { S.atf = w29Toggle(S.atf, el.dataset.k); render(); },
+  w29tfclear: () => { S.atf = ""; render(); },
+  w29tick: el => { S.atick = w29Toggle(S.atick, el.dataset.k); render(); },
+  w29zoom: el => { const k = el.dataset.k, z = S.atzoom==="fit" ? 100 : +S.atzoom||100; S.atzoom = k==="fit" ? "fit" : k==="100" ? "100" : String(Math.max(50, Math.min(150, z + (k==="+"?10:-10)))); render(); },
+  w29iss: el => { if (S.screen!=="argo-app"){ const g = S.gsel?.key; if (g) S.app = g; go("argo-app"); } S.gsel = {kind:"argo-app", key:w29IssueKey(el.dataset.k)}; S.pane = "open"; render(); },
+  w29more: () => { S.aiss = S.aiss==="all" ? "" : "all"; render(); },
+  w29jump: el => { const k = el.dataset.k; if (S.screen!=="argo-app"){ const g = S.gsel?.kind==="argo-apps" ? S.gsel.key : ""; if (g) S.app = g; go("argo-app"); }
+    if (el.dataset.tab){ S.asub = el.dataset.tab; S.achg = ""; S.gsel = null; render(); return; }
+    S.gsel = {kind:"argo-app", key:k}; S.pane = "open"; render(); },   /* the object opens in the side pane */
+  w29node: el => { const k = el.dataset.k; if (k==="app"){ S.gsel = null; render(); return; } if (S.screen!=="argo-app"){ const g = S.gsel?.key; if (g) S.app = g; go("argo-app"); } S.gsel = {kind:"argo-app", key:k}; S.pane = "open"; render(); },
+  w29child: el => { S.app = el.dataset.k; S.atick = ""; S.achg = ""; S.atf = ""; S.aiss = ""; if (S.screen!=="argo-app") go("argo-app"); S.gsel = null; render(); },
+  w29goapp: el => { if (S.screen==="argo-apps"){ S.gsel = {kind:"argo-apps", key:el.dataset.k}; render(); } else W29_ACTS.w29child(el); },
+};
+/* ---- Delivery home (Wave 29): one card per tool, issue lines, recent activity, Flux sources ----
+   Deep links: #screen=delivery  &dv=notinst|forbid|mixed  &gsel=delivery:payments-gateway~webhook (issue in the pane)
+   &dhall=all (every issue). Numbers open the GitOps list with afilt, or Rollouts with rfilt=paused|anfail. */
+Object.assign(S, {dhall:"", rfilt:""});
+W29_TILE.failed = i => i.failed;
+const W29_ROLLISS = {id:"roll", sev:"bad", word:"Failing", title:"Background analysis is failing during the canary", obj:"Rollout checkout-web", ns:"checkout",
+  what:"error-rate read 3.1% and 4.7% against a limit below 1%. The rollout is paused at step 2 of 5 with 20% of traffic on checkout-web:3.9.0-rc1. If the analysis fails, the rollout aborts and traffic returns to the stable version.",
+  todo:"Check the new version before you promote it, or abort the rollout.",
+  btnHtml:`<button class="btn" data-act="deliverygo" data-g="rollout" data-k="checkout-web">Open Rollout checkout-web</button>`,
+  raw:"AnalysisRun checkout/checkout-web-6c9d4-2-1: phase Running\nmetric error-rate: 2 failed, 1 successful; measurements 0.8%, 3.1%, 4.7%; successCondition result[0] < 0.01\nmetric latency-p95: Successful; measurements 212 ms, 230 ms, 227 ms"};
+function w29HomeIssues(){
+  const out = [];
+  ARGO.filter(a=>a.kind==="Application").forEach(a => w29Issues({tool:"argo", a, key:a.n}).forEach(x => out.push({x, app:a.n, obj:`Application ${a.n}`})));
+  w29FluxList().forEach(f => w29Issues({tool:"flux", f, key:"flux."+f.n}).forEach(x => out.push({x, app:"flux."+f.n, obj:`${f.k} ${f.n}`})));
+  if (toolGate("rollouts")==="ok") out.push({x:W29_ROLLISS, app:"roll.checkout-web", obj:"Rollout checkout-web"});
+  return out.sort((p,q) => (p.x.sev==="bad"?0:1) - (q.x.sev==="bad"?0:1));
+}
+function w29HomeLine({x, app, obj}){
+  const on = S.gsel?.kind==="delivery" && S.gsel.key===`${app}~${x.id}`;
+  return `<div class="w29il ${x.sev}" role="button" tabindex="0" data-act="w29diss" data-app="${app}" data-k="${x.id}" aria-pressed="${on}">${ic(x.sev==="bad"?"warning-circle":"warning")}<b>${x.word}</b><span class="t">${x.title}</span>${x.found?`<span class="badge w29fb" title="Our reading of the status and events, not something the controller reported">Found by KubeCortex AI</span>`:""}<a data-act="w29dopen" data-app="${app}">${obj}</a><span class="sp"></span>${ic("caret-right")}</div>`;
+}
+PANE_DETAIL.delivery = (key, mode) => {
+  const [app, id] = String(key).split("~");
+  if (app==="roll.checkout-web" && id==="roll") return w29IssuePane({tool:"rollout"}, W29_ROLLISS, mode);
+  const o = w29ByKey(app), x = o && w29Issues(o).find(i=>i.id===id);
+  return x ? w29IssuePane(o, x, mode) : `${paneBar(mode,"Issue")}<div class="dsec muted">This issue is gone: the controller no longer reports it.</div>`;
+};
+/* one card per tool */
+function w29HomeNum(n, l, tone, act, k, tip){
+  return `<button class="w29dn ${n?tone:""}" data-act="${act}" data-k="${k}" title="${tip}"><span class="n">${n}</span><span class="l">${l}</span></button>`;
+}
+function w29MiniBar(segs){
+  const tot = segs.reduce((s,x)=>s+x[1],0);
+  return `<div class="w29-bar w29db" role="img" aria-label="${segs.map(s=>`${s[0]} ${s[1]}`).join(", ")}">${segs.filter(s=>s[1]).map(s=>`<span style="flex:${s[1]};background:${s[2]}" title="${s[0]}: ${s[1]}"></span>`).join("")}${tot?"":"<span style=\"flex:1;background:var(--sheet-3)\"></span>"}</div>`;
+}
+function w29HomeCard(id){
+  const t = DTOOLS[id], g = id==="argo" ? "ok" : toolGate(id);
+  const head = `<div class="w29dh">${ic(t.icon)}<a class="w29dt" data-act="w29dtool" data-k="${id}" ${g==="ok"?"":"aria-disabled=\"true\""}>${t.name}</a>${w29Info(`Read from ${t.crd}, served as ${t.ver}, when this context opened.`)}</div>`;
+  if (g==="notinst") return `<div class="w29dc off">${head}<div class="w29doff">${ic("minus-circle")}<span>Not installed in ${ctx().name}</span></div><button class="btn" data-act="deliveryrecheck">Check again</button></div>`;
+  if (g==="forbid") return `<div class="w29dc off">${head}<div class="w29doff warn">${ic("lock-simple")}<span>No permission to list ${id==="rollouts"?"rollouts":t.name}, so no count is shown</span></div><button class="btn" data-act="deliveryrecheck">Check again</button></div>`;
+  let bar, nums;
+  if (id==="argo"){
+    const it = w29Items().filter(i=>i.tool==="argo"&&i.kind==="Application"), c = k => it.filter(i=>w29BarKey(i)===k).length;
+    const known = W29_BAR.map(b=>b[0]), odd = it.filter(i=>!known.includes(w29BarKey(i))).length;
+    bar = w29MiniBar([...W29_BAR.filter(b=>!b[0].startsWith("flux:")&&b[0]!=="appset").map(b=>[b[2], c(b[0]), b[1]]), ["Unsupported", odd, "repeating-linear-gradient(45deg,var(--line-2) 0 3px,var(--sheet-3) 3px 6px)"]]);
+    nums = w29HomeNum(it.length,"Applications","","w29dnum","tool:argo,kind:Application","All Argo CD applications") + w29HomeNum(it.filter(i=>i.sync==="OutOfSync").length,"Out of sync","warn","w29dnum","tool:argo,sync:OutOfSync","Sync status OutOfSync")
+      + w29HomeNum(it.filter(i=>i.health==="Degraded").length,"Degraded","bad","w29dnum","tool:argo,health:Degraded","Health Degraded") + w29HomeNum(it.filter(i=>i.failed).length,"Sync failed","bad","w29dnum","tool:argo,tile:failed","The last sync operation failed");
+  } else if (id==="flux"){
+    const it = w29Items().filter(i=>i.tool==="flux"), c = s => it.filter(i=>i.flux===s).length, srcBad = W29_SRC.filter(s=>s.ready==="False").length;
+    bar = w29MiniBar(W29_BAR.filter(b=>b[0].startsWith("flux:")).map(b=>[b[2], c(b[0].slice(5)), b[1]]).concat([["Unsupported", it.filter(i=>!READY[i.f.ready]&&!i.f.susp).length, "var(--line-2)"]]));
+    nums = w29HomeNum(it.length,"Objects","","w29dnum","tool:flux","Kustomizations and HelmReleases") + w29HomeNum(c("Failing"),"Failing","bad","w29dnum","tool:flux,flux:Failing","Ready=False")
+      + w29HomeNum(c("Suspended"),"Suspended","idle","w29dnum","tool:flux,flux:Suspended","spec.suspend is true") + w29HomeNum(srcBad,"Sources failing","bad","w29dsrc","","Sources whose last fetch failed");
+  } else {
+    const paused = ROLLS.filter(r=>r.st[1]==="Paused").length, anf = ROLLS.filter(r=>r.an[1]==="Failing").length, ok = ROLLS.filter(r=>r.st[1]==="Healthy").length;
+    bar = w29MiniBar([["Healthy", ok, "var(--ok)"], ["Paused", paused, "var(--warn)"], ["Other", ROLLS.length-ok-paused, "var(--line-2)"]]);
+    nums = w29HomeNum(ROLLS.length,"Rollouts","","w29droll","","All rollouts") + w29HomeNum(paused,"Paused","warn","w29droll","paused","Waiting at a pause step or for a switch") + w29HomeNum(anf,"Analysis failing","bad","w29droll","anfail","An analysis run reports Failing");
+  }
+  return `<div class="w29dc">${head}${bar}<div class="w29dns">${nums}</div></div>`;
+}
+/* recent activity across tools, newest first */
+function w29HomeActs(){
+  const r = [];
+  ARGO.filter(a=>a.kind==="Application").forEach(a => { const op = a.op;
+    if (a.term) r.push([a.term.age, "argo", a.n, "Deletion requested", "warn", a.n]);
+    else if (op) r.push([op.age, "argo", a.n, {Failed:"Sync failed", Running:"Sync running", Succeeded:`Deployed ${op.rev}`}[op.ph] || `Unsupported phase: ${op.ph}`, {Failed:"bad", Running:"warn"}[op.ph]||"", a.n]); });
+  w29Items().filter(i=>i.tool==="flux").forEach(i => { const f = i.f; r.push([i.age, "flux", `${f.k} ${f.n}`, f.susp ? "Suspended" : f.ready==="False" ? "Apply attempt failed" : f.ready==="True" ? `Applied ${f.rev.split(":").pop()}` : `Status ${f.ready}`, f.ready==="False"&&!f.susp?"bad":"", "flux."+f.n]); });
+  if (toolGate("rollouts")==="ok") r.push([6, "roll", "checkout-web", "Paused at step 2 of 5", "warn", "roll.checkout-web"], [25, "roll", "fraud-ui", "Preview ready, waiting to switch", "warn", "roll.fraud-ui"], [130, "roll", "search-api", "Promoted to step 5 of 5", "", "roll.search-api"]);
+  return r.sort((p,q)=>p[0]-q[0]).slice(0,6);
+}
+const w29ToolBadge = t => `<span class="badge w29tool">${{argo:"Argo CD", flux:"Flux", roll:"Rollouts"}[t]}</span>`;
+SCREENS.delivery = () => {
+  const iss = w29HomeIssues(), all = S.dhall==="all", shown = all ? iss : iss.slice(0,5);
+  const acts = w29HomeActs();
+  const srcs = w29FluxOk() ? [...W29_SRC].sort((p,q)=>(p.ready==="False"?0:1)-(q.ready==="False"?0:1)).slice(0,4) : [];
+  const attn = `<section class="w29ds"><div class="w29dsh"><h2>Needs attention</h2><span class="muted">${iss.length}</span></div>
+    ${iss.length ? `<div class="w29iss w29diss">${shown.map(w29HomeLine).join("")}${iss.length>5?`<button class="w29more" data-act="w29dmore">${all?"Show fewer":`+${iss.length-5} more ${iss.length-5===1?"issue":"issues"}`}</button>`:""}</div>`
+      : `<div class="muted w29dnone">Nothing in the installed tools needs attention.</div>`}</section>`;
+  const act = `<section class="w29ds"><div class="w29dsh"><h2>Recent activity</h2><span class="sp"></span><a data-act="w29dall">View all</a></div>
+    <div class="w29dact">${acts.map(([m,t,o,w,tone,k])=>`<div class="w29da" role="button" tabindex="0" data-act="w29dopen" data-app="${k}"><span class="tm">${w29Age(m).replace(" ago","")}</span>${w29ToolBadge(t)}<span class="o">${o}</span><span class="w ${tone}">${w}</span></div>`).join("")}</div></section>`;
+  const src = srcs.length ? `<section class="w29ds w29dsrc"><div class="w29dsh"><h2>Flux sources</h2><span class="sp"></span><a data-act="w29dsrc">All sources</a></div><div class="w29dsl">${srcs.map(s=>`<button class="w29dsi" data-act="w29dsrc" title="${s.url}${s.ready==="False"?`\n${s.reason}`:""}"><span class="st ${s.ready==="False"?"bad":READY[s.ready]?READY[s.ready][0]:"idle"}">${s.ready==="False"?"Fetch failing":READY[s.ready]?"Fetched":`Unsupported: ${s.ready}`}</span><span class="o">${s.n}</span><span class="muted">${s.k} · ${s.ready==="False"?`last fetched ${s.fetched}`:s.fetched}</span></button>`).join("")}</div></section>` : "";
+  return header("Delivery", "", "") + wrap(`<div class="w29home"><div class="w29dcs">${["argo","flux","rollouts"].map(w29HomeCard).join("")}</div>
+    <div class="w29dgrid">${attn}${act}</div>${src}</div>`);
+};
+/* Rollouts list honours the home page's numbers (rfilt) */
+const _rollW29 = SCREENS.rollout;
+SCREENS.rollout = () => {
+  const F = {paused:r=>r.st[1]==="Paused", anfail:r=>r.an[1]==="Failing"}[S.rfilt];
+  if (!F || toolGate("rollouts")!=="ok") return _rollW29();
+  const out = new DOMParser().parseFromString(`<div>${_rollW29()}</div>`, "text/html").body.firstChild;
+  const keepN = new Set(ROLLS.filter(F).map(r=>r.n));
+  out.querySelectorAll('tr[data-gsel^="rollout:"]').forEach(tr => { if (!keepN.has(tr.dataset.gsel.slice(8))) tr.remove(); });
+  out.querySelector(".vb-main")?.insertAdjacentHTML("afterbegin", `<div class="w29rf"><span class="muted">${keepN.size} of ${ROLLS.length}</span><button class="chip w29chip" data-act="w29rclear" title="Remove this filter">${{paused:"Paused", anfail:"Analysis failing"}[S.rfilt]} ${ic("x")}</button></div>`);
+  return out.innerHTML;
+};
+Object.assign(W29_ACTS, {
+  w29diss: el => { const app = el.dataset.app; if (!app.startsWith("roll.")) S.app = app; S.gsel = {kind:"delivery", key:`${app}~${el.dataset.k}`}; S.pane = "open"; render(); },
+  w29dopen: el => { const app = el.dataset.app;
+    if (app.startsWith("roll.")){ go("rollout"); S.gsel = {kind:"rollout", key:app.slice(5)}; S.pane = "open"; render(); return; }
+    S.app = app; S.asub = "tree"; S.aiss = ""; S.achg = ""; S.atick = ""; go("argo-app"); },
+  w29dmore: () => { S.dhall = S.dhall==="all" ? "" : "all"; render(); },
+  w29dtool: el => { if (el.dataset.k==="rollouts"){ S.rfilt = ""; go("rollout"); return; } S.amode = "apps"; S.afilt = "tool:"+el.dataset.k; S.asort = "urgency"; go("argo-apps"); },
+  w29dnum: el => { S.amode = "apps"; S.afilt = el.dataset.k; S.asort = "urgency"; go("argo-apps"); },
+  w29dsrc: () => { S.amode = "sources"; go("argo-apps"); },
+  w29droll: el => { S.rfilt = el.dataset.k; go("rollout"); },
+  w29dall: () => { S.amode = "apps"; S.afilt = ""; S.asort = "activity"; go("argo-apps"); },
+  w29rclear: () => { S.rfilt = ""; render(); },
+});
+const _actW29 = act;
+act = function(a, el){
+  if (W29_ACTS[a]) return W29_ACTS[a](el);
+  if (a==="argoopen"){ const r = _actW29(a, el); S.asub = "tree"; render(); return r; }
+  if (a==="argotab"){ S.asub = el.dataset.k; S.achg = ""; render(); return; }
+  if (a==="deliverygo" && el.dataset.g==="argo-app"){ S.app = el.dataset.k; go("argo-apps"); S.gsel = {kind:"argo-apps", key:el.dataset.k}; S.pane = "open"; render(); return; }
+  return _actW29(a, el);
+};
+/* Enter or Space on a focused tree node */
+document.addEventListener("keydown", e => { const n = e.target?.closest?.(".w29n"); if (n && (e.key==="Enter"||e.key===" ") && e.target===n){ e.preventDefault(); act("w29node", n); } });
+
+document.head.insertAdjacentHTML("beforeend", `<style id="w29css">
+.w29mode{display:flex;align-items:center;gap:12px;margin:0 0 12px;flex-wrap:wrap}
+.w29-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 10px}
+.w29-tile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);text-align:left;min-width:0}
+.w29-tile:hover{border-color:var(--line-2)}
+.w29-tile[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.w29-tile .n{font-size:20px;font-weight:600;line-height:24px;font-variant-numeric:tabular-nums}
+.w29-tile .l{font-size:12.5px;font-weight:500;color:var(--ink)}
+.w29-tile .s{font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.w29-tile.warn .n{color:var(--warn)} .w29-tile.bad .n{color:var(--bad)} .w29-tile.idle .n{color:var(--ink-2)}
+.w29-bar{display:flex;height:6px;border-radius:999px;overflow:hidden;gap:2px}
+.w29-bar span{display:block;min-width:4px}
+.w29-leg{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:12px;color:var(--ink-2);margin:6px 0 14px}
+.w29-leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.w29-leg b{font-weight:600;color:var(--ink)}
+.w29-body{display:grid;grid-template-columns:164px minmax(0,1fr);gap:18px;align-items:start}
+.split .w29-body{grid-template-columns:minmax(0,1fr)} .split .w29-body > .w29-facets{display:none}
+.split .w29-tile .s{display:none} .split .w29-tiles{gap:6px} .split .w29-tile{padding:6px 8px} .split .w29-tile .n{font-size:16px;line-height:20px}
+.w29-facets{font-size:12.5px;min-width:0}
+.w29-facets .fh{display:flex;align-items:center;justify-content:space-between;font-weight:600;margin:4px 0 8px}
+.w29-facets .fh a{font-weight:500;font-size:12px}
+.w29-fg{margin:0 0 12px} .w29-fgt{font-size:11.5px;color:var(--ink-3);font-weight:500;margin:0 0 2px}
+.w29f{display:flex;align-items:center;gap:7px;padding:2px 4px;border-radius:5px;cursor:pointer;color:var(--ink);line-height:20px}
+.w29f:hover{background:var(--sheet-2)} .w29f input{margin:0;accent-color:var(--accent)}
+.w29f .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w29f .c{color:var(--ink-3);font-variant-numeric:tabular-nums;font-size:11.5px}
+.w29f.zero{color:var(--ink-3)}
+.w29tb{flex-wrap:wrap;gap:8px}
+.w29chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:12px}
+.w29chip{cursor:pointer} .w29chip .ph{font-size:11px}
+.e-ok{--e:var(--ok)} .e-warn{--e:var(--warn)} .e-bad{--e:var(--bad)} .e-idle{--e:var(--ink-3)} .e-none{--e:var(--line-2)}
+.w29r td:first-child{box-shadow:inset 3px 0 0 var(--e)}
+.w29t td.w29nm{max-width:240px} .w29t td.w29nm .nm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.w29t .sub .badge,.w29card .sub .badge,.w29n .badge{line-height:15px;font-size:10.5px;padding:0 5px}
+.w29tool{background:var(--sheet-3);color:var(--ink-2)}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w29t td{padding-left:8px;padding-right:8px} .w29t th{padding-left:8px;padding-right:8px}
+.w29src{max-width:150px} .w29src .ell{max-width:150px;white-space:nowrap!important}
+.w29act{max-width:130px;white-space:normal!important} .w29act .ell{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12.5px;line-height:16px}
+.w29t td.w29nm{max-width:200px} .w29t td.w29nm .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.w29t .st{white-space:normal;max-width:130px;line-height:16px;padding-top:2px;padding-bottom:2px}
+.w29pk{display:none} .w29-main{container-type:inline-size}
+@container (max-width: 940px){ .w29t .w29proj{display:none} .w29t .w29pk{display:inline} }
+@container (max-width: 760px){ .w29t .w29src{display:none} }
+.w29bad{color:var(--bad)} .w29warn{color:var(--warn)}
+.w29grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.w29card{border:1px solid var(--line);border-left:3px solid var(--e);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);padding:10px 12px;cursor:pointer;min-width:0}
+.w29card[aria-selected="true"]{outline:2px solid var(--accent);outline-offset:-1px}
+.w29card .top{display:flex;gap:8px;align-items:flex-start} .w29card .top input{margin-top:3px}
+.w29card .chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.w29card dl{display:grid;grid-template-columns:62px minmax(0,1fr);gap:2px 8px;margin:0;font-size:12px} .w29card dt{color:var(--ink-3)} .w29card dd{margin:0;min-width:0}
+.w29hacts{display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.w29ib{padding:5px 8px} .dhead .acts .w29ib{min-width:30px}
+.w29facts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px} .w29facts > span{min-width:0;overflow-wrap:anywhere}
+.w29chain{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.w29step{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--sheet-2)} .w29step.bad{border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
+.w29quiet{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:12.5px} .w29quiet .ph{color:var(--ok)} .w29quiet.run .ph{color:var(--info)}
+.w29iss-h{display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap} .w29iss-h .muted{font-size:12px}
+.w29ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.w29jump{min-height:24px;padding:1px 8px;font-size:12px}
+.w29ce{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 10px;margin:8px 0 4px} .w29ce dt{color:var(--ink-3)} .w29ce dd{margin:0;overflow-wrap:anywhere}
+.w29opf{font-size:12px;color:var(--ink-2);margin:4px 0}
+.w29x{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--ink-2);margin-top:4px;padding:2px 0}
+.w29x:hover{color:var(--ink)}
+.w29pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:11.5px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-m);padding:8px 10px;margin:6px 0 0;max-height:220px;overflow:auto}
+.w29tbar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.w29tbar .seg button{display:inline-flex;align-items:center;gap:5px}
+.w29tt{display:grid;grid-template-columns:172px minmax(0,1fr)} .w29tt > .w29-facets{padding:12px 14px;border-right:1px solid var(--line)}
+.w29tt:has(> .w29tmain:only-child){grid-template-columns:minmax(0,1fr)}
+.split .w29tt{grid-template-columns:minmax(0,1fr)} .split .w29tt > .w29-facets{display:none}
+.w29tmain{min-width:0}
+.w29tscroll{overflow:auto;max-height:600px;padding:16px;background:var(--sheet-2)}
+.w29tree{position:relative;transform-origin:0 0}
+.w29tree svg{position:absolute;left:0;top:0;overflow:visible} .w29tree path{fill:none;stroke:var(--line-2);stroke-width:1.5} .w29tree path.src{stroke-dasharray:4 3}
+.w29n{position:absolute;width:${W29_NW}px;height:${W29_NH}px;display:flex;flex-direction:column;gap:2px;padding:5px 8px 5px 10px;border:1px solid var(--line);border-left:3px solid var(--e);border-radius:var(--r-m);background:var(--sheet);box-shadow:var(--sh-1);cursor:pointer;overflow:hidden}
+.w29n:hover{border-color:var(--line-2);border-left-color:var(--e)}
+.w29n[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.w29n.root{background:var(--sheet-3)}
+.w29n .k{font-size:11px;color:var(--ink-3);display:flex;gap:4px;align-items:center;line-height:16px} .w29n .k .sp{flex:1} .w29n .k input{margin:0;accent-color:var(--accent)}
+.w29chev{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;color:var(--ink-2)} .w29chev:hover{background:var(--sheet-3);color:var(--ink)}
+.w29n .nm{font-weight:500;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:17px}
+.w29n .ch{display:flex;gap:4px;align-items:center;overflow:hidden;white-space:nowrap}
+.w29n .st{font-size:10.5px;line-height:16px;padding:0 6px 0 5px;gap:4px}
+.w29nh{font-size:11px}
+.w29n.dim{opacity:.45} .w29n.e-none{border-left-style:dashed} .w29n.lim{border-style:dashed;background:transparent;box-shadow:none}
+.w29found{background:transparent!important;box-shadow:inset 0 0 0 1px currentColor}
+.w29found::before{display:none}
+.w29prov{font-size:12px;padding:8px 16px 12px}
+.w29dim td{opacity:.5}
+.w29chg td{vertical-align:top}
+.w29diff{font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.w29ev{font-size:12px;color:var(--ink-2);overflow-wrap:anywhere} .w29ev.w b{color:var(--warn)}
+.w29hl td{background:var(--accent-soft)} .w29hl td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.w29pin td{background:var(--info-soft)}
+.w29opts{border:1px solid var(--line);border-radius:var(--r-l);padding:8px 10px;margin:8px 0}
+.w29opts .tt{font-weight:600;margin-bottom:4px}
+.w29opt{display:flex;gap:8px;align-items:flex-start;padding:3px 0;font-size:12.5px} .w29opt input{margin-top:3px;accent-color:var(--accent)} .w29opt > span{display:flex;flex-direction:column}
+.w29opt .muted{font-size:12px}
+.w29tt-t td{white-space:normal} .w29tt-t td.nm{white-space:nowrap;max-width:220px!important} .split .w29tt-t td.nm{max-width:130px!important} .split .w29tt-t td{padding-left:6px;padding-right:6px} .w29tt-t td.w29ind{padding-left:calc(10px + var(--d)*16px)} .split .w29tt-t td.w29ind{padding-left:calc(6px + var(--d)*8px);overflow-wrap:anywhere;font-size:12px} .w29tt-t .st{white-space:nowrap}
+.w29stk{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.w29il{display:flex;align-items:center;gap:8px;padding:5px 10px;border-left:2px solid var(--e2,var(--line-2));cursor:pointer;font-size:13px;min-width:0;border-radius:0 6px 6px 0}
+.w29il:hover,.w29il[aria-pressed="true"]{background:var(--sheet-2)}
+.w29il.bad{--e2:var(--bad)} .w29il.warn{--e2:var(--warn)}
+.w29il > .ph:first-child{font-size:15px;color:var(--e2)} .w29il b{color:var(--e2);font-weight:600;white-space:nowrap}
+.w29il .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.w29il a{white-space:nowrap;font-size:12.5px;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px} .w29il a:hover{color:var(--ink)} .w29il .sp{flex:1} .w29il > .ph:last-child{color:var(--ink-3)}
+.w29home{display:flex;flex-direction:column;gap:14px;container-type:inline-size}
+.w29dcs{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,3fr);gap:12px}
+@container (max-width:620px){ .w29diss .w29il a{display:inline;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;max-width:45%} }
+.w29dc{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);padding:12px 14px 10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.w29dc.off{gap:8px;align-items:flex-start}
+.w29dh{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13.5px;color:var(--ink)} .w29dh>svg{color:var(--ink-3)}
+.w29dt{cursor:pointer;color:inherit} .w29dt:hover{text-decoration:underline;text-underline-offset:3px}
+.w29dc .w29db{height:5px}
+.w29dns{display:flex;gap:4px;margin:0 -6px}
+.w29dn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:4px 6px;border:0;background:none;border-radius:var(--r-m,6px);text-align:left;cursor:pointer}
+.w29dn:hover{background:var(--sheet-2)}
+.w29dn .n{font-size:22px;font-weight:600;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.w29dn.bad .n{color:var(--bad)} .w29dn.warn .n{color:var(--warn)} .w29dn.idle .n{color:var(--ink-2)}
+.w29dn .l{font-size:12px;line-height:1.25;color:var(--ink-3);max-width:100%}
+.w29doff{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:13px} .w29doff.warn svg{color:var(--warn)}
+.w29dgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
+@container (max-width:900px){ .w29dgrid{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:640px){ .w29dcs{grid-template-columns:minmax(0,1fr)} }
+.w29ds{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);min-width:0;overflow:hidden}
+.w29dsh{display:flex;align-items:center;gap:8px;padding:10px 14px 6px} .w29dsh h2{font-size:13px;font-weight:600;margin:0} .w29dsh a{font-size:12.5px;cursor:pointer;color:var(--ink-2)} .w29dsh a:hover{color:var(--ink)}
+.w29ds .w29diss{border-bottom:0;padding:0 10px 8px}
+.w29dnone{padding:2px 14px 12px;font-size:13px}
+.w29dact{display:flex;flex-direction:column;padding:0 6px 8px}
+.w29da{display:grid;grid-template-columns:34px auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;min-width:0}
+.w29da:hover{background:var(--sheet-2)}
+.w29da .tm{color:var(--ink-3);font-variant-numeric:tabular-nums}
+.w29da .o{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w29da .w{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22ch} .w29da .w.bad{color:var(--bad)} .w29da .w.warn{color:var(--warn)}
+.w29dsl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 10px 10px}
+@container (max-width:900px){ .w29dsl{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.w29dsi{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:none;text-align:left;cursor:pointer;min-width:0}
+.w29dsi:hover{border-color:var(--line-2)} .w29dsi .o{font-weight:500;font-size:12.5px;color:var(--ink)} .w29dsi .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.w29rf{display:flex;align-items:center;gap:8px;padding:0 0 8px;font-size:12.5px}
+.w29iss{padding:6px 16px 8px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line);container-type:inline-size}
+@container (max-width:620px){ .w29il .w29fb, .w29il a{display:none} }
+.w29more{align-self:flex-start;font-size:12px;color:var(--ink-2);padding:2px 12px}
+.w29more:hover{color:var(--ink)}
+.w29fb{background:var(--sheet-3);color:var(--ink-2);white-space:nowrap}
+.w29termln{color:var(--warn);font-size:12.5px;cursor:pointer}
+.w29ip p{margin:0 0 8px;line-height:1.5}
+.w29raw summary{display:flex;align-items:center;gap:4px;cursor:pointer;font-size:12.5px;color:var(--ink-2);list-style:none}
+.w29raw summary::-webkit-details-marker{display:none} .w29raw[open] summary .ph{transform:rotate(90deg)}
+.w29i{display:inline-flex;vertical-align:-2px;color:var(--ink-3);cursor:help;font-size:13px} .w29i:hover{color:var(--ink)}
+.w29line{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);margin:0 0 10px;min-width:0} .w29line > .ph{flex:none;font-size:15px}
+.w29line.warn > .ph{color:var(--warn)} .w29line.in{margin:10px 16px 0}
+.w29sum{padding:10px 16px 0}
+.w29chips2{display:inline-flex;gap:6px}
+.w29facts{padding-top:10px;padding-bottom:10px}
+.w29sort{color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+</style>`);
+
+/* zoom to fit, and scroll a highlighted Changes row into view, after each render */
+const _renderW29 = render;
+render = function(){
+  _renderW29();
+  try {
+    if (S.atzoom==="fit") document.querySelectorAll(".w29tscroll").forEach(sc => { const t = sc.querySelector(".w29tree"), z = sc.querySelector(".w29sizer"); if (!t) return; const w = +t.dataset.w, h = +t.dataset.h, k = Math.min(1, (sc.clientWidth-32)/w); t.style.transform = `scale(${k})`; z.style.width = w*k+"px"; z.style.height = h*k+"px"; });
+    if (S.achg){ const r = document.getElementById("w29c-"+S.achg); if (r && !r.dataset.seen){ r.dataset.seen = 1; r.scrollIntoView({block:"center"}); } }
+  } catch(e){}
+};
+const _mockbarW29 = renderMockbar;
+renderMockbar = function(){
+  _mockbarW29();
+  const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("amode",[["apps","W29 list: applications"],["sources","W29 list: sources"],["projects","W29 list: projects"]]) + sel("aview",[["list","W29 list: table"],["grid","W29 list: cards"]])
+    + sel("app",[["payments-gateway","W29 app: payments-gateway (failed sync)"],["invoice-renderer","W29 app: invoice-renderer (Synced, hook failed)"],["cart-worker","W29 app: cart-worker (drift loop, running)"],["promo-banner","W29 app: promo-banner (Terminating)"],["storefront-root","W29 app: storefront-root (app of apps)"],["checkout-api-dr","W29 app: checkout-api-dr (other cluster)"],["preview-envs","W29 app: preview-envs (ApplicationSet)"],["flux.payments","W29 app: Flux payments (failing)"],["flux.checkout","W29 app: Flux checkout (source failing)"],["legacy-batch","W29 app: legacy-batch (unsupported health)"]])
+    + sel("aop",[["data","W29 last op: as in data"],["failed","W29 last op: failed"],["ok","W29 last op: succeeded"],["running","W29 last op: running"]]) + sel("atree",[["ok","W29 tree: all readable"],["limited","W29 tree: limited view (RBAC)"]]));
+};
+document.addEventListener("change", e => { const k = e.target?.dataset?.mock; if (!["amode","aview","app","aop","atree"].includes(k)) return; if (k==="amode"||k==="aview"){ S.screen = "argo-apps"; S.gsel = null; } else { S.screen = "argo-app"; S.gsel = null; S.asub = S.asub==="history"||S.asub==="resources" ? "tree" : S.asub; } render(); });
 
 try{ const t=localStorage.getItem("lens-mock-theme"); if(t) document.documentElement.dataset.theme=t; }catch(e){}
 /* mock-only deep link for review and screenshots: #screen=incident&inc=i4&twin=paused&mode=eks&theme=dark&ctx=staging-eu */

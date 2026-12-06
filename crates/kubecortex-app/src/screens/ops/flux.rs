@@ -14,7 +14,10 @@ use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
 use egui::Ui;
 use kubecortex_api::ChangeKind;
-use kubecortex_core::{FluxDetail, FluxReady, FluxRow, OperatorFamily, QueryResult, Reported};
+use kubecortex_core::{
+    FluxDetail, FluxReady, FluxRow, FluxSourceRef, OperatorFamily, QueryResult, Reported,
+    RevisionChain, revision_chain,
+};
 use std::time::SystemTime;
 
 const ICON: &str = egui_phosphor::regular::ARROWS_CLOCKWISE;
@@ -196,7 +199,7 @@ pub(super) fn key_of(row: &FluxRow) -> String {
     )
 }
 
-fn detail_key(row: &FluxRow) -> DetailKey {
+pub(super) fn detail_key(row: &FluxRow) -> DetailKey {
     DetailKey::Flux {
         kind: row.kind,
         namespace: row.namespace.clone().unwrap_or_default(),
@@ -232,7 +235,7 @@ fn row(r: &FluxRow) -> Row {
     }
 }
 
-fn pane(
+pub(super) fn pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     (r, detail): (&FluxRow, Option<&QueryResult<FluxDetail>>),
@@ -314,11 +317,104 @@ fn pane(
     }
     common::section(ui, &theme, |ui| common::facts(ui, &theme, "flux", &facts));
     if let Some(d) = common::detail_value(ui, &theme, detail, "resource") {
+        chain(ui, ctx, feed, d);
         conditions(ui, ctx, d);
     }
     let what = (r.kind.group(), r.kind.kind_name());
     let named = (r.namespace.as_deref(), r.name.as_str());
     more::custom(ui, ctx, feed, what, named, more::CONDITIONS);
+}
+
+/// Wave 29: the revision chain of a Flux object (mock `w29Chain`): what its source fetched, what
+/// the object applied and how many objects it manages. The source is read from the sources the
+/// Delivery reads; when it is not among them, the fetch says so.
+fn chain(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, d: &FluxDetail) {
+    let theme = ctx.theme;
+    let source = source_row(feed, d.row.source_ref.as_ref(), d.row.namespace.as_deref());
+    let chain = revision_chain(d, source);
+    common::section(ui, &theme, |ui| {
+        common::heading(ui, &theme, "Revision chain");
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            step(ui, ctx, "Fetched", &fetched(&chain));
+            arrow(ui, ctx);
+            step(ui, ctx, "Applied", &applied(&chain));
+            arrow(ui, ctx);
+            let objects = chain
+                .objects
+                .map_or_else(|| "not read".to_owned(), |n| format!("{n} objects"));
+            step(ui, ctx, "Manages", &objects);
+        });
+        if let Some(attempted) = &chain.attempted {
+            common::muted(
+                ui,
+                &theme,
+                &format!(
+                    "The last attempt, {attempted}, did not apply; the applied revision is kept."
+                ),
+            );
+        }
+    });
+}
+
+/// The source row the reference names, from the Flux sources the Delivery reads.
+fn source_row<'f>(
+    feed: &OpsFeed<'f>,
+    reference: Option<&FluxSourceRef>,
+    namespace: Option<&str>,
+) -> Option<&'f FluxRow> {
+    let reference = reference?;
+    let namespace = reference.namespace.as_deref().or(namespace);
+    feed.flux_sources
+        .iter()
+        .filter_map(|(_, listing)| listing.result)
+        .find_map(|result| match result {
+            QueryResult::Value(snapshot) => snapshot.value.iter().find(|row| {
+                row.kind.kind_name() == reference.kind
+                    && row.name == reference.name
+                    && row.namespace.as_deref() == namespace
+            }),
+            QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
+        })
+}
+
+/// The fetch step in words: the source, the revision it fetched, and whether the fetch fails.
+fn fetched(chain: &RevisionChain) -> String {
+    match &chain.fetched {
+        None => "source not read".to_owned(),
+        Some((label, revision)) => {
+            let rev = match revision {
+                Reported::Value(rev) => rev.clone(),
+                Reported::Unsupported { reason } => format!("Unsupported: {reason}"),
+                Reported::Absent => "not reported".to_owned(),
+            };
+            if chain.fetch_failing {
+                format!("{label} at {rev}, fetch failing")
+            } else {
+                format!("{label} at {rev}")
+            }
+        }
+    }
+}
+
+/// The apply step in words.
+fn applied(chain: &RevisionChain) -> String {
+    match &chain.applied {
+        Reported::Value(rev) => rev.clone(),
+        Reported::Unsupported { reason } => format!("Unsupported: {reason}"),
+        Reported::Absent => "not reported".to_owned(),
+    }
+}
+
+fn step(ui: &mut Ui, ctx: &ContentCtx<'_>, label: &str, value: &str) {
+    ui.vertical(|ui| {
+        common::muted(ui, &ctx.theme, label);
+        common::line(ui, &ctx.theme, value);
+    });
+}
+
+fn arrow(ui: &mut Ui, ctx: &ContentCtx<'_>) {
+    common::muted(ui, &ctx.theme, egui_phosphor::regular::ARROW_RIGHT);
 }
 
 fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
@@ -357,7 +453,7 @@ fn conditions(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &FluxDetail) {
 
 /// The rows of every Flux kind in one list, the kinds that could not be listed, and whether any
 /// kind is still being read.
-fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
+pub(super) fn merged<'a>(feed: &OpsFeed<'a>) -> (Vec<&'a FluxRow>, Vec<String>, bool) {
     let mut items: Vec<&FluxRow> = Vec::new();
     let mut refusals = Vec::new();
     let mut waiting = feed.flux.is_empty();
@@ -404,6 +500,7 @@ mod tests {
             target: None,
             interval: None,
             created: None,
+            ready_since: None,
         }
     }
 

@@ -12,7 +12,7 @@ fn ctx(name: &str) -> ContextId {
 }
 
 /// Every kind, so a test can walk the whole table.
-const ALL: [ChangeKind; 40] = [
+const ALL: [ChangeKind; 43] = [
     ChangeKind::Read,
     ChangeKind::Logs,
     ChangeKind::PortForward,
@@ -20,6 +20,9 @@ const ALL: [ChangeKind; 40] = [
     ChangeKind::HelmValuesReveal,
     ChangeKind::ArgoSync,
     ChangeKind::ArgoRefresh,
+    ChangeKind::ArgoTerminate,
+    ChangeKind::ArgoAutoSync,
+    ChangeKind::ArgoRollback,
     ChangeKind::FluxReconcile,
     ChangeKind::FluxSuspend,
     ChangeKind::FluxResume,
@@ -107,6 +110,26 @@ fn the_not_offered_list_holds_every_kind_a11_and_the_mock_name() {
     ] {
         assert_eq!(kind.class(), ProductionClass::NotOffered, "{kind:?}");
     }
+}
+
+#[test]
+fn the_wave_29_argo_requests_are_not_applied_on_production() {
+    // derived: A11's allowed list is closed and names "Argo CD sync" only. Terminate and
+    // rollback neither apply what Git holds nor step a release Git defines (a rollback syncs an
+    // older revision than Git's target), so they are not offered. The auto-sync policy is part of
+    // the Application's spec, which lives in Git: a pull request, not drafted yet.
+    assert_eq!(
+        ChangeKind::ArgoTerminate.class(),
+        ProductionClass::NotOffered
+    );
+    assert_eq!(
+        ChangeKind::ArgoRollback.class(),
+        ProductionClass::NotOffered
+    );
+    assert_eq!(
+        ChangeKind::ArgoAutoSync.class(),
+        ProductionClass::PullRequestNotDrafted
+    );
 }
 
 #[test]

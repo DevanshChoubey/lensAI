@@ -125,8 +125,8 @@ pub use object_details::{
 pub use object_op::{ObjectFacts, ObjectOp, OpWords, known_kind, op_words};
 pub use operators::{
     ARGO_DEFAULT_INSTANCE_LABEL, ArgoHealth, ArgoSync, ArgoTracking, CrdSeen, CustomObject,
-    FluxKind, FluxReady, GatedPatchTarget, KindProbe, ManagedBy, OperatorFamily, OperatorPresence,
-    OperatorStatus, RolloutPhase, UnknownStatus, managed_by,
+    FluxKind, FluxReady, GatedPatchTarget, KindProbe, ManagedBy, ObjectLifecycle, OperatorFamily,
+    OperatorPresence, OperatorStatus, OwnerMark, RolloutPhase, UnknownStatus, managed_by,
 };
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
