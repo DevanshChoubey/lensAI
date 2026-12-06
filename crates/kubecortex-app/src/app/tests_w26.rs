@@ -10,6 +10,8 @@
 use super::tests::{TestClock, harness_over, has_label, wait_until};
 use super::*;
 use crate::screens::settings::ai::AiAction;
+#[cfg(unix)]
+use crate::shell::window_frame::Platform;
 use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
@@ -361,12 +363,98 @@ fn a_toast_never_covers_an_open_dialog() {
         !toast.intersects(dialog),
         "toast {toast:?} over dialog {dialog:?}"
     );
-    for button in ["Open in terminal", "Close"] {
-        let at = h.get_all_by_label_contains(button).next().unwrap().rect();
+    // The dialog's own buttons, found inside its rect: Open in terminal and the button that
+    // closes it (Cancel while the handoff is settled, Close once it has run). A "Close" outside
+    // the dialog is a tab's or the window's, which the next check covers.
+    let inside = |label: &str| {
+        h.query_all_by_label_contains(label)
+            .map(|node| node.rect())
+            .find(|rect| dialog.contains_rect(*rect))
+    };
+    let open = inside("Open in terminal").expect("the dialog's Open in terminal");
+    let dismiss = inside("Close")
+        .or_else(|| inside("Cancel"))
+        .expect("the dialog's Close or Cancel");
+    for (button, at) in [("Open in terminal", open), ("Close or Cancel", dismiss)] {
         assert!(
             !toast.intersects(at),
-            "toast {toast:?} over {button} {at:?}"
+            "toast {toast:?} over the dialog's {button} {at:?}"
         );
+    }
+    // Every Close on screen, as the check before named it.
+    for at in h
+        .query_all_by_label_contains("Close")
+        .map(|node| node.rect())
+    {
+        assert!(!toast.intersects(at), "toast {toast:?} over Close {at:?}");
+    }
+}
+
+/// The toast, the dialog and the window, with the MCP server on and the handoff dialog open.
+#[cfg(unix)]
+fn toast_over_handoff(platform: Platform, size: egui::Vec2) -> (H, egui::Rect, egui::Rect) {
+    let dir = Dir::new("toast-bar");
+    write_program(&dir.0.join("bin").join("my-ai-cli"), "#!/bin/sh\nexit 0\n");
+    let mut h = build(&dir, false);
+    crate::shell::window_frame::publish_platform(&h.ctx, platform);
+    h.set_size(size);
+    save_tool(&mut h);
+    let now = running(&mut h).clock.now();
+    running(&mut h).start_mcp(now);
+    open_settled_handoff(&mut h);
+    h.run_steps(6);
+    assert!(
+        has_label(&h, "MCP server listening on"),
+        "the toast is shown"
+    );
+    // The toast's whole area (its frame and margins), not only its text.
+    let toast = h
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::new("confirm-toast")))
+        .expect("the toast's area");
+    let dialog = h
+        .ctx
+        .memory(|m| m.top_modal_layer().and_then(|l| m.area_rect(l.id)))
+        .expect("the dialog is open");
+    (h, toast, dialog)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_toast_never_covers_the_top_bar_or_the_window_buttons() {
+    // derived: the mock's top bar is `.topbar{min-height:46px}` at the top of every window, and
+    // holds the window buttons on Linux and Windows (`.wctl-r`); on macOS the system's buttons sit
+    // in the 34 px strip at the top of the sidebar (`.wctl{height:34px}`), inside that band. CI on
+    // macOS (run 47586525400, 2026-12-06) drew the toast at y 31 over the window's Close, because
+    // "above the dialog" was taken without checking the bar. So on every platform, and in windows
+    // short enough that the dialog leaves no room below it, the toast stays below the 46 px band,
+    // off the window buttons and off the dialog.
+    const TOP_BAR: f32 = 46.0;
+    for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+        for height in [860.0, 760.0, 700.0] {
+            let (h, toast, dialog) = toast_over_handoff(platform, egui::vec2(1280.0, height));
+            let case = format!("{platform:?} at height {height}");
+            assert!(
+                toast.min.y >= TOP_BAR,
+                "{case}: toast {toast:?} over the top bar"
+            );
+            assert!(
+                !toast.intersects(dialog),
+                "{case}: toast {toast:?} over dialog {dialog:?}"
+            );
+            for button in ["Close", "Minimise", "Maximise"] {
+                for at in h
+                    .query_all_by_label_contains(button)
+                    .map(|node| node.rect())
+                    .filter(|rect| !dialog.contains_rect(*rect))
+                {
+                    assert!(
+                        !toast.intersects(at),
+                        "{case}: toast {toast:?} over window {button} {at:?}"
+                    );
+                }
+            }
+        }
     }
 }
 
