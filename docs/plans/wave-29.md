@@ -94,6 +94,9 @@ unsupported, and what waits.
   turns into the table beside a pane.
 - Flux rows have no destination namespace (`spec.targetNamespace` is not read), so the filter does
   not match it.
+- The freshness line above the list still counts the Argo CD Applications ("Live, watching 7
+  applications") over a 15-row list; the mock's header names Argo CD and Flux objects apart.
+  Missing, refused or stale `ApplicationSet` and Flux reads have their own lines in every mode.
 - Sources mode has no URL column (`spec.url` is not on `FluxRow`).
 - The list still needs Argo CD: on a cluster with Flux and no Argo CD, the list shows the Argo CD
   state and no Flux rows. The Flux resources screen still lists them.

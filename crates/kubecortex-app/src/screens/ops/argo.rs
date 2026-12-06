@@ -70,13 +70,17 @@ pub(super) fn show(
     let items = gitops_items(apps, &sets, &flux);
     match sub.mode {
         ListMode::Sources => {
-            let (sources, source_gaps) = sources_of(feed);
+            // The Flux objects' gaps too: "Used by" counts only the objects read.
+            let (sources, mut source_gaps) = sources_of(feed);
+            source_gaps.extend(gaps.iter().cloned());
             let rows = source_summaries(&sources, &flux);
             parts::sources(ui, ctx, &rows, &source_gaps);
             return;
         }
         ListMode::Projects => {
-            let (projects, project_gaps) = projects_of(feed);
+            // The ApplicationSets' gaps too: each project counts only the sets read.
+            let (projects, mut project_gaps) = projects_of(feed);
+            project_gaps.extend(gaps.iter().cloned());
             let rows = project_summaries(&projects, &items);
             if let Some(name) = parts::projects(ui, ctx, &rows, &project_gaps) {
                 sub.mode = ListMode::Applications;
@@ -378,7 +382,25 @@ fn sources_of(feed: &OpsFeed<'_>) -> (Vec<FluxRow>, Vec<String>) {
     }
     for (kind, listing) in &feed.flux_sources {
         match states::classify(listing.result) {
-            states::Body::Rows { rows: r, .. } => rows.extend(r.iter().cloned()),
+            states::Body::Rows {
+                rows: r,
+                live,
+                missing,
+            } => {
+                if !live {
+                    gaps.push(format!(
+                        "{}: the watch dropped; these rows are the last state seen, not live.",
+                        kind.kind_name()
+                    ));
+                }
+                if missing.is_some() {
+                    gaps.push(format!(
+                        "{}: only part of the scope could be listed.",
+                        kind.kind_name()
+                    ));
+                }
+                rows.extend(r.iter().cloned());
+            }
             states::Body::Connecting => gaps.push(format!("{}: still reading.", kind.kind_name())),
             states::Body::Forbidden(e) | states::Body::Failed(e) => {
                 gaps.push(format!("{}: {}", kind.kind_name(), e.message));
@@ -402,7 +424,23 @@ fn projects_of(feed: &OpsFeed<'_>) -> (Vec<ArgoProjectRow>, Vec<String>) {
             Vec::new(),
             vec!["AppProjects are not read on this screen.".to_owned()],
         ),
-        Some(states::Body::Rows { rows, .. }) => (rows.to_vec(), Vec::new()),
+        Some(states::Body::Rows {
+            rows,
+            live,
+            missing,
+        }) => {
+            let mut gaps = Vec::new();
+            if !live {
+                gaps.push(
+                    "AppProjects: the watch dropped; these rows are the last state seen, not live."
+                        .to_owned(),
+                );
+            }
+            if missing.is_some() {
+                gaps.push("AppProjects: only part of the scope could be listed.".to_owned());
+            }
+            (rows.to_vec(), gaps)
+        }
         Some(states::Body::Connecting) => {
             (Vec::new(), vec!["AppProjects: still reading.".to_owned()])
         }

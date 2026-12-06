@@ -46,16 +46,17 @@ fn go(h: &mut H, screen: &str) {
 
 /// staging-eu's `GitOps` applications list, every object read.
 fn list() -> H {
-    let clock = Arc::new(TestClock::default());
-    let app = App::new(
-        Arc::new(FixtureBackend::demo_dropping_after(Duration::from_secs(
-            3600,
-        ))),
-        clock,
-        Arc::new(|| {}),
+    list_over(
+        FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
+        SIZE,
     )
-    .with_zone(ClockZone::Utc);
-    let mut h = harness_over(app, SIZE);
+}
+
+/// staging-eu's `GitOps` applications list over `backend` in a window of `size`.
+fn list_over(backend: FixtureBackend, size: egui::Vec2) -> H {
+    let clock = Arc::new(TestClock::default());
+    let app = App::new(Arc::new(backend), clock, Arc::new(|| {})).with_zone(ClockZone::Utc);
+    let mut h = harness_over(app, size);
     wait_until(&mut h, "the context list", |h| {
         super::tests::has_label(h, "Pick a context")
     });
@@ -64,9 +65,13 @@ fn list() -> H {
         super::tests::has_label(h, "Live, watching")
     });
     go(&mut h, "GitOps applications");
-    wait_until(&mut h, "every row", |h| {
-        shown(h, "team-apps") && shown(h, "legacy-chart") && shown(h, "preview-7")
-    });
+    if size == SIZE {
+        wait_until(&mut h, "every row", |h| {
+            shown(h, "team-apps") && shown(h, "legacy-chart") && shown(h, "preview-7")
+        });
+    } else {
+        wait_until(&mut h, "the first rows", |h| shown(h, "infra"));
+    }
     h
 }
 
@@ -263,4 +268,59 @@ fn projects_mode_counts_each_projects_applications() {
         assert!(shown(&h, words), "{words}");
     }
     assert!(shown(&h, "https://kubernetes.default.svc, *"));
+}
+
+#[test]
+fn in_a_short_window_no_row_is_drawn_below_the_bottom() {
+    // Rule A1: a row the user cannot reach is as bad as a missing one. At 1440x900 the 15 rows do
+    // not fit under the tiles, so the table scrolls inside the window instead of running past it.
+    let h = list_over(
+        FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
+        egui::vec2(1440.0, 900.0),
+    );
+    let names = [
+        "infra",
+        "search",
+        "legacy-api",
+        "checkout",
+        "batch-jobs",
+        "legacy-chart",
+        "nightly",
+        "syncing",
+        "fresh",
+        "mystery",
+        "preview-7",
+        "apps",
+        "catalog",
+        "ingress",
+        "team-apps",
+    ];
+    let mut drawn = 0;
+    for name in names {
+        for node in h.query_all_by_label(name) {
+            drawn += 1;
+            assert!(
+                node.rect().max.y <= 900.0,
+                "{name} is drawn at {:?}, below the window",
+                node.rect()
+            );
+        }
+    }
+    assert!(drawn > 0, "the first rows are drawn");
+}
+
+#[test]
+fn a_dropped_flux_watch_is_said_in_the_list_and_in_sources() {
+    // Rule A2: rows from a watch that dropped are the last state seen, never shown as current.
+    let mut h = list_over(FixtureBackend::demo_with_flux_dropped(), SIZE);
+    let said = "Flux: a watch dropped; its rows are the last state seen, not live.";
+    wait_until(&mut h, "the stale line", |h| shown(h, said));
+    // The rows stay, marked by the line above them.
+    assert!(shown(&h, "infra"));
+    click(&mut h, "Sources");
+    wait_until(&mut h, "the sources", |h| shown(h, "Fetched"));
+    assert!(
+        shown(&h, said),
+        "Sources says it too: Used by counts the stale rows"
+    );
 }
