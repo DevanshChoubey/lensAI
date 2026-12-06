@@ -23,8 +23,8 @@ allow = [
 # fails the check. It is allowed only for our own workspace crates, named one by one. A new
 # AGPL workspace crate must be added here on purpose (and MIT/Apache crates need nothing).
 exceptions = [
-  { allow = ["AGPL-3.0-or-later"], crate = "lensai-api" },
-  { allow = ["AGPL-3.0-or-later"], crate = "lensai-app" },
+  { allow = ["AGPL-3.0-or-later"], crate = "kubecortex-api" },
+  { allow = ["AGPL-3.0-or-later"], crate = "kubecortex-app" },
 ]
 
 [bans]

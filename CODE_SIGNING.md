@@ -2,7 +2,7 @@
 
 ## Status
 
-lensAI's Windows builds are **not code-signed yet**. lensAI is applying to
+KubeCortex AI's Windows builds are **not code-signed yet**. KubeCortex AI is applying to
 [SignPath Foundation](https://signpath.org) for free code signing for open-source projects. Until
 the first signed release, Windows SmartScreen warns on the first run, and the release notes say so.
 macOS builds are ad-hoc signed only, and Linux packages are not signed.
@@ -20,9 +20,9 @@ and so will the release notes.
 
 ## What will be signed
 
-- `lensai.exe` and `lensai-mcp-bridge.exe`, built from the tagged release commit on GitHub-hosted
+- `kubecortex.exe` and `kubecortex-mcp-bridge.exe`, built from the tagged release commit on GitHub-hosted
   runners.
-- The Windows installer, `lensai-vX.Y.Z-x86_64-pc-windows-msvc-setup.exe`.
+- The Windows installer, `kubecortex-vX.Y.Z-x86_64-pc-windows-msvc-setup.exe`.
 
 The certificate is issued to SignPath Foundation, which is the named publisher. Only programs
 built from this repository's own source are signed.
@@ -49,7 +49,7 @@ How the project is run is described in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Privacy
 
-lensAI has no telemetry. What it sends over the network, and to whom, is described in the
+KubeCortex AI has no telemetry. What it sends over the network, and to whom, is described in the
 [privacy policy](PRIVACY.md).
 
 ## Reporting a problem

@@ -1,0 +1,84 @@
+[package]
+name = "kubecortex-kube"
+description = "Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm."
+# MIT licensed: see LICENSE-MIT in this crate.
+version = "0.1.5"
+edition = "2021"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+regex = "1"
+kubecortex-capability = { path = "../kubecortex-capability" }
+async-trait = "0.1"
+# Locates the app's own kubeconfig folder (see connect::default_kubeconfig_dir).
+dirs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+serde_json = "1"
+schemars = "0.8"
+thiserror = "1"
+tokio = { version = "1", features = ["fs", "time", "net", "io-util", "process"] }
+# `ring` is explicit: kube 4 split the rustls crypto provider out of
+# `rustls-tls`, and without it rustls panics when it builds a TLS config.
+# `gzip` asks every cluster for compressed responses (tower-http decodes them
+# transparently): on a 113-node cluster a metadata-only pod list carrying
+# managedFields runs ~55MB uncompressed vs ~3MB gzipped, and it was the
+# reason `k8s.podCount` missed its 3s Fleet budget. Measured on a real
+# cluster: request wall time dropped from ~5.2s to ~1.3s; on a local kind
+# cluster over loopback the payload is small enough that gzip is a wash
+# either way. Without this feature, kube-rs never sends `Accept-Encoding`.
+kube = { version = "4", default-features = false, features = ["client", "config", "rustls-tls", "ring", "runtime", "ws", "gzip"] }
+k8s-openapi = { version = "0.28", features = ["v1_34"] }
+futures = "0.3"
+base64 = "0.22"
+# `$now` in an action primitive is RFC 3339 with nanoseconds, written through jiff
+# (already in the lockfile through k8s-openapi and kube).
+jiff.workspace = true
+# `$uuid` in an action primitive. Already in the lockfile via the desktop app
+# and the TUI, so this builds no crate the workspace did not already build.
+uuid = { version = "1", features = ["v4"] }
+flate2 = "1"
+http = "1"
+similar = "3"
+sha2 = "0.10"
+hex = "0.4"
+tar = "0.4"
+# The Prometheus client caps a response body at 4 MiB while reading it (`Limited`). Already in
+# the lockfile through kube; it was a dev-dependency here. No new crate is built.
+http-body-util = "0.1"
+# The Prometheus port-forward transport speaks HTTP/1.1 over the forwarded stream with hyper's
+# client connection (Wave 16 phase 1). hyper (client, http1), hyper-util (tokio) and bytes are
+# already in the lockfile and built with these features through kube; no new crate is built.
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+bytes = "1"
+# `test-support`: the fake API server other crates' tests drive a capability against.
+tower = { version = "0.5", features = ["util"], optional = true }
+
+# `path_lookup` asks `access(2)` whether THIS user may execute a file, which
+# is the question `which` answers and the mode bits alone do not.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+# Exposes `kubecortex_kube::test_support` and `ClientCache::preload` to other crates' tests
+# (#728). Test support, not an API.
+test-support = ["dep:tower"]
+
+[dev-dependencies]
+# test-util: paging tests pause the clock instead of waiting out a 15s page timeout.
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+# A fake API server whose log answers stream, for `log_pages`' tests. All four
+# are already in the lockfile through kube and hyper; no new crate is built.
+bytes = "1"
+form_urlencoded = "1"
+http-body = "1"
+http-body-util = "0.1"
+
+# Not on [workspace.lints] yet: the imported code has gaps against our rules, listed with the
+# plan to close them in docs/plans/imported-backend.md. An empty table says so on purpose.
+[lints]

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KubeCortex AI
+GenericName=Kubernetes desktop
+Comment=See and operate Kubernetes clusters, with an assistant that proposes and you confirm
+Exec=kubecortex
+Icon=kubecortex
+Terminal=false
+Categories=Development;
+Keywords=kubernetes;k8s;kubectl;helm;cluster;
+StartupWMClass=kubecortex

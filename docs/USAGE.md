@@ -1,6 +1,6 @@
-# Using lensAI
+# Using KubeCortex AI
 
-This guide covers what you need to use lensAI day to day: connecting your clusters, the main
+This guide covers what you need to use KubeCortex AI day to day: connecting your clusters, the main
 screens, the keys, how confirmations work, what happens on a protected context, and the local
 terminal and its limits. For building and contributing, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -9,7 +9,7 @@ addresses in `10.0.0.0/8`.
 
 ## Start the app
 
-lensAI reads your kubeconfig from the `KUBECONFIG` environment variable, or from `~/.kube/config`
+KubeCortex AI reads your kubeconfig from the `KUBECONFIG` environment variable, or from `~/.kube/config`
 when that is not set. To try it without any cluster, run it with `--demo`. Demo mode uses fictional
 clusters.
 
@@ -19,7 +19,7 @@ Starting the app contacts no cluster. A context is connected when you open it.
 
 1. Open **Connections**. Use the plus icon in the cluster rail, or the context card in the sidebar.
 2. The screen lists the kubeconfig files it read and the contexts in them, each with its state.
-3. Open a context. lensAI connects to that context's API server and reads the kinds you open.
+3. Open a context. KubeCortex AI connects to that context's API server and reads the kinds you open.
 
 Each context shows how fresh its data is:
 
@@ -153,7 +153,7 @@ it says so, and you can pick another.
 
 - From the pod: a file you already have is never replaced without asking. Links and unsafe paths are skipped and
   listed.
-- To the pod: this changes the container, so lensAI asks you to confirm.
+- To the pod: this changes the container, so KubeCortex AI asks you to confirm.
 
 ### Debug containers
 
@@ -188,7 +188,7 @@ In the YAML editor, **Ctrl+Enter** runs a dry run.
 
 ## Changes and confirmations
 
-lensAI does not change a cluster without your confirmation.
+KubeCortex AI does not change a cluster without your confirmation.
 
 - Every action that changes a cluster is either a read, a write or destructive. Destructive actions
   are delete, drain, scale to zero, rollback, uninstall, node shell and secret reveal.
@@ -197,7 +197,7 @@ lensAI does not change a cluster without your confirmation.
 - On a protected context, a destructive action also needs you to type the context name.
 - Deleting a namespace always needs its name typed.
 - A confirmed action is bound to the context, namespace and resource version you confirmed. If the
-  object changed after you saw it, lensAI reports the change and does not retry silently.
+  object changed after you saw it, KubeCortex AI reports the change and does not retry silently.
 - Edit YAML replaces the object only if it is still the version you read.
 - Helm rollback and uninstall are bound to the revision shown. If the release moved, nothing runs.
 
@@ -229,22 +229,22 @@ A pod's detail has a **Metrics** tab, between Overview and YAML.
 ### Choosing the source
 
 Nothing is looked for when you open a context. The first time you open a Metrics tab on a context,
-lensAI lists the Services you can read and looks for Prometheus, Thanos Query, VictoriaMetrics or
+KubeCortex AI lists the Services you can read and looks for Prometheus, Thanos Query, VictoriaMetrics or
 Mimir Query.
 
 - If it finds one, it asks whether to use it. If it finds several, you pick one in Settings. It
   never chooses for you.
 - History is read through the API server's service proxy. If the API server cannot reach the
   Prometheus pod, or your account may not use `services/proxy`, the tab and Settings say which it
-  is. If the proxy gives no answer within lensAI's 10 s limit for one query, before the API server
+  is. If the proxy gives no answer within KubeCortex AI's 10 s limit for one query, before the API server
   says why (common when the control plane cannot reach the pod, as with Calico on EKS, but a slow
   Prometheus looks the same), they say "No answer" and name both causes. If your account may use
-  `pods/portforward`, they offer **Use port-forward instead**. That is one click, and the context remembers the choice. If the forwarded pod restarts, lensAI moves to
+  `pods/portforward`, they offer **Use port-forward instead**. That is one click, and the context remembers the choice. If the forwarded pod restarts, KubeCortex AI moves to
   another ready pod behind the same Service on its own and says so.
 
 **Settings > Context** holds the settings for one context. Pick the context at the top. Under
 **Metrics source**, choose Auto, a found Service, or Off. External URL is a later step and is
-shown disabled. The card under it shows what lensAI found or why it could not use the source, when
+shown disabled. The card under it shows what KubeCortex AI found or why it could not use the source, when
 it last checked, and the Role rule to give an admin when the proxy is not allowed. **Check now**
 looks again.
 
@@ -308,7 +308,7 @@ API keys are stored in the operating system keychain.
 
 ## Extensions
 
-The engine has code for extension packages, but lensAI has no extension screen and no
+The engine has code for extension packages, but KubeCortex AI has no extension screen and no
 extension API for you to use. An extension API and a marketplace are not planned (see
 [docs/plans/decisions.md](plans/decisions.md), P10).
 
@@ -318,13 +318,13 @@ Open the terminal dock with **Ctrl+J**, then open a local terminal from **Tools 
 local terminal is a shell on your own computer, bound to the context it was opened for. The tab
 label names that context.
 
-lensAI helps keep the terminal on its context:
+KubeCortex AI helps keep the terminal on its context:
 
 - The session has one kubeconfig, holding only that context with its cluster and user. Its
   credentials are copied into it from your kubeconfig files. `kubectl config get-contexts` lists
   only that context.
 - The session's files are in a private directory, readable only by you. It is removed when the
-  shell exits or the tab is closed. lensAI waits for the shell to exit before it removes the
+  shell exits or the tab is closed. KubeCortex AI waits for the shell to exit before it removes the
   directory.
 - `kubectl` and `helm` are guarded. On Linux and macOS the guards are small scripts placed first on
   `PATH`. They refuse `--context`, `--kubeconfig`, `--cluster`, `--server`, `-s`, `--kube-context`
@@ -333,11 +333,11 @@ lensAI helps keep the terminal on its context:
 - On Windows the shell is PowerShell (`pwsh` when it is on `PATH`, otherwise `powershell.exe`), and
   the same refusals are functions in its start script. A shell other than PowerShell, such as
   `cmd.exe`, is refused rather than started without the guards.
-- For bash and zsh, lensAI's startup files run after your own rc files, so the guards stay first on
+- For bash and zsh, KubeCortex AI's startup files run after your own rc files, so the guards stay first on
   `PATH`. They also remove any `kubectl` or `helm` function or alias your rc files defined, since the
   shell finds those before `PATH`.
-- Fish gets the guards on `PATH` at start and nothing else from lensAI. Fish's own config can put
-  another directory ahead of the guards, and lensAI does not remove a `kubectl` or `helm` function
+- Fish gets the guards on `PATH` at start and nothing else from KubeCortex AI. Fish's own config can put
+  another directory ahead of the guards, and KubeCortex AI does not remove a `kubectl` or `helm` function
   that your fish config defines.
 - The local terminal is refused on a protected context (a production context, rule A11), and no
   shell starts.
@@ -346,18 +346,18 @@ lensAI helps keep the terminal on its context:
 ### Limits
 
 The terminal is not a sandbox. It is your own shell, with your own rights, and the guards are a
-convenience, not a security boundary. These are outside what lensAI does:
+convenience, not a security boundary. These are outside what KubeCortex AI does:
 
 - A tool other than `kubectl` or `helm` that is given another kubeconfig by its own flag, or a
   script that calls the real `kubectl` or `helm` by its full path.
 - A user who removes the guards from `PATH` on purpose, or changes the shell's own config to do so.
-- Fish, which has no init from lensAI outside the guards on `PATH`. Its behaviour is not checked in
+- Fish, which has no init from KubeCortex AI outside the guards on `PATH`. Its behaviour is not checked in
   the test suite.
 - Windows PowerShell. Its behaviour is checked only on the Windows CI runner.
 
 ## Where to go next
 
-- [README.md](../README.md): what lensAI does, how to build it, and its safety model.
+- [README.md](../README.md): what KubeCortex AI does, how to build it, and its safety model.
 - [docs/engineering-rules.md](engineering-rules.md): the full rules, with their numbers.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): building, the gates, and reporting problems without sharing
   cluster data.

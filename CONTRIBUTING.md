@@ -1,11 +1,11 @@
-# Contributing to lensAI
+# Contributing to KubeCortex AI
 
-Thank you for helping. lensAI acts on people's clusters, so most of what this page asks is about
+Thank you for helping. KubeCortex AI acts on people's clusters, so most of what this page asks is about
 one promise: **never show stale, partial or guessed state as current, and never change a cluster
 without confirmation.** Read this page and [docs/engineering-rules.md](docs/engineering-rules.md)
 before you open a pull request.
 
-lensAI is independent and is not affiliated with Mirantis (Lens) or Freelens.
+KubeCortex AI is independent and is not affiliated with Mirantis (Lens) or Freelens.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a security
 problem, see [SECURITY.md](SECURITY.md); do not open a public issue. Questions and other help are
 covered in [SUPPORT.md](SUPPORT.md), and decisions in [GOVERNANCE.md](GOVERNANCE.md).
@@ -21,7 +21,7 @@ covered in [SUPPORT.md](SUPPORT.md), and decisions in [GOVERNANCE.md](GOVERNANCE
    ```bash
    git clone https://github.com/DevanshChoubey/lensAI
    cd lensAI
-   cargo run -p lensai-app -- --demo
+   cargo run -p kubecortex-app -- --demo
    ```
 
 4. Install the two test tools the gates use:
@@ -81,7 +81,7 @@ coverage job reports line coverage on Linux; it is not a required check yet.
 
 ## Developer Certificate of Origin (sign-off)
 
-lensAI accepts contributions under the [Developer Certificate of Origin](https://developercertificate.org/).
+KubeCortex AI accepts contributions under the [Developer Certificate of Origin](https://developercertificate.org/).
 Sign off every commit with `git commit -s`. The line it adds, `Signed-off-by: Your Name <you@example.com>`,
 uses the `user.name` and `user.email` from your git configuration. The `dco` check fails a pull
 request if any non-merge commit lacks that line.
@@ -100,7 +100,7 @@ Contributions are licensed under the licence of the crates they touch (see
   empty list. No `_ =>` arms over the domain enums.
 - **Destructive actions are confirmed**, naming context, namespace, kind, name and effect, in the
   UI, CLI and MCP alike. Production contexts change only through a pull request (rule A11).
-- **The UI never derives cluster state**; `lensai-api` returns every status and count.
+- **The UI never derives cluster state**; `kubecortex-api` returns every status and count.
 - **The UI thread never blocks.** Streams are bounded and cancellable.
 - **Tokens, keys and `Secret` values never reach logs**, crash reports or the assistant.
 - **Clean room for design:** no code, artwork or screenshots from Lens, Freelens or other
@@ -138,7 +138,7 @@ These come from section E of [docs/engineering-rules.md](docs/engineering-rules.
 - Public items in library crates are documented.
 - Every `#[allow(...)]` has a `reason = "..."`. Prefer `#[expect(...)]`.
 - Headless crates never depend on egui, eframe, wgpu, winit or any other UI crate.
-- Only `lensai-api` imports the backend crates.
+- Only `kubecortex-api` imports the backend crates.
 - No stubs, `todo!` or commented-out code is merged.
 
 The imported backend crates do not yet meet every one of these rules. Their gaps, and the plan to
@@ -157,6 +157,6 @@ PRs. Make the smallest example with made-up names (`example.com`, `10.0.0.0/8`).
 
 ## Clean room
 
-lensAI does not use code, artwork, icons or screenshots from Lens, Freelens or other Kubernetes
+KubeCortex AI does not use code, artwork, icons or screenshots from Lens, Freelens or other Kubernetes
 desktop apps as design input. The working name "Lens" appears in no product icon. Factual
 compatibility labels are fine.

@@ -107,7 +107,7 @@ for key, label, draw in OPTIONS:
         sizes = "".join(f'<i style="width:{s}px">{big if s >= 48 else little}</i>' for s in (64, 48, 32, 24, 16))
         rows += f'<div class="r"><i style="width:150px">{big}</i><div class="s">{sizes}</div><div class="s d">{sizes}</div></div>'
     cells += f"<section><h2>{label}</h2>{rows}</section>"
-(HERE / ("index.html" if "--first" in sys.argv else "lens.html")).write_text(f"""<!doctype html><meta charset="utf-8"><title>lensAI icon options</title><style>
+(HERE / ("index.html" if "--first" in sys.argv else "lens.html")).write_text(f"""<!doctype html><meta charset="utf-8"><title>KubeCortex AI icon options</title><style>
 body{{font:15px system-ui;margin:24px;background:#fff;color:#151A21;display:grid;grid-template-columns:1fr 1fr;gap:20px 36px;width:1420px}}
 h2{{font-size:17px;margin:0 0 8px}}i{{display:inline-block;line-height:0}}svg{{width:100%;height:auto}}
 .r{{display:flex;align-items:center;gap:16px;margin-bottom:12px}}.s{{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:#EEF1F5}}.d{{background:#15181D}}</style>{cells}

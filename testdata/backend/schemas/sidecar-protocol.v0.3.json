@@ -12,10 +12,10 @@
   "definitions": {
     "CallContext": {
       "additionalProperties": false,
-      "description": "The cluster and namespace one call names. Every call from a sidecar carries one: lensai has no current cluster to assume.",
+      "description": "The cluster and namespace one call names. Every call from a sidecar carries one: KubeCortex has no current cluster to assume.",
       "properties": {
         "clusterId": {
-          "description": "A cluster as lensai names it: the `context` of the request the sidecar is serving, a kubeconfig context's stable ID, pinned ID or name. At most 4096 bytes as UTF-8, and not blank.",
+          "description": "A cluster as KubeCortex names it: the `context` of the request the sidecar is serving, a kubeconfig context's stable ID, pinned ID or name. At most 4096 bytes as UTF-8, and not blank.",
           "maxLength": 4096,
           "minLength": 1,
           "pattern": "[^\t\n\u000b\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]",
@@ -219,7 +219,7 @@
       "type": "object"
     },
     "HostMessage": {
-      "description": "One line lensai writes to a sidecar's stdin.",
+      "description": "One line KubeCortex writes to a sidecar's stdin.",
       "oneOf": [
         {
           "properties": {
@@ -685,7 +685,7 @@
           "type": "integer"
         },
         "maxConcurrentRequests": {
-          "description": "Requests lensai has in flight at once; the next is refused, not queued.",
+          "description": "Requests KubeCortex has in flight at once; the next is refused, not queued.",
           "minimum": 0.0,
           "type": "integer"
         },
@@ -700,7 +700,7 @@
           "type": "integer"
         },
         "requestTimeoutMs": {
-          "description": "How long lensai waits for the answer to one request, in milliseconds.",
+          "description": "How long KubeCortex waits for the answer to one request, in milliseconds.",
           "minimum": 0.0,
           "type": "integer"
         }
@@ -717,10 +717,10 @@
       "type": "object"
     },
     "InitializeParams": {
-      "description": "`initialize`'s params: every sidecar API version lensai speaks, the limits in force, and the one directory the sidecar may write.",
+      "description": "`initialize`'s params: every sidecar API version KubeCortex speaks, the limits in force, and the one directory the sidecar may write.",
       "properties": {
         "apiVersions": {
-          "description": "Every sidecar API version lensai speaks, oldest first.",
+          "description": "Every sidecar API version KubeCortex speaks, oldest first.",
           "items": {
             "type": "string"
           },
@@ -791,7 +791,7 @@
       "type": "object"
     },
     "Peer": {
-      "description": "One end of the conversation: lensai, or the sidecar.",
+      "description": "One end of the conversation: kubecortex, or the sidecar.",
       "properties": {
         "name": {
           "type": "string"
@@ -816,7 +816,7 @@
           "type": "string"
         }
       ],
-      "description": "A request's id: a number, or a string of at most 256 bytes as UTF-8. lensai numbers its own requests from 1; `1` and `\"1\"` are different ids."
+      "description": "A request's id: a number, or a string of at most 256 bytes as UTF-8. KubeCortex numbers its own requests from 1; `1` and `\"1\"` are different ids."
     },
     "RpcError": {
       "description": "A JSON-RPC error object.",
@@ -1298,7 +1298,7 @@
         },
         "params": true,
         "stream": {
-          "description": "The id lensai chose; every frame of the stream carries it.",
+          "description": "The id KubeCortex chose; every frame of the stream carries it.",
           "minimum": 0.0,
           "type": "integer"
         }
@@ -1387,10 +1387,10 @@
       "type": "object"
     }
   },
-  "description": "JSON-RPC 2.0 between lensai and an executable extension's sidecar, one message per line on its stdin and stdout. The prose is docs/extensions/sidecar-protocol.md.",
-  "title": "lensai sidecar protocol",
-  "x-lensai-apiVersion": "0.3.0",
-  "x-lensai-errorCodes": {
+  "description": "JSON-RPC 2.0 between KubeCortex and an executable extension's sidecar, one message per line on its stdin and stdout. The prose is docs/extensions/sidecar-protocol.md.",
+  "title": "KubeCortex sidecar protocol",
+  "x-kubecortex-apiVersion": "0.3.0",
+  "x-kubecortex-errorCodes": {
     "capabilityFailed": -32003,
     "consentDenied": -32002,
     "internalError": -32603,
@@ -1401,13 +1401,13 @@
     "requestCancelled": -32800,
     "unsupportedApiVersion": -32001
   },
-  "x-lensai-errorData": {
+  "x-kubecortex-errorData": {
     "unsupportedApiVersion": {
       "$ref": "#/definitions/UnsupportedApiVersion"
     }
   },
-  "x-lensai-maxMessageBytes": 4194304,
-  "x-lensai-methods": {
+  "x-kubecortex-maxMessageBytes": 4194304,
+  "x-kubecortex-methods": {
     "$/cancelRequest": {
       "direction": "both",
       "kind": "notification",

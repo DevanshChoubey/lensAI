@@ -2,14 +2,14 @@
 # Builds the fictional scenario on a local kind cluster and runs the live e2e suite against it.
 # The only live-cluster test in the project (docs/engineering-rules.md E1, E4).
 #
-#   E2E_CLUSTER     kind cluster name (default lensai-e2e); the context is always kind-$E2E_CLUSTER
+#   E2E_CLUSTER     kind cluster name (default kubecortex-e2e); the context is always kind-$E2E_CLUSTER
 #   E2E_KUBECONFIG  the ONLY kubeconfig this script and the tests ever touch (never ~/.kube/config)
 #
 # Safe to run again: the scenario namespaces are deleted and rebuilt each time.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NAME="${E2E_CLUSTER:-lensai-e2e}"
+NAME="${E2E_CLUSTER:-kubecortex-e2e}"
 CONTEXT="kind-${NAME}"
 E2E_KUBECONFIG="${E2E_KUBECONFIG:-$ROOT/e2e/.kube/config}"
 IMAGE="alpine:3.22"
@@ -60,9 +60,9 @@ echo "e2e: resetting the scenario namespaces"
 k delete namespace payments billing net-e2e delivery-e2e scale-e2e esync-e2e --ignore-not-found --wait=true --timeout=180s
 # Wave 13 (13a): cluster-scoped net objects are not removed with their namespace. Delete them by
 # explicit name (a file-based delete fails with "no matches for kind" when the CRDs are absent).
-k delete validatingadmissionpolicybinding lensai-e2e-net-binding --ignore-not-found --wait=true --timeout=60s
-k delete validatingadmissionpolicy lensai-e2e-net-policy --ignore-not-found --wait=true --timeout=60s
-k delete validatingwebhookconfiguration lensai-e2e-net-hook --ignore-not-found --wait=true --timeout=60s
+k delete validatingadmissionpolicybinding kubecortex-e2e-net-binding --ignore-not-found --wait=true --timeout=60s
+k delete validatingadmissionpolicy kubecortex-e2e-net-policy --ignore-not-found --wait=true --timeout=60s
+k delete validatingwebhookconfiguration kubecortex-e2e-net-hook --ignore-not-found --wait=true --timeout=60s
 k delete crd gatewayclasses.gateway.networking.k8s.io gateways.gateway.networking.k8s.io httproutes.gateway.networking.k8s.io --ignore-not-found --wait=true --timeout=120s
 k delete crd externalsecrets.external-secrets.io secretstores.external-secrets.io clustersecretstores.external-secrets.io clusterexternalsecrets.external-secrets.io --ignore-not-found --wait=true --timeout=120s
 k apply -f "$SCENARIO/00-namespaces.yaml"

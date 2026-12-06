@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>lensAI</string>
-  <key>CFBundleDisplayName</key><string>lensAI</string>
-  <key>CFBundleIdentifier</key><string>io.github.devanshchoubey.lensai</string>
-  <key>CFBundleExecutable</key><string>lensai</string>
-  <key>CFBundleIconFile</key><string>lensai</string>
+  <key>CFBundleName</key><string>KubeCortex AI</string>
+  <key>CFBundleDisplayName</key><string>KubeCortex AI</string>
+  <key>CFBundleIdentifier</key><string>io.github.devanshchoubey.kubecortex</string>
+  <key>CFBundleExecutable</key><string>kubecortex</string>
+  <key>CFBundleIconFile</key><string>kubecortex</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>__VERSION__</string>
   <key>CFBundleVersion</key><string>__VERSION__</string>

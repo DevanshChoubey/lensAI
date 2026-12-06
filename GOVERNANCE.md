@@ -2,7 +2,7 @@
 
 ## Maintainers
 
-lensAI has a single maintainer, [@DevanshChoubey](https://github.com/DevanshChoubey). The maintainer
+KubeCortex AI has a single maintainer, [@DevanshChoubey](https://github.com/DevanshChoubey). The maintainer
 is the owner of every file in the repository (see `.github/CODEOWNERS`), and the person who merges
 changes into `main`.
 
@@ -30,7 +30,7 @@ There is no process yet for adding maintainers. It will be written here when the
 
 ## Scope
 
-lensAI is a local-first desktop app for Kubernetes. It reads the user's own kubeconfig and talks
+KubeCortex AI is a local-first desktop app for Kubernetes. It reads the user's own kubeconfig and talks
 only to the clusters the user opens. The status table in the [README](README.md) says what is built,
 what is only an engine, and what is planned. Work outside that scope is decided case by case, and
 is recorded in `docs/plans/`.

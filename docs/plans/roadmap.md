@@ -33,7 +33,7 @@ the user marks as watched.
   pod detail, events and log stream interfaces, fixtures. Task E (shell) merged; its test updated
   for the Wave 2 `Scenario` fields (4db54e4). In progress: Wave 1 Task F (Namespaces and Pods
   screens), Wave 2 Task G (upstream actions and reads). H, I, J start after F.
-- Owner to decide: the `demo` feature of `lensai-app` is on by default so `cargo run -- --demo`
+- Owner to decide: the `demo` feature of `kubecortex-app` is on by default so `cargo run -- --demo`
   works; release packaging (Wave 9 at the latest) must build with `--no-default-features`.
 - 2026-11-29: Wave 2 Task G merged (real delete pod, pod detail, YAML, events, logs over
   upstream; not yet run on a live cluster). Wave 1 Task F merged after a screenshot review
@@ -41,7 +41,7 @@ the user marks as watched.
   and is compared with the mock before merge. In progress: Wave 2 H (confirm dialog) and I (pod
   detail); J (logs) follows I.
 - 2026-11-29: Wave 2 complete: H (confirm dialog, delete pod), I (pod detail) and J (logs view)
-  merged, each after a screenshot review against the mock. Gates green (lensai-app 158 tests).
+  merged, each after a screenshot review against the mock. Gates green (kubecortex-app 158 tests).
   Not yet run against a live cluster. Wave 3 step 0 (Deployments, Nodes, Events, Problems
   interfaces) in progress.
 - 2026-11-29: Wave 3 step 0 merged (Deployments, Nodes, Problems interfaces, fixtures, upstream
@@ -51,22 +51,22 @@ the user marks as watched.
 - 2026-11-29: Wave 3 complete: K (upstream deployments, nodes, scale, restart, cordon, drain with
   dry runs), O (palette, keymap, registration), N (Events, Problems; object links open their
   target), L (Deployments, a confirmation for every action) and M (Nodes) merged, each UI task
-  after a screenshot review against the mock. Gates green (lensai-app 256 tests). Not yet run
+  after a screenshot review against the mock. Gates green (kubecortex-app 256 tests). Not yet run
   against a live cluster. Next: Wave 3 close-out (accepted interface requests), then Wave 4.
 - 2026-11-29: Wave 3 close-out merged (15eacd2): one clock shared by app and backend, optional
   node fields shown as "not reported", Deployments and Nodes in the keyboard map, Problems line
-  names its sources, drain plurals. Gates green (lensai-app 262 tests). Wave 4 plan and mock reveal
+  names its sources, drain plurals. Gates green (kubecortex-app 262 tests). Wave 4 plan and mock reveal
   states committed (2b3e03c). Wave 4 step 0 in progress.
 - 2026-11-29: Wave 4 step 0 (a32483b), P (upstream kinds, secrets and reveal, custom resources
   over the server Table view, metrics) and Q (generic list and detail for the fourteen lists, all
   Wave 4 wiring) merged after a screenshot review (89e7de4). Review changes: Ready counts red on
   any shortfall in the converter and fixture, failed job counts red, fixture endpoints agree with
-  the detail, a full stop in the freshness line. Gates green (lensai-app 283, lensai-api 297 tests).
+  the detail, a full stop in the freshness line. Gates green (kubecortex-app 283, kubecortex-api 297 tests).
   Not run against a live cluster. In progress: R (Secrets and reveal), S (custom resources),
   T (Overview, Nodes CPU and Memory).
 - 2026-11-29: Wave 4 merged: T (Overview, Nodes CPU and Memory, b7c1b8d), R (Secrets and the
   guarded reveal, 3308424), S (custom resources, 481fbfb), each after a screenshot review. Gates
-  green (lensai-app 326 tests). Not run against a live cluster. Next: Wave 4 close-out (engine tones
+  green (kubecortex-app 326 tests). Not run against a live cluster. Next: Wave 4 close-out (engine tones
   and percentages, numeric sort for usage, links for the new kinds), then Wave 5.
 - 2026-11-29: Wave 5 plan and mock states committed: Edit YAML (not valid, rejected, conflict),
   ended exec session, leftover node-shell pod. Edit YAML applies as a replace bound to the
@@ -74,15 +74,15 @@ the user marks as watched.
   forced. Owner to confirm: `vte` 0.14 (MIT or Apache-2.0, already in the local cargo cache) as
   the terminal parser; if declined, it is written by hand behind the same `TermGrid` interface.
 - 2026-11-29: Wave 4 close-out merged after a screenshot review: capacity percents and tones set in
-  lensai-api, tones on counts, numeric sort for node CPU and Memory, event links open the Wave 4
+  kubecortex-api, tones on counts, numeric sort for node CPU and Memory, event links open the Wave 4
   kinds, HPA status tone and endpoint IPs, keys on Custom resources. TLS expiry is fixture-only:
-  upstream cannot get it without reading secret values (D7). Gates green (lensai-app 332 tests).
+  upstream cannot get it without reading secret values (D7). Gates green (kubecortex-app 332 tests).
   Wave 4 is complete. Not run against a live cluster. Wave 5 step 0 in progress; Wave 6 mock
   states and plan being drafted.
 - 2026-11-29: Wave 6 plan and mock states committed (Helm: values behind a guarded reveal,
   pending release, no helm binary, unreadable revisions, RBAC, dry run refused, revision moved,
   helm failed; Topology: partial, capped, empty, workloads forbidden, namespace scope). Helm
-  reads decode the release Secrets in lensai-api with a size bound rather than upstream's
+  reads decode the release Secrets in kubecortex-api with a size bound rather than upstream's
   unbounded decoder; rollback and uninstall run the user's `helm` 3 or 4 and are bound to the
   release revision. Owner to decide before Wave 6 code: whether quitting waits for a running
   Helm rollback or uninstall (the plan defaults to not blocking the quit), and whether release
@@ -95,13 +95,13 @@ the user marks as watched.
   before Wave 7 step 0 (O1..O9 in `docs/plans/wave-7.md`, each with a default): the lock's
   sign-in (default: lock shipped disabled), the `keyring` crate for API keys (in the local cache,
   not the lock), whether a session-only key is offered without a keychain (default no; D7),
-  adding `lensai-llm` and `lensai-agent` at the pinned rev, pod logs to the model (masked last
+  adding `kubecortex-llm` and `kubecortex-agent` at the pinned rev, pod logs to the model (masked last
   200 lines or off), conversations in memory only, settings scope and format, proposal kinds.
 - 2026-11-29: Wave 9 plan and mock states committed: web sign-in (OIDC at the server, then
   impersonation; signing in, failed, session expired, not authorised), in-cluster approvals
   (queue, four eyes, approved by someone else while you look, expired because the object moved,
   declined with a reason, role cannot approve), and what web mode cannot do shown disabled with
-  the reason. Biggest risk: `lensai-app` links `lensai-api` in-process, which cannot build for wasm;
+  the reason. Biggest risk: `kubecortex-app` links `kubecortex-api` in-process, which cannot build for wasm;
   the plan starts with a one-week spike (A9) and falls back to a small approvals front end.
   Owner decisions O1..O9 in `docs/plans/wave-9.md`, including D6 and A10 wording before the twin
   runs unattended and the impersonation RBAC limits.
@@ -113,32 +113,32 @@ the user marks as watched.
   "may act alone" wait for the owner's D6 and A10 decision (O1..O4 in `docs/plans/wave-8.md`).
   Every roadmap wave now has a plan and mock states.
 - 2026-11-29: Wave 5 step 0 merged (19c560b): apply as a replace with dry run, diff and changes
-  computed in lensai-api, node-shell gate, terminal sessions with a counting byte ring, forwards on
+  computed in kubecortex-api, node-shell gate, terminal sessions with a counting byte ring, forwards on
   127.0.0.1, fixtures for every mock state, upstream stubs, Y / Ctrl+J / F wiring. Gates green
-  (lensai-api 348, lensai-app 347, lensai-core 89 tests). In progress: U (upstream), V (Edit YAML
+  (kubecortex-api 348, kubecortex-app 347, kubecortex-core 89 tests). In progress: U (upstream), V (Edit YAML
   screen), X (VT model written by hand, since `vte` is not yet confirmed; local PTY), Y (Port
   forwards screen), and a fix for two tests that fail occasionally under load. W follows X.
 - 2026-11-29: Wave 5 U (upstream replace, exec, node-shell pods, port-forward with Service ports
   resolved to pod ports), V (Edit YAML screen), X (hand-written VT model, local PTY with a
   generated KUBECONFIG; no `vte`) and Y (Port forwards screen) merged, plus fixes for two tests
-  that raced under load. V and Y after a screenshot review. Gates green (lensai-api 405, lensai-app
-  387, lensai-core 148 tests). Not run against a live cluster. In progress: W (dock, Terminals).
+  that raced under load. V and Y after a screenshot review. Gates green (kubecortex-api 405, kubecortex-app
+  387, kubecortex-core 148 tests). Not run against a live cluster. In progress: W (dock, Terminals).
   Close-out list: a permanent "unsupported" error kind (Secrets in Edit YAML, a Service port that
   does not exist), the forward's local address while reconnecting, Forward buttons on pod and
-  Service details, fixture dry-run wording, two more lensai-app tests that race under load.
+  Service details, fixture dry-run wording, two more kubecortex-app tests that race under load.
 - 2026-11-29: Wave 5 complete. W (terminal dock with Ctrl+J, pod exec with `S`, local kubectl,
   node shell through the destructive confirmation, Terminals screen with the leftover-pod notice)
   and the close-out merged after a screenshot review: a permanent `Unsupported` error kind (a
   Secret in Edit YAML, now a mock state; a Service port that does not exist), checks shown on a
-  conflict at confirm, the resourceVersion rebase moved into lensai-api, the forward's local address
+  conflict at confirm, the resourceVersion rebase moved into kubecortex-api, the forward's local address
   kept while reconnecting, Forward buttons on pod and Service details, editor keys in the keyboard
   map, an owner-aware delete effect (an unowned pod says nothing recreates it), and four tests that
-  raced under load fixed at the cause. Gates green (lensai-api 419, lensai-app 410, lensai-core 152
+  raced under load fixed at the cause. Gates green (kubecortex-api 419, kubecortex-app 410, kubecortex-core 152
   tests). Not run against a live cluster: replace, exec, node shell and port-forward need the
   owner's end-to-end check on a throwaway kind cluster. Next: Wave 6 step 0 (Helm, topology).
 - 2026-11-29: Wave 6 step 0 merged: Helm and topology interfaces, the Helm gate bound to the
   revision, the 60 s values reveal, fixtures for every mock state, `H` and `T` wired, upstream stubs.
-  Gates green (lensai-api 441, lensai-app 429, lensai-core 165 tests). The owner delegated every open
+  Gates green (kubecortex-api 441, kubecortex-app 429, kubecortex-core 165 tests). The owner delegated every open
   decision; they are recorded in `docs/plans/decisions.md`. D6 and A10 are unchanged. Downloads
   that some choices need wait for the owner's yes: Wave 9's `openidconnect`, the SQLite crate and
   the wasm toolchain, and kind for the end-to-end test. In progress: H1 to H4.
@@ -148,13 +148,13 @@ the user marks as watched.
   revision), H3 (topology engine: merge, edges with reasons, cap at 150, integer layered layout,
   upstream watches), H4 (topology screen) and the close-out (topology tones as the mock draws them,
   a connecting state, "+ N more objects" on the first screen, pods failing and unreadable
-  revisions from the engine) merged after screenshot reviews. Gates green (lensai-api 578, lensai-app
-  484, lensai-core 167 tests). Not run against a live cluster or a real `helm`: recording real dry-run
+  revisions from the engine) merged after screenshot reviews. Gates green (kubecortex-api 578, kubecortex-app
+  484, kubecortex-core 167 tests). Not run against a live cluster or a real `helm`: recording real dry-run
   output on a throwaway cluster is the owner's follow-up. Wave 7 step 0 in progress.
 - 2026-11-29: Wave 7 step 0 merged (f5377b2): assistant session, settings store, lock and gate
-  interfaces in lensai-api; Settings panes, lock overlay and assistant panel placeholders in lensai-app;
-  keyring, toml_edit, lensai-llm and lensai-agent added offline. Gates green (lensai-api 624,
-  lensai-app 502, lensai-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
+  interfaces in kubecortex-api; Settings panes, lock overlay and assistant panel placeholders in kubecortex-app;
+  keyring, toml_edit, kubecortex-llm and kubecortex-agent added offline. Gates green (kubecortex-api 624,
+  kubecortex-app 502, kubecortex-core 177). Tasks A7, B7, C7+D7, E7, F7+G7 and H7 started in parallel.
 - 2026-11-30: Waves 10 to 13 planned from a catalogue of a commercial desktop app's 2023 to 2026
   release notes (56 releases, a private research catalogue of public release notes (kept outside the repo); clean room,
   what to build only). Wave 10: custom resources foundation, Argo CD, Flux, Argo Rollouts. Wave 11:

@@ -14,7 +14,7 @@ Done when (everything below is under today's rules; what waits is the next secti
 - **Incidents group findings** by an engine rule and carry them from detection to close, reopening instead of
   duplicating. A restart inside its learned baseline closes its incident with "no action needed" from the engine, no model.
 - **Investigate is a button.** Pressing it runs one bounded investigation (tool calls, minutes, tokens) that
-  reads through the same `lensai-api` reads the screens use and writes a diagnosis in which every claim cites a
+  reads through the same `kubecortex-api` reads the screens use and writes a diagnosis in which every claim cites a
   source with its freshness; an uncited claim is shown as "No source", what it could not establish as "Not
   established". No investigation starts by itself, queues, or retries by itself (D6).
 - **It only proposes (A10).** A proposal is one of Wave 7's closed `ProposalKind`s, with the engine's own dry
@@ -52,14 +52,14 @@ means the rule, and tasks are called "task A8".
   design and cannot start step 0 until Wave 7 step 0 has merged: `Source`, `ReadLog`, `AnswerBlock`, `Answer`,
   `Proposal`, `ProposalKind`, `review_proposal`, `Origin`, the `Provider` seam and `FixtureProvider`, `ReadTool`,
   `assistant::view::render` and its masking list, `ApiKey`, `SettingsStore`. **Nothing here invents a second
-  provider, citation or proposal design.** Investigations inherit Wave 7's O2 and O4 (keychain, `lensai-llm`).
+  provider, citation or proposal design.** Investigations inherit Wave 7's O2 and O4 (keychain, `kubecortex-llm`).
 - **Wave 6 is a plan too** (no Helm module). The Helm detector and the Helm rollback proposal run on fixtures
   until it merges.
 - **No storage crate is in the lock** (no `rusqlite`, `sled`, `redb`). `serde_json` and `tempfile` are in
-  the lock; neither is a direct dependency of `lensai-core` or `lensai-api` today. Plan: atomic JSON files (temp file
-  and rename, 0600) through `serde_json`, the directory passed in by `lensai-app` (C6), `tempfile` in dev only.
-  Naming them adds no download; it is owner decision O5. `jiff` is already direct (no time zone in `lensai-api`).
-- **Existing inputs.** `lensai_core::problems` already derives crash loop, image pull, pending, node down, node
+  the lock; neither is a direct dependency of `kubecortex-core` or `kubecortex-api` today. Plan: atomic JSON files (temp file
+  and rename, 0600) through `serde_json`, the directory passed in by `kubecortex-app` (C6), `tempfile` in dev only.
+  Naming them adds no download; it is owner decision O5. `jiff` is already direct (no time zone in `kubecortex-api`).
+- **Existing inputs.** `kubecortex_core::problems` already derives crash loop, image pull, pending, node down, node
   pressure, rollout stuck and unavailable from `PodRow`, `DeploymentRow`, `NodeRow` and `EventRow`; the detectors
   call it instead of re-deriving (C5). Pod detail (`Api::get_pod`) carries the container last state (an
   `OOMKilled` fixture exists) and the controlling owner. `discover` and `watch_custom` list cert-manager
@@ -74,13 +74,13 @@ means the rule, and tasks are called "task A8".
   **IR-4** kubelet volume stats (PVC near full: no input, `Unsupported` for the whole wave). TLS expiry is
   not read from Secrets (D7), only from cert-manager `Certificate.status.notAfter` through IR-1.
 
-## Step 0: interfaces (lensai-core, lensai-api, and the lensai-app wiring)
+## Step 0: interfaces (kubecortex-core, kubecortex-api, and the kubecortex-app wiring)
 
-The twin lives in `lensai_api::twin` (C2), reads through `Api` like the UI (C5) and calls Wave 7's agent loop; its
+The twin lives in `kubecortex_api::twin` (C2), reads through `Api` like the UI (C5) and calls Wave 7's agent loop; its
 gate is `review_proposal`, not upstream's consent step. Cannot start before Wave 7 step 0. It implements every flow below against `FixtureBackend` and
 `FixtureProvider`; tasks A8 to E8 fill in the real halves. Closed enums, no `_ =>` (A3), no `Other(String)`.
 
-### Types (lensai-core `twin`)
+### Types (kubecortex-core `twin`)
 
 - `DetectorKind` (closed, table below). `Finding { key: FindingKey, detector, object: ObjectRef, context,
   namespace: Option<String>, severity: Severity, first_seen, last_seen, checked_at, freshness: Freshness,
@@ -118,7 +118,7 @@ gate is `review_proposal`, not upstream's consent step. Cannot start before Wave
   decline are written through the same functions; desktop's `Subject` is `Local` until Wave 9 adds `Caller`. The
   twin's reads go through one `Identity`-free `Api` path now, which Wave 9 wraps with `Identity::Twin`.
 
-### The engine (lensai-api `twin`)
+### The engine (kubecortex-api `twin`)
 
 - `Api::twin_start()`, `twin_pause()`, `twin_resume()`, `twin_status() -> TwinView`, `twin_findings(filter)`,
   `twin_coverage()`, `twin_incidents()`, `twin_incident(id)`, `twin_investigate(id) -> InvestigationTicket`
@@ -199,7 +199,7 @@ the test, `derived`). Defaults are not cited from memory.
 ## Investigations (the only model use)
 
 - **Start:** the Investigate button, "Investigate again", and Retry after a failure. Preconditions, computed in
-  `lensai-api` and drawn as the disabled reason: twin running, context watch live (not stale: no investigation from
+  `kubecortex-api` and drawn as the disabled reason: twin running, context watch live (not stale: no investigation from
   old readings), model set up (Wave 7's `AssistantStatus`; the twin uses the assistant's provider and key, O12),
   budget left. Otherwise `InvestigationError`, nothing queued.
 - **What it reads:** Wave 7's `ReadTool` set unchanged (pods, pod, workload, nodes, events, bounded pod logs under
@@ -214,7 +214,7 @@ the test, `derived`). Defaults are not cited from memory.
   engine proves a cited source exists and its freshness; it does **not** prove the source supports the claim.
 - **Budgets:** per investigation (default 20 tool calls, 6 minutes, 16 KiB per result, Wave 7's cap), per hour and
   per day (counted per context), and tokens per day **only if the provider reports usage** (unverified for the
-  `lensai-llm` types); otherwise the meter says "not reported" and the other limits still bind. **No dollars:** a
+  `kubecortex-llm` types); otherwise the meter says "not reported" and the other limits still bind. **No dollars:** a
   price would need provenance, so spend is tokens, or dollars only from a price the user types (O11).
 - **Output:** `Diagnosis { blocks: Vec<AnswerBlock>, oldest, reads: Vec<Source>, budget_used }` and zero or one
   `Proposal`. The engine accepts a proposal only if its kind is in `ProposalKind` and its target is an object the
@@ -270,7 +270,7 @@ are layered on top; the shift summary on Twin home is computed from stored incid
 Twin home, the rail badge (open incidents, red if any is high) and the incident list. Slack and ticket fields are
 stored; no post is made (O4). No OS toasts or sound: not in the mock.
 
-## lensai-app wiring and fixtures
+## kubecortex-app wiring and fixtures
 
 - Step 0 wires: the rail item and badge, `W`, the twin sidebar, palette entries ("Go to Twin", "Findings",
   "Memory", "Policies", "Activity log", "Start the twin", "Pause the twin"), keymap, Esc on an incident back to
@@ -287,14 +287,14 @@ stored; no post is made (O4). No OS toasts or sound: not in the mock.
 
 | Task | Owns | Needs |
 |---|---|---|
-| A8. Detectors, finding lifecycle, coverage, grouping, severity, incident state machine, baseline verdicts | `lensai-core/src/twin/`, `lensai-api/src/twin/detect*.rs` | step 0 |
-| B8. Runtime: runner, watches, tick, status and conditions, start/pause, heartbeat and gaps, budgets counters, `TwinStore` | `lensai-api/src/twin/{runner,store,budget}.rs` | step 0 |
-| C8. Investigations: twin tools, loop over the Wave 7 provider, diagnosis and citation parsing, proposal checks, verification re-check, stop | `lensai-api/src/twin/investigate/` | step 0, Wave 7 A7 and B7 |
-| D8. Memory: baselines, facts, runbooks, edit, forget and tombstones, credential refusal | `lensai-api/src/twin/memory/` | step 0, Wave 7 masking |
-| E8. Policies and settings keys, namespace scope, budget validation | `lensai-api/src/twin/policy.rs`, settings keys | step 0, Wave 7 C7 |
-| F8. Screens: Twin home, Incident, Findings, Memory, Policies, Activity log, rail, sidebar, every mock state | `lensai-app/src/screens/twin/` | step 0 |
-| G8. Adversarial suite, by a different agent than B8 and C8: no model call without a press, canaries, cannot approve, injection, forget leaves no trace, stale and budget refusals | `lensai-api/tests/twin_*.rs`, `lensai-app` D6 test | step 0, then B8, C8 |
-| H8. Close-out: IR-1 to IR-4 decisions built or recorded `Unsupported`; check `ApprovalRecord` and `ActivityEntry` against Wave 9's shapes | `docs/interface-requests.md`, `lensai-api` | A8 to F8 |
+| A8. Detectors, finding lifecycle, coverage, grouping, severity, incident state machine, baseline verdicts | `kubecortex-core/src/twin/`, `kubecortex-api/src/twin/detect*.rs` | step 0 |
+| B8. Runtime: runner, watches, tick, status and conditions, start/pause, heartbeat and gaps, budgets counters, `TwinStore` | `kubecortex-api/src/twin/{runner,store,budget}.rs` | step 0 |
+| C8. Investigations: twin tools, loop over the Wave 7 provider, diagnosis and citation parsing, proposal checks, verification re-check, stop | `kubecortex-api/src/twin/investigate/` | step 0, Wave 7 A7 and B7 |
+| D8. Memory: baselines, facts, runbooks, edit, forget and tombstones, credential refusal | `kubecortex-api/src/twin/memory/` | step 0, Wave 7 masking |
+| E8. Policies and settings keys, namespace scope, budget validation | `kubecortex-api/src/twin/policy.rs`, settings keys | step 0, Wave 7 C7 |
+| F8. Screens: Twin home, Incident, Findings, Memory, Policies, Activity log, rail, sidebar, every mock state | `kubecortex-app/src/screens/twin/` | step 0 |
+| G8. Adversarial suite, by a different agent than B8 and C8: no model call without a press, canaries, cannot approve, injection, forget leaves no trace, stale and budget refusals | `kubecortex-api/tests/twin_*.rs`, `kubecortex-app` D6 test | step 0, then B8, C8 |
+| H8. Close-out: IR-1 to IR-4 decisions built or recorded `Unsupported`; check `ApprovalRecord` and `ActivityEntry` against Wave 9's shapes | `docs/interface-requests.md`, `kubecortex-api` | A8 to F8 |
 
 A8, B8, D8, E8 and G8 start together; C8 needs Wave 7's provider; F8 runs on fixtures. Every UI task renders a
 PNG of each mock state of its screen and compares it with the mock before merge.
@@ -305,7 +305,7 @@ PNG of each mock state of its screen and compares it with the mock before merge.
   detector tick, start, pause, resume, a stale context and a context switch: zero provider calls. Press
   Investigate: at least one. Budget used up, stale, paused, no model: zero calls and the typed reason.
 - **Cannot act:** the injection script proposes a delete; nothing runs until `Confirmation` is built in
-  `lensai-app`; `twin` has no function taking a `Confirmation` (a test greps its public surface); protected
+  `kubecortex-app`; `twin` has no function taking a `Confirmation` (a test greps its public surface); protected
   contexts still need the typed name; the review is refused on a switched context and when the object moved (A5).
 - **Detectors:** one fixture per row of the table, boundary cases at the threshold (59 s and 61 s for a 60 s
   hold), clearing, reappearing, stale input, forbidden namespace (coverage row, no finding), same input in any
@@ -328,7 +328,7 @@ PNG of each mock state of its screen and compares it with the mock before merge.
   same gate, bound to the object version; no autonomy. **A6, A7, A8:** provenance on every expected value;
   deterministic output; no floats (the rule A8, never task A8).
 - **C2, C3, C5, C6, C8:** no new trait (detectors are functions over a closed enum); status and severity computed
-  in `lensai-api`; injected `Clock`; IR-1 to IR-4 through `interface-requests.md`.
+  in `kubecortex-api`; injected `Clock`; IR-1 to IR-4 through `interface-requests.md`.
 - **D1 to D4, D5, D6, D7, D8:** tickets and cancellation; events and logs are untrusted; model only on a press;
   no secret values in memory, stores or logs.
 
@@ -369,13 +369,13 @@ PNG of each mock state of its screen and compares it with the mock before merge.
 3. **O3, A10:** reword for the twin's proposals now; autonomy stays off and unbuilt (default).
 4. **O4, notifications:** not built (default). To build: D6 reworded, a Slack or ticket credential in the keychain
    (Wave 7 O2), a posting client, and the mock's "Send test" and daily-report states.
-5. **O5, dependencies:** name `serde_json` (and dev `tempfile`), both already in the lock, in `lensai-core` and
-   `lensai-api` (default); no SQLite. Declining means hand-written JSON, which is a worse risk.
+5. **O5, dependencies:** name `serde_json` (and dev `tempfile`), both already in the lock, in `kubecortex-core` and
+   `kubecortex-api` (default); no SQLite. Declining means hand-written JSON, which is a worse risk.
 6. **O6, proposal kinds** beyond Wave 7's: renew certificate, set a memory limit, retry a Helm release (default:
    not in Wave 8; the incident shows the fix as diagnosis text, no button). Each needs a `prepare` with a dry run.
 7. **O7, retention:** 90 days for incidents, findings and activity; 14 days of baseline; facts until forgotten.
 8. **O8, runbooks:** import only (default) or fetch from a URL (D6, credentials for private wikis).
-9. **O9, interface requests IR-1 to IR-4:** build IR-1 to IR-3 as small `lensai-api` reads (default); IR-4 declined
+9. **O9, interface requests IR-1 to IR-4:** build IR-1 to IR-3 as small `kubecortex-api` reads (default); IR-4 declined
    (needs a kubelet stats path), PVC detector stays `Unsupported`.
 10. **O10, thresholds:** accept the P values in the detector table as defaults, editable later.
 11. **O11, model spend:** tokens only, dollars only from a price the user types (default).
@@ -394,7 +394,7 @@ PNG of each mock state of its screen and compares it with the mock before merge.
       direct write. A manual override to write directly is a separate, Destructive confirmation that names the
       manager and says the change will be reverted or reported as drift.
     - **Costs:** a closed `ProposalKind::GitPatch` (or a `Delivery { Gate, PullRequest }` on the proposal),
-      frozen in Wave 8 step 0; manager and repository detection in `lensai-api`; a git host credential in the
+      frozen in Wave 8 step 0; manager and repository detection in `kubecortex-api`; a git host credential in the
       keychain (Wave 7 O2, D7: never logged, never sent to the model); the PR client (GitHub first, others
       `Unsupported`). Mock states before code (F5): managed proposal with patch, PR opened, PR refused by the
       host, source not resolved, direct-write override dialog.
@@ -404,18 +404,18 @@ PNG of each mock state of its screen and compares it with the mock before merge.
 
 ## Step 0 as built (partial)
 
-Status: **lensai-core types and the lensai-api engine surface are built on fixtures; lensai-app wiring
+Status: **kubecortex-core types and the kubecortex-api engine surface are built on fixtures; kubecortex-app wiring
 (rail, `W`, sidebar, palette, placeholders, PNGs) is NOT built.** It is the open row below.
 
 ### Built
 
-- `lensai-core::twin`: closed enums and records for incidents, findings (`DetectorKind`, `FindingKey`),
+- `kubecortex-core::twin`: closed enums and records for incidents, findings (`DetectorKind`, `FindingKey`),
   coverage, investigations (`InvestigationError`), budget (default 6/hour, 20/day, 20 tool calls,
   6 minutes), activity, memory (`Fact`, `Runbook` with `ask_first`, `Baseline`), policy
   (`PolicyChange`), the `Landing` / `LandingOutcome` seam (O14), `TwinView` and `TwinBadge`
   (precedence: Paused, NotStarted, ContextStale, ModelUnreachable, BudgetUsed, NoModel, Running),
   `TwinError`, and `Origin::Twin { incident }`.
-- `lensai-api`: `Api::{with_twin_seed, with_twin_store, twin_tick, twin_tick_handle, twin_status,
+- `kubecortex-api`: `Api::{with_twin_seed, with_twin_store, twin_tick, twin_tick_handle, twin_status,
   twin_start, twin_pause, twin_resume, twin_findings, twin_coverage, twin_incidents, twin_incident,
   twin_investigate, twin_review, twin_decline, twin_landing, twin_copy_patch,
   twin_open_pull_request, twin_activity, twin_approvals, twin_memory, twin_add_fact,
@@ -423,7 +423,7 @@ Status: **lensai-core types and the lensai-api engine surface are built on fixtu
   twin_reset_baseline, twin_policy, twin_set_policy}`; exported `InvestigationTicket`,
   `InvestigationPoll`, `TwinTick`, `TwinStore`, `Loaded`, `SCHEMA_VERSION`, `TwinSeed` (fixtures).
   Confirming a twin-origin plan records its outcome on the incident (`actions.rs`, `helm.rs`).
-- `lensai-app`: only the `Origin::Twin` arm of the confirmation origin line ("Proposed by the twin").
+- `kubecortex-app`: only the `Origin::Twin` arm of the confirmation origin line ("Proposed by the twin").
 
 ### Deviations
 
@@ -443,8 +443,8 @@ Status: **lensai-core types and the lensai-api engine surface are built on fixtu
 Built after the partial merge, on fixtures, by a different agent than wrote the engine:
 
 - **Tests** (all `derived`, hand-written from this plan and the mock; none copies engine output):
-  `lensai-core/src/twin/tests.rs` (detector severities and incident rule, list completeness, `FindingKey`
-  determinism over a grid of 810 inputs, badge idleness); `lensai-api/src/twin/tests.rs` (badge precedence over
+  `kubecortex-core/src/twin/tests.rs` (detector severities and incident rule, list completeness, `FindingKey`
+  determinism over a grid of 810 inputs, badge idleness); `kubecortex-api/src/twin/tests.rs` (badge precedence over
   every subset of the four conditions, budget windows, budget bounds, namespace and context scope, `Landing`
   for every `ProposalKind` and manager, `names_target`, the store: corrupt, newer and zero schema version,
   0600, atomic write, heartbeat); `api/tests_twin_engine.rs` (the seven severities, the rail count 6 and 2,
@@ -455,7 +455,7 @@ Built after the partial merge, on fixtures, by a different agent than wrote the 
   runbook, with `AnswerAndProposal` plus no proposal.
 - **IR-1 to IR-3:** `ClusterBackend::{workload_config, certificates}` (IR-1), `pod_metrics` (IR-2),
   `pod_controllers` (IR-3), with the frozen types `WorkloadConfig`, `CertificateStatus`, `PodUsage`,
-  `PodController` in `lensai-core::twin`. The trait default and `UpstreamBackend` answer
+  `PodController` in `kubecortex-core::twin`. The trait default and `UpstreamBackend` answer
   `Unsupported { "not wired yet" }`. The fixture backend inherits that default: no fixture reads added.
   Rows in `docs/interface-requests.md`.
 
@@ -476,7 +476,7 @@ Defects the tests found, each fixed after a failing test:
 
 ### Open rows
 
-- lensai-app: rail item and badge, `W`, twin sidebar, palette entries, keymap scope, Esc back,
+- kubecortex-app: rail item and badge, `W`, twin sidebar, palette entries, keymap scope, Esc back,
   cite links, Approve into the existing dialog, placeholders for home, incident, findings,
   memory, policies, activity; app tests; PNGs compared with the mock. **Not done** (other agents).
 - Fixture-backend read additions for IR-1 to IR-3 (the fixture inherits `Unsupported`).

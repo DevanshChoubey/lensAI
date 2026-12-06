@@ -1,6 +1,6 @@
 # Mock notes
 
-`index.html` is the design contract for `lensai-app` (rule F5). It is one self-contained file: open it
+`index.html` is the design contract for `kubecortex-app` (rule F5). It is one self-contained file: open it
 from disk in any browser. All data is fictional (`example.com`, `10.x` addresses, made-up names).
 The only network requests are the Google Fonts stylesheet (Geist, Geist Mono) and the Phosphor
 icon stylesheet from unpkg; without them the page falls back to system fonts and loses its icons.
@@ -243,7 +243,7 @@ hides the state bar for screenshots.
 
 ## egui notes
 
-- Tokens at the top of the `<style>` block map one to one onto `lensai-app`'s theme module.
+- Tokens at the top of the `<style>` block map one to one onto `kubecortex-app`'s theme module.
 - Nothing needs blur or translucency. Shadows are one or two soft layers (egui `Shadow`); the
   protected strip's fade is a two-stop gradient mesh or a flat tint; ring gauges are painter arcs;
   the freshness line's dot is one animated circle (respect reduced motion).
@@ -252,7 +252,7 @@ hides the state bar for screenshots.
   reduced-motion pulse, none for static). See "Wave 18: loading".
 - Hard widgets, each worth its own task: the YAML editor with diff and parse errors
   (`egui_code_editor` or a custom `TextEdit` layouter), the terminal (a VT parser such as `vte`
-  plus a grid widget), the topology graph (a layered layout computed in `lensai-api`, drawn with the
+  plus a grid widget), the topology graph (a layered layout computed in `kubecortex-api`, drawn with the
   painter), and the 10,000-row virtualised table (`egui_extras::TableBuilder` with row
   virtualisation, rule D10).
 
@@ -309,7 +309,7 @@ Data is fictional (git.example.com repositories, staging-eu, payments, checkout)
 Sidebar group "Scaling" (neutral name, P12): Scaling home, KEDA scalers, Vertical recommendations, Karpenter. "Secret sync"
 sits under Config next to Secrets. Reads HPA v2, KEDA, VPA, Karpenter and External Secrets kinds found when the context
 opened. Writes (pin replicas, pause and resume, protect from disruption, force refresh, create from template) go through the
-normal confirmation: server dry run, then lensAI writes the request and the controller decides the effect; every dialog
+normal confirmation: server dry run, then KubeCortex AI writes the request and the controller decides the effect; every dialog
 says so. Every chain link names the field it came from; a link that cannot be established is drawn as "Not established"
 with the reason, never matched by name. Selectors: "Scaling: ..." (`scl=all|nokeda|nokarp|novpa|forbid`), "Scaling chain:
 ..." (`chain=ok|broken`), "KEDA: ..." (`kedast=active|paused`), "Secret sync: ..." (`eso=ok|v1beta1|notinst`); the existing
@@ -549,8 +549,8 @@ then masked; the activity log holds no tokens or values). All names are fictiona
   dialog with the line "Proposed by editor through MCP"; Esc or Later keeps it waiting (badge),
   Decline tells the client. Stopping the server cancels a waiting proposal.
 - **CLI handoff** ("Ask in your AI CLI") from the pod, deployment, Problems and incident panes and
-  the palette. The CLI runs with the user's own Kubernetes rights, outside lensAI's confirmation;
-  the dialog says so, and a protected context needs the typed name. lensAI writes a kubeconfig
+  the palette. The CLI runs with the user's own Kubernetes rights, outside KubeCortex AI's confirmation;
+  the dialog says so, and a protected context needs the typed name. KubeCortex AI writes a kubeconfig
   scoped to one context (mode 0600, deleted when the tab closes), never downloads a tool, and only
   checks PATH in "Detect installed".
 
@@ -564,7 +564,7 @@ selection; web mode uses the existing mode selector).
 | mcp-01-off | Settings > AI tools > MCP server, off by default: Start button, nothing listening, no contexts exposed | `#screen=settings&setPane=mcp` |
 | mcp-02-contexts-none | Exposed contexts while off: every context opt-in, none ticked, production (protected) marked | `#screen=settings&setPane=mcp&mcptab=contexts` |
 | mcp-03-started-token-once | Just started: local address 127.0.0.1:47615, new client token shown once with Copy, client config JSON | `#screen=settings&setPane=mcp&mcp=new` |
-| mcp-04-socket | Same, Unix socket transport (`/run/user/1000/lensai/mcp.sock`) | `#screen=settings&setPane=mcp&mcp=new&mcptr=sock` |
+| mcp-04-socket | Same, Unix socket transport (`/run/user/1000/kubecortex/mcp.sock`) | `#screen=settings&setPane=mcp&mcp=new&mcptr=sock` |
 | mcp-05-connected-server | Running with client "editor" connected; token masked (Copy disabled, Rotate offered) | `#screen=settings&setPane=mcp&mcp=running` |
 | mcp-06-contexts | Exposed contexts: kind-dev and staging-eu ticked, prod-payments marked protected and not exposed | `#screen=settings&setPane=mcp&mcp=running&mcptab=contexts` |
 | mcp-07-tools-read | Tool list, read tools, with the backend capability each uses | `#screen=settings&setPane=mcp&mcp=running&mcptab=tools` |
@@ -592,7 +592,7 @@ selection; web mode uses the existing mode selector).
 | cli-08-entry-problems | Entry point: AI CLI button on each Problems row | `#screen=problems` |
 | cli-09-entry-incident | Entry point: incident right pane | `#screen=incident&inc=i1` |
 | cli-10-handoff-pod | Handoff dialog: tool, context, scoped kubeconfig (0600 temp file, deleted when the tab closes), starter prompt, MCP option (server off), own-rights warning | `#screen=pods&sel=5&handoff=pod` |
-| cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the lensAI MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
+| cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the KubeCortex AI MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
 | cli-12-handoff-workload | Handoff from a deployment | `#screen=deployments&gsel=deployments:2&handoff=workload&hsrc=payments-gateway` |
 | cli-13-handoff-problem | Handoff from a Problems row | `#screen=problems&handoff=problem&hsrc=Deployment/ledger-sync-api` |
 | cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: "Ask in AI CLI" disabled with the reason (A11; the AI CLI runs with the user's own rights) | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
@@ -608,18 +608,18 @@ Open questions for the owner:
 
 - Copy is disabled once a token is masked (only a hash is kept); is Rotate the only recovery?
 - Esc/Later on an MCP proposal keeps it waiting rather than declining it.
-- "Also connect the lensAI MCP server" never starts the server; it is disabled while the server is off.
+- "Also connect the KubeCortex AI MCP server" never starts the server; it is disabled while the server is off.
 - Pod shell, node shell, port forward and Secret/Helm value reveals are not offered over MCP.
 - MCP clients while the app is locked are not drawn.
 - "Production" is the existing protected flag.
 - The CLI handoff sits outside A10 (it is the user's own tool, like the local terminal); the CLI may
-  reach its own cloud service (D6 covers lensAI itself).
+  reach its own cloud service (D6 covers KubeCortex AI itself).
 - The scoped kubeconfig carries a token if the user's kubeconfig stores one.
 
 ## Production is PR-only (A11)
 
 Owner decision, 2026-11-30 (rule A11 in `docs/engineering-rules.md`). A protected context (`protected:
-true`, the existing production flag) gets no direct write from lensAI. Every write to it (scale, a
+true`, the existing production flag) gets no direct write from KubeCortex AI. Every write to it (scale, a
 proposal from the MCP client, a twin proposal) becomes a pull request draft against the Git source that
 owns the object. Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
 names only: `git.example.com`, `platform/cluster-config`, `platform/payments-deploy`, `payments-gateway-prod`.
@@ -638,7 +638,7 @@ What changes on a protected context:
   against a local clone; Open pull request stays disabled until a Git host is connected (Settings >
   Git hosts, a placeholder pane: nothing is sent to any host).
 - **Multiple matches** (a linked repository has a Deployment in `clusters/` and a Kustomize patch in
-  `overlays/`): lensAI does not choose. The dialog lists both files and the change applies to the one
+  `overlays/`): KubeCortex AI does not choose. The dialog lists both files and the change applies to the one
   picked. Found-by lines show the repository, the local clone path and the clean commit it was read at.
 - **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
   keeps it waiting, Decline tells the client.
@@ -648,7 +648,7 @@ What changes on a protected context:
   the cluster. No working-folder or trace work is drawn; that is deferred to an owner discussion.
 - **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
   is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;
-  "That is the owner's call; lensAI does not make it for you." The mock does not change the protected
+  "That is the owner's call; KubeCortex AI does not make it for you." The mock does not change the protected
   flag in other states.
 
 Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock states" panel as
@@ -676,10 +676,10 @@ The `prodpr` values are `scale`, `scale-linked`, `scale-pick`, `nosource`, `mcp`
 Open questions for the owner:
 
 - Helm values files and Kustomize patches when the field is not literally in a manifest (for example a
-  value set through a chart default or a generator): does lensAI refuse, or show the value's source?
+  value set through a chart default or a generator): does KubeCortex AI refuse, or show the value's source?
 - Should non-production contexts also default to a pull request? The mock keeps them direct (A11 is
   about protected contexts only).
-- Verification: may lensAI render with the user's own `helm` and `kustomize` binaries before it
+- Verification: may KubeCortex AI render with the user's own `helm` and `kustomize` binaries before it
   drafts a PR? Those binaries run code from the user's chart or patch, so the draft would need a
   confirmation first.
 - Delete on prod is blocked with a toast in the palette, not turned into a PR. Should a delete ever be a
@@ -719,7 +719,7 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | --- | --- | --- | --- |
 | NotChecked | Not looked yet. Detection runs the first time a metrics screen is opened on the context, not when the context opens. Check now | `#screen=settings&setPane=context&promsrc=notchecked` | `s01-source-not-checked.png` |
 | Detected, one candidate | The Service, what it matched (label first, then name), the Services not offered (Alertmanager, operator, exporters). Use this source / Choose another Service | `…&promsrc=detected` | `s02-source-one-found-confirm.png` |
-| Detected, several | Three candidates as radio rows, none chosen; "Use selected" off until one is picked. lensAI never picks | `…&promsrc=several` | `s03-source-several-pick.png` |
+| Detected, several | Three candidates as radio rows, none chosen; "Use selected" off until one is picked. KubeCortex AI never picks | `…&promsrc=several` | `s03-source-several-pick.png` |
 | Reachable, API server proxy | Flavour and version (from `/api/v1/status/buildinfo`), Service, transport "via the API server proxy", which exporters are scraped (the metric probed for each) | `…&promsrc=reachable` | `s04-source-reachable-proxy.png` |
 | Reachable, port-forward | Transport "via port-forward (the control plane can't reach the pod network)", when and why it was chosen, the timeout that caused it, the pod forwarded to; "Try the API server proxy again" | `…&promsrc=reachable&promvia=pf` | `s05-source-reachable-portforward.png` |
 | Control plane can't reach the pod (new) | The proxy error as reported (`error trying to reach service: dial tcp 10.42.3.17:9090: i/o timeout`), the plain explanation (Calico or custom networking on EKS, a security group blocking 9090), that `pods/portforward` is allowed; **Use port-forward instead** | `…&promsrc=netunreach` | `s06-source-control-plane-cant-reach-pod.png` |
@@ -732,12 +732,12 @@ metrics: ..." (`podmet`) and "Range: ..." (`metrange=15m|1h|6h|24h|7d`) in the M
 | Looked, none found | Detection ran and no Service matched (what it looked for, that unlisted namespaces were not seen); Check again / Choose a Service. The pod tab's "metrics-server only" and "no source" states link here | `…&promsrc=nonefound` | `s13-source-none-found.png` |
 | Configured (phase 1) | "Set by you, not checked yet": the Service and transport the user chose, when; checked the first time a metrics screen opens, or now. Check now / Change | `…&promsrc=configured` | `s14-source-configured.png` |
 | ProxyForbidden, port-forward allowed (phase 1) | As ProxyForbidden, plus "Port-forward: does not use the service proxy; you have `pods/portforward` (SelfSubjectAccessReview)" and **Use port-forward instead** (owner answer 1) | `…&promsrc=forbiddenpf` | `s15-source-forbidden-portforward-allowed.png` |
-| Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; lensAI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
-| Couldn't look (phase 1, approved 2026-12-01) | Listing Services failed (the API server's message); "This is not \"none found\": lensAI could not look". Check again | `…&promsrc=couldntlook` | `../mock-shots-w17/a01-settings-couldnt-look.png` |
+| Reachable, port-forward, pod replaced (phase 1) | The forwarded pod restarted; KubeCortex AI reconnected on its own to a ready pod behind the same Service and says so ("Reconnected ... The transport did not change"; owner answer 2) | `…&promsrc=reachable&promvia=pfre` | `s16-source-portforward-reconnected.png` |
+| Couldn't look (phase 1, approved 2026-12-01) | Listing Services failed (the API server's message); "This is not \"none found\": KubeCortex AI could not look". Check again | `…&promsrc=couldntlook` | `../mock-shots-w17/a01-settings-couldnt-look.png` |
 | Control plane can't reach the pod, port-forward not allowed (phase 1, approved 2026-12-01) | As above, but the SelfSubjectAccessReview denies `pods/portforward`: the Port-forward row says so and there is no Use port-forward button | `…&promsrc=netunreachnopf` | `../mock-shots-w17/a02-settings-cant-reach-no-portforward.png` |
 | Service not found (phase 1, approved 2026-12-01) | The set Service does not exist (the API server's 404 message). Choose a Service / Check again | `…&promsrc=nosvc` | `../mock-shots-w17/a03-settings-service-not-found.png` |
 | Unreachable, other (phase 1, approved 2026-12-01) | Any other failure, with the message as reported. Check again | `…&promsrc=otherfail` | `../mock-shots-w17/a04-settings-other-failure.png` |
-| No answer through the proxy in 10 s (approved by the owner, 2026-12-01) | lensAI's 10 s query limit ran out before the API server said why. On EKS with Calico the proxy's own `dial tcp … i/o timeout` comes after about 30 s, so a control plane that can't reach the pod first looks like this; a slow Prometheus looks the same, so the card names both causes and claims neither. Waited 10 s; the `pods/portforward` review is asked as for a forbidden proxy. **Use port-forward instead** / Check again | `…&promsrc=proxytimeout` | `s21-source-proxy-timeout-light.png`, `-dark.png` |
+| No answer through the proxy in 10 s (approved by the owner, 2026-12-01) | KubeCortex AI's 10 s query limit ran out before the API server said why. On EKS with Calico the proxy's own `dial tcp … i/o timeout` comes after about 30 s, so a control plane that can't reach the pod first looks like this; a slow Prometheus looks the same, so the card names both causes and claims neither. Waited 10 s; the `pods/portforward` review is asked as for a forbidden proxy. **Use port-forward instead** / Check again | `…&promsrc=proxytimeout` | `s21-source-proxy-timeout-light.png`, `-dark.png` |
 | No answer in 10 s, port-forward not allowed (approved by the owner, 2026-12-01) | As above; the Port-forward row says the account may not use `pods/portforward`, and there is no Use port-forward button | `…&promsrc=proxytimeoutnopf` | `s22-source-proxy-timeout-nopf.png` |
 
 ### Pod detail > Metrics
@@ -751,7 +751,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 | Loading | Axes and times, no values and no y labels; "Nothing is drawn until Prometheus answers. An empty chart here is not zero." | `…&podmet=loading` | `p02-pod-loading.png` |
 | First detection | "Looking for Prometheus in staging-eu" (first metrics screen on the context) | `…&podmet=detecting` | `p03-pod-first-detection.png` |
 | Confirm source | One found; Use it, or open it in settings. No chart until confirmed | `…&podmet=confirm` | `p04-pod-confirm-source.png` |
-| Pick a source | Several found; lensAI does not choose; link to settings | `…&podmet=pick` | `p05-pod-pick-source.png` |
+| Pick a source | Several found; KubeCortex AI does not choose; link to settings | `…&podmet=pick` | `p05-pod-pick-source.png` |
 | Gaps | Two missing runs (13:21 to 13:27, 13:48 to 13:50) drawn as hatched breaks tagged "gap", a notice naming them; never joined or filled. Hover over a gap says "no sample" | `…&podmet=gaps` | `p06-pod-gaps.png` |
 | Partial, no data before T | Pod `payments-gateway-5f7c9b8d6-q8r1t` at 7 d: "Partial: no data before 26 Nov 14:24 (the source has nothing older)", the left part hatched | `#screen=pods&sel=7&pane=expanded&detailTab=metrics&podmet=partial&metrange=7d` | `p07-pod-partial-no-data-before.png` |
 | Partial, series capped | Ten containers (two plus eight ephemeral debug containers): the 8 with the highest peak in the range drawn, the other two named (each chart cuts its own series, ties by name; owner answer 3); the header shows "no pod total: 2 series not drawn" instead of a sum of what is drawn | `…&podmet=capped` | `p08-pod-partial-series-capped.png` |
@@ -776,7 +776,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 ### Decisions
 
 - **Port-forward fallback: decided by the owner (2026-12-01).** When the API server proxy cannot reach the
-  Prometheus pod (a dial timeout or refusal from the proxy), lensAI asks with one click, "Use port-forward
+  Prometheus pod (a dial timeout or refusal from the proxy), KubeCortex AI asks with one click, "Use port-forward
   instead", in Settings and on the pod tab. It never switches by itself. After the click the context remembers
   the choice, and the reachable state shows "via port-forward (the control plane can't reach the pod network)"
   with when and why it was chosen, and offers "Try the API server proxy again". The automatic-switch variant
@@ -807,7 +807,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 
 1. On `ProxyForbidden`, "Use port-forward instead" is also offered when a SelfSubjectAccessReview allows
    `pods/portforward` (`forbiddenpf`, s15 and p22). Without that, only the rule is shown (s07, p13).
-2. When the port-forwarded pod restarts or moves, lensAI reconnects to a new ready pod behind the same Service on its
+2. When the port-forwarded pod restarts or moves, KubeCortex AI reconnects to a new ready pod behind the same Service on its
    own and says so in the status line (s16, p23). The transport itself never switches without a click.
 3. More than 8 series: the 8 with the highest peak are drawn and the hidden ones named (p08).
 4. Steps follow the ladder: 6 h 90 s, 24 h 6 m, 7 d 1 h (the 40 m in the earlier note was wrong).
@@ -826,7 +826,7 @@ containers, one restart at 13:37; the restart is placed at the same clock time i
 - The app draws 241 points for 1 h at 15 s (both ends of the window are sample times); the mock says 240.
 - "In-cluster Service" is disabled unless a Service is already set, with the reason "Use a Service found by
   Auto: confirm it in the card below." (typing a Service is a later step).
-- In the app, "Change" on a set Service goes back to Auto (lensAI looks again and asks you to confirm); the mock
+- In the app, "Change" on a set Service goes back to Auto (KubeCortex AI looks again and asks you to confirm); the mock
   opens the candidate list instead.
 
 ## Wave 17: Prometheus (phase 2) and the list filter on the Wave 11 screens (2026-12-01)
@@ -1125,7 +1125,7 @@ two styles can be compared:
 2. **No fake values (A1).** Bars only, no status colours, no ring arc, no chart line, no histogram bars. Rows fade.
 3. **A stuck load is never silent.** The label after 2 s, amber after 15 s. After the timeouts the normal error state
    replaces the skeleton: one-shot reads (a pane, YAML, Helm values) end at the request timeout, 8 s by default
-   (`lensai-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Cannot reach staging-eu" / "Nothing is
+   (`kubecortex-kube` `DEFAULT_TIMEOUT_SECS`, Settings > Clusters, 1 to 120 s), with "Cannot reach staging-eu" / "Nothing is
    shown for the pod, because none of it would be current." and Read again; watches keep connecting with the slow
    note, and a dropped connection becomes "Disconnected" with the app's existing failure card ("Cannot reach
    staging-eu" / "No pods are shown, because none of them would be current.") and Reconnect. No new failure wording is added.
@@ -1320,8 +1320,8 @@ chip and the list filter become one field in the header row. Block "Wave 20 (202
 
 | Id | What | Shots |
 | --- | --- | --- |
-| N1 | One field: namespace tokens on the left (the scope: what lensAI watches), then the text (hides rows only, rule C5). No scope reads as an "All namespaces" token. Each token has its own × | 02, 04 |
-| N2 | Typing filters rows as today (name, and namespace when the list spans several) and, when the text matches namespaces, lists them under the field with their pod counts, the first highlighted. A line at the top says what the text does: "Rows whose name or namespace contains “pay” are shown: 5 of 15 pods. This hides rows; it does not change what lensAI watches." | 05, 08 |
+| N1 | One field: namespace tokens on the left (the scope: what KubeCortex AI watches), then the text (hides rows only, rule C5). No scope reads as an "All namespaces" token. Each token has its own × | 02, 04 |
+| N2 | Typing filters rows as today (name, and namespace when the list spans several) and, when the text matches namespaces, lists them under the field with their pod counts, the first highlighted. A line at the top says what the text does: "Rows whose name or namespace contains “pay” are shown: 5 of 15 pods. This hides rows; it does not change what KubeCortex AI watches." | 05, 08 |
 | N3 | Ticking a namespace scopes to it at once (no Apply); the text clears, because the scope now does that job. Enter scopes to the highlighted match. "All namespaces" in the list's footer clears the scope | 03, 06 |
 | N4 | Keys: N opens the field with the list; / focuses the text; Backspace in an empty field removes the last token; Esc clears the text, then closes the list, then leaves the field | none |
 | N5 | Screens without a list filter (Overview) get the same field without row filtering: "Add a namespace", N key hint | 07 |
@@ -1500,7 +1500,7 @@ Decided with the approval:
   Send test are disabled). The mock opens a screen from the URL hash for review,
   for example `#screen=incident&inc=i4&twin=paused&mode=eks&theme=dark`, `#screen=incident&inc=i2&twin=nomodel`,
   `#screen=incident&inc=i2&invrun=1`, `#screen=incident&inc=i1&propst=moved`, `#screen=twin&twin=off`, `&rules=later`.
-- Counts in the sidebar are fixed numbers (Wave 19 derives the red counts from the mock data); in the app every count comes from `lensai-api` (rule C5).
+- Counts in the sidebar are fixed numbers (Wave 19 derives the red counts from the mock data); in the app every count comes from `kubecortex-api` (rule C5).
 - Not drawn: the exec-plugin sign-in flow itself, and a detail body for
   ServiceAccounts/RoleBindings beyond facts. The column picker is drawn on Pods (Memory, Node, Age, and since Wave 19 the
   columns hidden for width). The keyboard `L S Y Del` shortcuts work on Pods only.
@@ -1517,6 +1517,6 @@ Decided with the approval:
 - Not drawn: a passphrase lock (the mock assumes the system sign-in; if the owner picks a passphrase,
   its set-up and wrong-passphrase states are drawn first), a saved conversation history, the
   Settings > Assistant "Load models" result list, and MCP clients waiting while locked.
-- The Agent access rows were taken from `lensai_api::capabilities()` at upstream rev e46211d0 on
+- The Agent access rows were taken from `kubecortex_api::capabilities()` at upstream rev e46211d0 on
   2026-11-29. upstream marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.

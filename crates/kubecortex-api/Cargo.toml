@@ -1,0 +1,54 @@
+[package]
+name = "kubecortex-api"
+description = "Command, query and stream facade over the Kubernetes backend crates, used by the app, the CLI and MCP."
+version = "0.1.5"
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[features]
+# FixtureBackend: fictional clusters for UI tests and the app's --demo mode. Never on in a release
+# build that talks to real clusters.
+fixtures = []
+
+[dependencies]
+kubecortex-core.workspace = true
+serde.workspace = true
+kubecortex-registry.workspace = true
+kubecortex-kube.workspace = true
+# The `KUBECORTEX_*` variables with their pre-rename `LENSAI_*` fallback (the MCP bridge token).
+kubecortex-capability = { path = "../kubecortex-capability" }
+kubecortex-streams = { path = "../kubecortex-streams" }
+kubecortex-llm.workspace = true
+kubecortex-agent-cli.workspace = true
+keyring.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+toml_edit.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+futures.workspace = true
+serde_yaml.workspace = true
+similar.workspace = true
+flate2.workspace = true
+# Copying files out of and into containers (Wave 24). Already in Cargo.lock through kubecortex-kube.
+tar = "0.4"
+base64.workspace = true
+portable-pty.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# `test-support`: the fake API server the source-check tests drive; `test-util`: a paused clock
+# runs out the 10 s query limit without waiting for it. Both are already in the lockfile.
+kubecortex-kube = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
+# Already in the lockfile (kubecortex-kube): the copy tests write real files.
+tempfile = "3"
+
+[lints]
+workspace = true

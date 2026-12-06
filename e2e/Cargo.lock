@@ -1688,7 +1688,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
-name = "lensai-agent-cli"
+name = "kubecortex-agent-cli"
 version = "0.1.5"
 dependencies = [
  "log",
@@ -1699,7 +1699,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-api"
+name = "kubecortex-api"
 version = "0.1.5"
 dependencies = [
  "async-trait",
@@ -1708,11 +1708,11 @@ dependencies = [
  "futures",
  "jiff",
  "keyring",
- "lensai-agent-cli",
- "lensai-core",
- "lensai-kube",
- "lensai-llm",
- "lensai-registry",
+ "kubecortex-agent-cli",
+ "kubecortex-core",
+ "kubecortex-kube",
+ "kubecortex-llm",
+ "kubecortex-registry",
  "portable-pty",
  "reqwest",
  "rustls",
@@ -1727,7 +1727,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-capability"
+name = "kubecortex-capability"
 version = "0.1.5"
 dependencies = [
  "aho-corasick",
@@ -1740,14 +1740,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-capability-mcp"
+name = "kubecortex-capability-mcp"
 version = "0.1.5"
 dependencies = [
  "async-trait",
  "axum",
  "futures-core",
  "getrandom 0.2.17",
- "lensai-capability",
+ "kubecortex-capability",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -1757,7 +1757,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-core"
+name = "kubecortex-core"
 version = "0.1.5"
 dependencies = [
  "jiff",
@@ -1767,15 +1767,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-e2e"
+name = "kubecortex-e2e"
 version = "0.0.0"
 dependencies = [
- "lensai-api",
- "lensai-core",
+ "kubecortex-api",
+ "kubecortex-core",
 ]
 
 [[package]]
-name = "lensai-kube"
+name = "kubecortex-kube"
 version = "0.1.5"
 dependencies = [
  "async-trait",
@@ -1788,7 +1788,7 @@ dependencies = [
  "http",
  "k8s-openapi",
  "kube",
- "lensai-capability",
+ "kubecortex-capability",
  "libc",
  "regex",
  "schemars",
@@ -1804,12 +1804,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-llm"
+name = "kubecortex-llm"
 version = "0.1.5"
 dependencies = [
  "async-trait",
  "futures",
- "lensai-agent-cli",
+ "kubecortex-agent-cli",
  "reqwest",
  "serde",
  "serde_json",
@@ -1818,13 +1818,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-plugin-host"
+name = "kubecortex-plugin-host"
 version = "0.1.5"
 dependencies = [
  "base64 0.22.1",
  "landlock",
- "lensai-capability",
- "lensai-sidecar-protocol",
+ "kubecortex-capability",
+ "kubecortex-sidecar-protocol",
  "libc",
  "regex",
  "schemars",
@@ -1841,7 +1841,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-registry"
+name = "kubecortex-registry"
 version = "0.1.5"
 dependencies = [
  "async-trait",
@@ -1850,12 +1850,12 @@ dependencies = [
  "dirs",
  "flate2",
  "futures",
- "lensai-capability",
- "lensai-capability-mcp",
- "lensai-kube",
- "lensai-plugin-host",
- "lensai-sidecar-protocol",
- "lensai-streams",
+ "kubecortex-capability",
+ "kubecortex-capability-mcp",
+ "kubecortex-kube",
+ "kubecortex-plugin-host",
+ "kubecortex-sidecar-protocol",
+ "kubecortex-streams",
  "libc",
  "log",
  "percent-encoding",
@@ -1875,7 +1875,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-sidecar-protocol"
+name = "kubecortex-sidecar-protocol"
 version = "0.1.5"
 dependencies = [
  "serde",
@@ -1883,11 +1883,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "lensai-streams"
+name = "kubecortex-streams"
 version = "0.1.5"
 dependencies = [
  "chrono",
- "lensai-kube",
+ "kubecortex-kube",
  "portable-pty",
  "schemars",
  "serde",

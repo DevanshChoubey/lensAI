@@ -1,9 +1,9 @@
-# lensAI
+# KubeCortex AI
 
 Open-source, local-first Kubernetes desktop app in Rust + egui. The Kubernetes backend crates
-(`lensai-kube`, `lensai-registry`, `lensai-streams` and the rest) were imported once from an MIT-licensed
+(`kubecortex-kube`, `kubecortex-registry`, `kubecortex-streams` and the rest) were imported once from an MIT-licensed
 project at rev e46211d and are ours now; they keep LICENSE-MIT and are not yet on
-`[workspace.lints]` (gaps: `docs/plans/imported-backend.md`). `lensai-api` is the facade the app,
+`[workspace.lints]` (gaps: `docs/plans/imported-backend.md`). `kubecortex-api` is the facade the app,
 CLI and MCP use.
 Mock: `design/mock/index.html` (notes: `design/mock/NOTES.md`).
 
@@ -19,7 +19,7 @@ Mock: `design/mock/index.html` (notes: `design/mock/NOTES.md`).
 - **Never delete, ignore or loosen a test to get green.** Bug fixes start with a failing test.
 - Library crates: no `unwrap`/`expect`/`panic!`/`todo!`, no `unsafe`, `thiserror` errors,
   documented public items. Headless crates never depend on UI crates. The app imports only
-  `lensai-api` and `lensai-core`; only `lensai-api` imports the backend crates.
+  `kubecortex-api` and `kubecortex-core`; only `kubecortex-api` imports the backend crates.
 - The UI thread never blocks; streams are bounded, cancellable, and drop loudly.
 - Secrets and tokens never reach logs. Network only to clusters the user opened.
 - Gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`,

@@ -1,6 +1,6 @@
 [package]
-name = "lensai-e2e"
-description = "Live-cluster end-to-end suite for lensai-api, run only by e2e/run.sh against a local kind cluster."
+name = "kubecortex-e2e"
+description = "Live-cluster end-to-end suite for kubecortex-api, run only by e2e/run.sh against a local kind cluster."
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.100"
@@ -11,8 +11,8 @@ publish = false
 [workspace]
 
 [dependencies]
-lensai-api = { path = "../crates/lensai-api" }
-lensai-core = { path = "../crates/lensai-core" }
+kubecortex-api = { path = "../crates/kubecortex-api" }
+kubecortex-core = { path = "../crates/kubecortex-core" }
 
 [lints.rust]
 unsafe_code = "forbid"

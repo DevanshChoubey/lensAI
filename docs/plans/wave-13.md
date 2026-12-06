@@ -45,14 +45,14 @@ Done when:
 
 | Task | Crate | What |
 |---|---|---|
-| 13a network and admission kinds | lensai-api, lensai-core | Gateway API, admission. |
-| 13b DRA and applications | lensai-api, lensai-core | DRA kinds, app grouping. |
-| 13c aggregated logs | lensai-api | Merge, labels, cap. |
-| 13d workspace | lensai-app, lensai-api | Saved searches, columns, pinned contexts, split view, deep links. |
-| 13e access and editor | lensai-api | SA kubeconfig, API version switch. |
-| 13f metrics | lensai-api | **Superseded by Wave 16** (`wave-16.md`); not built here. Was: Prometheus discovery, fixed queries, charts' data. |
-| 13g offline switch | lensai-api, lensai-app | The setting and its states. |
-| 13h screens | lensai-app | All of the above after M13. |
+| 13a network and admission kinds | kubecortex-api, kubecortex-core | Gateway API, admission. |
+| 13b DRA and applications | kubecortex-api, kubecortex-core | DRA kinds, app grouping. |
+| 13c aggregated logs | kubecortex-api | Merge, labels, cap. |
+| 13d workspace | kubecortex-app, kubecortex-api | Saved searches, columns, pinned contexts, split view, deep links. |
+| 13e access and editor | kubecortex-api | SA kubeconfig, API version switch. |
+| 13f metrics | kubecortex-api | **Superseded by Wave 16** (`wave-16.md`); not built here. Was: Prometheus discovery, fixed queries, charts' data. |
+| 13g offline switch | kubecortex-api, kubecortex-app | The setting and its states. |
+| 13h screens | kubecortex-app | All of the above after M13. |
 | 13i live tests | e2e | Gateway API CRDs hand-written; webhooks and VAP real on kind 1.30; DRA absent state; aggregated logs from a 3-replica Deployment; SA kubeconfig used to list pods. |
 
 ## Mock first (M13)
@@ -65,10 +65,10 @@ None. A kind node image at 1.34 (to test DRA present) would be a download and wa
 
 ## As built: 13a (engine)
 
-Engine only (lensai-core, lensai-api, e2e). No lensai-app and no mock changes; the Wave 13 mock pass comes
+Engine only (kubecortex-core, kubecortex-api, e2e). No kubecortex-app and no mock changes; the Wave 13 mock pass comes
 later. Branch `wave10/w13-net-admission`.
 
-**lensai-core** (new modules, shared files touched only for `mod` and `pub use` lines in `lib.rs`):
+**kubecortex-core** (new modules, shared files touched only for `mod` and `pub use` lines in `lib.rs`):
 - `known.rs`: `Known<T>` (`Value` or `Unsupported { reason }`), the `closed_enum!` macro (`wire`, and
   `parse(field, value)` that never maps an unknown string to the nearest value, A3), `KindServed`
   (`Served { version }`, `NotInstalled { group, kind }`, `UnsupportedVersion { served, known }`),
@@ -83,14 +83,14 @@ later. Branch `wave10/w13-net-admission`.
   `ValidationAction`, `ParamNotFound`, `PatchType`), `WebhookView`, `ClientTarget` (service or URL),
   policy, binding and mutation views. CEL is text only.
 
-**lensai-api**: seven new `ClusterBackend` methods with `Unsupported` defaults (`gateway_kinds`,
+**kubecortex-api**: seven new `ClusterBackend` methods with `Unsupported` defaults (`gateway_kinds`,
 `list_gateway`, `get_gateway`, `service_routes`, `admission_kinds`, `list_admission`, `get_admission`),
 so the wrapper test doubles need no change. `Api` tickets in `api/net.rs` (`gateway_kinds`,
 `gateway_list`, `gateway_detail`, `service_routes`, `admission_kinds`, `admission_list`,
-`admission_detail`). `UpstreamBackend` reads in `lensai_backend/gateway/` and `admission/` (parse is pure
+`admission_detail`). `UpstreamBackend` reads in `kubecortex_backend/gateway/` and `admission/` (parse is pure
 over JSON), with shared `net_read.rs` (discovery through `Client::list_api_groups` and
 `list_api_group_resources`, dynamic reads) and `net_json.rs`. kube is reached only through
-`lensai_kube::kube` (C2). Presence comes from discovery, not from CRDs, so a user who may not list CRDs
+`kubecortex_kube::kube` (C2). Presence comes from discovery, not from CRDs, so a user who may not list CRDs
 still gets an answer. `FixtureBackend`: `Scenario.net` (`NetScenario`); `staging-eu` has Gateway API (no
 `TLSRoute` or `TCPRoute`), webhooks, a policy and a binding, and no `MutatingAdmissionPolicy`;
 `kind-dev` has none of the Gateway API kinds.
@@ -131,9 +131,9 @@ minimal Gateway API CRDs (GatewayClass, Gateway, HTTPRoute at v1, with the `unap
 annotation that `*.k8s.io` CRDs need), a Gateway whose status the test writes through the status
 subresource, a ValidatingWebhookConfiguration (failurePolicy Ignore, a Service that does not exist,
 selectors that match no scenario object), a ValidatingAdmissionPolicy and an Audit-only binding. They
-compile with `cd e2e && cargo build --tests --offline --features lensai-api/fixtures` and are **unrun**: the
+compile with `cd e2e && cargo build --tests --offline --features kubecortex-api/fixtures` and are **unrun**: the
 kind cluster is shared and the owner runs the suite. Without that feature the e2e crate does not build:
-`lensai-api` uses `TwinSeed`, which is gated on `fixtures`, and `e2e/Cargo.toml` (as on main) does not enable
+`kubecortex-api` uses `TwinSeed`, which is gated on `fixtures`, and `e2e/Cargo.toml` (as on main) does not enable
 it. That is not caused by this task and is left as is. The `e2e/` directory is main's (it was not on this
 branch's base), unchanged except for this task's additions: the root `Cargo.toml` gets `exclude = ["e2e"]`,
 and `e2e/run.sh`, `e2e/src/scenario.rs` and `e2e/tests/live/main.rs` get a few lines.

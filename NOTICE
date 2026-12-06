@@ -1,11 +1,11 @@
-lensAI
+KubeCortex AI
 A local-first Kubernetes desktop app in Rust and egui.
 
 This project is independent. It is not affiliated with, endorsed by, or supported by Mirantis
 (Lens) or the Freelens project. "Lens" is a trademark of its owner; the
 repository name is a working name and may change.
 
-Copyright (c) 2026 Devansh Choubey. lensAI, its crates (except the imported backend crates
+Copyright (c) 2026 Devansh Choubey. KubeCortex AI, its crates (except the imported backend crates
 described below), its design files and its documentation are original work of the project's author.
 
 -------------------------------------------------------------------------------
@@ -13,15 +13,15 @@ Licences
 -------------------------------------------------------------------------------
 
 See LICENSING.md. In short: the app and most crates are AGPL-3.0-or-later (LICENSE-AGPL);
-lensai-core is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
+kubecortex-core is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
 
 -------------------------------------------------------------------------------------------------------------------------------------------------------
 Code imported under the MIT License
 -------------------------------------------------------------------------------
 
-The Kubernetes backend crates lensai-agent-cli, lensai-capability, lensai-capability-mcp,
-lensai-kube, lensai-llm, lensai-plugin-host, lensai-registry, lensai-sidecar-protocol and
-lensai-streams started from MIT-licensed code, imported at rev e46211d0010d5c68557e085e29fed3709ecf42f6
+The Kubernetes backend crates kubecortex-agent-cli, kubecortex-capability, kubecortex-capability-mcp,
+kubecortex-kube, kubecortex-llm, kubecortex-plugin-host, kubecortex-registry, kubecortex-sidecar-protocol and
+kubecortex-streams started from MIT-licensed code, imported at rev e46211d0010d5c68557e085e29fed3709ecf42f6
 on 2026-11-30, and the data files under testdata/backend/ come from the same rev. They have been
 developed in this repository since. Each of those crates is MIT licensed: its LICENSE-MIT file
 carries the copyright notice and the licence text, and must be kept.
@@ -30,10 +30,10 @@ carries the copyright notice and the licence text, and must be kept.
 Third-party: Geist and Geist Mono fonts
 -------------------------------------------------------------------------------
 
-crates/lensai-app/assets/fonts/ holds Geist (Regular, Medium, SemiBold) and Geist Mono (Regular), v1.9.2 from
+crates/kubecortex-app/assets/fonts/ holds Geist (Regular, Medium, SemiBold) and Geist Mono (Regular), v1.9.2 from
 https://github.com/vercel/geist-font, embedded in the app. Copyright 2026 The Geist Project Authors.
 Licensed under the SIL Open Font License, Version 1.1; the full text is in
-crates/lensai-app/assets/fonts/OFL.txt. The fonts are not sold on their own.
+crates/kubecortex-app/assets/fonts/OFL.txt. The fonts are not sold on their own.
 
 -------------------------------------------------------------------------------
 Third-party: Phosphor icons
@@ -43,12 +43,12 @@ The icon font comes through the egui-phosphor crate (MIT OR Apache-2.0), which e
 Icons (MIT, Copyright (c) 2020 Phosphor Icons, https://phosphoricons.com).
 
 -------------------------------------------------------------------------------
-Design: the lensAI app icon
+Design: the KubeCortex AI app icon
 -------------------------------------------------------------------------------
 
-The lensAI icon and its design files (design/icon/, the PNGs in design/icon/final, and the copies
-in crates/lensai-app/assets/icon/ and the Linux desktop entry) are original work by Devansh
-Choubey, Copyright (c) 2026. They are licensed under AGPL-3.0-or-later, the licence of lensai-app,
+The KubeCortex AI icon and its design files (design/icon/, the PNGs in design/icon/final, and the copies
+in crates/kubecortex-app/assets/icon/ and the Linux desktop entry) are original work by Devansh
+Choubey, Copyright (c) 2026. They are licensed under AGPL-3.0-or-later, the licence of kubecortex-app,
 which embeds them. They were made under the project's clean-room rule (F5 in
 docs/engineering-rules.md). No trademark search has been done, and the icon is not cleared for use
 beyond this project; it will change with the working name.

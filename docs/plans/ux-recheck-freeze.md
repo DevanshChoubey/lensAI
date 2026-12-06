@@ -8,7 +8,7 @@
   thread in `futex_wait`, not `ep_poll`. Neither matches. `ep_poll` at 0 CPU means the event loop
   is idle: the app is waiting for an event that does not come (hypotheses 1/4).
 - Hypothesis 4 is refuted by reading the code: every backend slot, log, forward and terminal sink
-  calls the `Repaint` closure (`lensai-api/src/backend.rs`, `logs.rs`, `forward.rs`, `api.rs`), wired
+  calls the `Repaint` closure (`kubecortex-api/src/backend.rs`, `logs.rs`, `forward.rs`, `api.rs`), wired
   to `egui::Context::request_repaint` in `main.rs`.
 - Hypothesis 2 measured: `perf_tests.rs` draws a synthetic 277-node Topology (budget 100 ms per
   frame, derived from the responsiveness threshold). Result: worst of 20 frames 7.9 ms in a debug build (budget 100 ms), so Topology draw cost is not the freeze cause.

@@ -93,7 +93,7 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov,cargo-nextest
-      # Rule E5: 85% floor on lensai-core and lensai-api once implemented.
+      # Rule E5: 85% floor on kubecortex-core and kubecortex-api once implemented.
       - run: cargo llvm-cov nextest --workspace --no-tests=pass --summary-only
 
   headless-check:
@@ -103,19 +103,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100
       - run: |
-          for c in $(ls crates | grep -v '^lensai-app$'); do
+          for c in $(ls crates | grep -v '^kubecortex-app$'); do
             if cargo tree -p "$c" -e normal --prefix none | grep -E '^(egui|eframe|wgpu|winit) '; then
               echo "$c depends on a UI crate"; exit 1
             fi
           done
-      # Rule C2: the backend crates are used from lensai-api only; lensai-app and lensai-core never
+      # Rule C2: the backend crates are used from kubecortex-api only; kubecortex-app and kubecortex-core never
       # depend on them (directly or in source).
       - run: |
-          backend='lensai[-_](agent[-_]cli|capability|capability[-_]mcp|kube|llm|plugin[-_]host|registry|sidecar[-_]protocol|streams)'
-          if grep -rnE "\b${backend}::" crates/lensai-app crates/lensai-core --include='*.rs'; then
-            echo "only lensai-api may import the backend crates"; exit 1
+          backend='kubecortex[-_](agent[-_]cli|capability|capability[-_]mcp|kube|llm|plugin[-_]host|registry|sidecar[-_]protocol|streams)'
+          if grep -rnE "\b${backend}::" crates/kubecortex-app crates/kubecortex-core --include='*.rs'; then
+            echo "only kubecortex-api may import the backend crates"; exit 1
           fi
-          for c in lensai-app lensai-core; do
+          for c in kubecortex-app kubecortex-core; do
             if cargo tree -p "$c" -e normal --depth 1 --prefix none | grep -E "^${backend} "; then
               echo "$c depends on a backend crate directly"; exit 1
             fi

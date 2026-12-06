@@ -1,8 +1,8 @@
 # AI tools: MCP server and AI CLI handoff (engine half)
 
 Owner decisions 2026-11-30: P6 and P7 are built (see `decisions.md`), and production
-(protected) contexts are changed only through a pull request. This plan covers lensai-core and
-lensai-api only. The lensai-app screens follow the mock (`design/mock`, wave10/mai-mock).
+(protected) contexts are changed only through a pull request. This plan covers kubecortex-core and
+kubecortex-api only. The kubecortex-app screens follow the mock (`design/mock`, wave10/mai-mock).
 
 ## MCP server (P6)
 
@@ -10,12 +10,12 @@ lensai-api only. The lensai-app screens follow the mock (`design/mock`, wave10/m
   `Api::mcp_stop` stops it. The status bar reads `Api::mcp_indicator()`, which is
   `Off`, `Listening { socket, connected, exposed, pending }` or `Failed`.
 - **Transport.** The server listens on a Unix socket, by default
-  `$XDG_RUNTIME_DIR/lensai/mcp.sock`. The directory is mode 0700 and the socket 0600. A peer
+  `$XDG_RUNTIME_DIR/kubecortex/mcp.sock`. The directory is mode 0700 and the socket 0600. A peer
   whose uid is not the owner's is refused, and at most 16 connections are open. There is no
   TCP and no other address. A source test checks the `mcp/` sources for TCP. Windows answers
   `Unsupported`.
-- **Bridge.** `lensai-mcp-bridge --socket PATH [--token-file PATH]` copies stdio to the socket.
-  The token comes from `LENSAI_MCP_TOKEN` or a 0600 file. It is never taken from the command
+- **Bridge.** `kubecortex-mcp-bridge --socket PATH [--token-file PATH]` copies stdio to the socket.
+  The token comes from `KUBECORTEX_MCP_TOKEN` or a 0600 file. It is never taken from the command
   line, where other users can see it in the process list.
 - **Hello.** The first line on a connection is
   `{"lens_mcp_hello":1,"token":"..."}` (this design, not MCP). A wrong token gets one error
@@ -77,7 +77,7 @@ lensai-api only. The lensai-app screens follow the mock (`design/mock`, wave10/m
 - **`open_ai_cli(request, size)`.**
   - It builds a kubeconfig that holds only the chosen context, with relative paths made
     absolute. The file is mode 0600 and created new.
-  - An optional MCP client config (`mcpServers.lensAI`, pointing at the bridge) is written
+  - An optional MCP client config (`mcpServers.kubecortex`, pointing at the bridge) is written
     the same way.
   - The tool is launched through the dock's local terminal path, with `KUBECONFIG` set to the
     scoped file only.
@@ -100,5 +100,5 @@ lensai-api only. The lensai-app screens follow the mock (`design/mock`, wave10/m
   same way.
 - A Git host client that would turn a `PullRequestDraft` into a pull request is waiting for
   the owner's choice of host and approval to download.
-- lensai-app screens: the settings pane, the proposal review card, the status-bar indicator and
+- kubecortex-app screens: the settings pane, the proposal review card, the status-bar indicator and
   the AI CLI launcher.

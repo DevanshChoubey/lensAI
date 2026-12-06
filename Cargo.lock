@@ -2644,6 +2644,251 @@ dependencies = [
 ]
 
 [[package]]
+name = "kubecortex-agent-cli"
+version = "0.1.5"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kubecortex-api"
+version = "0.1.5"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "flate2",
+ "futures",
+ "jiff 1.0.3",
+ "keyring",
+ "kubecortex-agent-cli",
+ "kubecortex-capability",
+ "kubecortex-core",
+ "kubecortex-kube",
+ "kubecortex-llm",
+ "kubecortex-registry",
+ "kubecortex-streams",
+ "portable-pty",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "similar",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml_edit",
+ "tracing",
+]
+
+[[package]]
+name = "kubecortex-app"
+version = "0.1.5"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "eframe",
+ "egui",
+ "egui-phosphor",
+ "egui_kittest",
+ "jiff 1.0.3",
+ "kubecortex-api",
+ "kubecortex-core",
+ "regex",
+ "rustls",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "kubecortex-capability"
+version = "0.1.5"
+dependencies = [
+ "aho-corasick",
+ "jiff 1.0.3",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "kubecortex-capability-mcp"
+version = "0.1.5"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-core",
+ "getrandom 0.2.17",
+ "kubecortex-capability",
+ "kubecortex-registry",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "kubecortex-core"
+version = "0.1.5"
+dependencies = [
+ "jiff 1.0.3",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kubecortex-kube"
+version = "0.1.5"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "dirs",
+ "flate2",
+ "form_urlencoded",
+ "futures",
+ "hex",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff 1.0.3",
+ "k8s-openapi",
+ "kube",
+ "kubecortex-capability",
+ "libc",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "similar",
+ "tar",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "tower",
+ "uuid",
+]
+
+[[package]]
+name = "kubecortex-llm"
+version = "0.1.5"
+dependencies = [
+ "async-trait",
+ "futures",
+ "kubecortex-agent-cli",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+]
+
+[[package]]
+name = "kubecortex-plugin-host"
+version = "0.1.5"
+dependencies = [
+ "base64 0.22.1",
+ "kubecortex-capability",
+ "kubecortex-capability-mcp",
+ "kubecortex-registry",
+ "kubecortex-sidecar-protocol",
+ "landlock",
+ "libc",
+ "proptest",
+ "regex",
+ "schemars",
+ "seccompiler",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "url",
+ "windows-sys 0.59.0",
+ "zbus",
+]
+
+[[package]]
+name = "kubecortex-registry"
+version = "0.1.5"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "dirs",
+ "flate2",
+ "futures",
+ "jiff 1.0.3",
+ "kubecortex-capability",
+ "kubecortex-capability-mcp",
+ "kubecortex-kube",
+ "kubecortex-plugin-host",
+ "kubecortex-sidecar-protocol",
+ "kubecortex-streams",
+ "libc",
+ "log",
+ "percent-encoding",
+ "proptest",
+ "reqwest",
+ "ring",
+ "rustls",
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kubecortex-sidecar-protocol"
+version = "0.1.5"
+dependencies = [
+ "kubecortex-sidecar-protocol",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kubecortex-streams"
+version = "0.1.5"
+dependencies = [
+ "jiff 1.0.3",
+ "kubecortex-kube",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "kurbo"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2671,250 +2916,6 @@ name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
-
-[[package]]
-name = "lensai-agent-cli"
-version = "0.1.5"
-dependencies = [
- "log",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "lensai-api"
-version = "0.1.5"
-dependencies = [
- "async-trait",
- "base64 0.23.1",
- "flate2",
- "futures",
- "jiff 1.0.3",
- "keyring",
- "lensai-agent-cli",
- "lensai-core",
- "lensai-kube",
- "lensai-llm",
- "lensai-registry",
- "lensai-streams",
- "portable-pty",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "serde_yaml",
- "similar",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "toml_edit",
- "tracing",
-]
-
-[[package]]
-name = "lensai-app"
-version = "0.1.5"
-dependencies = [
- "anyhow",
- "dirs",
- "eframe",
- "egui",
- "egui-phosphor",
- "egui_kittest",
- "jiff 1.0.3",
- "lensai-api",
- "lensai-core",
- "regex",
- "rustls",
- "serde_json",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "lensai-capability"
-version = "0.1.5"
-dependencies = [
- "aho-corasick",
- "jiff 1.0.3",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "lensai-capability-mcp"
-version = "0.1.5"
-dependencies = [
- "async-trait",
- "axum",
- "futures-core",
- "getrandom 0.2.17",
- "lensai-capability",
- "lensai-registry",
- "percent-encoding",
- "serde",
- "serde_json",
- "serde_yaml",
- "subtle",
- "tempfile",
- "tokio",
- "tower",
-]
-
-[[package]]
-name = "lensai-core"
-version = "0.1.5"
-dependencies = [
- "jiff 1.0.3",
- "proptest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lensai-kube"
-version = "0.1.5"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "bytes",
- "dirs",
- "flate2",
- "form_urlencoded",
- "futures",
- "hex",
- "http",
- "http-body",
- "http-body-util",
- "hyper",
- "hyper-util",
- "jiff 1.0.3",
- "k8s-openapi",
- "kube",
- "lensai-capability",
- "libc",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "similar",
- "tar",
- "tempfile",
- "thiserror 1.0.69",
- "tokio",
- "tower",
- "uuid",
-]
-
-[[package]]
-name = "lensai-llm"
-version = "0.1.5"
-dependencies = [
- "async-trait",
- "futures",
- "lensai-agent-cli",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "tokio",
-]
-
-[[package]]
-name = "lensai-plugin-host"
-version = "0.1.5"
-dependencies = [
- "base64 0.22.1",
- "landlock",
- "lensai-capability",
- "lensai-capability-mcp",
- "lensai-registry",
- "lensai-sidecar-protocol",
- "libc",
- "proptest",
- "regex",
- "schemars",
- "seccompiler",
- "semver",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "url",
- "windows-sys 0.59.0",
- "zbus",
-]
-
-[[package]]
-name = "lensai-registry"
-version = "0.1.5"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "dirs",
- "flate2",
- "futures",
- "jiff 1.0.3",
- "lensai-capability",
- "lensai-capability-mcp",
- "lensai-kube",
- "lensai-plugin-host",
- "lensai-sidecar-protocol",
- "lensai-streams",
- "libc",
- "log",
- "percent-encoding",
- "proptest",
- "reqwest",
- "ring",
- "rustls",
- "schemars",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "tokio",
- "url",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "lensai-sidecar-protocol"
-version = "0.1.5"
-dependencies = [
- "lensai-sidecar-protocol",
- "regex",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lensai-streams"
-version = "0.1.5"
-dependencies = [
- "jiff 1.0.3",
- "lensai-kube",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
 
 [[package]]
 name = "libc"

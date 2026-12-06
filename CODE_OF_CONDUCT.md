@@ -1,6 +1,6 @@
 # Code of conduct
 
-lensAI is built by volunteers, for people who run Kubernetes clusters. Everyone who takes part,
+KubeCortex AI is built by volunteers, for people who run Kubernetes clusters. Everyone who takes part,
 in issues, pull requests, reviews and discussions, is expected to keep it a place where anyone
 can ask a question, report a problem or send a change without being put down.
 

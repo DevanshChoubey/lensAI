@@ -1,7 +1,7 @@
 use crate::pod_with_prefix;
-use lensai_core::{ForwardRequest, ForwardState, ObjectRef, ResourceKind};
-use lensai_e2e::scenario::{LEDGER, PAYMENTS, SERVICE};
-use lensai_e2e::{Harness, WAIT, eventually, watch_rows};
+use kubecortex_core::{ForwardRequest, ForwardState, ObjectRef, ResourceKind};
+use kubecortex_e2e::scenario::{LEDGER, PAYMENTS, SERVICE};
+use kubecortex_e2e::{Harness, WAIT, eventually, watch_rows};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;

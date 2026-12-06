@@ -9,7 +9,7 @@ the short "AI CLI" label on Problems (it has a title); the low contrast of disab
 exempts them); out-of-order timestamps in the sample logs.
 
 Deep links take `#` plus the state and `&theme=dark&mockmin=1` for screenshots. Status columns: **Mock**
-means fixed in the mock. **App** means fixed in `crates/lensai-app`, or "n/a" when the app does not
+means fixed in the mock. **App** means fixed in `crates/kubecortex-app`, or "n/a" when the app does not
 build that surface yet.
 
 | Id | Severity | State | Mock | App |

@@ -7,7 +7,7 @@ kind: Namespace
 metadata:
   name: scale-e2e
   labels:
-    lensai-e2e: "true"
+    kubecortex-e2e: "true"
 ---
 apiVersion: apps/v1
 kind: Deployment
