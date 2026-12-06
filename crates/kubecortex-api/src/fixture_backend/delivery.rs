@@ -351,7 +351,7 @@ fn installed(family: OperatorFamily) -> OperatorStatus {
     }
 }
 
-fn judged(family: OperatorFamily, seen: CrdSeen) -> OperatorStatus {
+pub(super) fn judged(family: OperatorFamily, seen: CrdSeen) -> OperatorStatus {
     OperatorStatus {
         family,
         presence: OperatorPresence::judge(family, seen),

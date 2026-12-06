@@ -67,24 +67,36 @@ pub(super) fn table(
     rows: &[Row],
     current: Option<&str>,
 ) -> (Option<usize>, Option<usize>) {
-    let (clicked, opened, _) = table_ticks(ui, ctx, spec, rows, current);
+    let (clicked, opened, _, _) = table_ticks(ui, ctx, spec, rows, (current, None));
     (clicked, opened)
 }
 
-/// [`table`], also returning the row whose tick box was clicked.
+/// What [`table_ticks`] reports: the clicked, double clicked and ticked rows, and the title of a
+/// clicked header.
+type TableEvents = (
+    Option<usize>,
+    Option<usize>,
+    Option<usize>,
+    Option<&'static str>,
+);
+
+/// [`table`], also returning the row whose tick box was clicked and the header clicked. `arrow`
+/// names the column the rows are sorted by (Wave 30); `None` draws no arrow.
 fn table_ticks(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     (id, columns): (&'static str, &[Column]),
     rows: &[Row],
-    current: Option<&str>,
-) -> (Option<usize>, Option<usize>, Option<usize>) {
+    (current, arrow): (Option<&str>, Option<&str>),
+) -> TableEvents {
     let mut toggled = None;
     let spec = TableSpec {
         id,
         columns,
         sort: Sort {
-            column: usize::MAX,
+            column: arrow
+                .and_then(|title| columns.iter().position(|c| c.title == title))
+                .unwrap_or(usize::MAX),
             descending: false,
         },
         row_count: rows.len(),
@@ -126,7 +138,16 @@ fn table_ticks(
             }
         },
     );
-    (events.row_clicked, events.row_double_clicked, toggled)
+    let header = events
+        .header_clicked
+        .and_then(|col| columns.get(col))
+        .map(|c| c.title);
+    (
+        events.row_clicked,
+        events.row_double_clicked,
+        toggled,
+        header,
+    )
 }
 
 /// The list and, when a row is open, its side pane beside it (or the pane alone, expanded).
@@ -172,15 +193,18 @@ pub(super) fn filtered_list_with_pane(
         if hidden_all {
             return;
         }
-        let (clicked, opened, toggled) =
-            table_ticks(ui, ctx, (list.id, &list.columns), list.rows, None);
+        let arrow = sub.header.arrow;
+        let (clicked, opened, toggled, header) =
+            table_ticks(ui, ctx, (list.id, &list.columns), list.rows, (None, arrow));
         pick(ui, sub, list.rows, clicked, opened);
         toggle(sub, list.rows, toggled);
+        sub.header.clicked = header;
         return;
     };
     let expanded = sub.pane.is_expanded();
     let split = side_pane::begin(ui, sub.pane.mode());
-    let mut picked = (None, None, None);
+    let mut picked = (None, None, None, None);
+    let arrow = sub.header.arrow;
     split.list_ui(ui, |ui| {
         // Content too wide for the list must not make it wider.
         let room = ui.available_rect_before_wrap();
@@ -195,10 +219,11 @@ pub(super) fn filtered_list_with_pane(
         }
         let mut columns = list.columns.clone();
         beside_pane::fit_columns(ui, &ctx.theme, &mut columns);
-        picked = table_ticks(ui, ctx, (list.id, &columns), list.rows, Some(&key));
+        picked = table_ticks(ui, ctx, (list.id, &columns), list.rows, (Some(&key), arrow));
     });
     pick(ui, sub, list.rows, picked.0, picked.1);
     toggle(sub, list.rows, picked.2);
+    sub.header.clicked = picked.3;
     let theme = ctx.theme;
     let tab = &mut sub.tab;
     let event = split.pane_ui(ui, &theme, list.labels, |ui| {

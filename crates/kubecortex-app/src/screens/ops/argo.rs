@@ -15,7 +15,9 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::gitops_head as head;
 use super::gitops_parts as parts;
+use super::gitops_sort as sort;
 use super::{DetailKey, ListMode, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
@@ -23,8 +25,8 @@ use egui::{RichText, Ui};
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
     ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, FacetGroup, FluxRow, GitOpsItem, GitOpsKind,
-    GitOpsSummary, OperatorFamily, QueryResult, Reported, gitops_items, in_view, project_summaries,
-    sort_by_name, source_summaries,
+    GitOpsSort, GitOpsSummary, OperatorFamily, QueryResult, Reported, gitops_items, in_view,
+    project_summaries, sort_items, source_summaries,
 };
 use std::collections::BTreeSet;
 use std::time::SystemTime;
@@ -41,23 +43,50 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    if common::gate(ui, ctx, feed, (OperatorFamily::ArgoCd, "Argo CD"), out) {
+    let flux_on = head::flux_installed(feed);
+    let absent = if flux_on {
+        head::argo_presence_line(feed)
+    } else {
+        None
+    };
+    if absent.is_none() && common::gate(ui, ctx, feed, (OperatorFamily::ArgoCd, "Argo CD"), out) {
         return;
     }
     let listing = feed.argo.as_ref();
     let result = listing.and_then(|l| l.result);
-    ctx.set_reading_again(listing.and_then(|l| l.reading_again));
-    ctx.list_freshness_line(
-        ui,
-        result,
-        ("application", "applications"),
-        listing.and_then(|l| l.started),
-    );
+    let started = listing.and_then(|l| l.started);
+    let side = match absent {
+        Some(line) => Some(head::ArgoSide::Line(line)),
+        None => head::argo_from_watch(result, flux_on),
+    };
+    let argo_line = match &side {
+        Some(head::ArgoSide::Line(line)) => Some(line.clone()),
+        Some(head::ArgoSide::Rows(_)) | None => None,
+    };
+    let (sets, flux, mut gaps) = others(feed, argo_line.is_none());
+    if argo_line.is_none() {
+        ctx.set_reading_again(listing.and_then(|l| l.reading_again));
+    }
+    let argo_n = match &side {
+        Some(head::ArgoSide::Rows(rows)) => Some(rows.len() + sets.len()),
+        Some(head::ArgoSide::Line(_)) | None => None,
+    };
+    let flux_n = (flux_on && !feed.flux.is_empty()).then(|| gitops_items(&[], &[], &flux).len());
+    head::freshness(ui, ctx, feed, (argo_n, flux_n), argo_line.is_some());
     ui.add_space(12.0);
     let theme = ctx.theme;
-    let started = listing.and_then(|l| l.started);
-    let Some(apps) = apps_or_state(ui, ctx, feed, (result, started)) else {
-        return;
+    let apps: &[ArgoAppRow] = match side {
+        Some(head::ArgoSide::Rows(rows)) => rows,
+        Some(head::ArgoSide::Line(line)) => {
+            gaps.insert(0, line);
+            &[]
+        }
+        None => {
+            let Some(apps) = apps_or_state(ui, ctx, feed, (result, started)) else {
+                return;
+            };
+            apps
+        }
     };
     let pane_open = sub.pane.key().is_some();
     // With a pane open, the switch, tiles and bar stand in the list's column (`above`), so the
@@ -66,7 +95,6 @@ pub(super) fn show(
         let picked = parts::mode_switch(ui, sub.mode);
         pick_mode(sub, picked);
     }
-    let (sets, flux, gaps) = others(feed);
     let items = gitops_items(apps, &sets, &flux);
     match sub.mode {
         ListMode::Sources => {
@@ -108,9 +136,8 @@ pub(super) fn show(
         parts::health_bar(ui, ctx, &summary);
     }
     let mut ordered = items.clone();
-    if sub.by_name {
-        sort_by_name(&mut ordered);
-    }
+    sort_items(&mut ordered, sub.sort);
+    sub.header.arrow = sort::arrow(sub.sort);
     let shown = filter_field(ui, ctx, sub, &ordered);
     let bulk = !protected(feed);
     if !bulk {
@@ -134,7 +161,7 @@ pub(super) fn show(
     };
     let mut page_state = std::mem::take(&mut sub.page);
     let mut picks = std::mem::take(&mut sub.picks);
-    let flags = (sub.by_name, sub.cards && !pane_open);
+    let flags = (sub.sort, sub.cards && !pane_open);
     let (tile, mode) = (sub.tile, sub.mode);
     let above = |ui: &mut Ui, ctx: &mut ContentCtx<'_>, asked: &mut Asked| {
         if pane_open {
@@ -145,7 +172,7 @@ pub(super) fn show(
         }
         let controls = controls(ui, ctx, feed, (&ticks, bulk), flags);
         asked.bar = controls.bar;
-        asked.by_name = controls.by_name;
+        asked.urgent = controls.urgent;
         asked.cards = controls.cards;
         unknown_banner(ui, ctx, apps);
         if shown.is_empty() {
@@ -217,8 +244,11 @@ pub(super) fn show(
     }
     sub.page = page_state;
     sub.picks = picks;
-    if asked.by_name {
-        sub.by_name = !sub.by_name;
+    if asked.urgent {
+        sub.sort = GitOpsSort::Urgency;
+    }
+    if let Some(sort) = sort::of_header(sub.header.clicked.take()) {
+        sub.sort = sort;
     }
     if asked.cards {
         sub.cards = !sub.cards;
@@ -252,7 +282,7 @@ const FACETS: f32 = 210.0;
 #[derive(Default)]
 struct Asked {
     bar: Option<Bar>,
-    by_name: bool,
+    urgent: bool,
     cards: bool,
     card: Option<String>,
     tile: Option<parts::TileClick>,
@@ -273,7 +303,7 @@ fn controls(
     ctx: &ContentCtx<'_>,
     feed: &OpsFeed<'_>,
     (ticks, bulk): (&Ticks, bool),
-    (by_name, cards): (bool, bool),
+    (order, cards): (GitOpsSort, bool),
 ) -> Asked {
     let theme = ctx.theme;
     let mut asked = Asked {
@@ -282,19 +312,11 @@ fn controls(
     };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let order = if by_name {
-            "Sorted by name"
-        } else {
-            "Most urgent first"
-        };
-        ui.label(RichText::new(order).color(theme.palette.ink_3));
-        let other = if by_name {
-            "Most urgent first"
-        } else {
-            "Sort by name"
-        };
-        if common::button(ui, &theme, ("", other), false) {
-            asked.by_name = true;
+        ui.label(RichText::new(order.words()).color(theme.palette.ink_3));
+        if order != GitOpsSort::Urgency
+            && common::button(ui, &theme, ("", "Most urgent first"), false)
+        {
+            asked.urgent = true;
         }
         let view = if cards { "Table" } else { "Cards" };
         if common::button(ui, &theme, ("", view), false) {
@@ -307,9 +329,12 @@ fn controls(
 
 /// The `ApplicationSets` and the Flux Kustomizations and `HelmReleases` read for the list, and a
 /// line for each read that has no rows to give (loading, refused, not installed).
-fn others(feed: &OpsFeed<'_>) -> (Vec<ArgoAppSetRow>, Vec<FluxRow>, Vec<String>) {
+fn others(feed: &OpsFeed<'_>, argo: bool) -> (Vec<ArgoAppSetRow>, Vec<FluxRow>, Vec<String>) {
     let mut gaps = Vec::new();
-    let sets = match feed.argo_sets.as_ref().map(|l| states::classify(l.result)) {
+    // Without Argo CD, the one Argo CD line says it all: no ApplicationSet lines too.
+    let sets_read = feed.argo_sets.as_ref().filter(|_| argo);
+    let sets = match sets_read.map(|l| states::classify(l.result)) {
+        None if !argo => Vec::new(),
         None => {
             gaps.push("ApplicationSets are not read on this screen.".to_owned());
             Vec::new()

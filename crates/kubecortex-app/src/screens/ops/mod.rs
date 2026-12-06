@@ -24,7 +24,9 @@ mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;
+mod gitops_head;
 mod gitops_parts;
+mod gitops_sort;
 mod karpenter;
 mod more;
 mod rollouts;
@@ -307,10 +309,22 @@ struct Sub {
     mode: ListMode,
     /// Wave 29: the card view instead of the table.
     cards: bool,
-    /// Wave 29: sorted by name instead of most urgent first.
-    by_name: bool,
+    /// Wave 30: the `GitOps` list's order (most urgent first, or a column picked by its header).
+    sort: kubecortex_core::GitOpsSort,
+    /// Wave 30: the column header that shows the sort arrow, and the header clicked this frame
+    /// (by title). Lists that do not sort by header leave both empty.
+    header: Header,
     /// Wave 29: the application page's own memory (Tree view, ticks, open issue).
     page: PageState,
+}
+
+/// A list's sortable headers: which one carries the arrow, and which one was clicked.
+#[derive(Debug, Clone, Copy, Default)]
+struct Header {
+    /// The title of the column the list is sorted by.
+    arrow: Option<&'static str>,
+    /// The title of the header clicked this frame.
+    clicked: Option<&'static str>,
 }
 
 /// What the `GitOps` applications list shows (the mock's `amode`).

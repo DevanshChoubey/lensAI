@@ -485,6 +485,7 @@ pub(super) fn sources(
                             s.namespace.as_deref().unwrap_or("")
                         ),
                     ),
+                    Cell::Text(s.url.clone().unwrap_or_else(|| "not set".to_owned())),
                     Cell::Pill(tone, state),
                     Cell::Text(
                         s.revision
@@ -504,6 +505,7 @@ pub(super) fn sources(
         .collect();
     let columns = vec![
         common::column("Source", None, false),
+        common::column("URL", Some(240.0), false),
         common::column("Fetch", Some(110.0), false),
         common::column("Last fetched revision", Some(260.0), false),
         common::column("Changed", Some(90.0), true),
