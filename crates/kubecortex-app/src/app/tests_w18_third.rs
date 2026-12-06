@@ -314,12 +314,19 @@ fn drops_rows_on_a_context_change(screen: &str, (row, ready): (&str, &str), regi
     gate.open();
 }
 
+// Wave 30 (own commit): the GitOps list's freshness line names Argo CD and Flux objects apart,
+// as the approved Wave 29 mock's header does (`SCREENS["argo-apps"]`: "${ARGO.length} Argo CD
+// and ${FLUX.length} Flux objects", ARGO counting ApplicationSets). derived by hand from
+// `demo_delivery("staging-eu")`: 7 Applications + 1 ApplicationSet (team-apps) = 8 Argo CD
+// objects; 5 Kustomizations + 2 HelmReleases = 7 Flux objects. While a refresh is held, the
+// Applications and Flux rows are kept but the ApplicationSets' watch restarts with nothing kept
+// (`Wave29::refresh`), so the list holds 7 Argo CD objects then.
 #[test]
 fn a_refresh_of_argo_cd_keeps_the_applications_and_marks_them() {
     keeps_rows_on_refresh(
         "Argo CD applications",
-        ("legacy-api", "Live, watching 7"),
-        "7 applications",
+        ("legacy-api", "Live, watching 8 Argo CD and 7 Flux objects"),
+        "7 Argo CD and 7 Flux objects",
     );
 }
 
@@ -346,7 +353,7 @@ fn a_refresh_of_helm_keeps_the_releases_and_marks_them() {
 fn argo_cd_rows_do_not_cross_a_context_change() {
     drops_rows_on_a_context_change(
         "Argo CD applications",
-        ("legacy-api", "Live, watching 7"),
+        ("legacy-api", "Live, watching 8 Argo CD and 7 Flux objects"),
         "Loading Argo CD",
     );
 }

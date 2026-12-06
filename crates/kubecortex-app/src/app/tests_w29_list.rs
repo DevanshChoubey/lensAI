@@ -199,7 +199,9 @@ fn the_list_is_most_urgent_first_and_can_sort_by_name() {
         tops.windows(2).all(|w| w[0] < w[1]),
         "most urgent first: {order:?} at {tops:?}"
     );
-    click(&mut h, "Sort by name");
+    // Wave 30 (own commit): the approved mock sorts from the column headers (`w29ListApps`'s
+    // `th("name","Name")`, `W29_SORT.name`), not a "Sort by name" button; same order expected.
+    click(&mut h, "Name");
     let order = ["batch-jobs", "catalog", "infra", "legacy-api"];
     let tops: Vec<f32> = order.iter().map(|n| top(&h, n)).collect();
     assert!(
