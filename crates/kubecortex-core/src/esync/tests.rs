@@ -30,6 +30,7 @@ fn obj(ns: Option<&str>, name: &str, rv: &str, fields: Value) -> CustomObject {
             | Value::String(_)
             | Value::Array(_) => panic!("fields must be an object"),
         },
+        lifecycle: crate::operators::ObjectLifecycle::default(),
     }
 }
 

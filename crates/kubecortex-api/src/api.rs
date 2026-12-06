@@ -296,6 +296,7 @@ mod ai_cli;
 mod apply;
 mod delivery;
 mod delivery_actions;
+mod delivery_argo_w29;
 pub use ai_cli::{AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, AiCliRequest};
 pub use delivery::ATTENTION_AFTER;
 pub use delivery_actions::{DeliveryPlan, DeliveryPrepareError};

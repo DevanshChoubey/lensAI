@@ -153,7 +153,10 @@ fn a_prune_sync_is_destructive_and_a_refresh_is_an_annotation() {
         &staging(),
         "argocd",
         "checkout",
-        SyncOptions { prune: true },
+        SyncOptions {
+            prune: true,
+            ..SyncOptions::default()
+        },
     ))
     .unwrap();
     assert_eq!(prune.plan.risk(), ActionRisk::Destructive);
@@ -346,4 +349,91 @@ fn managed_by_names_the_argo_application_and_says_what_it_could_not_check() {
         t,
         kubecortex_core::TrackingKnowledge::Unknown { .. }
     ));
+}
+
+// ---- Wave 29: the application page's requests ----
+// derived: argo-cd types.go `SyncOperation.resources` and `SyncPolicyAutomated` (read
+// 2026-12-06), argo-cd auto_sync docs ("Rollback cannot be performed against an application with
+// automated sync enabled", read 2026-12-06), rules A4 and A5. The fixture's `checkout` has
+// automated sync with self-heal and no running operation; `catalog` is manual with no operation.
+
+#[test]
+fn w29_a_selective_sync_names_the_ticked_resource_and_binds_the_version() {
+    let (api, _) = setup();
+    let svc = kubecortex_core::SyncResource {
+        group: String::new(),
+        kind: "Service".into(),
+        namespace: Some("shop".into()),
+        name: "checkout-api".into(),
+    };
+    let plan = wait_ticket(api.prepare_argo_sync_selected(
+        &staging(),
+        ("argocd", "checkout"),
+        SyncOptions::default(),
+        vec![svc],
+    ))
+    .unwrap();
+    assert_eq!(plan.plan.resource_version(), "7002");
+    assert_eq!(
+        plan.plan.patch(),
+        &json!({"operation": {"sync": {"prune": false, "resources": [
+            {"kind": "Service", "name": "checkout-api", "namespace": "shop"}]}}})
+    );
+    assert!(plan.plan.effect().contains("Service shop/checkout-api"));
+}
+
+#[test]
+fn w29_terminate_with_no_running_operation_is_refused_before_any_patch() {
+    let (api, backend) = setup();
+    let refused = wait_ticket(api.prepare_argo_terminate(&staging(), "argocd", "checkout"));
+    assert!(
+        matches!(refused, Err(DeliveryPrepareError::Refused(_))),
+        "{refused:?}"
+    );
+    assert!(backend.applied_patches().is_empty());
+}
+
+#[test]
+fn w29_auto_sync_off_removes_the_block_and_rollback_waits_for_it() {
+    let (api, _) = setup();
+    let rollback =
+        wait_ticket(api.prepare_argo_rollback(&staging(), ("argocd", "checkout"), 4, false));
+    match rollback {
+        Err(DeliveryPrepareError::Refused(r)) => {
+            assert!(r.reason.contains("automated sync is on"), "{r}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    let off =
+        wait_ticket(api.prepare_argo_auto_sync(&staging(), "argocd", "checkout", false)).unwrap();
+    assert_eq!(
+        off.plan.patch(),
+        &json!({"spec": {"syncPolicy": {"automated": null}}})
+    );
+    assert_eq!(off.plan.risk(), ActionRisk::Write);
+    let on =
+        wait_ticket(api.prepare_argo_auto_sync(&staging(), "argocd", "catalog", true)).unwrap();
+    assert_eq!(
+        on.plan.patch(),
+        &json!({"spec": {"syncPolicy": {"automated": {"enabled": true}}}})
+    );
+}
+
+#[test]
+fn w29_sync_options_reach_the_patch_and_force_is_destructive() {
+    let (api, _) = setup();
+    let options = SyncOptions {
+        force: true,
+        server_side_apply: true,
+        ..SyncOptions::default()
+    };
+    let plan =
+        wait_ticket(api.prepare_argo_sync(&staging(), "argocd", "catalog", options)).unwrap();
+    assert_eq!(plan.plan.risk(), ActionRisk::Destructive);
+    assert_eq!(
+        plan.plan.patch(),
+        &json!({"operation": {"sync": {"prune": false,
+            "syncStrategy": {"hook": {"force": true}},
+            "syncOptions": ["ServerSideApply=true"]}}})
+    );
 }

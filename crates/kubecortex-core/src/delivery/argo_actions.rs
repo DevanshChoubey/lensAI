@@ -29,11 +29,76 @@ impl RefreshKind {
     }
 }
 
-/// What a sync asks for.
+/// What a sync asks for. Every option is off by default; an option that is off writes nothing,
+/// so the controller's own defaults apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SyncOptions {
     /// Delete resources that are no longer in Git (`operation.sync.prune`).
     pub prune: bool,
+    /// Wave 29: Argo CD works the sync out and applies nothing (`operation.sync.dryRun`). Not
+    /// the server dry run every request gets before it is confirmed.
+    pub dry_run: bool,
+    /// Wave 29: apply each object and skip hooks (`syncStrategy.apply` instead of `hook`).
+    pub apply_only: bool,
+    /// Wave 29: delete and recreate objects that cannot be patched (`syncStrategy.*.force`).
+    pub force: bool,
+    /// Wave 29: replace objects instead of applying them (sync option `Replace=true`).
+    pub replace: bool,
+    /// Wave 29: apply on the API server with field ownership (`ServerSideApply=true`).
+    pub server_side_apply: bool,
+}
+
+impl SyncOptions {
+    /// Whether the request can delete objects, restart pods or drop live fields: prune, force
+    /// and replace. Such a sync is confirmed as destructive.
+    pub fn is_destructive(self) -> bool {
+        self.prune || self.force || self.replace
+    }
+
+    /// The names of the options that are on, in the dialog's order, for a confirmation line.
+    pub fn named(self) -> Vec<&'static str> {
+        [
+            (self.prune, "prune"),
+            (self.dry_run, "dry run"),
+            (self.apply_only, "apply only"),
+            (self.force, "force"),
+            (self.replace, "replace"),
+            (self.server_side_apply, "server-side apply"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect()
+    }
+
+    /// The body of `operation.sync` these options ask for.
+    pub(super) fn body(self) -> serde_json::Map<String, Value> {
+        let mut sync = serde_json::Map::new();
+        sync.insert("prune".to_owned(), Value::Bool(self.prune));
+        if self.dry_run {
+            sync.insert("dryRun".to_owned(), Value::Bool(true));
+        }
+        if self.apply_only || self.force {
+            let strategy = if self.apply_only { "apply" } else { "hook" };
+            let inner = if self.force {
+                json!({"force": true})
+            } else {
+                json!({})
+            };
+            sync.insert("syncStrategy".to_owned(), json!({ strategy: inner }));
+        }
+        let mut options = Vec::new();
+        if self.replace {
+            options.push(Value::String("Replace=true".to_owned()));
+        }
+        if self.server_side_apply {
+            options.push(Value::String("ServerSideApply=true".to_owned()));
+        }
+        if !options.is_empty() {
+            sync.insert("syncOptions".to_owned(), Value::Array(options));
+        }
+        sync
+    }
 }
 
 /// The patch asking for a refresh, or why not.
@@ -57,6 +122,12 @@ pub fn refresh_patch(detail: &ArgoAppDetail, kind: RefreshKind) -> Result<Value,
 /// [`Refusal`] when the Application already carries an operation, or one is running: a merge
 /// patch would blend the new request into it.
 pub fn sync_patch(detail: &ArgoAppDetail, options: SyncOptions) -> Result<Value, Refusal> {
+    free_for_operation(detail)?;
+    Ok(json!({"operation": {"sync": options.body()}}))
+}
+
+/// Refuses while the Application carries a requested operation or one is running.
+pub(super) fn free_for_operation(detail: &ArgoAppDetail) -> Result<(), Refusal> {
     if detail.row.operation_pending {
         return Err(Refusal::new(
             "the Application already has an operation waiting for Argo CD; a second request would \
@@ -70,7 +141,7 @@ pub fn sync_patch(detail: &ArgoAppDetail, options: SyncOptions) -> Result<Value,
             "an operation is still running on this Application (status.operationState)",
         ));
     }
-    Ok(json!({"operation": {"sync": {"prune": options.prune}}}))
+    Ok(())
 }
 
 /// The sentence for the confirmation: what is being asked, in words that claim no effect.
@@ -88,7 +159,12 @@ pub fn sync_effect(detail: &ArgoAppDetail, options: SyncOptions) -> String {
         1 => "1 resource is out of sync now; the controller may change more.".to_owned(),
         n => format!("{n} resources are out of sync now; the controller may change more."),
     };
-    let prune = if options.prune { " Prune is on." } else { "" };
+    let named = options.named();
+    let prune = if named.is_empty() {
+        String::new()
+    } else {
+        format!(" Options: {}.", named.join(", "))
+    };
     format!(
         "Asks Argo CD to sync {} to the revision its source targets ({target}).{prune} {known}",
         detail.row.name
@@ -121,6 +197,21 @@ pub fn sync_warnings(detail: &ArgoAppDetail, options: SyncOptions) -> Vec<Delive
             kind: WarningKind::ManagedObjectsOverwritten,
             title: "This application owns objects that differ from Git".to_owned(),
             lines,
+        });
+    }
+    if options.force || options.replace {
+        out.push(DeliveryWarning {
+            kind: WarningKind::Disruptive,
+            title: if options.replace {
+                "Replace is on".to_owned()
+            } else {
+                "Force is on".to_owned()
+            },
+            lines: vec![
+                "Objects that cannot be patched are deleted and created again; pods restart and \
+                 live fields that are not in Git are dropped."
+                    .to_owned(),
+            ],
         });
     }
     if options.prune && detail.summary.requires_pruning > 0 {
@@ -173,11 +264,23 @@ mod tests {
     fn sync_writes_operation_sync_and_nothing_else() {
         let d = detail(json!({"spec": {"project": "payments"}}));
         assert_eq!(
-            sync_patch(&d, SyncOptions { prune: false }),
+            sync_patch(
+                &d,
+                SyncOptions {
+                    prune: false,
+                    ..SyncOptions::default()
+                }
+            ),
             Ok(json!({"operation": {"sync": {"prune": false}}}))
         );
         assert_eq!(
-            sync_patch(&d, SyncOptions { prune: true }),
+            sync_patch(
+                &d,
+                SyncOptions {
+                    prune: true,
+                    ..SyncOptions::default()
+                }
+            ),
             Ok(json!({"operation": {"sync": {"prune": true}}}))
         );
     }
@@ -204,7 +307,13 @@ mod tests {
             {"kind": "Service", "name": "payments-gateway", "namespace": "payments", "status": "Synced"},
             {"kind": "ConfigMap", "name": "payments-gateway-config", "namespace": "payments", "status": "OutOfSync", "requiresPruning": true}
         ]}}));
-        let warnings = sync_warnings(&d, SyncOptions { prune: false });
+        let warnings = sync_warnings(
+            &d,
+            SyncOptions {
+                prune: false,
+                ..SyncOptions::default()
+            },
+        );
         assert_eq!(warnings.len(), 1);
         assert_eq!(warnings[0].kind, WarningKind::ManagedObjectsOverwritten);
         assert_eq!(
@@ -214,7 +323,17 @@ mod tests {
                 "ConfigMap payments/payments-gateway-config".to_owned()
             ]
         );
-        assert_eq!(sync_warnings(&d, SyncOptions { prune: true }).len(), 2);
+        assert_eq!(
+            sync_warnings(
+                &d,
+                SyncOptions {
+                    prune: true,
+                    ..SyncOptions::default()
+                }
+            )
+            .len(),
+            2
+        );
         let clean = detail(json!({"status": {"resources": [
             {"kind": "Service", "name": "s", "namespace": "p", "status": "Synced"}]}}));
         assert_eq!(sync_warnings(&clean, SyncOptions::default()).len(), 0);

@@ -392,6 +392,7 @@ fn object(ns: &str, name: &str, rv: &str, fields: Value) -> CustomObject {
         } else {
             BTreeMap::new()
         },
+        lifecycle: kubecortex_core::ObjectLifecycle::default(),
     }
 }
 

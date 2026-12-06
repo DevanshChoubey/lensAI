@@ -404,6 +404,7 @@ mod tests {
             target: None,
             interval: None,
             created: None,
+            ready_since: None,
         }
     }
 

@@ -22,6 +22,7 @@ fn object(ns: Option<&str>, name: &str, rv: &str, fields: &Value) -> CustomObjec
         fields: fields.as_object().map_or_else(BTreeMap::new, |m| {
             m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
         }),
+        lifecycle: kubecortex_core::ObjectLifecycle::default(),
     }
 }
 

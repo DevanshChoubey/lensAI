@@ -285,16 +285,26 @@ impl ProposeTool {
                 ],
                 vec!["kind", "name", "yaml", "why"],
             ),
-            Self::ArgoRefresh | Self::ArgoSync => {
-                let flag = if self == Self::ArgoSync {
-                    "prune"
-                } else {
-                    "hard"
-                };
-                (
-                    vec![namespace(), name(), (flag, json!({"type": "boolean"})), why],
-                    vec!["namespace", "name", "why"],
-                )
+            Self::ArgoRefresh => (
+                vec![
+                    namespace(),
+                    name(),
+                    ("hard", json!({"type": "boolean"})),
+                    why,
+                ],
+                vec!["namespace", "name", "why"],
+            ),
+            // Wave 29: the sync options by the names `kubecortex_core::SyncOptions` and the
+            // app's dialog use; each is off when left out.
+            Self::ArgoSync => {
+                let mut props = vec![namespace(), name()];
+                props.extend(
+                    ARGO_SYNC_OPTIONS
+                        .iter()
+                        .map(|o| (*o, json!({"type": "boolean"}))),
+                );
+                props.push(why);
+                (props, vec!["namespace", "name", "why"])
             }
             Self::FluxReconcile | Self::FluxSuspend | Self::FluxResume => (
                 vec![flux_kind(), namespace(), name(), why],
@@ -316,6 +326,16 @@ impl ProposeTool {
         object_schema(&props, &required, true)
     }
 }
+
+/// The boolean sync options `propose_argo_sync` takes, named as `kubecortex_core::SyncOptions`.
+pub(crate) const ARGO_SYNC_OPTIONS: [&str; 6] = [
+    "prune",
+    "dry_run",
+    "apply_only",
+    "force",
+    "replace",
+    "server_side_apply",
+];
 
 fn namespace() -> (&'static str, Value) {
     ("namespace", json!({"type": "string"}))

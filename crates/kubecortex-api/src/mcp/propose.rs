@@ -38,7 +38,18 @@ fn keys(tool: ProposeTool) -> &'static [&'static str] {
         ],
         ProposeTool::EditYaml => &["context", "kind", "namespace", "name", "yaml", "why"],
         ProposeTool::ArgoRefresh => &["context", "namespace", "name", "hard", "why"],
-        ProposeTool::ArgoSync => &["context", "namespace", "name", "prune", "why"],
+        ProposeTool::ArgoSync => &[
+            "context",
+            "namespace",
+            "name",
+            "prune",
+            "dry_run",
+            "apply_only",
+            "force",
+            "replace",
+            "server_side_apply",
+            "why",
+        ],
         ProposeTool::FluxReconcile | ProposeTool::FluxSuspend | ProposeTool::FluxResume => {
             &["context", "flux_kind", "namespace", "name", "why"]
         }
@@ -173,6 +184,11 @@ fn delivery(tool: ProposeTool, args: &Args, context: &ContextId) -> Result<McpCh
             app: object,
             options: SyncOptions {
                 prune: args.flag("prune")?,
+                dry_run: args.flag("dry_run")?,
+                apply_only: args.flag("apply_only")?,
+                force: args.flag("force")?,
+                replace: args.flag("replace")?,
+                server_side_apply: args.flag("server_side_apply")?,
             },
         },
         ProposeTool::FluxReconcile => McpChange::FluxReconcile {

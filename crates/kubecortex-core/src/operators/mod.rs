@@ -10,6 +10,6 @@ mod presence;
 mod status;
 
 pub use managed::{ARGO_DEFAULT_INSTANCE_LABEL, ArgoTracking, FluxKind, ManagedBy, managed_by};
-pub use object::{CustomObject, GatedPatchTarget};
+pub use object::{CustomObject, GatedPatchTarget, ObjectLifecycle, OwnerMark};
 pub use presence::{CrdSeen, KindProbe, OperatorFamily, OperatorPresence, OperatorStatus};
 pub use status::{ArgoHealth, ArgoSync, FluxReady, RolloutPhase, UnknownStatus};

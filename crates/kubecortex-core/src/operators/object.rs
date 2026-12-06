@@ -27,6 +27,31 @@ pub struct CustomObject {
     pub annotations: BTreeMap<String, String>,
     /// The other top-level fields of the object by name (not `apiVersion`, `kind`, `metadata`).
     pub fields: BTreeMap<String, Value>,
+    /// Wave 29: `metadata.deletionTimestamp`, `finalizers` and `ownerReferences`, for a deletion
+    /// in progress and an owning `ApplicationSet`. Empty when the server sent none.
+    #[serde(default)]
+    pub lifecycle: ObjectLifecycle,
+}
+
+/// The parts of `metadata` that say whether an object is going away and who owns it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObjectLifecycle {
+    /// `metadata.deletionTimestamp`: set once a delete was asked for and finalizers still hold
+    /// the object.
+    pub deleting_since: Option<SystemTime>,
+    /// `metadata.finalizers`, in the server's order.
+    pub finalizers: Vec<String>,
+    /// `metadata.ownerReferences`, as kind and name, in the server's order.
+    pub owners: Vec<OwnerMark>,
+}
+
+/// One owner reference: the owner's kind and name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct OwnerMark {
+    /// The owner's kind, for example `ApplicationSet`.
+    pub kind: String,
+    /// The owner's name.
+    pub name: String,
 }
 
 /// What a gated merge patch is aimed at: one custom (or any) object by group, version, kind,

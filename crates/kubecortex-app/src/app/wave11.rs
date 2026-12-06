@@ -553,7 +553,7 @@ impl Running {
             OpsRequest::SyncMany(apps) => {
                 let tickets =
                     self.api
-                        .prepare_argo_sync_many(&context, &apps, SyncOptions { prune: false });
+                        .prepare_argo_sync_many(&context, &apps, SyncOptions::default());
                 // The Api answers in the order asked; each ticket keeps its own namespace.
                 let items = apps
                     .into_iter()
@@ -575,12 +575,7 @@ impl Running {
         let mut warnings = Vec::new();
         let ((verb, namespace, kind, name), start) = match ask {
             OpsAsk::ArgoSync { namespace, name } => {
-                let t = api.prepare_argo_sync(
-                    &context,
-                    &namespace,
-                    &name,
-                    SyncOptions { prune: false },
-                );
+                let t = api.prepare_argo_sync(&context, &namespace, &name, SyncOptions::default());
                 (
                     at("Sync application", Some(namespace), "Application", name),
                     OpsStart::Prepared(OpsPrep::Delivery(t)),

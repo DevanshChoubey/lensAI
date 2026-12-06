@@ -54,6 +54,10 @@ pub enum WarningKind {
     Suspended,
     /// A repeat of a request the object still carries.
     AlreadyRequested,
+    /// Wave 29: an owner (an Argo CD `ApplicationSet`) may set the change back.
+    OwnerMayRevert,
+    /// Wave 29: the request can restart pods or drop live fields.
+    Disruptive,
 }
 
 /// One warning in a confirmation: a title and the lines under it.
