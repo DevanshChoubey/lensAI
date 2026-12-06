@@ -32,7 +32,7 @@ impl FixtureBackend {
     /// cluster without a readable Argo CD: its Application CRD is seen as `argo` says (absent, or
     /// served but forbidden) and no Argo CD object is scripted. Flux and Argo Rollouts are as in
     /// the demo. Wave 30: the `GitOps` list must not need Argo CD.
-    pub fn demo_without_argo(argo: CrdSeen) -> Self {
+    pub fn demo_without_argo(argo: &CrdSeen) -> Self {
         staging_with(|scenario| {
             let delivery = &mut scenario.delivery;
             for (group, plural) in ARGO_KINDS {
@@ -143,9 +143,9 @@ fn owned_scripts(objects: &mut BTreeMap<(String, String), Vec<Step<CustomObject>
 }
 
 /// Seven events in `shop` about `checkout-api` and what it owns, minutes before the fixture
-/// epoch: Deployment ScalingReplicaSet (30), ReplicaSet SuccessfulCreate (29), Pod 2xkqp
-/// Scheduled (28), Pulled (27), Started (26), BackOff warning (5); Pod 9wq4m FailedScheduling
-/// warning (3). And one about another Deployment, `web` (1), which is not `checkout-api`'s.
+/// epoch: Deployment `ScalingReplicaSet` (30), `ReplicaSet` `SuccessfulCreate` (29), Pod 2xkqp
+/// Scheduled (28), Pulled (27), Started (26), `BackOff` warning (5); Pod 9wq4m
+/// `FailedScheduling` warning (3). And one about another Deployment, `web` (1), which is not `checkout-api`'s.
 fn shop_events() -> Vec<EventRow> {
     let pod = ("Pod", "checkout-api-7d9f8c6b5-2xkqp");
     vec![

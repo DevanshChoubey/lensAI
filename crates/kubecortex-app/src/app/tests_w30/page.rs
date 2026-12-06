@@ -4,9 +4,9 @@
 //! Expected values are derived by hand from the fixtures (rule: never the engine's output):
 //! `FixtureBackend::demo_with_owned` gives `staging-eu`'s `checkout` Application (destination
 //! `https://kubernetes.default.svc`, namespace `shop`; declared Deployment `shop/checkout-api`,
-//! Service `shop/checkout-api` and ConfigMap `shop/old-flags`) a ReplicaSet
+//! Service `shop/checkout-api` and `ConfigMap` `shop/old-flags`) a `ReplicaSet`
 //! `checkout-api-7d9f8c6b5` owned by the Deployment, two Pods `-2xkqp` (Running) and `-9wq4m`
-//! (Pending) owned by the ReplicaSet, a Forbidden Jobs read, and eight events in `shop`.
+//! (Pending) owned by the `ReplicaSet`, a Forbidden Jobs read, and eight events in `shop`.
 
 use super::super::tests::wait_until;
 use super::support::{H, click, go, opened, shown, wait_for};

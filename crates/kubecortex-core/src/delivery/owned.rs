@@ -196,6 +196,11 @@ pub struct OwnedTree {
 /// The namespace whose objects an Application's declared resources own, or why none is read:
 /// only an Application on this cluster (`server` `https://kubernetes.default.svc` or `name`
 /// `in-cluster`) with a destination namespace is walked.
+///
+/// # Errors
+///
+/// [`OwnedRefusal`] when the Application deploys to another cluster, or names no cluster or no
+/// namespace.
 pub fn owned_scope(destination: &ArgoDestination) -> Result<String, OwnedRefusal> {
     let here = destination.server.as_deref() == Some(IN_CLUSTER_SERVER)
         || destination.name.as_deref() == Some(IN_CLUSTER_NAME);

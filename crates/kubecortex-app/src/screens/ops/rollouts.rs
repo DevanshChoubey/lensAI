@@ -77,27 +77,9 @@ pub(super) fn show(
         }
         states::Body::Rows { rows, .. } => rows,
     };
-    let picked: Vec<&RolloutRow> = items
-        .iter()
-        .filter(|r| sub.rollout_pick.is_none_or(|pick| pick.keeps(r)))
-        .collect();
-    if let Some(pick) = sub.rollout_pick
-        && pick_chip(ui, ctx, pick, (picked.len(), items.len()))
-    {
-        sub.rollout_pick = None;
-    }
-    if let Some(pick) = sub.rollout_pick
-        && picked.is_empty()
-        && !items.is_empty()
-    {
-        // Not the empty-scope state: the scope has rollouts, none is counted by this number.
-        common::line(
-            ui,
-            &theme,
-            &format!("No rollout here is counted as {} now.", pick.words()),
-        );
+    let Some(picked) = narrowed(ui, ctx, sub, items) else {
         return;
-    }
+    };
     let Some(shown) = filtered(ui, ctx, (&picked, states::is_partial(result))) else {
         // No rows to move over: a key pressed now is dropped, never kept for a later list.
         sub.keys = Keys::default();
@@ -194,6 +176,37 @@ fn matching<'a>(
                 || (by_namespace && r.namespace.as_deref().is_some_and(hit))
         })
         .collect()
+}
+
+/// The rollouts the home number picked (all of them without one), with its chip. `None` when
+/// the number counts none of the rollouts in scope: a line says so instead of a list.
+fn narrowed<'a>(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    sub: &mut Sub,
+    items: &'a [RolloutRow],
+) -> Option<Vec<&'a RolloutRow>> {
+    let picked: Vec<&RolloutRow> = items
+        .iter()
+        .filter(|r| sub.rollout_pick.is_none_or(|pick| pick.keeps(r)))
+        .collect();
+    let Some(pick) = sub.rollout_pick else {
+        return Some(picked);
+    };
+    if pick_chip(ui, ctx, pick, (picked.len(), items.len())) {
+        sub.rollout_pick = None;
+        return Some(items.iter().collect());
+    }
+    if picked.is_empty() && !items.is_empty() {
+        // Not the empty-scope state: the scope has rollouts, none is counted by this number.
+        common::line(
+            ui,
+            &ctx.theme,
+            &format!("No rollout here is counted as {} now.", pick.words()),
+        );
+        return None;
+    }
+    Some(picked)
 }
 
 /// The home number's filter: "k of n" and a chip that removes it (the mock's `w29rf`).

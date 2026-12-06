@@ -112,7 +112,7 @@ fn a_deployment_owns_its_replicasets_and_their_pods_in_pre_order() {
             (2, "api-old-a"),
         ]
     );
-    assert!(tree.not_read.is_empty());
+    assert_eq!(tree.not_read, Vec::<OwnedKind>::new());
     assert_eq!(
         tree.nodes.first().map(|n| n.root.as_str()),
         Some("Deployment/shop/api")

@@ -113,7 +113,7 @@ fn kind_read(
     }
 }
 
-/// One line per distinct reason, naming every kind it holds back ("ReplicaSets and Pods ...").
+/// One line per distinct reason, naming every kind it holds back ("`ReplicaSets` and Pods ...").
 fn gap_lines(gaps: &[(OwnedKind, Gap)], namespace: &str) -> Vec<String> {
     let mut groups: Vec<(&Gap, Vec<&'static str>)> = Vec::new();
     for (kind, gap) in gaps {

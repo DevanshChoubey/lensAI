@@ -72,13 +72,12 @@ fn refusal(reason: &str) -> String {
 /// The Argo CD side from the applications' watch, once presence says it is installed: the rows,
 /// or (with Flux installed) a line for a list that could not be read. `None` while it loads or
 /// when it failed without Flux: the caller draws the full state then.
-pub(super) fn argo_from_watch<'a>(
-    result: Option<&'a QueryResult<Vec<ArgoAppRow>>>,
+pub(super) fn argo_from_watch(
+    result: Option<&QueryResult<Vec<ArgoAppRow>>>,
     flux: bool,
-) -> Option<ArgoSide<'a>> {
+) -> Option<ArgoSide<'_>> {
     match states::classify(result) {
         states::Body::Rows { rows, .. } => Some(ArgoSide::Rows(rows)),
-        states::Body::Connecting => None,
         states::Body::Forbidden(e) if flux => Some(ArgoSide::Line(refusal(&e.message))),
         states::Body::Failed(e) if flux => Some(ArgoSide::Line(format!(
             "Argo CD applications could not be read: {}. Only Flux objects are listed.",
@@ -87,7 +86,10 @@ pub(super) fn argo_from_watch<'a>(
         states::Body::Unsupported(reason) if flux => Some(ArgoSide::Line(format!(
             "Argo CD applications are not read here: {reason}. Only Flux objects are listed."
         ))),
-        states::Body::Forbidden(_) | states::Body::Failed(_) | states::Body::Unsupported(_) => None,
+        states::Body::Connecting
+        | states::Body::Forbidden(_)
+        | states::Body::Failed(_)
+        | states::Body::Unsupported(_) => None,
     }
 }
 

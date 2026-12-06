@@ -48,8 +48,8 @@ pub(super) fn show(
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {
-    let flux_on = head::flux_installed(feed);
-    let absent = if flux_on {
+    let flux_here = head::flux_installed(feed);
+    let absent = if flux_here {
         head::argo_presence_line(feed)
     } else {
         None
@@ -62,7 +62,7 @@ pub(super) fn show(
     let started = listing.and_then(|l| l.started);
     let side = match absent {
         Some(line) => Some(head::ArgoSide::Line(line)),
-        None => head::argo_from_watch(result, flux_on),
+        None => head::argo_from_watch(result, flux_here),
     };
     let argo_line = match &side {
         Some(head::ArgoSide::Line(line)) => Some(line.clone()),
@@ -76,7 +76,7 @@ pub(super) fn show(
         Some(head::ArgoSide::Rows(rows)) => Some(rows.len() + sets.len()),
         Some(head::ArgoSide::Line(_)) | None => None,
     };
-    let flux_n = (flux_on && !feed.flux.is_empty()).then(|| gitops_items(&[], &[], &flux).len());
+    let flux_n = (flux_here && !feed.flux.is_empty()).then(|| gitops_items(&[], &[], &flux).len());
     head::freshness(ui, ctx, feed, (argo_n, flux_n), argo_line.is_some());
     ui.add_space(12.0);
     let theme = ctx.theme;

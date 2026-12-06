@@ -40,36 +40,8 @@ pub(super) fn changes(
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
-    let summary = &d.summary;
     let owned = argo_page_owned::read(feed, (app, d), out);
-    common::section(ui, &theme, |ui| {
-        if let Some(object) = &page.focus {
-            common::line(ui, &theme, &format!("From the issue: {object}"));
-        }
-        if summary.out_of_sync == 0 {
-            common::line(ui, &theme, "No declared resource reports OutOfSync.");
-        } else {
-            let names: Vec<String> = summary
-                .out_of_sync_resources
-                .iter()
-                .map(|r| format!("{} {}", r.kind, r.name))
-                .collect();
-            common::notice(
-                ui,
-                &theme,
-                common::Tone::Info,
-                &differ_title(summary.out_of_sync),
-                &[names.join(", ")],
-            );
-            common::notice(
-                ui,
-                &theme,
-                common::Tone::Info,
-                "Field-level differences: Unsupported",
-                std::slice::from_ref(&summary.field_diff_unsupported),
-            );
-        }
-    });
+    summary_section(ui, ctx, d, page.focus.as_deref());
     let events: Vec<Option<ResourceEvents>> = d
         .resources
         .iter()
@@ -124,6 +96,41 @@ pub(super) fn changes(
             if let (Some(r), Some(Some(e))) = (d.resources.get(i), events.get(i)) {
                 resource_events_block(ui, ctx, r, e);
             }
+        }
+    });
+}
+
+/// The top of Changes: the issue it was opened from, what differs from Git, and the field
+/// differences Argo CD does not keep.
+fn summary_section(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, focus: Option<&str>) {
+    let theme = ctx.theme;
+    let summary = &d.summary;
+    common::section(ui, &theme, |ui| {
+        if let Some(object) = focus {
+            common::line(ui, &theme, &format!("From the issue: {object}"));
+        }
+        if summary.out_of_sync == 0 {
+            common::line(ui, &theme, "No declared resource reports OutOfSync.");
+        } else {
+            let names: Vec<String> = summary
+                .out_of_sync_resources
+                .iter()
+                .map(|r| format!("{} {}", r.kind, r.name))
+                .collect();
+            common::notice(
+                ui,
+                &theme,
+                common::Tone::Info,
+                &differ_title(summary.out_of_sync),
+                &[names.join(", ")],
+            );
+            common::notice(
+                ui,
+                &theme,
+                common::Tone::Info,
+                "Field-level differences: Unsupported",
+                std::slice::from_ref(&summary.field_diff_unsupported),
+            );
         }
     });
 }

@@ -36,7 +36,7 @@ fn forbidden() -> CrdSeen {
 #[test]
 fn without_argo_cd_the_list_shows_the_flux_objects_and_one_line() {
     let mut h = opened(
-        FixtureBackend::demo_without_argo(CrdSeen::Absent),
+        FixtureBackend::demo_without_argo(&CrdSeen::Absent),
         TALL,
         egui::Key::Num2,
     );
@@ -53,7 +53,7 @@ fn without_argo_cd_the_list_shows_the_flux_objects_and_one_line() {
 #[test]
 fn with_argo_cd_forbidden_the_list_shows_the_flux_objects_and_the_refusal() {
     let mut h = opened(
-        FixtureBackend::demo_without_argo(forbidden()),
+        FixtureBackend::demo_without_argo(&forbidden()),
         TALL,
         egui::Key::Num2,
     );
@@ -69,7 +69,7 @@ fn with_argo_cd_forbidden_the_list_shows_the_flux_objects_and_the_refusal() {
 #[test]
 fn the_home_flux_count_lands_on_a_list_that_is_not_empty() {
     let mut h = opened(
-        FixtureBackend::demo_without_argo(CrdSeen::Absent),
+        FixtureBackend::demo_without_argo(&CrdSeen::Absent),
         TALL,
         egui::Key::Num2,
     );

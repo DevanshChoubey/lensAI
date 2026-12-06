@@ -1,8 +1,8 @@
 //! Wave 30 (Delivery gaps): the engine side of the gaps Wave 29 left.
 //!
 //! provenance (derived; read 2026-12-07 unless noted):
-//! - fluxcd.io/flux/components/helm/helmreleases/: `.spec.targetNamespace` "defaults to the
-//!   namespace of the HelmRelease".
+//! - fluxcd.io/flux/components/helm/helmreleases/: `.spec.targetNamespace` defaults to the
+//!   namespace of the `HelmRelease` (the page's words, with the kind in backticks).
 //! - fluxcd.io/flux/components/kustomize/kustomizations/: `.spec.targetNamespace` is optional and
 //!   overrides the Kustomize namespace; no default (each manifest keeps its own namespace).
 //! - The Wave 29 mock (`design/mock/index.html`, owner approved 2026-12-06): `w29Items` gives a

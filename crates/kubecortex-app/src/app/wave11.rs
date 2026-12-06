@@ -361,6 +361,31 @@ impl Wave11 {
         }
     }
 
+    /// Polls the open detail reads and closes those whose screen is not shown; the
+    /// application page's owned-object reads follow the Argo CD screen.
+    fn poll_details(&mut self, (argo, flux, rollouts): (bool, bool, bool)) {
+        if let Some((_, read)) = &mut self.argo_detail {
+            read.poll();
+        }
+        if let Some((_, read)) = &mut self.flux_detail {
+            read.poll();
+        }
+        if let Some((_, read)) = &mut self.rollout_detail {
+            read.poll();
+        }
+        if !argo {
+            self.argo_detail = None;
+            self.owned.clear();
+        }
+        self.owned.sync();
+        if !flux {
+            self.flux_detail = None;
+        }
+        if !rollouts {
+            self.rollout_detail = None;
+        }
+    }
+
     fn sync(
         &mut self,
         api: &Api,
@@ -426,26 +451,7 @@ impl Wave11 {
         for wait in waits.into_iter().flatten() {
             egui.request_repaint_after(wait);
         }
-        if let Some((_, read)) = &mut self.argo_detail {
-            read.poll();
-        }
-        if let Some((_, read)) = &mut self.flux_detail {
-            read.poll();
-        }
-        if let Some((_, read)) = &mut self.rollout_detail {
-            read.poll();
-        }
-        if !argo {
-            self.argo_detail = None;
-            self.owned.clear();
-        }
-        self.owned.sync();
-        if !flux {
-            self.flux_detail = None;
-        }
-        if !rollouts {
-            self.rollout_detail = None;
-        }
+        self.poll_details((argo, flux, rollouts));
         self.sync_snapshots(api, egui, context, run);
         self.w29.sync(api, context, run);
         self.latest = self.read_latest();
