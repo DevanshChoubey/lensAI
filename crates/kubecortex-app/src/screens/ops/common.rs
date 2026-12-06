@@ -36,6 +36,19 @@ pub(super) enum Cell {
     /// The row's tick box, ticked or not, named for screen readers ("Select catalog"). A click
     /// on it toggles the row's key in [`Sub`]'s ticks, never opens the row.
     Tick(bool, String),
+    /// Wave 30: the row's own action button (Sync, Reconcile). A click on it is the button's,
+    /// never a row click; the list reads it from [`Sub`]'s `pressed`.
+    Act(RowAct),
+}
+
+/// A row's action button: its icon and word, the name screen readers hear ("Sync catalog"), and
+/// why it is off, when it is.
+#[derive(Debug, Clone)]
+pub(super) struct RowAct {
+    pub(super) icon: &'static str,
+    pub(super) word: &'static str,
+    pub(super) name: String,
+    pub(super) off: Option<String>,
 }
 
 /// One list row: the key its pane opens with, and its cells by column.
@@ -77,7 +90,7 @@ type TableEvents = (
     Option<usize>,
     Option<usize>,
     Option<usize>,
-    Option<&'static str>,
+    (Option<&'static str>, Option<usize>),
 );
 
 /// [`table`], also returning the row whose tick box was clicked and the header clicked. `arrow`
@@ -90,6 +103,7 @@ fn table_ticks(
     (current, arrow): (Option<&str>, Option<&str>),
 ) -> TableEvents {
     let mut toggled = None;
+    let mut pressed = None;
     let spec = TableSpec {
         id,
         columns,
@@ -135,6 +149,11 @@ fn table_ticks(
                         toggled = Some(row);
                     }
                 }
+                Cell::Act(act) => {
+                    if row_act(ui, &ctx.theme, act) {
+                        pressed = Some(row);
+                    }
+                }
             }
         },
     );
@@ -146,8 +165,32 @@ fn table_ticks(
         events.row_clicked,
         events.row_double_clicked,
         toggled,
-        header,
+        (header, pressed),
     )
+}
+
+/// Draws a row's action button; true when it is on and was clicked.
+fn row_act(ui: &mut Ui, theme: &Theme, act: &RowAct) -> bool {
+    let p = theme.palette;
+    let enabled = act.off.is_none();
+    let text = RichText::new(format!("{} {}", act.icon, act.word)).color(p.ink);
+    let response = ui.add_enabled(enabled, Button::new(text).small());
+    let name = act.name.clone();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &name));
+    match &act.off {
+        Some(why) => {
+            // An off button still takes its click, so the row under it does not open.
+            let rect = response.rect;
+            response.on_disabled_hover_text(why);
+            let _ = ui.interact(
+                rect,
+                ui.id().with(("row-act-off", &act.name)),
+                Sense::click(),
+            );
+            false
+        }
+        None => response.clicked(),
+    }
 }
 
 /// The list and, when a row is open, its side pane beside it (or the pane alone, expanded).
@@ -198,12 +241,16 @@ pub(super) fn filtered_list_with_pane(
             table_ticks(ui, ctx, (list.id, &list.columns), list.rows, (None, arrow));
         pick(ui, sub, list.rows, clicked, opened);
         toggle(sub, list.rows, toggled);
-        sub.header.clicked = header;
+        sub.header.clicked = header.0;
+        sub.pressed = header
+            .1
+            .and_then(|row| list.rows.get(row))
+            .map(|r| r.key.clone());
         return;
     };
     let expanded = sub.pane.is_expanded();
     let split = side_pane::begin(ui, sub.pane.mode());
-    let mut picked = (None, None, None, None);
+    let mut picked = (None, None, None, (None, None));
     let arrow = sub.header.arrow;
     split.list_ui(ui, |ui| {
         // Content too wide for the list must not make it wider.
@@ -223,7 +270,12 @@ pub(super) fn filtered_list_with_pane(
     });
     pick(ui, sub, list.rows, picked.0, picked.1);
     toggle(sub, list.rows, picked.2);
-    sub.header.clicked = picked.3;
+    sub.header.clicked = picked.3.0;
+    sub.pressed = picked
+        .3
+        .1
+        .and_then(|row| list.rows.get(row))
+        .map(|r| r.key.clone());
     let theme = ctx.theme;
     let tab = &mut sub.tab;
     let event = split.pane_ui(ui, &theme, list.labels, |ui| {

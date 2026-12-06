@@ -24,6 +24,7 @@ mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;
+mod gitops_acts;
 mod gitops_head;
 mod gitops_parts;
 mod gitops_sort;
@@ -128,6 +129,22 @@ pub(crate) struct OpsFeed<'a> {
     pub argo_projects: Option<Listing<'a, ArgoProjectRow>>,
     /// Wave 29: the Flux sources, one watch per kind of [`FLUX_SOURCE_KINDS`].
     pub flux_sources: Vec<(FluxResourceKind, Listing<'a, FluxRow>)>,
+    /// Wave 30: the objects the open Application's resources own, and the events, in its
+    /// destination namespace; `None` until the page asks ([`OpsRequest::Owned`]).
+    pub owned: Option<OwnedFeed<'a>>,
+}
+
+/// Wave 30: what the application page reads in its destination namespace.
+pub(crate) struct OwnedFeed<'a> {
+    /// The namespace read.
+    pub namespace: &'a str,
+    /// One watch per [`kubecortex_core::OwnedKind`].
+    pub kinds: Vec<(
+        kubecortex_core::OwnedKind,
+        Listing<'a, kubecortex_core::OwnedObject>,
+    )>,
+    /// The events in the namespace.
+    pub events: Listing<'a, kubecortex_core::EventRow>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -280,6 +297,9 @@ pub(crate) enum OpsRequest {
     Read(DetailKey),
     /// Confirm a write.
     Confirm(OpsAsk),
+    /// Wave 30: read what the open Application's resources own, and the events, in this
+    /// namespace (asked every frame the Tree or Changes is shown; unasked, the reads close).
+    Owned(String),
     /// Sync several Argo CD applications, each `(namespace, name)` prepared and confirmed on its
     /// own (`Api::prepare_argo_sync_many`); the confirmation lists each one.
     SyncMany(Vec<(String, String)>),
@@ -314,6 +334,8 @@ struct Sub {
     /// Wave 30: the column header that shows the sort arrow, and the header clicked this frame
     /// (by title). Lists that do not sort by header leave both empty.
     header: Header,
+    /// Wave 30: the key of the row whose action button was clicked this frame.
+    pressed: Option<String>,
     /// Wave 29: the application page's own memory (Tree view, ticks, open issue).
     page: PageState,
 }

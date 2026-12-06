@@ -15,6 +15,7 @@
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
+use super::gitops_acts as acts;
 use super::gitops_head as head;
 use super::gitops_parts as parts;
 use super::gitops_sort as sort;
@@ -145,13 +146,14 @@ pub(super) fn show(
     }
     let shown_apps: Vec<&ArgoAppRow> = shown.iter().filter_map(|i| app_of(apps, i)).collect();
     let ticks = Ticks::of(&mut sub.ticks, apps, &shown_apps);
+    let gates = acts::gates(feed);
     let all: Vec<Row> = ordered
         .iter()
-        .map(|i| row(ctx, i, apps, &sub.ticks, bulk))
+        .map(|i| row(ctx, i, apps, &sub.ticks, (bulk, &gates)))
         .collect();
     let rows: Vec<Row> = shown
         .iter()
-        .map(|i| row(ctx, i, apps, &sub.ticks, bulk))
+        .map(|i| row(ctx, i, apps, &sub.ticks, (bulk, &gates)))
         .collect();
     let list = ListPane {
         id: "argo-apps",
@@ -266,6 +268,13 @@ pub(super) fn show(
         sub.pane.select(key);
     }
     apply(asked.bar, sub, ticks, out);
+    let pressed = sub.pressed.take();
+    if let Some(ask) = pressed
+        .and_then(|key| ordered.iter().find(|i| i.key() == key))
+        .and_then(acts::ask)
+    {
+        out.push(Out::Ops(OpsRequest::Confirm(ask)));
+    }
     common::muted(
         ui,
         &theme,
@@ -739,6 +748,7 @@ fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
             common::column("Health", Some(150.0), false),
             common::column("Source", Some(200.0), true),
             common::column("Activity", Some(200.0), true),
+            common::column("", Some(96.0), false),
         ])
         .collect()
 }
@@ -775,7 +785,7 @@ fn row(
     item: &GitOpsItem,
     apps: &[ArgoAppRow],
     ticks: &BTreeSet<String>,
-    bulk: bool,
+    (bulk, gates): (bool, &acts::Gates),
 ) -> Row {
     let key = item.key();
     // Only an Application that is not being deleted can be synced with others.
@@ -796,6 +806,7 @@ fn row(
                 health,
                 Cell::Text(parts::source_words(item)),
                 Cell::Muted(parts::activity_words(item, ctx.view.now)),
+                acts::cell(item, gates),
             ])
             .collect(),
         key,

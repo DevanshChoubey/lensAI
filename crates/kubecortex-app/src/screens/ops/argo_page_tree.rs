@@ -354,6 +354,8 @@ pub(super) fn grid(
                             toggled = Some(row);
                         }
                     }
+                    // The Tree's rows have no action button of their own.
+                    Cell::Act(_) => {}
                 }
             });
         });

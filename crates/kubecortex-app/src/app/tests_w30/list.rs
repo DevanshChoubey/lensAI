@@ -13,9 +13,14 @@ use kubecortex_api::FixtureBackend;
 use std::time::Duration;
 
 fn list() -> super::support::H {
+    list_in(TALL)
+}
+
+/// The list in a window of `size`.
+fn list_in(size: egui::Vec2) -> super::support::H {
     let mut h = opened(
         FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
-        TALL,
+        size,
         egui::Key::Num2,
     );
     go(&mut h, "GitOps applications");
@@ -40,4 +45,87 @@ fn the_destination_facet_counts_the_helmreleases_namespace() {
     click(&mut h, "flux-system (2)");
     assert!(shown(&h, "ingress") && shown(&h, "legacy-chart"));
     assert!(!shown(&h, "infra") && !shown(&h, "catalog"));
+}
+
+/// Clicks the widget named exactly `name` (an action button's accessible name).
+fn press(h: &mut super::support::H, name: &str) {
+    use egui_kittest::kittest::Queryable;
+    h.get_by_label(name).click();
+    h.run_steps(4);
+}
+
+#[test]
+fn a_rows_sync_button_opens_the_sync_confirmation_not_the_pane() {
+    // `w29RowAct`: an Application's row has Sync, which confirms like the pane's (rule A4).
+    let mut h = list();
+    press(&mut h, "Sync catalog");
+    super::super::tests::wait_until(&mut h, "the confirmation", |h| {
+        h.state().ops_dialog().is_some()
+    });
+    assert_eq!(h.state().ops_dialog().as_deref(), Some("Sync application"));
+    assert!(
+        !shown(&h, "Close details"),
+        "the click is the button's, not the row's"
+    );
+}
+
+#[test]
+fn a_flux_rows_reconcile_button_confirms_and_is_off_while_suspended() {
+    // `w29RowAct`: a Flux row has Reconcile, disabled when `spec.suspend` is true (nightly,
+    // legacy-chart in the demo).
+    let mut h = list();
+    press(&mut h, "Reconcile nightly");
+    assert_eq!(
+        h.state().ops_dialog(),
+        None,
+        "a suspended object asks nothing"
+    );
+    press(&mut h, "Reconcile infra");
+    super::super::tests::wait_until(&mut h, "the confirmation", |h| {
+        h.state().ops_dialog().is_some()
+    });
+    assert!(
+        h.state()
+            .ops_dialog()
+            .is_some_and(|t| t.starts_with("Reconcile")),
+        "{:?}",
+        h.state().ops_dialog()
+    );
+    assert!(!shown(&h, "Close details"));
+}
+
+#[test]
+fn an_applicationset_row_has_no_action_button() {
+    let h = list();
+    assert!(!shown(&h, "Sync team-apps") && !shown(&h, "Reconcile team-apps"));
+}
+
+#[test]
+fn the_project_and_activity_headers_sort_and_most_urgent_first_returns() {
+    // By hand over the demo: every Application is in project `default`, the ApplicationSet's
+    // template too; Flux objects have none and go last. Activity: `checkout` is the only object
+    // with a recorded time (its operation finished 2026-11-30T08:01:00Z), so it comes first.
+    // Wide enough that the optional Project and Activity columns are both drawn.
+    let mut h = list_in(egui::vec2(1900.0, 1700.0));
+    click(&mut h, "Project");
+    assert!(shown(&h, "Sorted by project"));
+    let top = |h: &super::support::H, name: &str| {
+        use egui_kittest::kittest::Queryable;
+        h.get_all_by_label(name)
+            .next_back()
+            .expect("row")
+            .rect()
+            .min
+            .y
+    };
+    assert!(
+        top(&h, "catalog") < top(&h, "infra"),
+        "a project before none"
+    );
+    click(&mut h, "Activity");
+    assert!(shown(&h, "Sorted by latest activity"));
+    assert!(top(&h, "checkout") < top(&h, "catalog"));
+    click(&mut h, "Most urgent first");
+    assert!(!shown(&h, "Sorted by"));
+    assert!(top(&h, "infra") < top(&h, "catalog"));
 }
