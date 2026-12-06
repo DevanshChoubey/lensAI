@@ -15,6 +15,7 @@
 
 mod a11;
 mod argo;
+mod argo_page;
 mod common;
 mod delivery;
 mod esync;
@@ -34,8 +35,9 @@ use crate::shell::{ContentCtx, OpsScreen};
 use egui::Ui;
 use kubecortex_core::esync::EsyncState;
 use kubecortex_core::{
-    ArgoAppDetail, ArgoAppRow, ContextId, FluxDetail, FluxResourceKind, FluxRow, OperatorStatus,
-    ProtectKind, QueryResult, RolloutDetail, RolloutRow, ScalingHome, ScalingInputs, WorkloadRef,
+    ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, ContextId, FluxDetail,
+    FluxResourceKind, FluxRow, OperatorStatus, ProtectKind, QueryResult, RolloutDetail, RolloutRow,
+    ScalingHome, ScalingInputs, SyncResource, WorkloadRef,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
@@ -49,6 +51,13 @@ pub(crate) const SNAPSHOT_EVERY: Duration = Duration::from_secs(30);
 pub(crate) const FLUX_KINDS: [FluxResourceKind; 2] = [
     FluxResourceKind::Kustomization,
     FluxResourceKind::HelmRelease,
+];
+
+/// Wave 29: the Flux source kinds the Delivery home's strip and the Sources mode list.
+pub(crate) const FLUX_SOURCE_KINDS: [FluxResourceKind; 3] = [
+    FluxResourceKind::GitRepository,
+    FluxResourceKind::OciRepository,
+    FluxResourceKind::HelmRepository,
 ];
 
 /// One watch as an operator screen sees it.
@@ -107,6 +116,12 @@ pub(crate) struct OpsFeed<'a> {
     /// The Api and the open context: the replica history the engine keeps
     /// (`Api::replica_history`) and the production gate (`Api::production_gate`, rule A11).
     pub api: Option<(&'a kubecortex_api::Api, &'a ContextId)>,
+    /// Wave 29: the Argo CD `ApplicationSets`.
+    pub argo_sets: Option<Listing<'a, ArgoAppSetRow>>,
+    /// Wave 29: the Argo CD `AppProjects`.
+    pub argo_projects: Option<Listing<'a, ArgoProjectRow>>,
+    /// Wave 29: the Flux sources, one watch per kind of [`FLUX_SOURCE_KINDS`].
+    pub flux_sources: Vec<(FluxResourceKind, Listing<'a, FluxRow>)>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -148,12 +163,56 @@ pub(crate) enum DetailKey {
 /// (dry run, bound to the version shown) and opens the confirmation (rules A4, A5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OpsAsk {
-    /// Sync an Argo CD application (`Api::prepare_argo_sync`).
+    /// Sync an Argo CD application (`Api::prepare_argo_sync`). The dialog offers the sync
+    /// options and prepares again when one changes.
     ArgoSync {
         /// Its namespace.
         namespace: String,
         /// Its name.
         name: String,
+    },
+    /// Wave 29: sync only the ticked resources (`Api::prepare_argo_sync_selected`).
+    ArgoSyncSelected {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The ticked resources.
+        resources: Vec<SyncResource>,
+    },
+    /// Wave 29: refresh (`hard`: drop the manifest cache first; `Api::prepare_argo_refresh`).
+    ArgoRefresh {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// Hard refresh.
+        hard: bool,
+    },
+    /// Wave 29: stop the running operation (`Api::prepare_argo_terminate`).
+    ArgoTerminate {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+    },
+    /// Wave 29: turn automated sync on or off (`Api::prepare_argo_auto_sync`).
+    ArgoAutoSync {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// On or off.
+        on: bool,
+    },
+    /// Wave 29: sync the revision of history entry `id` again (`Api::prepare_argo_rollback`).
+    ArgoRollback {
+        /// Its namespace.
+        namespace: String,
+        /// Its name.
+        name: String,
+        /// The history entry.
+        id: i64,
     },
     /// Ask Flux to reconcile now (`Api::prepare_flux_reconcile`).
     FluxReconcile {

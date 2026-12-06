@@ -52,7 +52,7 @@ pub(crate) use debug::{DebugAsk, DebugDialog};
 pub use handoff::{Handoff, HandoffAsk, McpHint, PROD_AI, PROD_AI_WHY};
 pub use helm::{HelmEnd, HelmKind, HelmRan};
 pub use node_shell::NodeShellEnd;
-pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook};
+pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook, SyncChoice};
 pub use ops_bulk::{BulkItem, BulkOpen};
 pub(crate) use ops_view::pr_draft_slot;
 pub use origin::NotOpened;

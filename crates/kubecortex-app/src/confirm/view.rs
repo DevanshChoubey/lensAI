@@ -44,6 +44,8 @@ pub(super) struct Reaction {
     pub(super) edited: bool,
     /// An MCP proposal's Decline was pressed.
     pub(super) declined: bool,
+    /// Wave 29: a sync option changed, so the sync is prepared again.
+    pub(super) resync: bool,
 }
 
 impl Reaction {
