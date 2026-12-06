@@ -101,6 +101,8 @@ fn changes_list_the_five_newest_events_of_the_deployment_and_what_it_owns() {
     ] {
         assert!(shown(&h, shown_now), "{shown_now}");
     }
+    // Derived: Jobs answer Forbidden, so their events cannot be told apart: Changes says so.
+    assert!(shown(&h, "Jobs could not be read in shop"), "the refusal");
     for hidden in [
         "SuccessfulCreate (ReplicaSet",
         "ScalingReplicaSet (Deployment checkout-api)",

@@ -292,7 +292,11 @@ fn card(
                 Tool::Rollouts => rollouts_body(ui, ctx, data),
             };
             if common::button(ui, &theme, ("", &format!("Open {name}")), false) {
-                out.push(Out::Go(go));
+                match tool {
+                    // The whole list: a filter a number left behind is dropped (mock `w29dtool`).
+                    Tool::Rollouts => pick = pick.take().or(Some(HomePick::Rollouts(None))),
+                    Tool::Argo | Tool::Flux => out.push(Out::Go(go)),
+                }
             }
         }
         OperatorPresence::NotInstalled { .. } => {

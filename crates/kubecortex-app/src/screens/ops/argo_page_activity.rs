@@ -85,6 +85,10 @@ pub(super) fn changes(
         if let Err(why) = &owned.events {
             common::line(ui, &theme, why);
         }
+        // The kinds not read: their events are missing from the lists below.
+        for line in &owned.lines {
+            common::line(ui, &theme, line);
+        }
         let mut order: Vec<usize> = (0..d.resources.len()).collect();
         // The resource the issue named comes first.
         order.sort_by_key(|i| {

@@ -50,3 +50,16 @@ fn the_rollouts_number_opens_every_rollout() {
     assert!(shown(&h, "checkout-api"), "both rollouts are listed");
     assert!(!shown(&h, "1 of 2"), "no filter");
 }
+
+#[test]
+fn the_cards_open_button_drops_a_filter_a_number_left() {
+    // Derived: the mock's card title (`w29dtool`) clears `rfilt` before opening Rollouts.
+    let mut h = home();
+    click_containing(&mut h, "1\nPaused");
+    wait_for(&mut h, "1 of 2");
+    go(&mut h, "Delivery");
+    wait_for(&mut h, "Needs attention");
+    click(&mut h, "Open Rollouts");
+    wait_for(&mut h, "search-web");
+    assert!(!shown(&h, "1 of 2"), "the filter is gone");
+}

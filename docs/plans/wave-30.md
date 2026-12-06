@@ -69,14 +69,23 @@ It stacks on PR 58 (`ux/delivery-mock`).
       namespace, and where the walk stopped.
   - Changes lists, for each declared resource, its 5 newest events and those of what it owns,
     then "N more". The expanded page has the mock's "Recent events" column with the count.
-  - An issue about a declared resource has "Review changes", which opens Changes with that
-    resource first.
+  - Every issue has "Review changes", which opens Changes. An issue about a declared resource
+    also puts that resource first. The mock labels a resource's issue "Open <resource>" and keeps
+    "Review changes" for drift; here one button does both, because the resource's own page is
+    not built yet.
+  - Changes repeats the not-read lines, because the events of a kind that was not read are
+    missing from its lists.
 - Delivery home:
   - Recent activity includes rollout pauses.
   - The Rollouts card's numbers open the Rollouts screen narrowed by the same predicate: "k of
-    n", and a chip that removes the filter.
+    n", and a chip that removes the filter. The card's "Open Rollouts" drops a filter left by a
+    number, as the mock's card title does.
 
 ### Tests
+
+All the new and changed tests pass locally. One older timing test,
+`screens::logs::tests::twenty_thousand_lines_lay_out_only_the_rows_in_view`, failed once in a
+full app run under load. This wave does not touch it, and it passed three times when run alone.
 
 - Core:
   - `delivery/flux.rs` (url and destination)
@@ -112,8 +121,12 @@ It stacks on PR 58 (`ux/delivery-mock`).
 - The tree's facet filter (`w29Facets` over Kind, Sync and Health) and graph zoom.
 - On the side pane, the mock puts each resource's event count under its differences. Here the
   events are listed under the table instead.
-- Rollouts in Recent activity show pauses only. A promotion or an abort has no time in a
-  Rollout's status.
+- Rollouts in Recent activity show pauses only, and only when `pauseConditions[].startTime` is
+  set. A promotion or an abort has no time in a Rollout's status. The base demo's rollout records
+  no start time, so the demo's Recent activity has no Rollouts line. Only the
+  `demo_with_rollout_pause` variant has one.
+- With the row action column, the list's Activity column no longer fits at 1600 points wide. It
+  is hidden there, as any optional column is, and shows from about 1900.
 - The Argo CD one-line state on a Flux-only cluster mirrors the mock's Flux wording ("not
   installed in this context", "a refusal, not an empty list"). The mock draws no Argo CD-absent
   line of its own.

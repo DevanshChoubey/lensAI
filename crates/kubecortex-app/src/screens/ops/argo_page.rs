@@ -420,14 +420,14 @@ fn issues(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &ArgoAppDetail, page: &mut 
     let Some(issue) = page.issue.and_then(|i| all.get(i)) else {
         return false;
     };
-    // An issue about a declared resource jumps to that resource's changes.
+    // Every issue can jump to Changes; one about a declared resource puts it first there.
     let declared = issue.object.as_ref().filter(|object| {
         detail
             .resources
             .iter()
             .any(|r| format!("{} {}", r.kind, r.name) == **object)
     });
-    if issue_details(ui, ctx, issue, (&mut page.raw, declared.is_some())) {
+    if issue_details(ui, ctx, issue, &mut page.raw) {
         page.focus = declared.cloned();
         return true;
     }
@@ -478,14 +478,9 @@ fn found_by_marker(ui: &mut Ui, ctx: &ContentCtx<'_>) {
 }
 
 /// The open issue: what happened, what to do, and the controller's text under "Error details".
-/// The open issue: what happened, what to do, the controller's text, and "Review changes" when
-/// it is about a declared resource (`jump`). Returns whether "Review changes" was pressed.
-fn issue_details(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    issue: &Issue,
-    (raw, jump): (&mut bool, bool),
-) -> bool {
+/// The open issue: what happened, what to do, the controller's text, and "Review changes".
+/// Returns whether "Review changes" was pressed.
+fn issue_details(ui: &mut Ui, ctx: &ContentCtx<'_>, issue: &Issue, raw: &mut bool) -> bool {
     let theme = ctx.theme;
     let mut review = false;
     common::section(ui, &theme, |ui| {
@@ -494,14 +489,12 @@ fn issue_details(
         }
         common::line(ui, &theme, &issue.what_happened);
         common::line(ui, &theme, &issue.what_to_do);
-        if jump
-            && common::button(
-                ui,
-                &theme,
-                (egui_phosphor::regular::GIT_DIFF, "Review changes"),
-                false,
-            )
-        {
+        if common::button(
+            ui,
+            &theme,
+            (egui_phosphor::regular::GIT_DIFF, "Review changes"),
+            false,
+        ) {
             review = true;
         }
         if let Some(message) = &issue.controller_message {
