@@ -66,6 +66,7 @@ pub(super) fn show(
         rows: &rows,
         labels: ("Application", "Close details"),
     };
+    let mut page = std::mem::take(&mut sub.page);
     common::filtered_list_with_pane(
         ui,
         ctx,
@@ -89,9 +90,17 @@ pub(super) fn show(
                 .as_ref()
                 .filter(|d| *d.key == detail_key(app))
                 .and_then(|d| d.result);
-            super::argo_page::pane(ui, ctx, (app, detail), (expanded, tab), feed, out);
+            super::argo_page::pane(
+                ui,
+                ctx,
+                (app, detail),
+                (expanded, tab, &mut page),
+                feed,
+                out,
+            );
         },
     );
+    sub.page = page;
     apply(bar, sub, ticks, out);
     common::muted(
         ui,

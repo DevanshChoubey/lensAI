@@ -584,3 +584,20 @@ fn health_words_are_the_upstream_constants() {
     assert_eq!(health_word(ArgoHealth::Degraded), "Degraded");
     assert_eq!(sync_word(ArgoSync::OutOfSync), "OutOfSync");
 }
+
+#[test]
+fn keys_keep_the_wave_10_form_for_applications_and_recent_events_are_newest_first() {
+    // derived: the Wave 10/15 list keyed an Application `namespace/name` (ticks and panes);
+    // the Wave 29 mock's Recent activity is newest first.
+    let list = items();
+    let app = list.iter().find(|i| i.name == "broken").unwrap();
+    assert_eq!(app.key(), "argocd/broken");
+    let k = list.iter().find(|i| i.name == "payments").unwrap();
+    assert_eq!(k.key(), "Kustomization/flux-system/payments");
+    let recent: Vec<&str> = recent_events(&list, 5)
+        .iter()
+        .map(|i| i.name.as_str())
+        .collect();
+    // payments changed at 14:18, hook-failed finished at 14:09; nothing else records a time.
+    assert_eq!(recent, vec!["payments", "hook-failed"]);
+}

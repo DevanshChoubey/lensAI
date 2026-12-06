@@ -8,7 +8,7 @@
 //! `Degraded` or whose analysis reports `Failed` or `Error`.
 
 use super::common::{self, Cell, Row};
-use super::{OpsFeed, OpsRequest, Out, words};
+use super::{HomePick, OpsFeed, OpsRequest, Out, words};
 use crate::screens::pill::PillTone;
 use crate::shell::{ContentCtx, NavItem, OpsScreen};
 use egui::Ui;
@@ -45,7 +45,7 @@ pub(super) fn show(
     ctx: &mut ContentCtx<'_>,
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
-) -> Option<(OpsScreen, String)> {
+) -> Option<HomePick> {
     let theme = ctx.theme;
     common::muted(
         ui,
@@ -80,7 +80,7 @@ pub(super) fn show(
         }
     });
     ui.add_space(14.0);
-    attention(ui, ctx, feed)
+    attention(ui, ctx, feed).map(|(screen, key)| HomePick::Open(screen, key))
 }
 
 fn context<'a>(ctx: &'a ContentCtx<'_>) -> &'a str {

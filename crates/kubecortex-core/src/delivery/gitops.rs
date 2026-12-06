@@ -308,14 +308,16 @@ impl GitOpsItem {
         self.kind.tool()
     }
 
-    /// The list key: kind, namespace and name.
+    /// The list key: `namespace/name` for an Argo CD Application (the key the Wave 10 list
+    /// used, so ticks and open panes carry over), `Kind/namespace/name` for the other kinds.
     pub fn key(&self) -> String {
-        format!(
-            "{}/{}/{}",
-            self.kind.label(),
-            self.namespace.as_deref().unwrap_or(""),
-            self.name
-        )
+        let ns = self.namespace.as_deref().unwrap_or("");
+        match self.kind {
+            GitOpsKind::Application => format!("{ns}/{}", self.name),
+            GitOpsKind::ApplicationSet | GitOpsKind::Kustomization | GitOpsKind::HelmRelease => {
+                format!("{}/{ns}/{}", self.kind.label(), self.name)
+            }
+        }
     }
 
     fn of_app(app: &ArgoAppRow, parents: &[(String, String)]) -> Self {
@@ -613,4 +615,13 @@ pub fn sort_by_name(items: &mut [GitOpsItem]) {
             .then_with(|| a.kind.cmp(&b.kind))
             .then_with(|| a.namespace.cmp(&b.namespace))
     });
+}
+
+/// The newest events across `items`, newest first, at most `limit`; events with no recorded
+/// time are left out (they cannot be placed in time). Ties keep the list's order.
+pub fn recent_events(items: &[GitOpsItem], limit: usize) -> Vec<&GitOpsItem> {
+    let mut timed: Vec<&GitOpsItem> = items.iter().filter(|i| i.activity.at.is_some()).collect();
+    timed.sort_by(|a, b| b.activity.at.cmp(&a.activity.at));
+    timed.truncate(limit);
+    timed
 }

@@ -5,7 +5,7 @@
 use super::a11;
 use super::argo::destination;
 use super::common::{self, Cell, Row, Tone};
-use super::{OpsAsk, OpsFeed, OpsRequest, Out, more, words};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, PageState, more, words};
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
 use egui::Ui;
@@ -21,7 +21,7 @@ pub(super) fn pane(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     (app, detail): (&ArgoAppRow, Option<&QueryResult<ArgoAppDetail>>),
-    (expanded, tab): (bool, &mut usize),
+    (expanded, tab, _page): (bool, &mut usize, &mut PageState),
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) {

@@ -49,7 +49,8 @@ pub use flux_actions::{reconcile_patch, resume_patch, suspend_patch};
 pub use flux_kinds::FluxResourceKind;
 pub use gitops::{
     Cell as GitOpsCell, FluxState, GitOpsEvent, GitOpsItem, GitOpsKind, GitOpsTool, LastEvent,
-    Lifecycle, PolicyKind, SourceLine, Urgency, gitops_items, sort_by_name, sort_by_urgency,
+    Lifecycle, PolicyKind, SourceLine, Urgency, gitops_items, recent_events, sort_by_name,
+    sort_by_urgency,
 };
 pub use gitops_view::{
     Facet, FacetGroup, FacetPicks, GitOpsSummary, HealthSegment, SummaryTile, facets, health_word,
