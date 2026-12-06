@@ -17,6 +17,7 @@ mod a11;
 mod argo;
 mod argo_page;
 mod argo_page_activity;
+mod argo_page_owned;
 mod argo_page_tree;
 mod common;
 mod delivery;
@@ -374,6 +375,9 @@ pub(super) struct PageState {
     pub(super) all_issues: bool,
     /// Whether the controller's text of the open issue is unfolded.
     pub(super) raw: bool,
+    /// The declared resource an issue's "Review changes" named (`Kind name`): Changes shows it
+    /// first.
+    pub(super) focus: Option<String>,
 }
 
 /// The Tree tab's switches (the mock's `atview` and `atmode`).
@@ -390,9 +394,9 @@ pub(super) struct TreeView {
 pub(super) enum TreeScope {
     /// What the Application declares (`status.resources`).
     Declared,
-    /// Declared plus the workloads' pods.
+    /// The workload kinds declared, and what they own.
     Workloads,
-    /// Everything the Application owns.
+    /// Everything declared, and what it owns.
     #[default]
     Everything,
 }

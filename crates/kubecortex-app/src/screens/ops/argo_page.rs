@@ -57,10 +57,12 @@ pub(super) fn pane(
     head(ui, ctx, feed, (app, expanded), out);
     common::section(ui, &theme, |ui| facts_block(ui, ctx, app, expanded));
     if let Some(detail) = common::detail_value(ui, &theme, detail, "application") {
-        issues(ui, ctx, detail, page);
+        if issues(ui, ctx, detail, page) {
+            *tab = 1;
+        }
         common::tabs(ui, &theme, &["Tree", "Changes", "Activity"], tab);
         match *tab {
-            1 => argo_page_activity::changes(ui, ctx, detail),
+            1 => argo_page_activity::changes(ui, ctx, feed, (app, detail), (page, expanded), out),
             2 => argo_page_activity::activity(ui, ctx, feed, (app, detail), out),
             _ => argo_page_tree::tree(ui, ctx, feed, (app, detail), (page, expanded), out),
         }
@@ -86,6 +88,7 @@ fn follow(ui: &mut Ui, name: &str, page: &mut PageState) {
         page.issue = None;
         page.all_issues = false;
         page.raw = false;
+        page.focus = None;
         ui.data_mut(|d| d.insert_temp(id, name.to_owned()));
     }
 }
@@ -381,11 +384,13 @@ fn last_sync(a: &ArgoAppRow, now: SystemTime) -> String {
 }
 
 /// The issues band: at most two lines, then "+N more"; a line opens its details under the band.
-fn issues(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &ArgoAppDetail, page: &mut PageState) {
+/// The issues band. Returns whether the open issue's "Review changes" was pressed: the page
+/// then shows the Changes tab with that resource first (the mock's `w29jump`).
+fn issues(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &ArgoAppDetail, page: &mut PageState) -> bool {
     let all = app_issues(detail);
     if all.is_empty() {
         page.issue = None;
-        return;
+        return false;
     }
     let theme = ctx.theme;
     let shown = if page.all_issues {
@@ -412,9 +417,21 @@ fn issues(ui: &mut Ui, ctx: &ContentCtx<'_>, detail: &ArgoAppDetail, page: &mut 
             }
         }
     });
-    if let Some(issue) = page.issue.and_then(|i| all.get(i)) {
-        issue_details(ui, ctx, issue, &mut page.raw);
+    let Some(issue) = page.issue.and_then(|i| all.get(i)) else {
+        return false;
+    };
+    // An issue about a declared resource jumps to that resource's changes.
+    let declared = issue.object.as_ref().filter(|object| {
+        detail
+            .resources
+            .iter()
+            .any(|r| format!("{} {}", r.kind, r.name) == **object)
+    });
+    if issue_details(ui, ctx, issue, (&mut page.raw, declared.is_some())) {
+        page.focus = declared.cloned();
+        return true;
     }
+    false
 }
 
 /// One issue line; true when it was clicked.
@@ -461,14 +478,32 @@ fn found_by_marker(ui: &mut Ui, ctx: &ContentCtx<'_>) {
 }
 
 /// The open issue: what happened, what to do, and the controller's text under "Error details".
-fn issue_details(ui: &mut Ui, ctx: &ContentCtx<'_>, issue: &Issue, raw: &mut bool) {
+/// The open issue: what happened, what to do, the controller's text, and "Review changes" when
+/// it is about a declared resource (`jump`). Returns whether "Review changes" was pressed.
+fn issue_details(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    issue: &Issue,
+    (raw, jump): (&mut bool, bool),
+) -> bool {
     let theme = ctx.theme;
+    let mut review = false;
     common::section(ui, &theme, |ui| {
         if issue.found_by == FoundBy::KubeCortex {
             found_by_marker(ui, ctx);
         }
         common::line(ui, &theme, &issue.what_happened);
         common::line(ui, &theme, &issue.what_to_do);
+        if jump
+            && common::button(
+                ui,
+                &theme,
+                (egui_phosphor::regular::GIT_DIFF, "Review changes"),
+                false,
+            )
+        {
+            review = true;
+        }
         if let Some(message) = &issue.controller_message {
             let label = if *raw {
                 "Hide error details"
@@ -496,4 +531,5 @@ fn issue_details(ui: &mut Ui, ctx: &ContentCtx<'_>, issue: &Issue, raw: &mut boo
             }
         }
     });
+    review
 }

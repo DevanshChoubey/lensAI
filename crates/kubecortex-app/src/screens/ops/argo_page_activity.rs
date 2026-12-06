@@ -1,21 +1,25 @@
 //! The Changes and Activity tabs of the application page (`w29ChangesTab` and `w29ActivityTab`
-//! in `design/mock/index.html`). Changes lists the declared resources with their sync and the
-//! field differences Argo CD does not store (Unsupported, with the engine's reason). Activity is
+//! in `design/mock/index.html`). Changes lists the declared resources with their sync, the
+//! field differences Argo CD does not store (Unsupported, with the engine's reason), and each
+//! resource's recent events with those of what it owns (Wave 30: 5, newest first, then "N
+//! more"). Activity is
 //! the operation history: a running operation pinned on top with Terminate, the outcome chips,
 //! and Rollback per history entry, off while auto-sync is on.
 
 use super::a11;
 use super::argo_page::{DELETING, disabled};
+use super::argo_page_owned;
 use super::argo_page_tree::{grid, health_cell, key_of, sync_cell};
 use super::common::{self, Cell, Row};
-use super::{OpsAsk, OpsFeed, OpsRequest, Out};
+use super::{OpsAsk, OpsFeed, OpsRequest, Out, PageState};
 use crate::screens::pill::{PillTone, pill};
+use crate::screens::table::Column;
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
-    ArgoAppDetail, ArgoAppRow, ArgoResource, ArgoSync, AutoSync, Initiator, OperationEntry,
-    Outcome, Reported, app_activity,
+    ArgoAppDetail, ArgoAppRow, ArgoResource, ArgoSync, AutoSync, EventRow, EventType, Initiator,
+    OperationEntry, Outcome, OwnedTree, Reported, ResourceEvents, app_activity, resource_events,
 };
 
 /// Why Rollback is off while auto-sync is on (the engine's words).
@@ -26,11 +30,22 @@ const AUTO_SYNC_ON: &str = "Argo CD does not roll back while auto-sync is on. Su
 const DEPLOYED_NOW: &str = "This revision is deployed now";
 
 /// The Changes tab: the out-of-sync resources, the field differences Argo CD does not keep, and
-/// the events each resource has (not read yet).
-pub(super) fn changes(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail) {
+/// the recent events of each resource and what it owns.
+pub(super) fn changes(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    (app, d): (&ArgoAppRow, &ArgoAppDetail),
+    (page, wide): (&PageState, bool),
+    out: &mut Vec<Out>,
+) {
     let theme = ctx.theme;
     let summary = &d.summary;
+    let owned = argo_page_owned::read(feed, (app, d), out);
     common::section(ui, &theme, |ui| {
+        if let Some(object) = &page.focus {
+            common::line(ui, &theme, &format!("From the issue: {object}"));
+        }
         if summary.out_of_sync == 0 {
             common::line(ui, &theme, "No declared resource reports OutOfSync.");
         } else {
@@ -55,7 +70,23 @@ pub(super) fn changes(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail) {
             );
         }
     });
-    let rows: Vec<Row> = d.resources.iter().map(change_row).collect();
+    let events: Vec<Option<ResourceEvents>> = d
+        .resources
+        .iter()
+        .map(|r| {
+            owned
+                .events
+                .as_ref()
+                .ok()
+                .map(|rows| events_of(rows, r, owned.tree.as_ref()))
+        })
+        .collect();
+    let rows: Vec<Row> = d
+        .resources
+        .iter()
+        .zip(&events)
+        .map(|(r, e)| change_row(r, e.as_ref()))
+        .collect();
     let columns = vec![
         common::column("Kind", Some(110.0), false),
         common::column("Name", None, false),
@@ -63,16 +94,74 @@ pub(super) fn changes(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail) {
         common::column("Sync", Some(116.0), false),
         common::column("Health", Some(126.0), false),
         common::column("Differences from Git", None, false),
+        // The mock draws the events column on the expanded page only (`w29ChangesTab`).
+        Column {
+            enabled: wide,
+            ..common::column("Recent events", Some(140.0), false)
+        },
     ];
     common::section(ui, &theme, |ui| {
         grid(ui, ctx, "argo-changes", &columns, &rows);
+    });
+    common::section(ui, &theme, |ui| {
         common::muted(
             ui,
             &theme,
-            "Recent events per resource: Unsupported, events per resource are not read on this \
-             page yet.",
+            "Recent events: the last 5 for each resource and what it owns, newest first. The \
+             API server keeps events for about an hour.",
         );
+        if let Err(why) = &owned.events {
+            common::line(ui, &theme, why);
+        }
+        let mut order: Vec<usize> = (0..d.resources.len()).collect();
+        // The resource the issue named comes first.
+        order.sort_by_key(|i| {
+            d.resources
+                .get(*i)
+                .is_none_or(|r| page.focus.as_deref() != Some(&format!("{} {}", r.kind, r.name)))
+        });
+        for i in order {
+            if let (Some(r), Some(Some(e))) = (d.resources.get(i), events.get(i)) {
+                resource_events_block(ui, ctx, r, e);
+            }
+        }
     });
+}
+
+/// The events of `r` and what it owns, when its namespace is the one read.
+fn events_of(rows: &[EventRow], r: &ArgoResource, tree: Option<&OwnedTree>) -> ResourceEvents {
+    let namespace = r.namespace.as_deref().unwrap_or("");
+    resource_events(rows, (&r.kind, namespace, &r.name), tree)
+}
+
+/// One resource's recent events: its kind and name, then up to 5 lines, then "N more".
+fn resource_events_block(ui: &mut Ui, ctx: &ContentCtx<'_>, r: &ArgoResource, e: &ResourceEvents) {
+    if e.shown.is_empty() {
+        return;
+    }
+    let theme = ctx.theme;
+    let p = theme.palette;
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new(format!("{} {}", r.kind, r.name))
+            .font(crate::theme::semibold_font(13.0))
+            .color(p.ink),
+    );
+    for ev in &e.shown {
+        let when = common::ago(
+            ev.last_seen.or(ev.first_seen),
+            ctx.view.now,
+            "time not recorded",
+        );
+        let warn = matches!(ev.event_type, EventType::Warning);
+        let (kind, name) = &ev.involved;
+        let text = format!("{when} · {kind} {name} · {} · {}", ev.reason, ev.message);
+        let color = if warn { p.warn } else { p.ink_2 };
+        ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).wrap());
+    }
+    if e.more > 0 {
+        common::muted(ui, &theme, &format!("{} more", e.more));
+    }
 }
 
 fn differ_title(count: u32) -> String {
@@ -82,7 +171,7 @@ fn differ_title(count: u32) -> String {
     }
 }
 
-fn change_row(r: &ArgoResource) -> Row {
+fn change_row(r: &ArgoResource, events: Option<&ResourceEvents>) -> Row {
     Row {
         key: key_of(r),
         cells: vec![
@@ -92,7 +181,18 @@ fn change_row(r: &ArgoResource) -> Row {
             sync_cell(r),
             health_cell(r),
             Cell::Muted(difference(r)),
+            Cell::Muted(event_count(events)),
         ],
+    }
+}
+
+/// The events column: how many recent events, or that they were not read.
+fn event_count(events: Option<&ResourceEvents>) -> String {
+    match events.map(|e| e.shown.len() + e.more) {
+        None => "not read".to_owned(),
+        Some(0) => "none in the last hour".to_owned(),
+        Some(1) => "1 recent event".to_owned(),
+        Some(n) => format!("{n} recent events"),
     }
 }
 

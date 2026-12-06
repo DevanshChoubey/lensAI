@@ -186,11 +186,74 @@ impl FixtureBackend {
     /// `checkout-api`; Jobs refused) and eight events in `shop`. Wave 30: the Tree's Workloads
     /// and Everything scopes and the Changes tab's events.
     pub fn demo_with_owned() -> Self {
+        staging_with(with_owned)
+    }
+}
+
+/// Adds the owned objects and the `shop` events to `scenario`.
+fn with_owned(scenario: &mut Scenario) {
+    owned_scripts(&mut scenario.delivery.objects);
+    if let Some(Step::Rows(rows, _)) = scenario.events.first_mut() {
+        rows.extend(shop_events());
+    }
+}
+
+/// Changes the `checkout` Application in every scripted step of `scenario`'s applications watch.
+fn on_checkout(scenario: &mut Scenario, change: impl Fn(&mut CustomObject)) {
+    let key = ("argoproj.io".to_owned(), "applications".to_owned());
+    for step in scenario
+        .delivery
+        .objects
+        .get_mut(&key)
+        .into_iter()
+        .flatten()
+    {
+        if let Step::Rows(rows, _) = step {
+            rows.iter_mut()
+                .filter(|o| o.name == "checkout")
+                .for_each(&change);
+        }
+    }
+}
+
+impl FixtureBackend {
+    /// Like [`FixtureBackend::demo_dropping_after`] with an hour's pause, with `staging-eu`'s
+    /// `checkout` being deleted: `metadata.deletionTimestamp` ten minutes before the fixture
+    /// epoch, held by the finalizer `resources-finalizer.argocd.argoproj.io`. Wave 30: the page
+    /// header's deletion line and the changes it turns off.
+    pub fn demo_checkout_deleting() -> Self {
         staging_with(|scenario| {
-            owned_scripts(&mut scenario.delivery.objects);
-            if let Some(Step::Rows(rows, _)) = scenario.events.first_mut() {
-                rows.extend(shop_events());
-            }
+            on_checkout(scenario, |o| {
+                o.lifecycle.deleting_since =
+                    super::fixture_epoch().checked_sub(Duration::from_secs(600));
+                o.lifecycle.finalizers = vec!["resources-finalizer.argocd.argoproj.io".to_owned()];
+            });
         })
+    }
+
+    /// Like [`FixtureBackend::demo_with_owned`], with `staging-eu`'s `checkout` reporting its
+    /// declared Deployment `shop/checkout-api` as Degraded. Wave 30: an issue about a declared
+    /// resource jumps to the Changes tab.
+    pub fn demo_checkout_degraded() -> Self {
+        staging_with(|scenario| {
+            with_owned(scenario);
+            on_checkout(scenario, degrade_checkout_api);
+        })
+    }
+}
+
+/// Sets the health of `checkout`'s declared Deployment `checkout-api` to Degraded.
+fn degrade_checkout_api(o: &mut CustomObject) {
+    let resources = o
+        .fields
+        .get_mut("status")
+        .and_then(|s| s.get_mut("resources"))
+        .and_then(Value::as_array_mut);
+    for r in resources.into_iter().flatten() {
+        if r.get("kind").and_then(Value::as_str) == Some("Deployment")
+            && let Some(fields) = r.as_object_mut()
+        {
+            fields.insert("health".to_owned(), json!({"status": "Degraded"}));
+        }
     }
 }

@@ -5,4 +5,5 @@
 
 mod flux_only;
 mod list;
+mod page;
 mod support;

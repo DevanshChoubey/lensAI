@@ -1,10 +1,13 @@
 //! The Tree tab of the application page (`w29TreeTab` in `design/mock/index.html`): what the
 //! Application declares, as a graph or a table, with its Sync and Health as the controller
-//! reports them. Owned objects (`ReplicaSets`, Pods, Jobs) are not read yet, so Workloads and
-//! Everything say so instead of drawing them. Ticks of declared rows drive a selective sync.
+//! reports them. Workloads and Everything add what the declared resources own (`ReplicaSets`,
+//! Jobs and Pods in the destination namespace, Wave 30), indented under their owner; a kind that
+//! could not be read is named, never drawn as empty. Ticks of declared rows drive a selective
+//! sync.
 
 use super::a11;
 use super::argo_page::{DELETING, ICON_SYNC, disabled, health_chip};
+use super::argo_page_owned::{self, OwnedRead};
 use super::common::{self, Cell, Row};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, PageState, TreeScope, words};
 use crate::screens::beside_pane;
@@ -18,7 +21,8 @@ use crate::tick::tick_bare;
 use egui::{CornerRadius, Frame, Margin, RichText, Stroke, Ui};
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
-    ArgoAppDetail, ArgoAppRow, ArgoResource, HealthSource, QueryResult, Reported, SyncResource,
+    ArgoAppDetail, ArgoAppRow, ArgoResource, HealthSource, OwnedNode, OwnedTree, QueryResult,
+    Reported, SyncResource, is_workload_kind,
 };
 
 /// Why a selective sync needs a tick first.
@@ -34,6 +38,8 @@ pub(super) fn tree(
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
+    let owned = (page.tree.scope != TreeScope::Declared)
+        .then(|| argo_page_owned::read(feed, (app, d), out));
     common::section(ui, &theme, |ui| {
         switches(ui, page);
         if let Some(parent) = parent_of(feed, &app.name) {
@@ -51,18 +57,56 @@ pub(super) fn tree(
                  appTree), so a declared resource's health is not recorded here.",
             );
         }
-        if page.tree.scope != TreeScope::Declared {
-            common::muted(
-                ui,
-                &theme,
-                "Owned objects (ReplicaSets, Pods, Jobs) are not read yet: Unsupported.",
-            );
-        }
     });
+    let shown = Shown {
+        scope: page.tree.scope,
+        tree: owned.as_ref().and_then(|o: &OwnedRead<'_>| o.tree.as_ref()),
+    };
     if page.tree.table {
-        declared_table(ui, ctx, feed, (app, d), (page, wide), out);
+        declared_table(ui, ctx, (d, &shown), (page, wide));
+        let ticked: Vec<SyncResource> = d
+            .resources
+            .iter()
+            .filter(|r| page.ticks.contains(&key_of(r)))
+            .map(sync_resource)
+            .collect();
+        selective_sync(ui, ctx, feed, app, ticked, out);
     } else {
-        graph(ui, ctx, app, d);
+        graph(ui, ctx, app, d, &shown);
+    }
+    // What the walk could not read or left out, under what it drew.
+    if let Some(owned) = &owned {
+        common::section(ui, &theme, |ui| {
+            for line in &owned.lines {
+                common::line(ui, &theme, line);
+            }
+        });
+    }
+}
+
+/// What the scope shows: the declared resources it keeps and the owned objects under them.
+struct Shown<'t> {
+    scope: TreeScope,
+    tree: Option<&'t OwnedTree>,
+}
+
+impl Shown<'_> {
+    /// Whether a declared resource is in the scope: Workloads keeps the workload kinds only (the
+    /// mock's `W29_WL`).
+    fn keeps(&self, r: &ArgoResource) -> bool {
+        match self.scope {
+            TreeScope::Declared | TreeScope::Everything => true,
+            TreeScope::Workloads => is_workload_kind(&r.kind),
+        }
+    }
+
+    /// The owned objects under the declared resource `r`, in the walk's order.
+    fn under<'s>(&'s self, r: &ArgoResource) -> impl Iterator<Item = &'s OwnedNode> {
+        let root = key_of(r);
+        self.tree
+            .into_iter()
+            .flat_map(|t| t.nodes.iter())
+            .filter(move |n| n.root == root)
     }
 }
 
@@ -141,7 +185,13 @@ fn sync_resource(r: &ArgoResource) -> SyncResource {
 }
 
 /// The Graph view: the Application, then a column of the declared resources it leads to.
-fn graph(ui: &mut Ui, ctx: &ContentCtx<'_>, app: &ArgoAppRow, d: &ArgoAppDetail) {
+fn graph(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    app: &ArgoAppRow,
+    d: &ArgoAppDetail,
+    shown: &Shown<'_>,
+) {
     let theme = ctx.theme;
     common::section(ui, &theme, |ui| {
         ui.horizontal_top(|ui| {
@@ -151,7 +201,7 @@ fn graph(ui: &mut Ui, ctx: &ContentCtx<'_>, app: &ArgoAppRow, d: &ArgoAppDetail)
             card(ui, ctx, "Application", &app.name, &[(ht, hl), (st, sl)]);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                for r in &d.resources {
+                for r in d.resources.iter().filter(|r| shown.keeps(r)) {
                     let (st, sl) = words::sync(&r.sync);
                     let mut chips = vec![(st, sl)];
                     if r.kind != "Application" {
@@ -160,10 +210,32 @@ fn graph(ui: &mut Ui, ctx: &ContentCtx<'_>, app: &ArgoAppRow, d: &ArgoAppDetail)
                     }
                     let kind = format!("{} {}", r.kind, r.namespace.as_deref().unwrap_or(""));
                     card(ui, ctx, kind.trim_end(), &r.name, &chips);
+                    for n in shown.under(r) {
+                        owned_card(ui, ctx, n);
+                    }
                 }
             });
         });
     });
+}
+
+/// One owned object in the graph, indented by its depth under the declared resource.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn owned_card(ui: &mut Ui, ctx: &ContentCtx<'_>, n: &OwnedNode) {
+    let depth = f32::from(u16::try_from(n.depth).unwrap_or(u16::MAX));
+    ui.horizontal(|ui| {
+        ui.add_space(24.0 * depth);
+        let chips = vec![(crate::screens::pill::PillTone::Idle, phase_words(n))];
+        card(ui, ctx, n.kind.kind_name(), &n.name, &chips);
+    });
+}
+
+/// An owned object's state: a Pod's phase as reported, else that it has no verdict.
+fn phase_words(n: &OwnedNode) -> String {
+    n.phase.as_ref().map_or_else(
+        || "owned, no controller verdict".to_owned(),
+        |phase| format!("owned, phase {phase}"),
+    )
 }
 
 /// One node of the graph: its kind, its name and its chips.
@@ -195,42 +267,45 @@ fn card(
         });
 }
 
-/// The declared resources as a table with a tick box each, and the selective sync under it.
+/// The declared resources in the scope as a table with a tick box each, and what they own
+/// indented under them.
 fn declared_table(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    feed: &OpsFeed<'_>,
-    (app, d): (&ArgoAppRow, &ArgoAppDetail),
+    (d, shown): (&ArgoAppDetail, &Shown<'_>),
     (page, wide): (&mut PageState, bool),
-    out: &mut Vec<Out>,
 ) {
-    let keys: Vec<String> = d.resources.iter().map(key_of).collect();
-    let rows: Vec<Row> = d
-        .resources
-        .iter()
-        .zip(&keys)
-        .map(|(r, key)| {
-            let name = if r.kind == "Application" {
-                Cell::NameSub(r.name.clone(), "opens its own page".to_owned())
-            } else {
-                Cell::Name(r.name.clone())
-            };
-            Row {
-                key: key.clone(),
-                cells: vec![
-                    Cell::Tick(
-                        page.ticks.contains(key),
-                        format!("Select {} {}", r.kind, r.name),
-                    ),
-                    Cell::Text(r.kind.clone()),
-                    name,
-                    Cell::Text(r.namespace.clone().unwrap_or_default()),
-                    sync_cell(r),
-                    health_cell(r),
-                ],
-            }
-        })
-        .collect();
+    // The key each row ticks by: declared rows only.
+    let mut keys: Vec<Option<String>> = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
+    for r in d.resources.iter().filter(|r| shown.keeps(r)) {
+        let key = key_of(r);
+        let name = if r.kind == "Application" {
+            Cell::NameSub(r.name.clone(), "opens its own page".to_owned())
+        } else {
+            Cell::Name(r.name.clone())
+        };
+        rows.push(Row {
+            key: key.clone(),
+            cells: vec![
+                Cell::Tick(
+                    page.ticks.contains(&key),
+                    format!("Select {} {}", r.kind, r.name),
+                ),
+                Cell::Text(r.kind.clone()),
+                name,
+                Cell::Text(r.namespace.clone().unwrap_or_default()),
+                sync_cell(r),
+                health_cell(r),
+            ],
+        });
+        keys.push(Some(key));
+        let namespace = r.namespace.clone().unwrap_or_default();
+        for n in shown.under(r) {
+            rows.push(owned_row(n, &namespace));
+            keys.push(None);
+        }
+    }
     let columns = vec![
         common::column("", Some(28.0), false),
         common::column("Kind", Some(110.0), false),
@@ -243,18 +318,32 @@ fn declared_table(
         common::column("Health", Some(126.0), false),
     ];
     if let Some(i) = grid(ui, ctx, "argo-tree", &columns, &rows)
-        && let Some(key) = keys.get(i)
+        && let Some(Some(key)) = keys.get(i)
         && !page.ticks.remove(key)
     {
         page.ticks.insert(key.clone());
     }
-    let ticked: Vec<SyncResource> = d
-        .resources
-        .iter()
-        .filter(|r| page.ticks.contains(&key_of(r)))
-        .map(sync_resource)
-        .collect();
-    selective_sync(ui, ctx, feed, app, ticked, out);
+}
+
+/// An owned object's row: its kind indented by depth, no tick, "owned" for sync (the mock's
+/// `w29TreeTable`), and no controller verdict for health; a Pod's phase is said under its name.
+fn owned_row(n: &OwnedNode, namespace: &str) -> Row {
+    let indent = "    ".repeat(n.depth);
+    let name = match &n.phase {
+        Some(phase) => Cell::NameSub(n.name.clone(), format!("phase {phase}")),
+        None => Cell::Name(n.name.clone()),
+    };
+    Row {
+        key: n.key(namespace),
+        cells: vec![
+            Cell::Text(String::new()),
+            Cell::Text(format!("{indent}{}", n.kind.kind_name())),
+            name,
+            Cell::Text(namespace.to_owned()),
+            Cell::Muted("owned".to_owned()),
+            Cell::Muted("no controller verdict".to_owned()),
+        ],
+    }
 }
 
 /// "Sync N resources" for the ticked declared resources: one confirmation, sent for those only.
