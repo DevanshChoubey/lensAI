@@ -365,6 +365,8 @@ mod tests_delivery;
 #[cfg(test)]
 mod tests_delivery_engine;
 #[cfg(test)]
+mod tests_delivery_w30;
+#[cfg(test)]
 mod tests_esync;
 #[cfg(test)]
 mod tests_forwards;
