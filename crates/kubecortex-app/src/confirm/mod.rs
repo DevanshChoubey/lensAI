@@ -44,6 +44,7 @@ mod reveal;
 mod reveal_view;
 mod scale;
 mod shows;
+mod toast;
 mod view;
 pub use apply::ApplyEnd;
 pub(crate) use copy::{CopyAsk, CopyDialog};
@@ -692,7 +693,7 @@ impl Confirmations {
         if let Some(toast) = &self.toast {
             match toast.until.duration_since(now) {
                 Ok(left) if !left.is_zero() => {
-                    view::toast(ctx, theme, &toast.text);
+                    toast::toast(ctx, theme, &toast.text);
                     ctx.request_repaint_after(left);
                 }
                 Ok(_) | Err(_) => self.toast = None,

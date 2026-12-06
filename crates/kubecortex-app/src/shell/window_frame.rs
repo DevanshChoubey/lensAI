@@ -140,6 +140,10 @@ const PILL_RADIUS: u8 = 12;
 const PILL_BUTTON_RADIUS: u8 = 9;
 /// Height of [`title_strip`].
 const STRIP_H: f32 = 46.0;
+/// The band at the top of every window that holds the window buttons and, in the main window,
+/// the top bar with the tabs (`.topbar{min-height:46px}`, the title strip the same height; the
+/// macOS buttons' 34 point strip lies inside it). Nothing floating covers it.
+pub const TOP_BAND: f32 = STRIP_H;
 
 /// The strip at the top of the sidebar where macOS draws its own buttons (Wave 28: above the
 /// cluster card). It moves the window like the bar. Takes no space on Linux and Windows, whose

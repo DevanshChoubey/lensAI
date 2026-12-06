@@ -1,13 +1,13 @@
-//! Drawing the confirmation dialog and the toast: layout and colours from `.dialog`, `.target`,
-//! `.notice`, `.typename` and `.toast` in `design/mock/index.html`.
+//! Drawing the confirmation dialog: layout and colours from `.dialog`, `.target`, `.notice` and
+//! `.typename` in `design/mock/index.html`. The toast is in `toast.rs`.
 
 use super::fit::Fit;
 use super::{ConfirmDialog, PlanView, Stage, kind_word, scale};
 use crate::theme::{self, Palette, Theme, icons};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Align2, Area, Button, Color32, Context, CornerRadius, FontId, Frame, Grid, Id, Layout,
-    Margin, Modal, Order, RichText, Sense, Stroke, TextEdit, Ui, vec2,
+    Align, Align2, Button, Color32, Context, CornerRadius, FontId, Frame, Grid, Id, Layout, Margin,
+    Modal, RichText, Sense, Stroke, TextEdit, Ui, vec2,
 };
 use kubecortex_core::{Action, ActionOutcome, ActionRisk, DryRun};
 
@@ -697,65 +697,4 @@ fn go_button(ui: &mut Ui, d: &ConfirmDialog, theme: &Theme, reaction: &mut React
             reaction.press(Press::Confirm);
         }
     }
-}
-
-/// How far the toast sits above the window's bottom edge (`.toast` in the mock).
-const TOAST_UP: f32 = 44.0;
-/// The gap between the toast and an open dialog it moves clear of.
-const TOAST_GAP: f32 = 12.0;
-
-/// `.toast`: a dark pill at the bottom centre, 44 points up. It is drawn above everything, so it
-/// moves clear of an open dialog: below it when there is room, otherwise above it.
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn toast(ctx: &Context, theme: &Theme, text: &str) {
-    let p = theme.palette;
-    let id = Id::new("confirm-toast");
-    let up = toast_up(ctx, id);
-    Area::new(id)
-        .order(Order::Tooltip)
-        .interactable(false)
-        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -up))
-        .show(ctx, |ui| {
-            Frame::new()
-                .fill(p.ink)
-                .corner_radius(CornerRadius::same(theme.radii.l))
-                .shadow(theme.shadows.sh_2)
-                .inner_margin(Margin::symmetric(14, 9))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(text).color(p.sheet));
-                });
-        });
-}
-
-/// How far above the window's bottom edge the toast's bottom goes: 44 points, or clear of the
-/// open dialog (sizes from the last frame, as egui keeps them).
-#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn toast_up(ctx: &Context, id: Id) -> f32 {
-    let screen = ctx.content_rect();
-    let (last, dialog) = ctx.memory(|m| {
-        let dialog = m.top_modal_layer().and_then(|layer| m.area_rect(layer.id));
-        (m.area_rect(id), dialog)
-    });
-    let (Some(last), Some(dialog)) = (last, dialog) else {
-        return TOAST_UP;
-    };
-    let size = last.size();
-    let at = |up: f32| {
-        egui::Rect::from_min_size(
-            egui::pos2(screen.center().x - size.x / 2.0, screen.max.y - up - size.y),
-            size,
-        )
-    };
-    if !at(TOAST_UP).intersects(dialog) {
-        return TOAST_UP;
-    }
-    let below = screen.max.y - (dialog.max.y + TOAST_GAP + size.y);
-    if below >= TOAST_GAP {
-        return below;
-    }
-    let above = screen.max.y - (dialog.min.y - TOAST_GAP);
-    if dialog.min.y - TOAST_GAP - size.y >= screen.min.y {
-        return above;
-    }
-    TOAST_UP
 }
