@@ -169,14 +169,22 @@ fn table_ticks(
     )
 }
 
-/// Draws a row's action button; true when it is on and was clicked.
+/// Draws a row's action button: the icon only, 28 points square, its word as the tooltip and
+/// its full name ("Sync checkout") for assistive tech (the mock's `w29RowAct` and `.rowacts`).
+/// True when it is on and was clicked.
 fn row_act(ui: &mut Ui, theme: &Theme, act: &RowAct) -> bool {
     let p = theme.palette;
     let enabled = act.off.is_none();
-    let text = RichText::new(format!("{} {}", act.icon, act.word)).color(p.ink);
-    let response = ui.add_enabled(enabled, Button::new(text).small());
+    let text = RichText::new(act.icon).color(p.ink_2);
+    let response = ui.add_enabled(
+        enabled,
+        Button::new(text)
+            .frame(false)
+            .min_size(egui::vec2(28.0, 28.0)),
+    );
     let name = act.name.clone();
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &name));
+    let response = response.on_hover_text(act.word);
     match &act.off {
         Some(why) => {
             // An off button still takes its click, so the row under it does not open.

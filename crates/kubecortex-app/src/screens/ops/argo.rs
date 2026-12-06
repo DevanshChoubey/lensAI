@@ -752,7 +752,7 @@ fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
             common::column("Health", Some(150.0), false),
             common::column("Source", Some(200.0), true),
             common::column("Activity", Some(200.0), true),
-            common::column("", Some(96.0), false),
+            common::column("", Some(40.0), false),
         ])
         .collect()
 }

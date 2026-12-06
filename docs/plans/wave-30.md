@@ -58,7 +58,8 @@ It stacks on PR 58 (`ux/delivery-mock`).
   - The freshness line counts "N Argo CD and M Flux objects".
   - Each row has Sync (an Application) or Reconcile (a Kustomization or HelmRelease), through the
     existing confirmation. These are off while the object is being deleted or suspended, with
-    the reason. ApplicationSets have no row action.
+    the reason. ApplicationSets have no row action. The button is the icon only, with a
+    tooltip.
 - Application page:
   - The Tree's Workloads and Everything scopes show the owned ReplicaSets, Jobs and Pods,
     indented under their declared resource, in the table and in the graph.
@@ -125,8 +126,9 @@ full app run under load. This wave does not touch it, and it passed three times 
   set. A promotion or an abort has no time in a Rollout's status. The base demo's rollout records
   no start time, so the demo's Recent activity has no Rollouts line. Only the
   `demo_with_rollout_pause` variant has one.
-- With the row action column, the list's Activity column no longer fits at 1600 points wide. It
-  is hidden there, as any optional column is, and shows from about 1900.
+- The row action is an icon-only button, 28 points square, as in the mock's `w29RowAct`. Its
+  word is the tooltip and its full name ("Sync checkout") is the accessible label. Every mock
+  column fits in a 1600-point window (test `at_1600_wide_every_mock_column_and_the_row_action_are_drawn`).
 - The Argo CD one-line state on a Flux-only cluster mirrors the mock's Flux wording ("not
   installed in this context", "a refusal, not an empty list"). The mock draws no Argo CD-absent
   line of its own.

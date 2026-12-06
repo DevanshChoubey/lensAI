@@ -105,8 +105,7 @@ fn the_project_and_activity_headers_sort_and_most_urgent_first_returns() {
     // By hand over the demo: every Application is in project `default`, the ApplicationSet's
     // template too; Flux objects have none and go last. Activity: `checkout` is the only object
     // with a recorded time (its operation finished 2026-11-30T08:01:00Z), so it comes first.
-    // Wide enough that the optional Project and Activity columns are both drawn.
-    let mut h = list_in(egui::vec2(1900.0, 1700.0));
+    let mut h = list();
     click(&mut h, "Project");
     assert!(shown(&h, "Sorted by project"));
     let top = |h: &super::support::H, name: &str| {
@@ -128,4 +127,31 @@ fn the_project_and_activity_headers_sort_and_most_urgent_first_returns() {
     click(&mut h, "Most urgent first");
     assert!(!shown(&h, "Sorted by"));
     assert!(top(&h, "infra") < top(&h, "catalog"));
+}
+
+#[test]
+fn at_1600_wide_every_mock_column_and_the_row_action_are_drawn() {
+    // The Wave 29 mock's list (`w29ListApps`) draws Name, Project, Sync, Health, Source and
+    // Activity, and `w29RowAct` adds each row's action, in a 1600-wide window. None may be
+    // hidden by the fitter ("N column(s) hidden").
+    use egui_kittest::kittest::Queryable;
+    let mut h = opened(
+        FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
+        egui::vec2(1600.0, 1000.0),
+        egui::Key::Num2,
+    );
+    go(&mut h, "GitOps applications");
+    // The most urgent rows, near the top: the 1000-high window does not reach the last ones.
+    wait_for(&mut h, "infra");
+    wait_for(&mut h, "checkout");
+    assert!(!shown(&h, "column hidden"), "no column is hidden");
+    assert!(!shown(&h, "columns hidden"), "no column is hidden");
+    for title in ["Name", "Project", "Sync", "Health", "Source", "Activity"] {
+        assert!(
+            h.query_all_by_label(title).next().is_some(),
+            "the {title} header is drawn"
+        );
+    }
+    assert!(shown(&h, "Sync checkout"), "an Application's row action");
+    assert!(shown(&h, "Reconcile infra"), "a Kustomization's row action");
 }
