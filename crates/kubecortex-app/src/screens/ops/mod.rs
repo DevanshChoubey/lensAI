@@ -16,6 +16,8 @@
 mod a11;
 mod argo;
 mod argo_page;
+mod argo_page_activity;
+mod argo_page_tree;
 mod common;
 mod delivery;
 mod esync;
