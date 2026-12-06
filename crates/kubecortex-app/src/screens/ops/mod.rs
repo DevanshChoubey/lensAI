@@ -337,6 +337,9 @@ struct Sub {
     header: Header,
     /// Wave 30: the key of the row whose action button was clicked this frame.
     pressed: Option<String>,
+    /// Wave 30: the Rollouts card number the Rollouts screen was opened from (the mock's
+    /// `rfilt`); the chip clears it.
+    rollout_pick: Option<kubecortex_core::RolloutPick>,
     /// Wave 29: the application page's own memory (Tree view, ticks, open issue).
     page: PageState,
 }
@@ -408,6 +411,8 @@ enum HomePick {
     Open(OpsScreen, String),
     /// Open that screen's list filtered by a summary tile and facet picks.
     Filter(OpsScreen, Option<SummaryTile>, FacetPicks),
+    /// Open the Rollouts screen narrowed to what a Rollouts card number counts (or everything).
+    Rollouts(Option<kubecortex_core::RolloutPick>),
 }
 
 /// What the operator screens remember between frames. No value and no ticket.
@@ -492,6 +497,14 @@ pub(crate) fn show(
                 sub.picks = picks;
                 sub.mode = ListMode::Applications;
                 target
+            }
+            HomePick::Rollouts(pick) => {
+                state
+                    .subs
+                    .entry(OpsScreen::Rollouts)
+                    .or_default()
+                    .rollout_pick = pick;
+                OpsScreen::Rollouts
             }
         };
         asks.push(Out::Go(nav_of(target)));

@@ -10,8 +10,10 @@ use crate::screens::pill::{self, PillTone};
 use crate::shell::{ContentCtx, OpsScreen};
 use egui::{Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui};
 use kubecortex_core::{
-    AttentionLine, FluxResourceKind, FluxRow, GitOpsItem, IssueLevel, recent_events, source_failing,
+    AttentionLine, FluxResourceKind, FluxRow, GitOpsItem, IssueLevel, RolloutActivity, RolloutRow,
+    recent_events, rollout_activity, source_failing,
 };
+use std::time::SystemTime;
 
 /// The reading of one listing: its rows, or why there are none to count yet.
 pub(super) type Reading<'a, T> = Result<&'a [T], Gap>;
@@ -148,19 +150,42 @@ fn open_pick(line: &AttentionLine) -> HomePick {
     HomePick::Open(screen, line.key.clone())
 }
 
-/// The Recent activity panel: the newest events across the tools, newest first. Each row: its
-/// age, its tool, its object (a link) and the event's words, in the failure colour when it failed.
+/// One line of Recent activity: an Argo CD or Flux object's last event, or a rollout's pause.
+enum Recent<'a> {
+    GitOps(&'a GitOpsItem),
+    Rollout(RolloutActivity),
+}
+
+impl Recent<'_> {
+    fn at(&self) -> Option<SystemTime> {
+        match self {
+            Self::GitOps(item) => item.activity.at,
+            Self::Rollout(line) => Some(line.at),
+        }
+    }
+}
+
+/// The Recent activity panel: the newest events across the tools, newest first (the engine's
+/// `recent_events` and `rollout_activity`, merged by time; on a tie Argo CD and Flux come
+/// first). Each row: its age, its tool, its object (a link) and the event's words, in the
+/// failure colour when it failed.
 pub(super) fn activity(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    items: &[GitOpsItem],
+    (items, rollouts): (&[GitOpsItem], &[RolloutRow]),
 ) -> Option<HomePick> {
     let theme = ctx.theme;
     let p = theme.palette;
     let now = ctx.view.now;
     let mut picked = None;
     common::panel(ui, &theme, ("", "Recent activity"), None, |ui| {
-        let events = recent_events(items, ACTIVITY_ROWS);
+        let mut events: Vec<Recent<'_>> = recent_events(items, ACTIVITY_ROWS)
+            .into_iter()
+            .map(Recent::GitOps)
+            .chain(rollout_activity(rollouts).into_iter().map(Recent::Rollout))
+            .collect();
+        events.sort_by_key(|e| std::cmp::Reverse(e.at()));
+        events.truncate(ACTIVITY_ROWS);
         if events.is_empty() {
             common::muted(
                 ui,
@@ -168,22 +193,39 @@ pub(super) fn activity(
                 "No object records when its last event happened.",
             );
         }
-        for item in events {
+        for event in &events {
+            let (tool, object, words, failed, pick) = match event {
+                Recent::GitOps(item) => (
+                    item.tool().label(),
+                    format!("{} {}", item.kind.label(), item.name),
+                    item.activity.kind.words(),
+                    item.activity.kind.is_failure(),
+                    HomePick::Open(OpsScreen::ArgoApps, item.key()),
+                ),
+                Recent::Rollout(line) => (
+                    "Rollouts",
+                    format!("Rollout {}", line.name),
+                    line.words.clone(),
+                    false,
+                    HomePick::Open(
+                        OpsScreen::Rollouts,
+                        format!("{}/{}", line.namespace.as_deref().unwrap_or(""), line.name),
+                    ),
+                ),
+            };
             ui.horizontal(|ui| {
-                ui.label(RichText::new(common::ago(item.activity.at, now, "")).color(p.ink_3));
-                ui.label(RichText::new(item.tool().label()).color(p.ink_2).small());
-                let object = format!("{} {}", item.kind.label(), item.name);
+                ui.label(RichText::new(common::ago(event.at(), now, "")).color(p.ink_3));
+                ui.label(RichText::new(tool).color(p.ink_2).small());
                 if ui
                     .add(Button::new(RichText::new(object).color(p.accent)).frame(false))
                     .clicked()
                     && picked.is_none()
                 {
-                    picked = Some(HomePick::Open(OpsScreen::ArgoApps, item.key()));
+                    picked = Some(pick);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let failed = item.activity.kind.is_failure();
                     let color = if failed { p.bad } else { p.ink_2 };
-                    ui.label(RichText::new(item.activity.kind.words()).color(color));
+                    ui.label(RichText::new(words).color(color));
                 });
             });
         }

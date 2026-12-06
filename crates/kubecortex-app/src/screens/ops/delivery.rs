@@ -21,7 +21,8 @@ use egui::{Button, Color32, CornerRadius, FontId, Label, Rect, Sense, Stroke, Ui
 use kubecortex_core::{
     ArgoAppRow, ArgoAppSetRow, FacetGroup, FacetPicks, FluxResourceKind, FluxRow, GitOpsItem,
     GitOpsSummary, GitOpsTool, HealthSegment, OperatorFamily, OperatorPresence, QueryResult,
-    RolloutRow, SummaryTile, argo_card, attention_lines, flux_card, gitops_items, rollouts_card,
+    RolloutPick, RolloutRow, SummaryTile, argo_card, attention_lines, flux_card, gitops_items,
+    rollouts_card,
 };
 
 /// The three tools, which card each one is.
@@ -161,7 +162,7 @@ pub(super) fn show(
             return;
         };
         let attention = delivery_lists::attention(left, ctx, &lines);
-        let activity = delivery_lists::activity(right, ctx, &data.items);
+        let activity = delivery_lists::activity(right, ctx, (&data.items, rollout_rows));
         if pick.is_none() {
             pick = attention.or(activity);
         }
@@ -470,8 +471,8 @@ fn flux_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<Home
     counts(ui, ctx, &row)
 }
 
-/// The Rollouts card's body: a bar from its counts and three counts. Every count opens the
-/// Rollouts screen, which does not filter by them yet.
+/// The Rollouts card's body: a bar from its counts and three counts. Each count opens the
+/// Rollouts screen narrowed to the rows it counts (the mock's `rfilt`).
 fn rollouts_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<HomePick> {
     let theme = ctx.theme;
     let rollouts = match &data.rollouts {
@@ -488,7 +489,6 @@ fn rollouts_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<
         ("Other".to_owned(), other, theme.palette.line_2),
     ];
     health_bar(ui, ctx, &segments);
-    let open = || HomePick::Filter(OpsScreen::Rollouts, None, FacetPicks::new());
     counts(
         ui,
         ctx,
@@ -497,19 +497,19 @@ fn rollouts_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<
                 n: card.rollouts,
                 label: "Rollouts",
                 tone: Tone::Plain,
-                pick: Some(open()),
+                pick: Some(HomePick::Rollouts(None)),
             },
             Count {
                 n: card.paused,
                 label: "Paused",
                 tone: Tone::Warn,
-                pick: Some(open()),
+                pick: Some(HomePick::Rollouts(Some(RolloutPick::Paused))),
             },
             Count {
                 n: card.analysis_failing,
                 label: "Analysis failing",
                 tone: Tone::Bad,
-                pick: Some(open()),
+                pick: Some(HomePick::Rollouts(Some(RolloutPick::AnalysisFailing))),
             },
         ],
     )

@@ -4,6 +4,7 @@
 //! (`kubecortex-api/src/fixture_backend/wave30.rs`), never copied from a run of the code.
 
 mod flux_only;
+mod home;
 mod list;
 mod page;
 mod support;

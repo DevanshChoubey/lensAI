@@ -77,7 +77,28 @@ pub(super) fn show(
         }
         states::Body::Rows { rows, .. } => rows,
     };
-    let Some(shown) = filtered(ui, ctx, (items, states::is_partial(result))) else {
+    let picked: Vec<&RolloutRow> = items
+        .iter()
+        .filter(|r| sub.rollout_pick.is_none_or(|pick| pick.keeps(r)))
+        .collect();
+    if let Some(pick) = sub.rollout_pick
+        && pick_chip(ui, ctx, pick, (picked.len(), items.len()))
+    {
+        sub.rollout_pick = None;
+    }
+    if let Some(pick) = sub.rollout_pick
+        && picked.is_empty()
+        && !items.is_empty()
+    {
+        // Not the empty-scope state: the scope has rollouts, none is counted by this number.
+        common::line(
+            ui,
+            &theme,
+            &format!("No rollout here is counted as {} now.", pick.words()),
+        );
+        return;
+    }
+    let Some(shown) = filtered(ui, ctx, (&picked, states::is_partial(result))) else {
         // No rows to move over: a key pressed now is dropped, never kept for a later list.
         sub.keys = Keys::default();
         return;
@@ -123,7 +144,7 @@ pub(super) fn show(
 fn filtered<'a>(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
-    (items, partial): (&'a [RolloutRow], bool),
+    (items, partial): (&[&'a RolloutRow], bool),
 ) -> Option<Vec<&'a RolloutRow>> {
     let theme = ctx.theme;
     let by_namespace = ctx.view.scope.spans_namespaces();
@@ -159,19 +180,41 @@ fn filtered<'a>(
 }
 
 fn matching<'a>(
-    items: &'a [RolloutRow],
+    items: &[&'a RolloutRow],
     (filter, by_namespace): (&str, bool),
 ) -> Vec<&'a RolloutRow> {
     let needle = filter.trim().to_lowercase();
     let hit = |text: &str| text.to_lowercase().contains(&needle);
     items
         .iter()
+        .copied()
         .filter(|r| {
             needle.is_empty()
                 || hit(&r.name)
                 || (by_namespace && r.namespace.as_deref().is_some_and(hit))
         })
         .collect()
+}
+
+/// The home number's filter: "k of n" and a chip that removes it (the mock's `w29rf`).
+/// Returns whether the chip was clicked.
+fn pick_chip(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    pick: kubecortex_core::RolloutPick,
+    (kept, total): (usize, usize),
+) -> bool {
+    let theme = ctx.theme;
+    let mut clear = false;
+    ui.horizontal(|ui| {
+        common::muted(ui, &theme, &format!("{kept} of {total}"));
+        let response = ui.button(format!("{} {}", pick.words(), egui_phosphor::regular::X));
+        let name = format!("Remove the {} filter", pick.words());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+        clear = response.on_hover_text("Remove this filter").clicked();
+    });
+    ui.add_space(6.0);
+    clear
 }
 
 fn key_of(r: &RolloutRow) -> String {

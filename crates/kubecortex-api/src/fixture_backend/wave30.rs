@@ -257,3 +257,60 @@ fn degrade_checkout_api(o: &mut CustomObject) {
         }
     }
 }
+
+impl FixtureBackend {
+    /// Like [`FixtureBackend::demo_dropping_after`] with an hour's pause, with `staging-eu`'s
+    /// rollout `shop/checkout-api` recording when its pause began (`status.pauseConditions[]
+    /// .startTime` 2027-01-15T07:56:00Z, four minutes before the fixture epoch
+    /// 2027-01-15T08:00:00Z), and a second rollout `shop/search-web`, Healthy and not paused.
+    /// Wave 30: Rollouts in Recent activity, and the Rollouts screen narrowed by a home number.
+    pub fn demo_with_rollout_pause() -> Self {
+        staging_with(|scenario| {
+            let key = ("argoproj.io".to_owned(), "rollouts".to_owned());
+            for step in scenario
+                .delivery
+                .objects
+                .get_mut(&key)
+                .into_iter()
+                .flatten()
+            {
+                if let Step::Rows(rows, _) = step {
+                    for row in rows.iter_mut().filter(|o| o.name == "checkout-api") {
+                        if let Some(status) =
+                            row.fields.get_mut("status").and_then(Value::as_object_mut)
+                        {
+                            status.insert(
+                                "pauseConditions".to_owned(),
+                                json!([{"reason": "CanaryPauseStep", "startTime": "2027-01-15T07:56:00Z"}]),
+                            );
+                        }
+                    }
+                    rows.push(search_web());
+                }
+            }
+        })
+    }
+}
+
+/// A Healthy canary rollout, not paused, with no analysis.
+fn search_web() -> CustomObject {
+    CustomObject {
+        namespace: Some("shop".to_owned()),
+        name: "search-web".to_owned(),
+        resource_version: "9002".to_owned(),
+        created: Some(super::fixture_epoch()),
+        labels: BTreeMap::new(),
+        annotations: BTreeMap::new(),
+        fields: BTreeMap::from([
+            (
+                "spec".to_owned(),
+                json!({"strategy": {"canary": {"steps": [{"setWeight": 50}]}}}),
+            ),
+            (
+                "status".to_owned(),
+                json!({"phase": "Healthy", "currentStepIndex": 1}),
+            ),
+        ]),
+        lifecycle: ObjectLifecycle::default(),
+    }
+}

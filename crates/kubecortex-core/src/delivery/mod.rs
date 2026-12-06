@@ -32,6 +32,8 @@ mod tests_w29;
 mod tests_w30;
 #[cfg(test)]
 mod tests_w30_owned;
+#[cfg(test)]
+mod tests_w30_rollouts;
 
 pub use argo::{
     ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoCondition, ArgoDeletion, ArgoDestination,
@@ -85,6 +87,6 @@ pub use rollouts::{
 };
 pub use story::{
     ArgoCard, AttentionLine, FluxCard, FoundBy, Issue, IssueLevel, OperationEntry, Outcome,
-    RevisionChain, RolloutsCard, app_activity, app_issues, argo_card, attention_lines, flux_card,
-    revision_chain, rollouts_card, source_failing,
+    RevisionChain, RolloutActivity, RolloutPick, RolloutsCard, app_activity, app_issues, argo_card,
+    attention_lines, flux_card, revision_chain, rollout_activity, rollouts_card, source_failing,
 };
