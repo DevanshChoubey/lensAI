@@ -20,6 +20,7 @@ mod argo_page_activity;
 mod argo_page_tree;
 mod common;
 mod delivery;
+mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;

@@ -781,6 +781,8 @@ mod tests_w27;
 #[cfg(test)]
 mod tests_w28;
 #[cfg(test)]
+mod tests_w29_home;
+#[cfg(test)]
 mod tests_w29_page;
 #[cfg(test)]
 mod tests_wave11;

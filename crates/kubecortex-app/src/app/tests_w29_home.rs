@@ -1,0 +1,183 @@
+//! provenance: derived from the Wave 29 mock (design/mock/index.html, "Delivery home (Wave 29)", owner approved 2026-12-06; the "Wave 29 (2026-12-06)" block). Expected numbers are worked out by hand from the demo fixture (kubecortex-api/src/fixture_backend/delivery.rs and delivery_data.rs), never copied from a run of the code.
+//!
+//! Through the whole app: one card per tool with clickable counts, the Needs attention list, the
+//! Flux sources strip, and the states of a tool that is not installed or refused.
+//!
+//! `staging-eu` (Alt+2): Argo CD Applications `catalog` Healthy/Synced, `checkout`
+//! Progressing/OutOfSync (last operation Succeeded), `search` Degraded/OutOfSync, `batch-jobs`
+//! Suspended/Synced, `legacy-api` Missing/OutOfSync, `mystery` Unknown/Unknown, `preview-7`
+//! Hibernating (an unknown health). So 7 Applications, 3 out of sync, 1 degraded, 0 sync failed.
+//! Flux: Kustomizations `apps` Ready, `infra` Ready False, `nightly` suspended, `fresh` with no
+//! Ready condition, `syncing` Unknown; HelmReleases `ingress` Ready, `legacy-chart` suspended. So 7
+//! objects, 1 failing (`infra`), 2 suspended. The OCI and Helm repository kinds have no script, so
+//! only the GitRepository `flux-system` (Ready True) is read. Rollouts: one, `checkout-api`.
+//! `kind-dev` (Alt+1): Argo Rollouts not installed; Argo CD and Flux installed with no script.
+//! `prod-payments` (Alt+3): Argo CD listing forbidden.
+
+use super::tests::{TestClock, harness_over, wait_until};
+use super::*;
+use crate::shell::NavItem;
+use egui_kittest::{Harness, kittest::Queryable};
+use kubecortex_api::FixtureBackend;
+use std::time::Duration;
+
+type H = Harness<'static, App>;
+
+const SIZE: egui::Vec2 = egui::vec2(1440.0, 900.0);
+
+fn app(key: egui::Key) -> H {
+    let clock = Arc::new(TestClock::default());
+    let app = App::new(
+        Arc::new(FixtureBackend::demo_dropping_after(Duration::from_secs(
+            3600,
+        ))),
+        clock,
+        Arc::new(|| {}),
+    )
+    .with_zone(ClockZone::Utc);
+    let mut h = harness_over(app, SIZE);
+    wait_until(&mut h, "the context list", |h| {
+        super::tests::has_label(h, "Pick a context")
+    });
+    h.key_press_modifiers(egui::Modifiers::ALT, key);
+    wait_until(&mut h, "the context", |h| {
+        super::tests::has_label(h, "Live, watching")
+    });
+    h
+}
+
+fn shown(h: &H, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Opens `screen` through the Go to palette (the sidebar is taller than the window).
+fn go(h: &mut H, screen: &str) {
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text(screen);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
+/// A count on a card: its number over its words (`n` then a line break then `label`).
+fn count_shown(h: &H, n: u32, label: &str) -> bool {
+    h.query_all_by_label_contains(&format!("{n}\n{label}"))
+        .next()
+        .is_some()
+}
+
+/// Clicks the count `n` `label`.
+fn click_count(h: &mut H, n: u32, label: &str) {
+    h.query_all_by_label_contains(&format!("{n}\n{label}"))
+        .next()
+        .expect("the count")
+        .click();
+    h.run_steps(4);
+}
+
+#[test]
+fn the_cards_show_the_counts_worked_out_by_hand() {
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    // Argo CD: 7 Applications, 3 out of sync, 1 degraded, no failed sync.
+    assert!(count_shown(&h, 7, "Applications"));
+    assert!(count_shown(&h, 3, "Out of sync"));
+    assert!(count_shown(&h, 1, "Degraded"));
+    assert!(count_shown(&h, 0, "Sync failed"));
+    // Flux: 7 objects, 1 failing, 2 suspended.
+    assert!(count_shown(&h, 7, "Objects"));
+    assert!(count_shown(&h, 1, "Failing"));
+    assert!(count_shown(&h, 2, "Suspended"));
+    // Rollouts: one.
+    assert!(count_shown(&h, 1, "Rollouts"));
+}
+
+#[test]
+fn a_count_click_opens_the_gitops_list_or_the_rollouts() {
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    click_count(&mut h, 3, "Out of sync");
+    assert_eq!(h.state().current_nav(), Some(NavItem::ArgoApps));
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    click_count(&mut h, 1, "Rollouts");
+    assert_eq!(h.state().current_nav(), Some(NavItem::Rollouts));
+}
+
+#[test]
+fn needs_attention_lists_the_flagged_rows_worst_first() {
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    // Four lines in all: infra (Apply failed), search (Degraded), legacy-api (Missing) and
+    // checkout (out of sync). Nothing else is flagged: the rest are settled, suspended or unknown.
+    assert!(shown(&h, "Apply failed"));
+    assert!(shown(&h, "Health is Degraded"));
+    assert!(shown(&h, "Health is Missing"));
+    assert!(shown(&h, "Out of sync with Git"));
+    assert!(!shown(&h, "+1 more"), "four lines fit under the cap");
+}
+
+#[test]
+fn an_attention_object_opens_its_side_pane() {
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    h.query_all_by_label("Application search")
+        .next()
+        .expect("the object link")
+        .click();
+    h.run_steps(4);
+    assert_eq!(h.state().current_nav(), Some(NavItem::ArgoApps));
+    wait_until(&mut h, "the pane", |h| shown(h, "Application in"));
+}
+
+#[test]
+fn the_flux_sources_strip_shows_the_read_source_and_names_the_rest() {
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    // The GitRepository flux-system fetched; the OCI and Helm repositories were not read.
+    assert!(shown(&h, "flux-system"));
+    assert!(shown(&h, "Fetched"));
+    assert!(shown(&h, "Not read for this context"));
+    assert!(
+        !shown(&h, "Sources failing"),
+        "sources not all read: no sources count"
+    );
+}
+
+#[test]
+fn a_tool_not_installed_shows_one_line_and_check_again_not_zeros() {
+    let mut h = app(egui::Key::Num1);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the rollouts state", |h| {
+        shown(h, "Not installed in kind-dev")
+    });
+    assert!(shown(&h, "Check again"));
+    assert!(
+        !count_shown(&h, 0, "Rollouts"),
+        "no zero count for a missing tool"
+    );
+    assert!(!count_shown(&h, 0, "Paused"));
+    assert!(!count_shown(&h, 0, "Analysis failing"));
+}
+
+#[test]
+fn a_refused_tool_shows_the_refusal_line_and_no_count() {
+    let mut h = app(egui::Key::Num3);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the refusal", |h| {
+        shown(h, "No permission to list Argo CD, so no count is shown")
+    });
+    assert!(shown(&h, "Check again"));
+    assert!(
+        !count_shown(&h, 0, "Applications"),
+        "no zero count for a refused tool"
+    );
+    assert!(!count_shown(&h, 0, "Out of sync"));
+}
