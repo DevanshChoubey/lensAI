@@ -10,8 +10,12 @@
 //! deleted can be ticked. On a protected context (rule A11) there is no bulk sync at all (owner
 //! decision 2026-12-01): no tick column, no toolbar, one muted line instead.
 //!
-//! Left out (listed in `docs/plans/wave-29.md`): the per-row Sync and Reconcile buttons (each
-//! pane has them), header re-sorting by column, and Argo CD repository rows in Sources mode.
+//! Wave 30: each row has its own Sync (Applications) or Reconcile (Kustomizations and
+//! `HelmReleases`) through the same confirmation ([`super::gitops_acts`]); the Name, Project and
+//! Activity headers sort ([`super::gitops_sort`]); without a readable Argo CD the Flux rows are
+//! listed with one line saying why ([`super::gitops_head`]).
+//!
+//! Left out (listed in `docs/plans/wave-30.md`): Argo CD repository rows in Sources mode.
 
 use super::a11;
 use super::common::{self, Cell, ListPane, Row, Tone};
