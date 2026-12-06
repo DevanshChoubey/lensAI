@@ -34,8 +34,8 @@ pub fn var_os_with(name: &str, lookup: impl Fn(&str) -> Option<OsString>) -> Opt
 
 #[cfg(test)]
 mod tests {
-    // provenance (every test here): derived: owner, 2026-12-06, rename to KubeCortex AI. Old
-    // environment variables (`LENSAI_*`) are still read as a fallback when the new ones are unset.
+    // Each test: old environment variables (`LENSAI_*`) are still read as a fallback when the
+    // new ones are unset.
     use super::*;
 
     fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> + use<> {
@@ -53,6 +53,7 @@ mod tests {
 
     #[test]
     fn only_the_old_variable_set_is_read() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
         let lookup = env(&[("LENSAI_CACHE_DIR", "/srv/old-cache")]);
         assert_eq!(
             var_os_with("KUBECORTEX_CACHE_DIR", lookup),
@@ -62,6 +63,7 @@ mod tests {
 
     #[test]
     fn with_both_set_the_new_one_wins() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
         let lookup = env(&[
             ("KUBECORTEX_TIMEOUT_SECS", "60"),
             ("LENSAI_TIMEOUT_SECS", "30"),
@@ -74,6 +76,7 @@ mod tests {
 
     #[test]
     fn a_new_variable_set_empty_still_wins() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
         let lookup = env(&[("KUBECORTEX_SKILLS_DIR", ""), ("LENSAI_SKILLS_DIR", "/old")]);
         assert_eq!(
             var_os_with("KUBECORTEX_SKILLS_DIR", lookup),
@@ -83,11 +86,13 @@ mod tests {
 
     #[test]
     fn with_neither_set_there_is_nothing() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
         assert_eq!(var_os_with("KUBECORTEX_MCP_TOKEN", env(&[])), None);
     }
 
     #[test]
     fn only_kubecortex_names_have_an_old_name() {
+        // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
         assert_eq!(
             legacy_name("KUBECORTEX_MCP_TOKEN").as_deref(),
             Some("LENSAI_MCP_TOKEN")

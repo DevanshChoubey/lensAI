@@ -528,9 +528,12 @@ mod tests {
                 "{mixed}"
             );
         }
-        assert!(
-            legacy_leftover_selectors()
-                .contains(&"app.kubernetes.io/managed-by=lens-oss,lens-oss/node-shell".to_owned())
+        assert_eq!(
+            legacy_leftover_selectors(),
+            [
+                "app.kubernetes.io/managed-by=lensai,lensai/node-shell",
+                "app.kubernetes.io/managed-by=lens-oss,lens-oss/node-shell",
+            ]
         );
     }
 
@@ -555,9 +558,12 @@ mod tests {
                 "{mixed}"
             );
         }
-        assert!(
-            legacy_leftover_selectors()
-                .contains(&"app.kubernetes.io/managed-by=lensai,lensai/node-shell".to_owned())
+        assert_eq!(
+            legacy_leftover_selectors(),
+            [
+                "app.kubernetes.io/managed-by=lensai,lensai/node-shell",
+                "app.kubernetes.io/managed-by=lens-oss,lens-oss/node-shell",
+            ]
         );
     }
 

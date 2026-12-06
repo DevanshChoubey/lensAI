@@ -52,7 +52,9 @@ pub struct DirOutcome {
 pub fn migrate_renamed_dirs(
     config_dir: Option<&Path>,
     cache_dir: Option<&Path>,
+    home_dir: Option<&Path>,
 ) -> Vec<DirOutcome> {
+    let _home = home_dir;
     let config = config_dir.into_iter().flat_map(|dir| {
         CONFIG_PAIRS
             .iter()

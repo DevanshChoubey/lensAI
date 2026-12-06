@@ -1,6 +1,5 @@
-//! provenance (every test here): derived: owner, 2026-12-06, rename to KubeCortex AI. On first
-//! launch, when the new config or data directory does not exist but the old lensAI one does,
-//! everything in it is copied across and the old directory is left in place.
+//! Tests for the copy of the lensAI directories on the first launch after the rename. Each test
+//! carries its provenance.
 
 use super::*;
 use crate::settings::{SettingsStore, settings_path};
@@ -47,6 +46,8 @@ fn old_state(config: &Path, cache: &Path) {
 
 #[test]
 fn only_the_old_directories_are_copied_whole_and_kept() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // Old directories only: everything is copied, the old ones are left in place.
     let root = scratch("old-only");
     let (config, cache) = (root.join("config"), root.join("cache"));
     old_state(&config, &cache);
@@ -59,7 +60,7 @@ fn only_the_old_directories_are_copied_whole_and_kept() {
         std::fs::set_permissions(config.join("lensai"), dir).unwrap();
     }
 
-    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache));
+    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache), None);
 
     assert_eq!(outcomes.len(), 3);
     assert!(
@@ -110,6 +111,8 @@ fn only_the_old_directories_are_copied_whole_and_kept() {
 
 #[test]
 fn with_both_directories_the_new_one_is_left_alone() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // Both directories: the new one is kept as it is.
     let root = scratch("both");
     let (config, cache) = (root.join("config"), root.join("cache"));
     old_state(&config, &cache);
@@ -120,7 +123,7 @@ fn with_both_directories_the_new_one_is_left_alone() {
     write(&config.join("app.kubecortex.desktop/settings.json"), "{}\n");
     write(&cache.join("kubecortex/argo/other.json"), "{}\n");
 
-    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache));
+    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache), None);
 
     assert!(
         outcomes
@@ -140,10 +143,12 @@ fn with_both_directories_the_new_one_is_left_alone() {
 
 #[test]
 fn with_neither_directory_nothing_is_made() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // Neither directory: nothing is made.
     let root = scratch("neither");
     let (config, cache) = (root.join("config"), root.join("cache"));
 
-    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache));
+    let outcomes = migrate_renamed_dirs(Some(&config), Some(&cache), None);
 
     assert!(
         outcomes
@@ -157,6 +162,8 @@ fn with_neither_directory_nothing_is_made() {
 
 #[test]
 fn a_copy_left_half_done_is_replaced_by_a_whole_one() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // Nothing is lost when a copy stopped half way.
     let root = scratch("half");
     let (config, cache) = (root.join("config"), root.join("cache"));
     old_state(&config, &cache);
@@ -166,7 +173,7 @@ fn a_copy_left_half_done_is_replaced_by_a_whole_one() {
         "[]\n",
     );
 
-    migrate_renamed_dirs(Some(&config), Some(&cache));
+    migrate_renamed_dirs(Some(&config), Some(&cache), None);
 
     assert!(config.join("kubecortex/settings.toml").is_file());
     assert!(!config.join(".kubecortex.migrating").exists());
@@ -175,13 +182,15 @@ fn a_copy_left_half_done_is_replaced_by_a_whole_one() {
 #[cfg(unix)]
 #[test]
 fn a_link_inside_is_copied_as_a_link_and_not_followed() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // Everything is copied, links as links.
     let root = scratch("link");
     let config = root.join("config");
     write(&root.join("elsewhere/notes.txt"), "not ours\n");
     write(&config.join("lensai/settings.toml"), "");
     std::os::unix::fs::symlink(root.join("elsewhere"), config.join("lensai/linked")).unwrap();
 
-    migrate_renamed_dirs(Some(&config), None);
+    migrate_renamed_dirs(Some(&config), None, None);
 
     let link = config.join("kubecortex/linked");
     assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
@@ -190,13 +199,14 @@ fn a_link_inside_is_copied_as_a_link_and_not_followed() {
 
 #[test]
 fn a_plain_file_at_the_new_name_blocks_the_copy_and_the_old_settings_are_read_in_place() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
     // Fail closed (rule A11): the protected flags in the old settings still apply.
     let root = scratch("blocked");
     let config = root.join("config");
     old_state(&config, &root.join("cache"));
     std::fs::write(config.join("kubecortex"), "not a directory").unwrap();
 
-    let outcomes = migrate_renamed_dirs(Some(&config), None);
+    let outcomes = migrate_renamed_dirs(Some(&config), None, None);
 
     assert_eq!(outcomes[0].result, DirMigration::AlreadyThere);
     let path = settings_path(&config);
@@ -206,7 +216,8 @@ fn a_plain_file_at_the_new_name_blocks_the_copy_and_the_old_settings_are_read_in
 
 #[test]
 fn only_an_old_settings_file_is_copied_when_the_directory_copy_did_not_run() {
-    // The settings fallback reads the lensAI file too, not only the older lens-oss one.
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI.
+    // The settings fallback reads the lensAI file too.
     let root = scratch("settings-only");
     let config = root.join("config");
     write(
@@ -217,4 +228,31 @@ fn only_an_old_settings_file_is_copied_when_the_directory_copy_did_not_run() {
     assert_eq!(path, config.join("kubecortex/settings.toml"));
     assert!(SettingsStore::open(&path).is_protected("prod-payments"));
     assert!(config.join("lensai/settings.toml").is_file());
+}
+
+#[test]
+fn the_old_tools_folder_in_home_is_copied_and_kept() {
+    // provenance: derived: owner, 2026-12-06, rename to KubeCortex AI. The tools lensAI installed
+    // in `~/.lensai/bin` are copied to `~/.kubecortex/bin`, the folder the toolbox now uses.
+    let home = scratch("home");
+    write(&home.join(".lensai/bin/kubectl"), "#!/bin/sh\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let exec = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(home.join(".lensai/bin/kubectl"), exec).unwrap();
+    }
+
+    let outcomes = migrate_renamed_dirs(None, None, Some(&home));
+
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].result, DirMigration::Copied);
+    assert_eq!(read(&home.join(".kubecortex/bin/kubectl")), "#!/bin/sh\n");
+    assert!(home.join(".lensai/bin/kubectl").is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::metadata(home.join(".kubecortex/bin/kubectl")).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o777, 0o755);
+    }
 }

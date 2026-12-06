@@ -53,14 +53,18 @@ fn main() -> anyhow::Result<()> {
     .map_err(|e| anyhow::anyhow!("could not open the window: {e}"))
 }
 
-/// The first launch after the rename to KubeCortex AI: the lensAI config, app-id and cache
-/// directories are copied to the new names when only the old ones exist, before anything reads
+/// The first launch after the rename to KubeCortex AI: the lensAI config, app-id, cache and
+/// `~/.lensai` tools directories are copied to the new names when only the old ones exist, before anything reads
 /// them. The old ones are kept. Each outcome is logged; a failed copy leaves the old settings to be
 /// read in place (`settings_path`).
 fn migrate_from_lensai() {
     let config = dirs::config_dir();
     let cache = dirs::cache_dir();
-    for outcome in kubecortex_api::migrate_renamed_dirs(config.as_deref(), cache.as_deref()) {
+    // `HOME`, as the toolbox reads it for `~/.kubecortex/bin`.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    for outcome in
+        kubecortex_api::migrate_renamed_dirs(config.as_deref(), cache.as_deref(), home.as_deref())
+    {
         match outcome.result {
             kubecortex_api::DirMigration::Copied => {
                 tracing::info!(to = %outcome.to.display(), "copied the lensAI directory");
