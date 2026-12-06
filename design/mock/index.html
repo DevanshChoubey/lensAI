@@ -7522,7 +7522,7 @@ function w29ListApps(items, prod, sel){
     : `<span class="muted">${sel.length?`${sel.length} selected${hiddenSel?`, ${hiddenSel} hidden by the filter`:""}`:""}</span>
     <button class="btn" data-confirm="argo-sync-bulk" data-name="${sel.length} applications" data-ns="argocd" data-kind="Application" ${sel.length?"":'disabled title="Tick Argo CD applications to sync several at once"'}>${ic("arrows-clockwise")}Sync ${sel.length||""} ${sel.length===1?"application":"applications"}</button>${sel.length?`<button class="btn ghost" data-act="argoclear">Clear</button>`:""}`;
   const chips = w29Toks(S.afilt).map(t => { const [g,v] = [t.slice(0,t.indexOf(":")), t.slice(t.indexOf(":")+1)], G = W29_G.find(x=>x[0]===g);
-    const lb = g==="tile" ? {oos:"Out of sync",deg:"Degraded or failing",susp:"Suspended",prog:"Progressing"}[v]||v : `${G?G[1]:g}: ${v==="na"?W29_NA:G?.[3]?.[v]||v}`;
+    const lb = g==="tile" ? {oos:"Out of sync",deg:"Degraded or failing",susp:"Suspended",prog:"Progressing",failed:"Sync failed"}[v]||v : `${G?G[1]:g}: ${v==="na"?W29_NA:G?.[3]?.[v]||v}`;
     return `<button class="chip w29chip" data-act="w29untok" data-k="${t}" title="Remove this filter">${lb} ${ic("x")}</button>`; }).join("");
   const row = i => { const [at, ac] = w29ActText(i);
     return `<tr class="w29r e-${w29EdgeOf(i)}" data-gsel="argo-apps:${i.key}" aria-selected="${isSel("argo-apps",i.key)}">${prod?"":`<td class="w29tk">${w29CanTick(i)?`<input type="checkbox" aria-label="Select ${i.n}" data-act="argotick" data-k="${i.n}" ${sel.includes(i.n)?"checked":""}>`:""}</td>`}
@@ -7765,10 +7765,10 @@ function w29IssuesBand(o){
 }
 function w29IssuePane(o, x, mode){
   const raw = `<details class="w29raw" ${S.araw==="1"?"open":""}><summary>${ic("caret-right")}Controller message</summary><pre class="w29pre">${x.raw}</pre></details>`;
-  const btn = x.btn ? `<button class="btn" data-confirm="${x.btn}" data-name="${o.a.n}" data-ns="argocd" data-kind="Application">${ic("arrow-clockwise")}Refresh</button>`
+  const btn = x.btnHtml ? x.btnHtml : x.btn ? `<button class="btn" data-confirm="${x.btn}" data-name="${o.a.n}" data-ns="argocd" data-kind="Application">${ic("arrow-clockwise")}Refresh</button>`
     : x.tab ? `<button class="btn" data-act="w29jump" data-k="" data-tab="${x.tab}">Review changes</button>`
     : x.res ? `<button class="btn" data-act="w29jump" data-k="${x.res}">Open ${x.resl}</button>` : "";
-  return `${paneBar(mode, "Issue")}${paneHead(x.sev==="bad"?"warning-circle":"warning", `${x.word} · ${o.tool==="flux"?`${o.f.k} ${o.f.n}`:`Application ${o.a.n}`}`, o.tool==="flux"?(o.f.ns||"flux-system"):"argocd", x.title, x.found?`<span class="badge w29fb">Found by KubeCortex AI</span>`:"", "")}
+  return `${paneBar(mode, "Issue")}${paneHead(x.sev==="bad"?"warning-circle":"warning", `${x.word} · ${x.obj || (o.tool==="flux"?`${o.f.k} ${o.f.n}`:`Application ${o.a.n}`)}`, x.ns || (o.tool==="flux"?(o.f.ns||"flux-system"):"argocd"), x.title, x.found?`<span class="badge w29fb">Found by KubeCortex AI</span>`:"", "")}
     <div class="dsec w29ip"><p>${x.what}</p>${x.facts?`<dl class="facts">${x.facts.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`:""}<p>${x.todo}</p>${btn?`<div style="margin-top:8px">${btn}</div>`:""}
     ${x.op?`<div class="muted w29opf">Phase ${x.op.ph} · ${x.op.started}–${x.op.finished} · revision <span class="mono">${x.op.rev}</span> · ${x.op.by}${x.op.retries?` · ${x.op.retries} retries`:""}</div>`:""}</div>
     <div class="dsec">${raw}</div>`;
@@ -7970,13 +7970,6 @@ document.addEventListener("change", e => { const k = e.target?.dataset?.w29opt; 
 /* ---- Delivery home counts computed from the data ---- */
 DTOOLS.argo.cnt = () => { const apps = ARGO.filter(a=>a.kind==="Application"); return `${apps.length} applications and ${ARGO.length-apps.length} ApplicationSets, ${apps.filter(a=>!a.term&&a.s==="OutOfSync").length} out of sync, ${apps.filter(a=>!a.term&&a.h==="Degraded").length} degraded, ${apps.filter(a=>w29Op(a)?.ph==="Failed").length} with a failed last sync`; };
 DTOOLS.argo.go = "argo-apps";
-SCREENS.delivery = () => {
-  const argoRows = ARGO.filter(a=>a.kind==="Application" && (a.h==="Degraded" || w29Op(a)?.ph==="Failed" || a.term)).map(a => [a.h==="Degraded"||w29Op(a)?.ph==="Failed"?"bad":"warn", `Application ${a.n}`, a.term ? `Terminating for ${a.term.age}m, waiting on a finalizer` : [a.h, a.s, w29Op(a)?.ph==="Failed"?"last sync failed":""].filter(Boolean).join(", "), "argo-app", a.n]);
-  const attn = [...argoRows, ...(toolGate("flux")==="ok"?[["bad","Kustomization payments","Failing: dry run refused by an admission webhook","flux","payments"],["warn","GitRepository storefront","Fetch failing for 3h; Kustomization checkout still Ready on the old revision","flux","checkout"]]:[]), ...(toolGate("rollouts")==="ok"?[["warn","Rollout checkout-web","Paused at step 2 of 5, analysis failing","rollout","checkout-web"]]:[])];
-  return header("Delivery", "", "Argo CD, Flux and Rollouts, found from the CRDs this context served when it opened") + `<div class="vb"><div class="vb-main"><div class="grid g3">${["argo","flux","rollouts"].map(toolPanel).join("")}</div>
-  <div class="panel" style="margin-top:14px"><h2>Needs attention</h2><table class="t"><tbody>${attn.map(([s,o,w,g,k])=>`<tr data-act="deliverygo" data-g="${g}" data-k="${k}"><td><span class="st ${s}">${s==="bad"?"Failing":"Stuck"}</span></td><td class="nm">${o}</td><td style="white-space:normal">${w}</td><td class="muted">${ctx().name}</td></tr>`).join("")}</tbody></table>
-  <div class="muted" style="margin-top:8px">A tool that is not installed or cannot be listed contributes nothing here, and is never counted as healthy.</div></div></div></div>`;
-};
 
 /* ---- actions ---- */
 const W29_ACTS = {
@@ -8003,6 +7996,113 @@ const W29_ACTS = {
   w29child: el => { S.app = el.dataset.k; S.atick = ""; S.achg = ""; S.atf = ""; S.aiss = ""; if (S.screen!=="argo-app") go("argo-app"); S.gsel = null; render(); },
   w29goapp: el => { if (S.screen==="argo-apps"){ S.gsel = {kind:"argo-apps", key:el.dataset.k}; render(); } else W29_ACTS.w29child(el); },
 };
+/* ---- Delivery home (Wave 29): one card per tool, issue lines, recent activity, Flux sources ----
+   Deep links: #screen=delivery  &dv=notinst|forbid|mixed  &gsel=delivery:payments-gateway~webhook (issue in the pane)
+   &dhall=all (every issue). Numbers open the GitOps list with afilt, or Rollouts with rfilt=paused|anfail. */
+Object.assign(S, {dhall:"", rfilt:""});
+W29_TILE.failed = i => i.failed;
+const W29_ROLLISS = {id:"roll", sev:"bad", word:"Failing", title:"Background analysis is failing during the canary", obj:"Rollout checkout-web", ns:"checkout",
+  what:"error-rate read 3.1% and 4.7% against a limit below 1%. The rollout is paused at step 2 of 5 with 20% of traffic on checkout-web:3.9.0-rc1. If the analysis fails, the rollout aborts and traffic returns to the stable version.",
+  todo:"Check the new version before you promote it, or abort the rollout.",
+  btnHtml:`<button class="btn" data-act="deliverygo" data-g="rollout" data-k="checkout-web">Open Rollout checkout-web</button>`,
+  raw:"AnalysisRun checkout/checkout-web-6c9d4-2-1: phase Running\nmetric error-rate: 2 failed, 1 successful; measurements 0.8%, 3.1%, 4.7%; successCondition result[0] < 0.01\nmetric latency-p95: Successful; measurements 212 ms, 230 ms, 227 ms"};
+function w29HomeIssues(){
+  const out = [];
+  ARGO.filter(a=>a.kind==="Application").forEach(a => w29Issues({tool:"argo", a, key:a.n}).forEach(x => out.push({x, app:a.n, obj:`Application ${a.n}`})));
+  w29FluxList().forEach(f => w29Issues({tool:"flux", f, key:"flux."+f.n}).forEach(x => out.push({x, app:"flux."+f.n, obj:`${f.k} ${f.n}`})));
+  if (toolGate("rollouts")==="ok") out.push({x:W29_ROLLISS, app:"roll.checkout-web", obj:"Rollout checkout-web"});
+  return out.sort((p,q) => (p.x.sev==="bad"?0:1) - (q.x.sev==="bad"?0:1));
+}
+function w29HomeLine({x, app, obj}){
+  const on = S.gsel?.kind==="delivery" && S.gsel.key===`${app}~${x.id}`;
+  return `<div class="w29il ${x.sev}" role="button" tabindex="0" data-act="w29diss" data-app="${app}" data-k="${x.id}" aria-pressed="${on}">${ic(x.sev==="bad"?"warning-circle":"warning")}<b>${x.word}</b><span class="t">${x.title}</span>${x.found?`<span class="badge w29fb" title="Our reading of the status and events, not something the controller reported">Found by KubeCortex AI</span>`:""}<a data-act="w29dopen" data-app="${app}">${obj}</a><span class="sp"></span>${ic("caret-right")}</div>`;
+}
+PANE_DETAIL.delivery = (key, mode) => {
+  const [app, id] = String(key).split("~");
+  if (app==="roll.checkout-web" && id==="roll") return w29IssuePane({tool:"rollout"}, W29_ROLLISS, mode);
+  const o = w29ByKey(app), x = o && w29Issues(o).find(i=>i.id===id);
+  return x ? w29IssuePane(o, x, mode) : `${paneBar(mode,"Issue")}<div class="dsec muted">This issue is gone: the controller no longer reports it.</div>`;
+};
+/* one card per tool */
+function w29HomeNum(n, l, tone, act, k, tip){
+  return `<button class="w29dn ${n?tone:""}" data-act="${act}" data-k="${k}" title="${tip}"><span class="n">${n}</span><span class="l">${l}</span></button>`;
+}
+function w29MiniBar(segs){
+  const tot = segs.reduce((s,x)=>s+x[1],0);
+  return `<div class="w29-bar w29db" role="img" aria-label="${segs.map(s=>`${s[0]} ${s[1]}`).join(", ")}">${segs.filter(s=>s[1]).map(s=>`<span style="flex:${s[1]};background:${s[2]}" title="${s[0]}: ${s[1]}"></span>`).join("")}${tot?"":"<span style=\"flex:1;background:var(--sheet-3)\"></span>"}</div>`;
+}
+function w29HomeCard(id){
+  const t = DTOOLS[id], g = id==="argo" ? "ok" : toolGate(id);
+  const head = `<div class="w29dh">${ic(t.icon)}<a class="w29dt" data-act="w29dtool" data-k="${id}" ${g==="ok"?"":"aria-disabled=\"true\""}>${t.name}</a>${w29Info(`Read from ${t.crd}, served as ${t.ver}, when this context opened.`)}</div>`;
+  if (g==="notinst") return `<div class="w29dc off">${head}<div class="w29doff">${ic("minus-circle")}<span>Not installed in ${ctx().name}</span></div><button class="btn" data-act="deliveryrecheck">Check again</button></div>`;
+  if (g==="forbid") return `<div class="w29dc off">${head}<div class="w29doff warn">${ic("lock-simple")}<span>No permission to list ${id==="rollouts"?"rollouts":t.name}, so no count is shown</span></div><button class="btn" data-act="deliveryrecheck">Check again</button></div>`;
+  let bar, nums;
+  if (id==="argo"){
+    const it = w29Items().filter(i=>i.tool==="argo"&&i.kind==="Application"), c = k => it.filter(i=>w29BarKey(i)===k).length;
+    const known = W29_BAR.map(b=>b[0]), odd = it.filter(i=>!known.includes(w29BarKey(i))).length;
+    bar = w29MiniBar([...W29_BAR.filter(b=>!b[0].startsWith("flux:")&&b[0]!=="appset").map(b=>[b[2], c(b[0]), b[1]]), ["Unsupported", odd, "repeating-linear-gradient(45deg,var(--line-2) 0 3px,var(--sheet-3) 3px 6px)"]]);
+    nums = w29HomeNum(it.length,"Applications","","w29dnum","tool:argo,kind:Application","All Argo CD applications") + w29HomeNum(it.filter(i=>i.sync==="OutOfSync").length,"Out of sync","warn","w29dnum","tool:argo,sync:OutOfSync","Sync status OutOfSync")
+      + w29HomeNum(it.filter(i=>i.health==="Degraded").length,"Degraded","bad","w29dnum","tool:argo,health:Degraded","Health Degraded") + w29HomeNum(it.filter(i=>i.failed).length,"Sync failed","bad","w29dnum","tool:argo,tile:failed","The last sync operation failed");
+  } else if (id==="flux"){
+    const it = w29Items().filter(i=>i.tool==="flux"), c = s => it.filter(i=>i.flux===s).length, srcBad = W29_SRC.filter(s=>s.ready==="False").length;
+    bar = w29MiniBar(W29_BAR.filter(b=>b[0].startsWith("flux:")).map(b=>[b[2], c(b[0].slice(5)), b[1]]).concat([["Unsupported", it.filter(i=>!READY[i.f.ready]&&!i.f.susp).length, "var(--line-2)"]]));
+    nums = w29HomeNum(it.length,"Objects","","w29dnum","tool:flux","Kustomizations and HelmReleases") + w29HomeNum(c("Failing"),"Failing","bad","w29dnum","tool:flux,flux:Failing","Ready=False")
+      + w29HomeNum(c("Suspended"),"Suspended","idle","w29dnum","tool:flux,flux:Suspended","spec.suspend is true") + w29HomeNum(srcBad,"Sources failing","bad","w29dsrc","","Sources whose last fetch failed");
+  } else {
+    const paused = ROLLS.filter(r=>r.st[1]==="Paused").length, anf = ROLLS.filter(r=>r.an[1]==="Failing").length, ok = ROLLS.filter(r=>r.st[1]==="Healthy").length;
+    bar = w29MiniBar([["Healthy", ok, "var(--ok)"], ["Paused", paused, "var(--warn)"], ["Other", ROLLS.length-ok-paused, "var(--line-2)"]]);
+    nums = w29HomeNum(ROLLS.length,"Rollouts","","w29droll","","All rollouts") + w29HomeNum(paused,"Paused","warn","w29droll","paused","Waiting at a pause step or for a switch") + w29HomeNum(anf,"Analysis failing","bad","w29droll","anfail","An analysis run reports Failing");
+  }
+  return `<div class="w29dc">${head}${bar}<div class="w29dns">${nums}</div></div>`;
+}
+/* recent activity across tools, newest first */
+function w29HomeActs(){
+  const r = [];
+  ARGO.filter(a=>a.kind==="Application").forEach(a => { const op = a.op;
+    if (a.term) r.push([a.term.age, "argo", a.n, "Deletion requested", "warn", a.n]);
+    else if (op) r.push([op.age, "argo", a.n, {Failed:"Sync failed", Running:"Sync running", Succeeded:`Deployed ${op.rev}`}[op.ph] || `Unsupported phase: ${op.ph}`, {Failed:"bad", Running:"warn"}[op.ph]||"", a.n]); });
+  w29Items().filter(i=>i.tool==="flux").forEach(i => { const f = i.f; r.push([i.age, "flux", `${f.k} ${f.n}`, f.susp ? "Suspended" : f.ready==="False" ? "Apply attempt failed" : f.ready==="True" ? `Applied ${f.rev.split(":").pop()}` : `Status ${f.ready}`, f.ready==="False"&&!f.susp?"bad":"", "flux."+f.n]); });
+  if (toolGate("rollouts")==="ok") r.push([6, "roll", "checkout-web", "Paused at step 2 of 5", "warn", "roll.checkout-web"], [25, "roll", "fraud-ui", "Preview ready, waiting to switch", "warn", "roll.fraud-ui"], [130, "roll", "search-api", "Promoted to step 5 of 5", "", "roll.search-api"]);
+  return r.sort((p,q)=>p[0]-q[0]).slice(0,6);
+}
+const w29ToolBadge = t => `<span class="badge w29tool">${{argo:"Argo CD", flux:"Flux", roll:"Rollouts"}[t]}</span>`;
+SCREENS.delivery = () => {
+  const iss = w29HomeIssues(), all = S.dhall==="all", shown = all ? iss : iss.slice(0,5);
+  const acts = w29HomeActs();
+  const srcs = w29FluxOk() ? [...W29_SRC].sort((p,q)=>(p.ready==="False"?0:1)-(q.ready==="False"?0:1)).slice(0,4) : [];
+  const attn = `<section class="w29ds"><div class="w29dsh"><h2>Needs attention</h2><span class="muted">${iss.length}</span></div>
+    ${iss.length ? `<div class="w29iss w29diss">${shown.map(w29HomeLine).join("")}${iss.length>5?`<button class="w29more" data-act="w29dmore">${all?"Show fewer":`+${iss.length-5} more ${iss.length-5===1?"issue":"issues"}`}</button>`:""}</div>`
+      : `<div class="muted w29dnone">Nothing in the installed tools needs attention.</div>`}</section>`;
+  const act = `<section class="w29ds"><div class="w29dsh"><h2>Recent activity</h2><span class="sp"></span><a data-act="w29dall">View all</a></div>
+    <div class="w29dact">${acts.map(([m,t,o,w,tone,k])=>`<div class="w29da" role="button" tabindex="0" data-act="w29dopen" data-app="${k}"><span class="tm">${w29Age(m).replace(" ago","")}</span>${w29ToolBadge(t)}<span class="o">${o}</span><span class="w ${tone}">${w}</span></div>`).join("")}</div></section>`;
+  const src = srcs.length ? `<section class="w29ds w29dsrc"><div class="w29dsh"><h2>Flux sources</h2><span class="sp"></span><a data-act="w29dsrc">All sources</a></div><div class="w29dsl">${srcs.map(s=>`<button class="w29dsi" data-act="w29dsrc" title="${s.url}${s.ready==="False"?`\n${s.reason}`:""}"><span class="st ${s.ready==="False"?"bad":READY[s.ready]?READY[s.ready][0]:"idle"}">${s.ready==="False"?"Fetch failing":READY[s.ready]?"Fetched":`Unsupported: ${s.ready}`}</span><span class="o">${s.n}</span><span class="muted">${s.k} · ${s.ready==="False"?`last fetched ${s.fetched}`:s.fetched}</span></button>`).join("")}</div></section>` : "";
+  return header("Delivery", "", "") + wrap(`<div class="w29home"><div class="w29dcs">${["argo","flux","rollouts"].map(w29HomeCard).join("")}</div>
+    <div class="w29dgrid">${attn}${act}</div>${src}</div>`);
+};
+/* Rollouts list honours the home page's numbers (rfilt) */
+const _rollW29 = SCREENS.rollout;
+SCREENS.rollout = () => {
+  const F = {paused:r=>r.st[1]==="Paused", anfail:r=>r.an[1]==="Failing"}[S.rfilt];
+  if (!F || toolGate("rollouts")!=="ok") return _rollW29();
+  const out = new DOMParser().parseFromString(`<div>${_rollW29()}</div>`, "text/html").body.firstChild;
+  const keepN = new Set(ROLLS.filter(F).map(r=>r.n));
+  out.querySelectorAll('tr[data-gsel^="rollout:"]').forEach(tr => { if (!keepN.has(tr.dataset.gsel.slice(8))) tr.remove(); });
+  out.querySelector(".vb-main")?.insertAdjacentHTML("afterbegin", `<div class="w29rf"><span class="muted">${keepN.size} of ${ROLLS.length}</span><button class="chip w29chip" data-act="w29rclear" title="Remove this filter">${{paused:"Paused", anfail:"Analysis failing"}[S.rfilt]} ${ic("x")}</button></div>`);
+  return out.innerHTML;
+};
+Object.assign(W29_ACTS, {
+  w29diss: el => { const app = el.dataset.app; if (!app.startsWith("roll.")) S.app = app; S.gsel = {kind:"delivery", key:`${app}~${el.dataset.k}`}; S.pane = "open"; render(); },
+  w29dopen: el => { const app = el.dataset.app;
+    if (app.startsWith("roll.")){ go("rollout"); S.gsel = {kind:"rollout", key:app.slice(5)}; S.pane = "open"; render(); return; }
+    S.app = app; S.asub = "tree"; S.aiss = ""; S.achg = ""; S.atick = ""; go("argo-app"); },
+  w29dmore: () => { S.dhall = S.dhall==="all" ? "" : "all"; render(); },
+  w29dtool: el => { if (el.dataset.k==="rollouts"){ S.rfilt = ""; go("rollout"); return; } S.amode = "apps"; S.afilt = "tool:"+el.dataset.k; S.asort = "urgency"; go("argo-apps"); },
+  w29dnum: el => { S.amode = "apps"; S.afilt = el.dataset.k; S.asort = "urgency"; go("argo-apps"); },
+  w29dsrc: () => { S.amode = "sources"; go("argo-apps"); },
+  w29droll: el => { S.rfilt = el.dataset.k; go("rollout"); },
+  w29dall: () => { S.amode = "apps"; S.afilt = ""; S.asort = "activity"; go("argo-apps"); },
+  w29rclear: () => { S.rfilt = ""; render(); },
+});
 const _actW29 = act;
 act = function(a, el){
   if (W29_ACTS[a]) return W29_ACTS[a](el);
@@ -8120,6 +8220,39 @@ document.head.insertAdjacentHTML("beforeend", `<style id="w29css">
 .w29il > .ph:first-child{font-size:15px;color:var(--e2)} .w29il b{color:var(--e2);font-weight:600;white-space:nowrap}
 .w29il .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .w29il a{white-space:nowrap;font-size:12.5px;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px} .w29il a:hover{color:var(--ink)} .w29il .sp{flex:1} .w29il > .ph:last-child{color:var(--ink-3)}
+.w29home{display:flex;flex-direction:column;gap:14px;container-type:inline-size}
+.w29dcs{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,3fr);gap:12px}
+@container (max-width:620px){ .w29diss .w29il a{display:inline;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;max-width:45%} }
+.w29dc{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);padding:12px 14px 10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.w29dc.off{gap:8px;align-items:flex-start}
+.w29dh{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13.5px;color:var(--ink)} .w29dh>svg{color:var(--ink-3)}
+.w29dt{cursor:pointer;color:inherit} .w29dt:hover{text-decoration:underline;text-underline-offset:3px}
+.w29dc .w29db{height:5px}
+.w29dns{display:flex;gap:4px;margin:0 -6px}
+.w29dn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:4px 6px;border:0;background:none;border-radius:var(--r-m,6px);text-align:left;cursor:pointer}
+.w29dn:hover{background:var(--sheet-2)}
+.w29dn .n{font-size:22px;font-weight:600;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.w29dn.bad .n{color:var(--bad)} .w29dn.warn .n{color:var(--warn)} .w29dn.idle .n{color:var(--ink-2)}
+.w29dn .l{font-size:12px;line-height:1.25;color:var(--ink-3);max-width:100%}
+.w29doff{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:13px} .w29doff.warn svg{color:var(--warn)}
+.w29dgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
+@container (max-width:900px){ .w29dgrid{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:640px){ .w29dcs{grid-template-columns:minmax(0,1fr)} }
+.w29ds{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);box-shadow:var(--sh-1);min-width:0;overflow:hidden}
+.w29dsh{display:flex;align-items:center;gap:8px;padding:10px 14px 6px} .w29dsh h2{font-size:13px;font-weight:600;margin:0} .w29dsh a{font-size:12.5px;cursor:pointer;color:var(--ink-2)} .w29dsh a:hover{color:var(--ink)}
+.w29ds .w29diss{border-bottom:0;padding:0 10px 8px}
+.w29dnone{padding:2px 14px 12px;font-size:13px}
+.w29dact{display:flex;flex-direction:column;padding:0 6px 8px}
+.w29da{display:grid;grid-template-columns:34px auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:12.5px;min-width:0}
+.w29da:hover{background:var(--sheet-2)}
+.w29da .tm{color:var(--ink-3);font-variant-numeric:tabular-nums}
+.w29da .o{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w29da .w{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22ch} .w29da .w.bad{color:var(--bad)} .w29da .w.warn{color:var(--warn)}
+.w29dsl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 10px 10px}
+@container (max-width:900px){ .w29dsl{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.w29dsi{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:none;text-align:left;cursor:pointer;min-width:0}
+.w29dsi:hover{border-color:var(--line-2)} .w29dsi .o{font-weight:500;font-size:12.5px;color:var(--ink)} .w29dsi .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.w29rf{display:flex;align-items:center;gap:8px;padding:0 0 8px;font-size:12.5px}
 .w29iss{padding:6px 16px 8px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line);container-type:inline-size}
 @container (max-width:620px){ .w29il .w29fb, .w29il a{display:none} }
 .w29more{align-self:flex-start;font-size:12px;color:var(--ink-2);padding:2px 12px}
