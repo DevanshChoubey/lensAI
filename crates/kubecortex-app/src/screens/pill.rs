@@ -29,7 +29,7 @@ impl PillTone {
         }
     }
 
-    fn colors(self, p: &Palette) -> (Color32, Color32) {
+    pub(crate) fn colors(self, p: &Palette) -> (Color32, Color32) {
         match self {
             Self::Ok => (p.ok, p.ok_soft),
             Self::Warn => (p.warn, p.warn_soft),

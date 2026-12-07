@@ -787,6 +787,8 @@ mod tests_w29_list;
 #[cfg(test)]
 mod tests_w29_page;
 #[cfg(test)]
+mod tests_w30;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;

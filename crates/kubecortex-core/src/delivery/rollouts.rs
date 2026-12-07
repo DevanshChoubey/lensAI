@@ -241,6 +241,10 @@ pub struct RolloutRow {
     /// The reasons in `status.pauseConditions`, as the controller wrote them (for example
     /// `CanaryPauseStep`). A step's pause is waiting for a promotion while this is not empty.
     pub pause_reasons: Vec<String>,
+    /// When the oldest `status.pauseConditions[]` entry started (`startTime`): how long the
+    /// rollout has been held. `None` when no condition records a time.
+    #[serde(default)]
+    pub paused_since: Option<SystemTime>,
     /// `status.abort`.
     pub aborted: bool,
     /// Step progress; `None` for blue-green or a canary with no steps.
@@ -344,6 +348,12 @@ impl RolloutRow {
                     .iter()
                     .filter_map(|c| text(c, &["reason"]).map(str::to_owned))
                     .collect()
+            }),
+            paused_since: status.and_then(|s| {
+                items(s, &["pauseConditions"])
+                    .iter()
+                    .filter_map(|c| super::json::time(c, &["startTime"]))
+                    .min()
             }),
             aborted: field(o, "status", &["abort"])
                 .and_then(Value::as_bool)

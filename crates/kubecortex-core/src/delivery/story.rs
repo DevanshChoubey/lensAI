@@ -457,21 +457,86 @@ pub fn source_failing(row: &FluxRow) -> bool {
 pub fn rollouts_card(rollouts: &[RolloutRow]) -> RolloutsCard {
     RolloutsCard {
         rollouts: n(rollouts.len()),
-        // Paused by someone (`spec.paused`) or waiting at a pause step (`status.phase` Paused).
         paused: n(rollouts
             .iter()
-            .filter(|r| r.paused || r.phase == Reported::Value(RolloutPhase::Paused))
+            .filter(|r| RolloutPick::Paused.keeps(r))
             .count()),
         analysis_failing: n(rollouts
             .iter()
-            .filter(|r| {
-                matches!(
-                    r.analysis,
-                    AnalysisState::Phase(AnalysisPhase::Failed | AnalysisPhase::Error)
-                )
-            })
+            .filter(|r| RolloutPick::AnalysisFailing.keeps(r))
             .count()),
     }
+}
+
+/// A number of the Rollouts card that narrows the Rollouts screen to the rows it counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RolloutPick {
+    /// Paused by someone (`spec.paused`) or waiting at a pause step (`status.phase` Paused).
+    Paused,
+    /// The current step's analysis run Failed or Errored.
+    AnalysisFailing,
+}
+
+impl RolloutPick {
+    /// Whether `r` is one the card's number counts.
+    pub fn keeps(self, r: &RolloutRow) -> bool {
+        match self {
+            Self::Paused => r.paused || r.phase == Reported::Value(RolloutPhase::Paused),
+            Self::AnalysisFailing => matches!(
+                r.analysis,
+                AnalysisState::Phase(AnalysisPhase::Failed | AnalysisPhase::Error)
+            ),
+        }
+    }
+
+    /// The filter chip's words (the card's label).
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Paused => "Paused",
+            Self::AnalysisFailing => "Analysis failing",
+        }
+    }
+}
+
+/// One Rollouts line of the Delivery home's Recent activity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RolloutActivity {
+    /// The rollout's namespace.
+    pub namespace: Option<String>,
+    /// The rollout's name.
+    pub name: String,
+    /// When it happened.
+    pub at: SystemTime,
+    /// What happened, in words.
+    pub words: String,
+}
+
+/// The Rollouts lines of Recent activity, newest first: a paused rollout whose pause records
+/// when it began. Nothing else a Rollout reports carries a time, so nothing else is listed.
+pub fn rollout_activity(rollouts: &[RolloutRow]) -> Vec<RolloutActivity> {
+    let mut lines: Vec<RolloutActivity> = rollouts
+        .iter()
+        .filter(|r| RolloutPick::Paused.keeps(r))
+        .filter_map(|r| {
+            let at = r.paused_since?;
+            let words = match &r.progress {
+                Some(p) if !p.complete => format!("Paused at step {} of {}", p.number, p.total),
+                Some(_) | None => "Paused".to_owned(),
+            };
+            Some(RolloutActivity {
+                namespace: r.namespace.clone(),
+                name: r.name.clone(),
+                at,
+                words,
+            })
+        })
+        .collect();
+    lines.sort_by(|a, b| {
+        b.at.cmp(&a.at)
+            .then_with(|| a.namespace.cmp(&b.namespace))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    lines
 }
 
 /// A Flux object's revision chain: what its source fetched, what it applied, what it manages.

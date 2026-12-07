@@ -19,7 +19,7 @@ mod filter;
 mod look;
 mod page;
 mod rows;
-mod widgets;
+pub(crate) mod widgets;
 mod workload;
 
 use super::states::{self, Tone};

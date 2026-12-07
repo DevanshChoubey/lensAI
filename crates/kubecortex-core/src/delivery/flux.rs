@@ -77,6 +77,16 @@ pub struct FluxRow {
     /// Wave 29: the `Ready` condition's `lastTransitionTime`: when it last changed.
     #[serde(default)]
     pub ready_since: Option<SystemTime>,
+    /// Wave 30: a source's `spec.url` (`GitRepository`, `OCIRepository`, `HelmRepository`);
+    /// `None` for kinds that have no such field (a `Bucket` names an endpoint and a bucket).
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Wave 30: the namespace the object deploys to. A `Kustomization`'s `spec.targetNamespace`
+    /// (unset: each manifest keeps its own namespace, so `None`); a `HelmRelease`'s
+    /// `spec.targetNamespace`, which Flux defaults to the `HelmRelease`'s own namespace. `None`
+    /// for the other kinds.
+    #[serde(default)]
+    pub destination: Option<String>,
 }
 
 fn ready_condition(o: &CustomObject) -> Option<&Value> {
@@ -140,6 +150,45 @@ fn target_of(kind: FluxResourceKind, o: &CustomObject) -> Option<FluxTarget> {
     })
 }
 
+fn url_of(kind: FluxResourceKind, o: &CustomObject) -> Option<String> {
+    match kind {
+        FluxResourceKind::GitRepository
+        | FluxResourceKind::OciRepository
+        | FluxResourceKind::HelmRepository => field_text(o, "spec", &["url"]).map(str::to_owned),
+        FluxResourceKind::Bucket
+        | FluxResourceKind::HelmChart
+        | FluxResourceKind::Kustomization
+        | FluxResourceKind::HelmRelease
+        | FluxResourceKind::ImageRepository
+        | FluxResourceKind::ImagePolicy
+        | FluxResourceKind::ImageUpdateAutomation
+        | FluxResourceKind::Alert
+        | FluxResourceKind::Provider
+        | FluxResourceKind::Receiver => None,
+    }
+}
+
+fn destination_of(kind: FluxResourceKind, o: &CustomObject) -> Option<String> {
+    let target = field_text(o, "spec", &["targetNamespace"])
+        .filter(|ns| !ns.is_empty())
+        .map(str::to_owned);
+    match kind {
+        FluxResourceKind::Kustomization => target,
+        FluxResourceKind::HelmRelease => target.or_else(|| o.namespace.clone()),
+        FluxResourceKind::GitRepository
+        | FluxResourceKind::OciRepository
+        | FluxResourceKind::HelmRepository
+        | FluxResourceKind::Bucket
+        | FluxResourceKind::HelmChart
+        | FluxResourceKind::ImageRepository
+        | FluxResourceKind::ImagePolicy
+        | FluxResourceKind::ImageUpdateAutomation
+        | FluxResourceKind::Alert
+        | FluxResourceKind::Provider
+        | FluxResourceKind::Receiver => None,
+    }
+}
+
 fn source_ref_of(kind: FluxResourceKind, o: &CustomObject) -> Option<FluxSourceRef> {
     let spec = o.fields.get("spec")?;
     let at = match kind {
@@ -194,6 +243,8 @@ impl FluxRow {
             interval: field_text(o, "spec", &["interval"]).map(str::to_owned),
             created: o.created,
             ready_since: cond.and_then(|c| time(c, &["lastTransitionTime"])),
+            url: url_of(kind, o),
+            destination: destination_of(kind, o),
         }
     }
 }
@@ -403,5 +454,87 @@ mod tests {
                 reason: "no revision is read for ImagePolicy".to_owned()
             }
         );
+    }
+
+    // provenance: derived from the Flux API docs, read 2026-12-07:
+    // fluxcd.io/flux/components/helm/helmreleases/ (`.spec.targetNamespace` "defaults to the
+    // namespace of the HelmRelease"); fluxcd.io/flux/components/kustomize/kustomizations/
+    // (`.spec.targetNamespace` is optional and "either configures or overrides the Kustomize
+    // namespace"; no default is given, so unset means each manifest keeps its own namespace);
+    // fluxcd.io/flux/components/source/buckets/ (a Bucket has `.spec.endpoint` and
+    // `.spec.bucketName`, no `.spec.url`).
+
+    #[test]
+    fn a_helmrelease_deploys_to_its_target_namespace_or_its_own() {
+        let set = FluxRow::from_object(
+            FluxResourceKind::HelmRelease,
+            &object(
+                "flux-system",
+                "metrics-relay",
+                "1",
+                json!({"spec": {"targetNamespace": "monitoring"}}),
+            ),
+        );
+        assert_eq!(set.destination.as_deref(), Some("monitoring"));
+        let unset = FluxRow::from_object(
+            FluxResourceKind::HelmRelease,
+            &object("flux-system", "ingress", "1", json!({"spec": {}})),
+        );
+        assert_eq!(unset.destination.as_deref(), Some("flux-system"));
+    }
+
+    #[test]
+    fn a_kustomization_has_a_destination_only_when_it_sets_one() {
+        let set = FluxRow::from_object(
+            FluxResourceKind::Kustomization,
+            &kustomization(json!({"spec": {"targetNamespace": "payments"}})),
+        );
+        assert_eq!(set.destination.as_deref(), Some("payments"));
+        let unset = FluxRow::from_object(
+            FluxResourceKind::Kustomization,
+            &kustomization(json!({"spec": {}})),
+        );
+        assert_eq!(unset.destination, None, "no fallback to flux-system");
+    }
+
+    #[test]
+    fn a_source_carries_its_url_and_a_bucket_has_none() {
+        let git = FluxRow::from_object(
+            FluxResourceKind::GitRepository,
+            &object(
+                "flux-system",
+                "platform",
+                "1",
+                json!({"spec": {"url": "https://git.example.com/platform.git"}}),
+            ),
+        );
+        assert_eq!(
+            git.url.as_deref(),
+            Some("https://git.example.com/platform.git")
+        );
+        let oci = FluxRow::from_object(
+            FluxResourceKind::OciRepository,
+            &object(
+                "flux-system",
+                "manifests",
+                "1",
+                json!({"spec": {"url": "oci://registry.example.com/manifests"}}),
+            ),
+        );
+        assert_eq!(
+            oci.url.as_deref(),
+            Some("oci://registry.example.com/manifests")
+        );
+        let bucket = FluxRow::from_object(
+            FluxResourceKind::Bucket,
+            &object(
+                "flux-system",
+                "artifacts",
+                "1",
+                json!({"spec": {"endpoint": "s3.example.com", "bucketName": "artifacts"}}),
+            ),
+        );
+        assert_eq!(bucket.url, None);
+        assert_eq!(bucket.destination, None);
     }
 }

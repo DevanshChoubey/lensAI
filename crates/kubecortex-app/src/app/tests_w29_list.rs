@@ -109,9 +109,11 @@ fn argo_cd_and_flux_objects_share_one_list_each_with_its_tool() {
     for name in ["catalog", "team-apps", "infra", "ingress"] {
         assert!(shown(&h, name), "{name} is listed");
     }
-    assert!(shown(&h, "Argo CD · ApplicationSet"));
-    assert!(shown(&h, "Flux · Kustomization · flux-system"));
-    assert!(shown(&h, "Flux · HelmRelease · flux-system"));
+    // Wave 30: the tool is a chip of its own, then the kind (the mock's `w29KindLine`), so the
+    // kind words are one label and the chip another.
+    assert!(shown(&h, "ApplicationSet"));
+    assert!(shown(&h, "Kustomization · flux-system"));
+    assert!(shown(&h, "HelmRelease · flux-system"));
     // The filter counts every object of the list and matches the kind too.
     filter(&mut h, "kustomization");
     h.get_by_label("5 of 15");
@@ -199,7 +201,9 @@ fn the_list_is_most_urgent_first_and_can_sort_by_name() {
         tops.windows(2).all(|w| w[0] < w[1]),
         "most urgent first: {order:?} at {tops:?}"
     );
-    click(&mut h, "Sort by name");
+    // Wave 30 (own commit): the approved mock sorts from the column headers (`w29ListApps`'s
+    // `th("name","Name")`, `W29_SORT.name`), not a "Sort by name" button; same order expected.
+    click(&mut h, "Name");
     let order = ["batch-jobs", "catalog", "infra", "legacy-api"];
     let tops: Vec<f32> = order.iter().map(|n| top(&h, n)).collect();
     assert!(
@@ -247,7 +251,8 @@ fn sources_mode_lists_the_flux_source_with_its_fetch_state() {
     let mut h = list();
     click(&mut h, "Sources");
     wait_until(&mut h, "the sources", |h| shown(h, "Fetched"));
-    assert!(shown(&h, "Flux · GitRepository · flux-system"));
+    // The tool is a chip of its own (see argo_cd_and_flux_objects...).
+    assert!(shown(&h, "GitRepository · flux-system"));
     assert!(shown(
         &h,
         "main@sha1:1111111111111111111111111111111111111111"

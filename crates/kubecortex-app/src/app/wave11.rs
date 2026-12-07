@@ -34,6 +34,7 @@ use std::time::{Duration, SystemTime};
 
 type Rows<T> = MappedWatch<CustomObject, T>;
 
+mod owned;
 #[cfg(test)]
 mod tests;
 
@@ -126,6 +127,8 @@ pub(super) struct Wave11 {
     latest: Latest11,
     /// Wave 29: `ApplicationSets`, `AppProjects` and the Flux sources.
     w29: super::wave29::Wave29,
+    /// Wave 30: what the application page's Tree and Changes read in its destination namespace.
+    owned: owned::Owned,
 }
 
 /// The rows of the lists a refresh restarted.
@@ -223,6 +226,7 @@ impl Wave11 {
         self.scaling.refresh(now);
         self.esync.refresh(now);
         self.w29.refresh();
+        self.owned.clear();
         self.presence_asked = false;
     }
 
@@ -302,6 +306,7 @@ impl Wave11 {
             argo_sets: self.w29.sets(),
             argo_projects: self.w29.projects(),
             flux_sources: self.w29.sources(),
+            owned: self.owned.feed(),
         })
     }
 
@@ -353,6 +358,31 @@ impl Wave11 {
                     ));
                 }
             }
+        }
+    }
+
+    /// Polls the open detail reads and closes those whose screen is not shown; the
+    /// application page's owned-object reads follow the Argo CD screen.
+    fn poll_details(&mut self, (argo, flux, rollouts): (bool, bool, bool)) {
+        if let Some((_, read)) = &mut self.argo_detail {
+            read.poll();
+        }
+        if let Some((_, read)) = &mut self.flux_detail {
+            read.poll();
+        }
+        if let Some((_, read)) = &mut self.rollout_detail {
+            read.poll();
+        }
+        if !argo {
+            self.argo_detail = None;
+            self.owned.clear();
+        }
+        self.owned.sync();
+        if !flux {
+            self.flux_detail = None;
+        }
+        if !rollouts {
+            self.rollout_detail = None;
         }
     }
 
@@ -421,24 +451,7 @@ impl Wave11 {
         for wait in waits.into_iter().flatten() {
             egui.request_repaint_after(wait);
         }
-        if let Some((_, read)) = &mut self.argo_detail {
-            read.poll();
-        }
-        if let Some((_, read)) = &mut self.flux_detail {
-            read.poll();
-        }
-        if let Some((_, read)) = &mut self.rollout_detail {
-            read.poll();
-        }
-        if !argo {
-            self.argo_detail = None;
-        }
-        if !flux {
-            self.flux_detail = None;
-        }
-        if !rollouts {
-            self.rollout_detail = None;
-        }
+        self.poll_details((argo, flux, rollouts));
         self.sync_snapshots(api, egui, context, run);
         self.w29.sync(api, context, run);
         self.latest = self.read_latest();
@@ -551,6 +564,11 @@ impl Running {
             }
             OpsRequest::Read(key) => {
                 self.w11.want_detail(&self.api, &context, key);
+                false
+            }
+            OpsRequest::Owned(namespace) => {
+                let now = self.clock.now();
+                self.w11.owned.want(&self.api, &context, &namespace, now);
                 false
             }
             OpsRequest::Confirm(ask) => {

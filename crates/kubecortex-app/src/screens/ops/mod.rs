@@ -15,16 +15,23 @@
 
 mod a11;
 mod argo;
+mod argo_graph;
 mod argo_page;
 mod argo_page_activity;
+mod argo_page_owned;
 mod argo_page_tree;
+mod argo_tree_items;
 mod common;
 mod delivery;
 mod delivery_lists;
 mod esync;
 mod filter;
 mod flux;
+mod gitops_acts;
+mod gitops_head;
 mod gitops_parts;
+mod gitops_sort;
+mod issue_line;
 mod karpenter;
 mod more;
 mod rollouts;
@@ -126,6 +133,22 @@ pub(crate) struct OpsFeed<'a> {
     pub argo_projects: Option<Listing<'a, ArgoProjectRow>>,
     /// Wave 29: the Flux sources, one watch per kind of [`FLUX_SOURCE_KINDS`].
     pub flux_sources: Vec<(FluxResourceKind, Listing<'a, FluxRow>)>,
+    /// Wave 30: the objects the open Application's resources own, and the events, in its
+    /// destination namespace; `None` until the page asks ([`OpsRequest::Owned`]).
+    pub owned: Option<OwnedFeed<'a>>,
+}
+
+/// Wave 30: what the application page reads in its destination namespace.
+pub(crate) struct OwnedFeed<'a> {
+    /// The namespace read.
+    pub namespace: &'a str,
+    /// One watch per [`kubecortex_core::OwnedKind`].
+    pub kinds: Vec<(
+        kubecortex_core::OwnedKind,
+        Listing<'a, kubecortex_core::OwnedObject>,
+    )>,
+    /// The events in the namespace.
+    pub events: Listing<'a, kubecortex_core::EventRow>,
 }
 
 /// The object a detail read is for, with the resource version the list showed: a new version
@@ -278,6 +301,9 @@ pub(crate) enum OpsRequest {
     Read(DetailKey),
     /// Confirm a write.
     Confirm(OpsAsk),
+    /// Wave 30: read what the open Application's resources own, and the events, in this
+    /// namespace (asked every frame the Tree or Changes is shown; unasked, the reads close).
+    Owned(String),
     /// Sync several Argo CD applications, each `(namespace, name)` prepared and confirmed on its
     /// own (`Api::prepare_argo_sync_many`); the confirmation lists each one.
     SyncMany(Vec<(String, String)>),
@@ -307,10 +333,27 @@ struct Sub {
     mode: ListMode,
     /// Wave 29: the card view instead of the table.
     cards: bool,
-    /// Wave 29: sorted by name instead of most urgent first.
-    by_name: bool,
+    /// Wave 30: the `GitOps` list's order (most urgent first, or a column picked by its header).
+    sort: kubecortex_core::GitOpsSort,
+    /// Wave 30: the column header that shows the sort arrow, and the header clicked this frame
+    /// (by title). Lists that do not sort by header leave both empty.
+    header: Header,
+    /// Wave 30: the key of the row whose action button was clicked this frame.
+    pressed: Option<String>,
+    /// Wave 30: the Rollouts card number the Rollouts screen was opened from (the mock's
+    /// `rfilt`); the chip clears it.
+    rollout_pick: Option<kubecortex_core::RolloutPick>,
     /// Wave 29: the application page's own memory (Tree view, ticks, open issue).
     page: PageState,
+}
+
+/// A list's sortable headers: which one carries the arrow, and which one was clicked.
+#[derive(Debug, Clone, Copy, Default)]
+struct Header {
+    /// The title of the column the list is sorted by.
+    arrow: Option<&'static str>,
+    /// The title of the header clicked this frame.
+    clicked: Option<&'static str>,
 }
 
 /// What the `GitOps` applications list shows (the mock's `amode`).
@@ -338,6 +381,11 @@ pub(super) struct PageState {
     pub(super) all_issues: bool,
     /// Whether the controller's text of the open issue is unfolded.
     pub(super) raw: bool,
+    /// The declared resource an issue's "Review changes" named (`Kind name`): Changes shows it
+    /// first.
+    pub(super) focus: Option<String>,
+    /// Wave 30: the Tree's filter picks (the expanded page's Filters column).
+    pub(super) picks: argo_tree_items::TreePicks,
 }
 
 /// The Tree tab's switches (the mock's `atview` and `atmode`).
@@ -347,6 +395,8 @@ pub(super) struct TreeView {
     pub(super) table: bool,
     /// Declared, Workloads or Everything.
     pub(super) scope: TreeScope,
+    /// Wave 30: the graph's zoom.
+    pub(super) zoom: argo_graph::GraphZoom,
 }
 
 /// Which objects the Tree shows.
@@ -354,9 +404,9 @@ pub(super) struct TreeView {
 pub(super) enum TreeScope {
     /// What the Application declares (`status.resources`).
     Declared,
-    /// Declared plus the workloads' pods.
+    /// The workload kinds declared, and what they own.
     Workloads,
-    /// Everything the Application owns.
+    /// Everything declared, and what it owns.
     #[default]
     Everything,
 }
@@ -368,6 +418,8 @@ enum HomePick {
     Open(OpsScreen, String),
     /// Open that screen's list filtered by a summary tile and facet picks.
     Filter(OpsScreen, Option<SummaryTile>, FacetPicks),
+    /// Open the Rollouts screen narrowed to what a Rollouts card number counts (or everything).
+    Rollouts(Option<kubecortex_core::RolloutPick>),
 }
 
 /// What the operator screens remember between frames. No value and no ticket.
@@ -452,6 +504,14 @@ pub(crate) fn show(
                 sub.picks = picks;
                 sub.mode = ListMode::Applications;
                 target
+            }
+            HomePick::Rollouts(pick) => {
+                state
+                    .subs
+                    .entry(OpsScreen::Rollouts)
+                    .or_default()
+                    .rollout_pick = pick;
+                OpsScreen::Rollouts
             }
         };
         asks.push(Out::Go(nav_of(target)));

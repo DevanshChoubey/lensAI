@@ -47,6 +47,18 @@ pub(crate) fn tick(ui: &mut Ui, p: &Palette, mark: impl Into<Mark>, words: &str)
     show(ui, p, mark.into(), words, words).clicked()
 }
 
+/// [`tick`] with the words drawn apart from the name screen readers hear: a facet's value drawn
+/// with its count in a column beside it, named "value (count)". True when it was clicked.
+pub(crate) fn tick_named(
+    ui: &mut Ui,
+    p: &Palette,
+    mark: impl Into<Mark>,
+    words: &str,
+    name: &str,
+) -> bool {
+    show(ui, p, mark.into(), words, name).clicked()
+}
+
 /// A checkbox without words, for a table cell; `name` is what a screen reader says.
 pub(crate) fn tick_bare(ui: &mut Ui, p: &Palette, mark: impl Into<Mark>, name: &str) -> bool {
     show(ui, p, mark.into(), (), name).clicked()

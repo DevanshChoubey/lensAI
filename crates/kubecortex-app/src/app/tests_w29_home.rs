@@ -9,8 +9,9 @@
 //! Hibernating (an unknown health). So 7 Applications, 3 out of sync, 1 degraded, 0 sync failed.
 //! Flux: Kustomizations `apps` Ready, `infra` Ready False, `nightly` suspended, `fresh` with no
 //! Ready condition, `syncing` Unknown; `HelmReleases` `ingress` Ready, `legacy-chart` suspended. So 7
-//! objects, 1 failing (`infra`), 2 suspended. The OCI and Helm repository kinds have no script, so
-//! only the `GitRepository` `flux-system` (Ready True) is read. Rollouts: one, `checkout-api`.
+//! objects, 1 failing (`infra`), 2 suspended. Every Flux source kind is scripted (Wave 30:
+//! `storefront` `GitRepository`, Ready False; `metrics` `HelmRepository` and `ledger-charts`
+//! `OCIRepository`, both Ready True). Rollouts: one, `checkout-api`.
 //! `kind-dev` (Alt+1): Argo Rollouts not installed; Argo CD and Flux installed with no script.
 //! `prod-payments` (Alt+3): Argo CD listing forbidden.
 
@@ -139,17 +140,24 @@ fn an_attention_object_opens_its_side_pane() {
 }
 
 #[test]
-fn the_flux_sources_strip_shows_the_read_source_and_names_the_rest() {
+fn the_flux_sources_strip_shows_every_kind_and_counts_the_failing_source() {
+    // Changed in Wave 30 (Delivery home, the mock's `w29dsrc`): the staging fixture now scripts
+    // all three source kinds, so every kind is read and the strip is complete. Derived from
+    // `delivery_data.rs` (`more_objects`): GitRepository `flux-system` (Ready True) and
+    // `storefront` (Ready False), HelmRepository `metrics` (Ready True), OCIRepository
+    // `ledger-charts` (Ready True). One source fails, so the Flux card counts "1 Sources failing".
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
     wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
-    // The GitRepository flux-system fetched; the OCI and Helm repositories were not read.
     assert!(shown(&h, "flux-system"));
-    assert!(shown(&h, "Fetched"));
-    assert!(shown(&h, "Not read for this context"));
+    assert!(shown(&h, "storefront"));
+    assert!(shown(&h, "metrics"));
+    assert!(shown(&h, "ledger-charts"));
+    assert!(shown(&h, "Fetch failing"));
+    assert!(count_shown(&h, 1, "Sources failing"));
     assert!(
-        !shown(&h, "Sources failing"),
-        "sources not all read: no sources count"
+        !shown(&h, "Not read for this context"),
+        "every source kind was read"
     );
 }
 
@@ -182,4 +190,30 @@ fn a_refused_tool_shows_the_refusal_line_and_no_count() {
         "no zero count for a refused tool"
     );
     assert!(!count_shown(&h, 0, "Out of sync"));
+}
+
+#[test]
+fn the_cards_drop_the_found_chip_the_open_buttons_and_the_top_line() {
+    // Wave 30 (the reviewer's list, mock `w29HomeCard`): the title and the numbers navigate, so
+    // there is no "Open" button and no "Found" chip, and no line about the CRDs above the cards.
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    assert!(!shown(&h, "Found"), "no Found chip");
+    assert!(!shown(&h, "Open Argo CD"));
+    assert!(!shown(&h, "Open Flux"));
+    assert!(!shown(&h, "Open Rollouts"));
+    assert!(!shown(&h, "found from the CRDs"), "no line above the cards");
+}
+
+#[test]
+fn the_flux_sources_show_times_not_revisions_and_the_activity_offers_view_all() {
+    // A raw revision such as `main@sha1:1111...` is not read on this screen: a source shows its
+    // kind and its last change in words. Recent activity ends in "View all" (the mock's `w29dall`).
+    let mut h = app(egui::Key::Num2);
+    go(&mut h, "Delivery");
+    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    assert!(!shown(&h, "sha1"), "no raw revision text");
+    assert!(shown(&h, "GitRepository"), "the kind, in words");
+    assert!(shown(&h, "View all"));
 }

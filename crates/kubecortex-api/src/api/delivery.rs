@@ -8,7 +8,8 @@ use kubecortex_core::{
     Access, ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, ArgoSecrets,
     AttentionTracker, ContextId, CrdKind, CustomObject, FluxDetail, FluxResourceKind, FluxRow,
     KindPresence, KindProbe, ManagedByReading, NamespaceScope, ObjectMarks, ObjectRef,
-    OperatorFamily, QueryResult, RolloutDetail, RolloutRow, TrackingKnowledge,
+    OperatorFamily, OwnedKind, OwnedObject, QueryResult, RolloutDetail, RolloutRow,
+    TrackingKnowledge,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -153,6 +154,23 @@ impl Api {
         self.mapped(context, flux_crd(kind), scope, move |o| {
             FluxRow::from_object(kind, o)
         })
+    }
+
+    /// Wave 30: watches one kind the Tree walks under an Application's declared resources
+    /// (`ReplicaSets`, Jobs, Pods), in the Application's destination `namespace` only, as slim rows
+    /// (owners and a Pod's phase; never the spec).
+    pub fn watch_owned(
+        &self,
+        context: &ContextId,
+        kind: OwnedKind,
+        namespace: &str,
+    ) -> MappedWatch<CustomObject, OwnedObject> {
+        self.mapped(
+            context,
+            kind.crd(),
+            NamespaceScope::One(namespace.to_owned()),
+            move |o| OwnedObject::from_object(kind, o),
+        )
     }
 
     /// Watches the Argo Rollouts.

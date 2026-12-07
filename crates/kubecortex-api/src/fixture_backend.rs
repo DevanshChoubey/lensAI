@@ -39,6 +39,7 @@ mod esync_demo;
 mod faults;
 mod gate;
 mod io;
+mod wave30;
 use io::scope_namespace;
 mod io_wave4;
 mod metrics;
