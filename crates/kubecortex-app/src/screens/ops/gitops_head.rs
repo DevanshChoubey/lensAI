@@ -4,7 +4,7 @@
 //!
 //! - A tool that is not installed is not a failure: its rows are simply absent, the freshness
 //!   line says "Flux is not installed" (the mock's header, `dv=notinst`), and the Tool facet says
-//!   "Not installed in <context>". Not installed means the presence read found no CRD, or every
+//!   "Not installed in `<context>`". Not installed means the presence read found no CRD, or every
 //!   watch of the tool answered `NotServed` (the API server routes no such group: a 404).
 //! - A tool that is refused or served at a version this app does not read is one compact issue
 //!   line ([`super::issue_line`]), its server text behind a click.
