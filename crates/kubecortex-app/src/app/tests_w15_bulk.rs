@@ -109,7 +109,9 @@ fn disabled(h: &H, text: &str) -> bool {
 #[test]
 fn with_nothing_ticked_the_toolbar_asks_for_ticks_and_sync_is_off() {
     let h = argo(demo());
-    assert!(shown(&h, "Tick applications to sync several at once"));
+    // Wave 30 (the owner's review, 2026-12-07): the mock's toolbar is one row, "Sync applications"
+    // on the left, with no sentence about ticks; the disabled button says what it needs.
+    assert!(!shown(&h, "Tick applications to sync several at once"));
     assert!(disabled(&h, "Sync applications"));
     assert!(!ticked(&h, "catalog"));
 }
@@ -158,7 +160,8 @@ fn clear_drops_every_tick() {
     tick(&mut h, "search");
     h.get_by_label("Clear").click();
     h.run_steps(3);
-    assert!(shown(&h, "Tick applications to sync several at once"));
+    // Wave 30: no sentence about ticks (see with_nothing_ticked...): the sync is off again.
+    assert!(disabled(&h, "Sync applications"));
     assert!(!ticked(&h, "catalog") && !ticked(&h, "search"));
 }
 
@@ -337,7 +340,8 @@ fn on_an_unprotected_context_the_bulk_sync_is_offered() {
     // and the toolbar on staging-eu.
     let mut h = argo(demo());
     assert!(bulk_button_drawn(&h), "the toolbar's Sync applications");
-    assert!(shown(&h, "Tick applications to sync several at once"));
+    // Wave 30: the tick sentence is gone from the toolbar (the owner's review, 2026-12-07).
+    assert!(!shown(&h, "Tick applications to sync several at once"));
     tick(&mut h, "catalog");
     assert!(bulk_button_drawn(&h), "Sync 1 application");
     assert!(!shown(

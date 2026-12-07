@@ -156,6 +156,7 @@ fn tree_items(d: &ArgoAppDetail, shown: &Shown<'_>) -> Vec<TreeItem> {
             Reported::Absent => "No sync status".to_owned(),
             Reported::Value(_) | Reported::Unsupported { .. } => words::sync(&r.sync).1,
         };
+        let sync = Some(sync);
         let health = declared_health(r, shown.found_of(&key)).text;
         let namespace = r.namespace.clone().unwrap_or_default();
         items.push(TreeItem {
@@ -170,7 +171,7 @@ fn tree_items(d: &ArgoAppDetail, shown: &Shown<'_>) -> Vec<TreeItem> {
                 key: n.key(&namespace),
                 parent: n.parent.clone(),
                 kind: n.kind.kind_name().to_owned(),
-                sync: "Owned".to_owned(),
+                sync: None,
                 health: n.found.health.word().to_owned(),
             });
         }
@@ -195,6 +196,7 @@ fn declared_health(r: &ArgoResource, found: Option<&Found>) -> argo_graph::Chip 
                 tone,
                 text,
                 found: false,
+                full: None,
             }
         }
     }
@@ -212,6 +214,7 @@ fn found_chip(found: &Found) -> argo_graph::Chip {
         tone,
         text: found.health.word().to_owned(),
         found: true,
+        full: None,
     }
 }
 
@@ -222,6 +225,7 @@ fn why_chip(found: &Found) -> Option<argo_graph::Chip> {
             tone: PillTone::Bad,
             text: why.clone(),
             found: true,
+            full: None,
         }),
         FoundHealth::Healthy | FoundHealth::Progressing | FoundHealth::Unknown => None,
     }
@@ -239,6 +243,7 @@ fn graph_nodes(
         tone,
         text,
         found: false,
+        full: None,
     };
     let (ht, hl) = health_chip(&app.health);
     let mut nodes = vec![argo_graph::GraphNode {
@@ -287,7 +292,7 @@ fn graph_nodes(
                 continue;
             }
             let mut chips = vec![found_chip(&n.found)];
-            chips.extend(why_chip(&n.found));
+            chips.extend(graph_why_chip(&n.found));
             nodes.push(argo_graph::GraphNode {
                 dim: vis.dim.contains(&key),
                 key,
@@ -484,7 +489,7 @@ fn declared_table(
             ..common::column("Namespace", Some(110.0), false)
         },
         common::column("Sync", Some(116.0), false),
-        common::column("Health", Some(if wide { 300.0 } else { 160.0 }), false),
+        common::column("Health", Some(if wide { 400.0 } else { 160.0 }), false),
     ];
     if let Some(i) = grid(ui, ctx, "argo-tree", &columns, &rows)
         && let Some(Some(key)) = keys.get(i)
@@ -494,8 +499,8 @@ fn declared_table(
     }
 }
 
-/// An owned object's row: its kind indented by depth, no tick, "owned" for sync (the mock's
-/// `w29TreeTable`), and no controller verdict for health; a Pod's phase is said under its name.
+/// An owned object's row: its kind indented by depth, no tick, "—" for sync (it has none of its
+/// own), and no controller verdict for health; a Pod's phase is said under its name.
 fn owned_row(n: &OwnedNode, namespace: &str) -> Row {
     let indent = "    ".repeat(n.depth);
     let name = match &n.phase {
@@ -509,7 +514,7 @@ fn owned_row(n: &OwnedNode, namespace: &str) -> Row {
             Cell::Text(format!("{indent}{}", n.kind.kind_name())),
             name,
             Cell::Text(namespace.to_owned()),
-            Cell::Muted("owned".to_owned()),
+            Cell::Muted("—".to_owned()),
             found_cell(&n.found),
         ],
     }
@@ -529,6 +534,20 @@ fn chip_cell(chip: &argo_graph::Chip) -> Cell {
     } else {
         Cell::Pill(chip.tone, chip.text.clone())
     }
+}
+
+/// The graph's why chip for an owned object: `Reason ×N` on the card, the full words on hover
+/// (`CrashLoopBackOff, 7 restarts` becomes `CrashLoopBackOff ×7`). Other reasons stay as they are.
+fn graph_why_chip(found: &Found) -> Option<argo_graph::Chip> {
+    let mut chip = why_chip(found)?;
+    let short = chip.text.rsplit_once(", ").and_then(|(reason, rest)| {
+        rest.strip_suffix(" restarts")
+            .map(|n| format!("{reason} \u{00d7}{n}"))
+    });
+    if let Some(short) = short {
+        chip.full = Some(std::mem::replace(&mut chip.text, short));
+    }
+    Some(chip)
 }
 
 /// An owned object's health cell: what KubeCortex AI found, why when it is not plain, marked.
@@ -639,10 +658,55 @@ pub(super) fn grid(
                     }
                     // The Tree's rows have no action button of their own.
                     Cell::Act(_) => {}
+                    // Never built for the Tree, drawn as the list draws them all the same.
+                    Cell::Edged(..) | Cell::Toned(..) | Cell::Mono(..) | Cell::Stacked { .. } => {
+                        super::common::draw_cell(ui, &theme, cell, row, (&mut toggled, &mut None));
+                    }
                 }
             });
         });
     });
     beside_pane::hidden_note(ui, &theme, &hidden);
     toggled
+}
+
+#[cfg(test)]
+mod tests {
+    //! provenance: derived by hand from the Pod's status. A container waiting in
+    //! `CrashLoopBackOff` after 7 restarts reads `CrashLoopBackOff, 7 restarts` (the words the
+    //! core's found-health rule makes, `kubecortex-core` `tests_w30_found.rs`); the graph card
+    //! shortens the count to `CrashLoopBackOff ×7` and keeps those words for the hover.
+    use super::*;
+    use kubecortex_core::{Found, FoundHealth};
+
+    fn degraded(why: &str) -> Found {
+        Found {
+            health: FoundHealth::Degraded,
+            why: Some(why.to_owned()),
+        }
+    }
+
+    #[test]
+    fn the_graph_card_shortens_a_restart_count_and_keeps_the_full_words() {
+        let chip = graph_why_chip(&degraded("CrashLoopBackOff, 7 restarts")).expect("a chip");
+        assert_eq!(chip.text, "CrashLoopBackOff \u{00d7}7");
+        assert_eq!(chip.full.as_deref(), Some("CrashLoopBackOff, 7 restarts"));
+        assert!(chip.found, "still marked as found by KubeCortex AI");
+    }
+
+    #[test]
+    fn a_reason_without_a_restart_count_is_drawn_as_it_is() {
+        let chip = graph_why_chip(&degraded("ImagePullBackOff")).expect("a chip");
+        assert_eq!(chip.text, "ImagePullBackOff");
+        assert_eq!(chip.full, None);
+    }
+
+    #[test]
+    fn a_healthy_object_has_no_why_chip() {
+        let found = Found {
+            health: FoundHealth::Healthy,
+            why: None,
+        };
+        assert!(graph_why_chip(&found).is_none());
+    }
 }

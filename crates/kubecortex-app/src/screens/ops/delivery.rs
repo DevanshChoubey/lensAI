@@ -9,15 +9,18 @@
 //! Left out, not faked: a count the engine cannot give exactly. "Sources failing" appears only
 //! when every source kind was read. "Sync failed" has no summary tile of its own, so its count
 //! opens the list on Tool and Kind only (the list then shows every Application, not only the
-//! failed ones). The Sources mode of the list is not reachable from a home pick yet, so the
-//! sources count is drawn without a click. A tool that cannot be read shows its one line and
-//! "Check again", never a zero.
+//! failed ones). A tool that cannot be read shows its one line and "Check again", never a zero.
+//! The tool's title opens its list (or Rollouts); its (i) icon says what was read.
 
 use super::delivery_lists::{self, Gap, Reading};
-use super::{HomePick, OpsFeed, OpsRequest, Out, common, words};
-use crate::shell::{ContentCtx, NavItem, OpsScreen};
+use super::{HomePick, OpsFeed, OpsRequest, Out, common};
+use crate::shell::{ContentCtx, OpsScreen};
+use crate::theme;
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Button, Color32, CornerRadius, FontId, Label, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{
+    Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, RichText, Sense,
+    Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2,
+};
 use kubecortex_core::{
     ArgoAppRow, ArgoAppSetRow, FacetGroup, FacetPicks, FluxResourceKind, FluxRow, GitOpsItem,
     GitOpsSummary, GitOpsTool, HealthSegment, OperatorFamily, OperatorPresence, QueryErrorKind,
@@ -36,28 +39,44 @@ enum Tool {
     Rollouts,
 }
 
-/// The cards in the mock's order: the tool, its engine family, its name, its icon and its screen.
-const CARDS: [(Tool, OperatorFamily, &str, &str, NavItem); 3] = [
+/// One card: its tool, its engine family, its name and its icon.
+#[derive(Debug, Clone, Copy)]
+struct CardSpec {
+    tool: Tool,
+    family: OperatorFamily,
+    name: &'static str,
+    icon: &'static str,
+}
+
+/// Gap between the cards, and their widths in the mock's proportions (`w29dcs`: 4fr 4fr 3fr).
+const CARD_GAP: f32 = 12.0;
+const CARDS: [(f32, CardSpec); 3] = [
     (
-        Tool::Argo,
-        OperatorFamily::ArgoCd,
-        "Argo CD",
-        egui_phosphor::regular::GIT_BRANCH,
-        NavItem::ArgoApps,
+        4.0,
+        CardSpec {
+            tool: Tool::Argo,
+            family: OperatorFamily::ArgoCd,
+            name: "Argo CD",
+            icon: egui_phosphor::regular::GIT_BRANCH,
+        },
     ),
     (
-        Tool::Flux,
-        OperatorFamily::Flux,
-        "Flux",
-        egui_phosphor::regular::ARROWS_CLOCKWISE,
-        NavItem::FluxResources,
+        4.0,
+        CardSpec {
+            tool: Tool::Flux,
+            family: OperatorFamily::Flux,
+            name: "Flux",
+            icon: egui_phosphor::regular::ARROWS_CLOCKWISE,
+        },
     ),
     (
-        Tool::Rollouts,
-        OperatorFamily::ArgoRollouts,
-        "Rollouts",
-        egui_phosphor::regular::STAIRS,
-        NavItem::Rollouts,
+        3.0,
+        CardSpec {
+            tool: Tool::Rollouts,
+            family: OperatorFamily::ArgoRollouts,
+            name: "Rollouts",
+            icon: egui_phosphor::regular::STAIRS,
+        },
     ),
 ];
 
@@ -106,84 +125,77 @@ struct Board<'a> {
     sources_all: Option<Vec<FluxRow>>,
 }
 
-/// Draws the home. Returns the pick of a clicked count, attention line or activity row.
+/// Draws the home. Returns the pick of a clicked count, title, attention line or activity row.
 pub(super) fn show(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
     feed: &OpsFeed<'_>,
     out: &mut Vec<Out>,
 ) -> Option<HomePick> {
-    let theme = ctx.theme;
-    common::muted(
-        ui,
-        &theme,
-        "Argo CD, Flux and Rollouts, found from the CRDs this context served when it opened.",
-    );
-    ui.add_space(6.0);
-    ctx.freshness_line(ui, feed.presence, "operators", None);
-    ui.add_space(12.0);
     let statuses = match feed.presence {
         None => {
-            crate::screens::states::connecting(ui, &theme, "operators", context(ctx));
+            crate::screens::states::connecting(ui, &ctx.theme, "operators", context(ctx));
             return None;
         }
         Some(QueryResult::Unsupported { reason }) => {
-            crate::screens::states::unsupported(ui, &theme, "operators", reason);
+            crate::screens::states::unsupported(ui, &ctx.theme, "operators", reason);
             return None;
         }
         Some(QueryResult::Error(error)) => {
-            crate::screens::states::failed(ui, &theme, "operators", context(ctx), error);
+            crate::screens::states::failed(ui, &ctx.theme, "operators", context(ctx), error);
             return None;
         }
         Some(QueryResult::Value(snapshot)) => &snapshot.value,
     };
     let data = read_board(feed);
-    let mut pick = None;
-    ui.columns(3, |cols| {
-        for (col, (tool, family, name, icon, go)) in cols.iter_mut().zip(CARDS) {
-            let presence = statuses
-                .iter()
-                .find(|s| s.family == family)
-                .map(|s| &s.presence);
-            // Every watch of the tool answered 404: the API server routes no such resource, so
-            // the tool is not installed whatever the presence read saw when the context opened.
-            let not_installed = OperatorPresence::NotInstalled { crd: crd_of(tool) };
-            let presence = if unrouted(feed, tool) {
-                Some(&not_installed)
-            } else {
-                presence
-            };
-            let found = card(col, ctx, (tool, name, icon, go), presence, &data, out);
-            if pick.is_none() {
-                pick = found;
-            }
-        }
-    });
-    ui.add_space(14.0);
     let rollout_rows: &[RolloutRow] = match &data.rollouts {
         Ok(rows) => rows,
         Err(_) => &[],
     };
     let lines = attention_lines(&data.items, rollout_rows);
-    ui.columns(2, |cols| {
-        let [left, right] = cols else {
-            return;
+    let cards = delivery_lists::fr_row(ui, CARD_GAP, &CARDS, |ui, spec| {
+        let presence = statuses
+            .iter()
+            .find(|s| s.family == spec.family)
+            .map(|s| &s.presence);
+        // Every watch of the tool answered 404: the API server routes no such resource, so the
+        // tool is not installed whatever the presence read saw when the context opened.
+        let not_installed = OperatorPresence::NotInstalled {
+            crd: crd_of(spec.tool),
         };
-        let attention = delivery_lists::attention(left, ctx, &lines);
-        let activity = delivery_lists::activity(right, ctx, (&data.items, rollout_rows));
-        if pick.is_none() {
-            pick = attention.or(activity);
-        }
+        let presence = if unrouted(feed, spec.tool) {
+            Some(&not_installed)
+        } else {
+            presence
+        };
+        card(ui, ctx, spec, presence, &data, out)
     });
-    ui.add_space(14.0);
+    ui.add_space(CARD_GAP);
+    // The mock's `w29dgrid`: Needs attention (3fr) beside Recent activity (2fr).
+    let lower = delivery_lists::fr_row(
+        ui,
+        CARD_GAP,
+        &[(3.0, true), (2.0, false)],
+        |ui, is_attention| {
+            if is_attention {
+                delivery_lists::attention(ui, ctx, &lines)
+            } else {
+                delivery_lists::activity(ui, ctx, (&data.items, rollout_rows))
+            }
+        },
+    );
+    ui.add_space(CARD_GAP);
+    // Without Flux the strip is not drawn at all (the mock's `w29FluxOk`).
     let flux_installed = statuses.iter().any(|s| {
         s.family == OperatorFamily::Flux && matches!(s.presence, OperatorPresence::Installed { .. })
     });
-    // Without Flux the strip is not drawn at all (the mock's `w29FluxOk`).
     if flux_installed && !unrouted(feed, Tool::Flux) {
         delivery_lists::sources(ui, ctx, &data.sources);
     }
-    pick
+    cards
+        .into_iter()
+        .chain(lower)
+        .find_map(std::convert::identity)
 }
 
 /// Whether every watch of `tool` answered `NotServed` (a 404: no such resource is routed).
@@ -281,67 +293,181 @@ fn read_board<'a>(feed: &'a OpsFeed<'a>) -> Board<'a> {
     }
 }
 
-/// One tool's card: its panel, with the body for its state.
+/// One tool's card: its panel, with the body for its state. Returns the pick it made.
 fn card(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    (tool, name, icon, go): (Tool, &str, &str, NavItem),
+    spec: CardSpec,
     presence: Option<&OperatorPresence>,
     data: &Board<'_>,
     out: &mut Vec<Out>,
 ) -> Option<HomePick> {
     let theme = ctx.theme;
-    let Some(presence) = presence else {
-        common::panel(ui, &theme, (icon, name), None, |ui| {
-            common::muted(ui, &theme, "The presence read did not report this tool.");
-        });
-        return None;
-    };
-    let chip = words::presence(presence);
     let mut pick = None;
-    common::panel(ui, &theme, (icon, name), Some(chip), |ui| match presence {
+    Frame::new()
+        .fill(theme.palette.sheet)
+        .stroke(Stroke::new(1.0, theme.palette.line))
+        .corner_radius(CornerRadius::same(theme.radii.l))
+        .inner_margin(Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 10.0;
+            let Some(presence) = presence else {
+                common::muted(ui, &theme, "The presence read did not report this tool.");
+                return;
+            };
+            pick = card_body(ui, ctx, spec, presence, data, out);
+        });
+    pick
+}
+
+/// The card's head, then the body for the tool's state.
+fn card_body(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    spec: CardSpec,
+    presence: &OperatorPresence,
+    data: &Board<'_>,
+    out: &mut Vec<Out>,
+) -> Option<HomePick> {
+    let title_clicked = head(ui, ctx, spec, presence);
+    match presence {
         OperatorPresence::Installed { .. } => {
-            pick = match tool {
+            let picked = match spec.tool {
                 Tool::Argo => argo_body(ui, ctx, data),
                 Tool::Flux => flux_body(ui, ctx, data),
                 Tool::Rollouts => rollouts_body(ui, ctx, data),
             };
-            if common::button(ui, &theme, ("", &format!("Open {name}")), false) {
-                match tool {
-                    // The whole list: a filter a number left behind is dropped (mock `w29dtool`).
-                    Tool::Rollouts => pick = pick.take().or(Some(HomePick::Rollouts(None))),
-                    Tool::Argo | Tool::Flux => out.push(Out::Go(go)),
-                }
+            if title_clicked {
+                Some(title_pick(spec.tool))
+            } else {
+                picked
             }
         }
         OperatorPresence::NotInstalled { .. } => {
-            common::line(ui, &theme, &format!("Not installed in {}", context(ctx)));
-            check_again(ui, ctx, out);
-        }
-        OperatorPresence::NotReadable { .. } => {
-            common::line(
+            quiet_line(
                 ui,
-                &theme,
-                &format!("No permission to list {name}, so no count is shown"),
+                ctx,
+                egui_phosphor::regular::MINUS_CIRCLE,
+                &format!("Not installed in {}", context(ctx)),
+                false,
             );
             check_again(ui, ctx, out);
+            None
+        }
+        OperatorPresence::NotReadable { .. } => {
+            quiet_line(
+                ui,
+                ctx,
+                egui_phosphor::regular::LOCK_SIMPLE,
+                &format!("No permission to list {}, so no count is shown", spec.name),
+                true,
+            );
+            check_again(ui, ctx, out);
+            None
         }
         OperatorPresence::UnsupportedVersion { served, known } => {
             common::line(
                 ui,
-                &theme,
+                &ctx.theme,
                 &format!(
                     "{} is served as {}; KubeCortex AI reads {}. Nothing is read rather than \
                      guessed.",
-                    crd_of(tool),
+                    crd_of(spec.tool),
                     served.join(", "),
                     known.join(", ")
                 ),
             );
             check_again(ui, ctx, out);
+            None
         }
+    }
+}
+
+/// The card's title (a link to its list when the tool is installed) and its (i) icon.
+/// Returns whether the title was clicked.
+fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, spec: CardSpec, presence: &OperatorPresence) -> bool {
+    let p = ctx.theme.palette;
+    let installed = matches!(presence, OperatorPresence::Installed { .. });
+    let info = info_text(spec.tool, presence);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
+        ui.label(RichText::new(spec.icon).size(16.0).color(p.ink_3));
+        let title = ui.add_enabled(
+            installed,
+            Button::new(
+                RichText::new(spec.name)
+                    .font(theme::semibold_font(13.5))
+                    .color(p.ink),
+            )
+            .frame(false),
+        );
+        // The accessible name says what the title does: its visible name is also the name of
+        // the screen's tab, so it cannot be the only label.
+        let name = format!("{}, open its list", spec.name);
+        title.widget_info(|| WidgetInfo::labeled(WidgetType::Button, installed, name.as_str()));
+        let icon = ui
+            .label(
+                RichText::new(egui_phosphor::regular::INFO)
+                    .size(14.0)
+                    .color(p.ink_3),
+            )
+            .on_hover_text(info.as_str());
+        icon.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, info.as_str()));
+        title.clicked()
+    })
+    .inner
+}
+
+/// The (i) text: what the card read, and which versions, from the presence read.
+fn info_text(tool: Tool, presence: &OperatorPresence) -> String {
+    let crd = crd_of(tool);
+    match presence {
+        OperatorPresence::Installed { served_versions } => format!(
+            "Read from {crd}, served as {}, when this context opened.",
+            served_versions.join(", ")
+        ),
+        OperatorPresence::NotInstalled { .. } => {
+            format!("{crd} was not found when this context opened, so nothing is read from it.")
+        }
+        OperatorPresence::NotReadable { reason } => format!("{crd} cannot be listed: {reason}"),
+        OperatorPresence::UnsupportedVersion { served, known } => format!(
+            "{crd} is served as {}; KubeCortex AI reads {}.",
+            served.join(", "),
+            known.join(", ")
+        ),
+    }
+}
+
+/// The pick of a title click: the tool's list, with no filter (Rollouts: the whole screen).
+fn title_pick(tool: Tool) -> HomePick {
+    match tool {
+        Tool::Rollouts => HomePick::Rollouts(None),
+        Tool::Argo => HomePick::Filter(
+            OpsScreen::ArgoApps,
+            None,
+            picks(&[(FacetGroup::Tool, "Argo CD")]),
+        ),
+        Tool::Flux => HomePick::Filter(
+            OpsScreen::ArgoApps,
+            None,
+            picks(&[(FacetGroup::Tool, "Flux")]),
+        ),
+    }
+}
+
+/// A one-line state of a tool that cannot be counted: a small icon and the words.
+fn quiet_line(ui: &mut Ui, ctx: &ContentCtx<'_>, icon: &str, words: &str, warn: bool) {
+    let p = ctx.theme.palette;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(
+            RichText::new(icon)
+                .size(14.0)
+                .color(if warn { p.warn } else { p.ink_3 }),
+        );
+        ui.label(RichText::new(words).color(p.ink_2));
     });
-    pick
 }
 
 /// The CRD a card's tool is served under, for the version line.
@@ -497,7 +623,6 @@ fn flux_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<Home
 /// The Rollouts card's body: a bar from its counts and three counts. Each count opens the
 /// Rollouts screen narrowed to the rows it counts (the mock's `rfilt`).
 fn rollouts_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<HomePick> {
-    let theme = ctx.theme;
     let rollouts = match &data.rollouts {
         Ok(rows) => *rows,
         Err(gap) => {
@@ -508,8 +633,8 @@ fn rollouts_body(ui: &mut Ui, ctx: &ContentCtx<'_>, data: &Board<'_>) -> Option<
     let card = rollouts_card(rollouts);
     let other = card.rollouts.saturating_sub(card.paused);
     let segments = [
-        ("Paused".to_owned(), card.paused, theme.palette.warn),
-        ("Other".to_owned(), other, theme.palette.line_2),
+        ("Paused".to_owned(), card.paused, ctx.theme.palette.warn),
+        ("Other".to_owned(), other, ctx.theme.palette.line_2),
     ];
     health_bar(ui, ctx, &segments);
     counts(
@@ -550,7 +675,8 @@ fn segment_color(p: &crate::theme::Palette, seg: &HealthSegment) -> Color32 {
     }
 }
 
-/// The health bar: one segment per value, then the words and counts under it.
+/// The health bar: a thin strip, one segment per value. Its words (the legend) are its hover
+/// text and its accessible label, so the numbers stay the only text on the card.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 #[expect(
     clippy::cast_precision_loss,
@@ -562,7 +688,7 @@ fn health_bar(ui: &mut Ui, ctx: &ContentCtx<'_>, segments: &[(String, u32, Color
         .iter()
         .fold(0u32, |sum, (_, n, _)| sum.saturating_add(*n));
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 5.0), Sense::hover());
     let painter = ui.painter();
     if total == 0 {
         painter.rect_filled(rect, CornerRadius::same(2), theme.palette.line_2);
@@ -582,32 +708,28 @@ fn health_bar(ui: &mut Ui, ctx: &ContentCtx<'_>, segments: &[(String, u32, Color
         .map(|(label, n, _)| format!("{label} {n}"))
         .collect::<Vec<_>>()
         .join(" \u{b7} ");
-    common::muted(ui, &theme, &legend);
-    ui.add_space(4.0);
+    response
+        .on_hover_text(legend.as_str())
+        .widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, legend.as_str()));
 }
 
-/// The counts in a wrapped row. Returns the first pick clicked.
+/// The counts, one per column, each its number over its words. Returns the first pick clicked.
 fn counts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &[Count]) -> Option<HomePick> {
-    let theme = ctx.theme;
     let mut picked = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        for count in row {
+    ui.columns(row.len(), |cols| {
+        for (col, count) in cols.iter_mut().zip(row) {
             let job = count_words(ctx, count);
-            match &count.pick {
-                Some(pick) => {
-                    let button = Button::new(job)
-                        .fill(theme.palette.sheet_2)
-                        .stroke(Stroke::new(1.0, theme.palette.line))
-                        .corner_radius(CornerRadius::same(theme.radii.m))
-                        .min_size(vec2(104.0, 52.0));
-                    if ui.add(button).clicked() && picked.is_none() {
-                        picked = Some(pick.clone());
-                    }
-                }
-                None => {
-                    ui.add(Label::new(job));
-                }
+            let sense = if count.pick.is_some() {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let response = col.add(Label::new(job).sense(sense));
+            if let Some(pick) = &count.pick
+                && response.on_hover_cursor(CursorIcon::PointingHand).clicked()
+                && picked.is_none()
+            {
+                picked = Some(pick.clone());
             }
         }
     });
@@ -618,7 +740,7 @@ fn counts(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &[Count]) -> Option<HomePick> 
 fn count_words(ctx: &ContentCtx<'_>, count: &Count) -> LayoutJob {
     let p = ctx.theme.palette;
     let number = if count.n == 0 {
-        p.ink_3
+        p.ink
     } else {
         match count.tone {
             Tone::Plain => p.ink,
@@ -632,7 +754,7 @@ fn count_words(ctx: &ContentCtx<'_>, count: &Count) -> LayoutJob {
         &count.n.to_string(),
         0.0,
         TextFormat {
-            font_id: FontId::proportional(22.0),
+            font_id: theme::semibold_font(22.0),
             color: number,
             ..Default::default()
         },

@@ -13,7 +13,8 @@ use super::argo_page_tree::{grid, health_cell, key_of, sync_cell};
 use super::common::{self, Cell, Row};
 use super::{OpsAsk, OpsFeed, OpsRequest, Out, PageState};
 use crate::screens::pill::{PillTone, pill};
-use crate::screens::table::Column;
+use crate::screens::table::{self, Column, Sort, TableSpec};
+use crate::screens::{beside_pane, text_cell};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 use kubecortex_api::ChangeKind;
@@ -65,11 +66,11 @@ pub(super) fn changes(
         common::column("Namespace", Some(110.0), true),
         common::column("Sync", Some(116.0), false),
         common::column("Health", Some(126.0), false),
-        common::column("Differences from Git", None, false),
+        common::column("Differences from Git", Some(300.0), false),
         // The mock draws the events column on the expanded page only (`w29ChangesTab`).
         Column {
             enabled: wide,
-            ..common::column("Recent events", Some(140.0), false)
+            ..common::column("Recent events", Some(190.0), false)
         },
     ];
     common::section(ui, &theme, |ui| {
@@ -121,24 +122,31 @@ fn summary_section(ui: &mut Ui, ctx: &ContentCtx<'_>, d: &ArgoAppDetail, focus: 
         if summary.out_of_sync == 0 {
             common::line(ui, &theme, "No declared resource reports OutOfSync.");
         } else {
+            // One line, as the mock's `.w29line`: the count in bold, then the objects.
             let names: Vec<String> = summary
                 .out_of_sync_resources
                 .iter()
                 .map(|r| format!("{} {}", r.kind, r.name))
                 .collect();
-            common::notice(
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(
+                    RichText::new(egui_phosphor::regular::GIT_DIFF).color(theme.palette.ink_2),
+                );
+                ui.label(
+                    RichText::new(differ_title(summary.out_of_sync))
+                        .font(crate::theme::semibold_font(13.0))
+                        .color(theme.palette.ink),
+                );
+                common::muted(ui, &theme, &format!("· {}", names.join(", ")));
+            });
+            common::muted(
                 ui,
                 &theme,
-                common::Tone::Info,
-                &differ_title(summary.out_of_sync),
-                &[names.join(", ")],
-            );
-            common::notice(
-                ui,
-                &theme,
-                common::Tone::Info,
-                "Field-level differences: Unsupported",
-                std::slice::from_ref(&summary.field_diff_unsupported),
+                &format!(
+                    "Field-level differences: Unsupported. {}",
+                    summary.field_diff_unsupported
+                ),
             );
         }
     });
@@ -253,19 +261,7 @@ pub(super) fn activity(
             );
             return;
         }
-        egui::Grid::new(("argo-activity", app.name.as_str()))
-            .num_columns(6)
-            .spacing([14.0, 8.0])
-            .show(ui, |ui| {
-                for head in ["When", "Outcome", "What", "Revision", "Started by", ""] {
-                    common::muted(ui, &theme, head);
-                }
-                ui.end_row();
-                for entry in &entries {
-                    entry_row(ui, ctx, feed, app, entry, reason, out);
-                    ui.end_row();
-                }
-            });
+        activity_table(ui, ctx, feed, (app, &entries), reason, out);
         if let Some(reason) = reason
             && entries.iter().any(|e| e.history_id.is_some())
         {
@@ -274,23 +270,74 @@ pub(super) fn activity(
     });
 }
 
-/// One row of Activity: its cells, then the action it offers (Terminate, Rollback or none).
-fn entry_row(
+/// The Activity table, as the mock's `w29ActivityTab`: When, Outcome, What, Revision, Started by,
+/// and the action of each row. It takes the width of the page, and a column that does not fit
+/// is hidden (with a note), as the other tables do.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn activity_table(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     feed: &OpsFeed<'_>,
-    app: &ArgoAppRow,
-    entry: &OperationEntry,
+    (app, entries): (&ArgoAppRow, &[OperationEntry]),
     reason: Option<&str>,
     out: &mut Vec<Out>,
 ) {
     let theme = ctx.theme;
-    let ns = app.namespace.as_deref().unwrap_or("");
-    let when = common::ago(entry.at, ctx.view.now, "not recorded");
-    common::muted(ui, &theme, &when);
-    let (tone, label) = outcome_chip(&entry.outcome);
-    pill(ui, &theme.palette, tone, &label);
-    let what = match (&entry.outcome, entry.history_id) {
+    let p = theme.palette;
+    let mut columns = vec![
+        common::column("When", Some(110.0), false),
+        common::column("Outcome", Some(130.0), false),
+        common::column("What", None, false),
+        common::column("Revision", Some(96.0), false),
+        common::column("Started by", Some(180.0), false),
+        common::column("", Some(118.0), false),
+    ];
+    let width = ui.available_width();
+    let hidden = beside_pane::fit_small(&mut columns, width);
+    let rows = u16::try_from(entries.len()).unwrap_or(u16::MAX);
+    let height = table::HEADER_HEIGHT + table::row_height(ui.ctx()) * f32::from(rows) + 2.0;
+    ui.push_id("argo-activity", |ui| {
+        ui.allocate_ui(egui::vec2(width, height), |ui| {
+            ui.set_height(height);
+            let spec = TableSpec {
+                id: "argo-activity",
+                columns: &columns,
+                sort: Sort {
+                    column: usize::MAX,
+                    descending: false,
+                },
+                row_count: entries.len(),
+            };
+            table::show(ui, &theme, &spec, &|_| false, &mut |ui, row, col| {
+                let Some(entry) = entries.get(row) else {
+                    return;
+                };
+                match col {
+                    0 => {
+                        let when = common::ago(entry.at, ctx.view.now, "not recorded");
+                        text_cell(ui, RichText::new(when).color(p.ink_3));
+                    }
+                    1 => {
+                        let (tone, label) = outcome_chip(&entry.outcome);
+                        pill(ui, &p, tone, &label);
+                    }
+                    2 => text_cell(ui, RichText::new(what_of(entry)).color(p.ink)),
+                    3 => match &entry.revision {
+                        Some(rev) => text_cell(ui, RichText::new(rev).color(p.ink)),
+                        None => text_cell(ui, RichText::new("not recorded").color(p.ink_3)),
+                    },
+                    4 => text_cell(ui, RichText::new(started_by(&entry.by)).color(p.ink)),
+                    _ => action_cell(ui, ctx, feed, app, entry, reason, out),
+                }
+            });
+        });
+    });
+    beside_pane::hidden_note(ui, &theme, &hidden);
+}
+
+/// What an operation did, in words: the deployed history id, or the attempt.
+fn what_of(entry: &OperationEntry) -> String {
+    match (&entry.outcome, entry.history_id) {
         (Outcome::Deployed, Some(id)) => format!("Deployed #{id}"),
         (Outcome::Deployed, None) => "Deployed".to_owned(),
         (Outcome::Unsupported(_), _) => "Unsupported phase".to_owned(),
@@ -302,13 +349,21 @@ fn entry_row(
             | Outcome::Succeeded,
             _,
         ) => "Sync attempt".to_owned(),
-    };
-    ui.label(what);
-    match &entry.revision {
-        Some(rev) => ui.label(rev.as_str()),
-        None => ui.label(RichText::new("not recorded").color(theme.palette.ink_3)),
-    };
-    ui.label(started_by(&entry.by));
+    }
+}
+
+/// The action of one row: Terminate on a running operation, Rollback on a history entry (off
+/// with its reason), or nothing.
+fn action_cell(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    feed: &OpsFeed<'_>,
+    app: &ArgoAppRow,
+    entry: &OperationEntry,
+    reason: Option<&str>,
+    out: &mut Vec<Out>,
+) {
+    let ns = app.namespace.as_deref().unwrap_or("");
     match (&entry.outcome, entry.history_id) {
         (Outcome::Running, _) if entry.pinned => {
             let terminate = a11::Action {
@@ -346,9 +401,7 @@ fn entry_row(
                 }
             }
         }
-        (_, None) => {
-            ui.label("");
-        }
+        (_, None) => {}
     }
 }
 

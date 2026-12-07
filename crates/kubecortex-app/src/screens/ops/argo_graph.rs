@@ -59,6 +59,8 @@ pub(super) struct Chip {
     pub(super) text: String,
     /// Found by KubeCortex AI from the object's own status, not the controller's verdict.
     pub(super) found: bool,
+    /// The words in full when `text` is shortened for the card; they show on hover.
+    pub(super) full: Option<String>,
 }
 
 /// Where a card sits: its column (depth) and row.
@@ -499,10 +501,11 @@ fn card(
         width,
     );
     chips(&painter, &pal, node, (rect, left), (scale, fade));
-    let response = if chip_tip(node).is_empty() {
+    let tip = chip_tip(node);
+    let response = if tip.is_empty() {
         response
     } else {
-        response.on_hover_text(chip_tip(node))
+        response.on_hover_text(tip)
     };
     response.clicked()
 }
@@ -557,13 +560,14 @@ fn chips(
     }
 }
 
-/// The hover words of a card: what a found chip means, when it has one.
-fn chip_tip(n: &GraphNode) -> &'static str {
+/// The hover words of a card: what a found chip means, and the full words of a shortened chip.
+fn chip_tip(n: &GraphNode) -> String {
+    let mut lines: Vec<&str> = Vec::new();
     if n.chips.iter().any(|c| c.found) {
-        FOUND_TIP
-    } else {
-        ""
+        lines.push(FOUND_TIP);
     }
+    lines.extend(n.chips.iter().filter_map(|c| c.full.as_deref()));
+    lines.join("\n")
 }
 
 /// `s` cut to `max` points with an ellipsis.

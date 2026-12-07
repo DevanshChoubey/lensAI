@@ -27,7 +27,10 @@ fn recent_activity_lists_the_rollouts_pause() {
     let mut h = home();
     wait_for(&mut h, "Rollout checkout-api");
     assert!(shown(&h, "Paused at step 2 of 3"), "the pause, in words");
-    assert!(shown(&h, "4m ago"), "when it began");
+    // Changed in Wave 30: the activity age is the mock's compact form (`w29HomeActs` strips
+    // " ago" from the age: `.tm`), so the pause began "4m" before the clock.
+    assert!(shown(&h, "4m"), "when it began");
+    assert!(!shown(&h, "4m ago"), "the compact age has no 'ago'");
 }
 
 #[test]
@@ -52,14 +55,17 @@ fn the_rollouts_number_opens_every_rollout() {
 }
 
 #[test]
-fn the_cards_open_button_drops_a_filter_a_number_left() {
-    // Derived: the mock's card title (`w29dtool`) clears `rfilt` before opening Rollouts.
+fn the_card_title_drops_a_filter_a_number_left() {
+    // Changed in Wave 30: the "Open Rollouts" button is gone and the card's title opens the
+    // screen instead. Derived: the mock's card title (`w29dtool`) clears `rfilt` before opening
+    // Rollouts.
     let mut h = home();
     click_containing(&mut h, "1\nPaused");
     wait_for(&mut h, "1 of 2");
     go(&mut h, "Delivery");
     wait_for(&mut h, "Needs attention");
-    click(&mut h, "Open Rollouts");
+    // The title's accessible name (the tab "Rollouts" is open here too).
+    click_containing(&mut h, "Rollouts, open its list");
     wait_for(&mut h, "search-web");
     assert!(!shown(&h, "1 of 2"), "the filter is gone");
 }

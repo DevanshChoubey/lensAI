@@ -10,7 +10,7 @@ use egui::{
 /// A segmented control (`.seg`). Returns the index of the item clicked, if any. `pressed` marks
 /// the items drawn raised.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn segment(ui: &mut Ui, theme: &Theme, items: &[(&str, bool)]) -> Option<usize> {
+pub(crate) fn segment(ui: &mut Ui, theme: &Theme, items: &[(&str, bool)]) -> Option<usize> {
     let p = &theme.palette;
     let mut clicked = None;
     Frame::new()

@@ -14,7 +14,8 @@ use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use crate::tick::tick_bare;
 use egui::{
-    Button, CornerRadius, Frame, Grid, Margin, RichText, Sense, Stroke, Ui, UiBuilder, vec2,
+    Button, Color32, CornerRadius, Frame, Grid, Margin, Rect, RichText, Sense, Stroke, Ui,
+    UiBuilder, vec2,
 };
 use kubecortex_core::Reported;
 
@@ -39,6 +40,27 @@ pub(super) enum Cell {
     /// Wave 30: the row's own action button (Sync, Reconcile). A click on it is the button's,
     /// never a row click; the list reads it from [`Sub`]'s `pressed`.
     Act(RowAct),
+    /// Wave 30 (the mock's `.w29r td:first-child` edge): the cell, with a 3 px stripe of this
+    /// colour down its left side, the row's urgency.
+    Edged(Color32, Box<Cell>),
+    /// Text in a colour, wrapped to as many lines as the row takes (two at most in practice): a
+    /// failure in the failure colour, a running attempt in the warning one, the Activity column.
+    Toned(Color32, String),
+    /// Two lines in the monospace font: the first in ink, the second muted (a repository, then
+    /// its revision and path).
+    Mono(String, String),
+    /// A name with its badges after it, and under it a tool chip and the muted words (the mock's
+    /// `w29KindLine`, the tool first).
+    Stacked {
+        /// The name.
+        name: String,
+        /// Badges after the name, in order.
+        badges: Vec<(PillTone, String)>,
+        /// The tool's name, in a chip.
+        tool: String,
+        /// The muted words after the chip.
+        sub: String,
+    },
 }
 
 /// A row's action button: its icon and word, the name screen readers hear ("Sync catalog"), and
@@ -115,7 +137,6 @@ fn table_ticks(
         },
         row_count: rows.len(),
     };
-    let p = ctx.theme.palette;
     let events = table::show(
         ui,
         &ctx.theme,
@@ -125,36 +146,7 @@ fn table_ticks(
             let Some(cell) = rows.get(row).and_then(|r| r.cells.get(col)) else {
                 return;
             };
-            match cell {
-                Cell::Name(name) => {
-                    name_cell(ui, name, theme::semibold_font(13.0), p.ink);
-                }
-                Cell::NameSub(name, sub) => super::filter::draw_name_sub(ui, &ctx.theme, name, sub),
-                Cell::Text(text) => text_cell(ui, RichText::new(text).color(p.ink)),
-                Cell::Muted(text) => text_cell(ui, RichText::new(text).color(p.ink_3)),
-                Cell::Pill(tone, text) => {
-                    pill(ui, &p, *tone, text);
-                }
-                Cell::Pills(pills) => {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        for (tone, text) in pills {
-                            pill(ui, &p, *tone, text);
-                        }
-                    });
-                }
-                // A click on it is the box's, never a row click (`table::show`).
-                Cell::Tick(on, label) => {
-                    if tick_bare(ui, &p, *on, label) {
-                        toggled = Some(row);
-                    }
-                }
-                Cell::Act(act) => {
-                    if row_act(ui, &ctx.theme, act) {
-                        pressed = Some(row);
-                    }
-                }
-            }
+            draw_cell(ui, &ctx.theme, cell, row, (&mut toggled, &mut pressed));
         },
     );
     let header = events
@@ -167,6 +159,119 @@ fn table_ticks(
         toggled,
         (header, pressed),
     )
+}
+
+/// Draws one cell of a row. A tick box's click sets `toggled`, an action button's `pressed`
+/// (both the row).
+pub(super) fn draw_cell(
+    ui: &mut Ui,
+    theme: &Theme,
+    cell: &Cell,
+    row: usize,
+    (toggled, pressed): (&mut Option<usize>, &mut Option<usize>),
+) {
+    let p = theme.palette;
+    match cell {
+        Cell::Name(name) => {
+            name_cell(ui, name, theme::semibold_font(13.0), p.ink);
+        }
+        Cell::NameSub(name, sub) => super::filter::draw_name_sub(ui, theme, name, sub),
+        Cell::Text(text) => text_cell(ui, RichText::new(text).color(p.ink)),
+        Cell::Muted(text) => text_cell(ui, RichText::new(text).color(p.ink_3)),
+        Cell::Pill(tone, text) => {
+            pill(ui, &p, *tone, text);
+        }
+        Cell::Pills(pills) => {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (tone, text) in pills {
+                    pill(ui, &p, *tone, text);
+                }
+            });
+        }
+        // A click on it is the box's, never a row click (`table::show`).
+        Cell::Tick(on, label) => {
+            if tick_bare(ui, &p, *on, label) {
+                *toggled = Some(row);
+            }
+        }
+        Cell::Act(act) => {
+            if row_act(ui, theme, act) {
+                *pressed = Some(row);
+            }
+        }
+        Cell::Edged(color, inner) => {
+            let clip = ui.clip_rect();
+            ui.painter().rect_filled(
+                Rect::from_min_size(clip.left_top(), vec2(3.0, clip.height())),
+                0.0,
+                *color,
+            );
+            draw_cell(ui, theme, inner, row, (toggled, pressed));
+        }
+        Cell::Toned(color, text) => {
+            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(*color)).wrap());
+        }
+        Cell::Mono(top, bottom) => mono_cell(ui, &p, top, bottom),
+        Cell::Stacked {
+            name,
+            badges,
+            tool,
+            sub,
+        } => stacked_cell(ui, &p, name, badges, tool, sub),
+    }
+}
+
+/// Two mono lines: the top one ink, the bottom one muted (a repository and its revision).
+fn mono_cell(ui: &mut Ui, p: &theme::Palette, top: &str, bottom: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.spacing_mut().interact_size.y = 0.0;
+        text_cell(ui, RichText::new(top).monospace().size(11.5).color(p.ink));
+        if !bottom.is_empty() {
+            text_cell(
+                ui,
+                RichText::new(bottom).monospace().size(10.5).color(p.ink_3),
+            );
+        }
+    });
+}
+
+/// A name with its badges above a tool chip and a sub-line.
+fn stacked_cell(
+    ui: &mut Ui,
+    p: &theme::Palette,
+    name: &str,
+    badges: &[(PillTone, String)],
+    tool: &str,
+    sub: &str,
+) {
+    {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Each line is as tall as its words: a horizontal row is at least the theme's
+            // control height, which two lines would not fit in a 38 px row.
+            ui.spacing_mut().interact_size.y = 0.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                name_cell(ui, name, theme::semibold_font(13.0), p.ink);
+                for (tone, text) in badges {
+                    pill(ui, p, *tone, text);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                Frame::new()
+                    .fill(p.sheet_3)
+                    .corner_radius(CornerRadius::same(3))
+                    .inner_margin(Margin::symmetric(4, 0))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(tool).size(10.0).color(p.ink_2));
+                    });
+                text_cell(ui, RichText::new(sub).size(11.5).color(p.ink_3));
+            });
+        });
+    }
 }
 
 /// Draws a row's action button: the icon only, 28 points square, its word as the tooltip and

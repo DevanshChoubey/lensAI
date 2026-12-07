@@ -6,8 +6,8 @@
 use crate::screens::pill::PillTone;
 use kubecortex_core::esync::{Ready, RefreshState};
 use kubecortex_core::{
-    ArgoHealth, ArgoSync, FluxReady, FluxRow, KedaPause, OperatorPresence, Reported, RolloutPhase,
-    RowStatus, ScalerKind, StepState,
+    ArgoHealth, ArgoSync, FluxReady, FluxRow, KedaPause, Reported, RolloutPhase, RowStatus,
+    ScalerKind, StepState,
 };
 
 /// The mock's `HEALTH`.
@@ -146,16 +146,6 @@ pub(super) fn refresh(value: &RefreshState) -> (PillTone, String) {
         RefreshState::Stale { .. } => (PillTone::Warn, "Stale".to_owned()),
         RefreshState::NotPeriodic(_) => (PillTone::Idle, "Not periodic".to_owned()),
         RefreshState::Unknown { reason } => (PillTone::Idle, format!("Unknown: {reason}")),
-    }
-}
-
-/// The tool panel's pill (`toolPanel` chip): Found, Not installed, Cannot list, or the version.
-pub(super) fn presence(value: &OperatorPresence) -> (PillTone, &'static str) {
-    match value {
-        OperatorPresence::Installed { .. } => (PillTone::Ok, "Found"),
-        OperatorPresence::NotInstalled { .. } => (PillTone::Idle, "Not installed"),
-        OperatorPresence::NotReadable { .. } => (PillTone::Warn, "Cannot list"),
-        OperatorPresence::UnsupportedVersion { .. } => (PillTone::Warn, "Unsupported version"),
     }
 }
 

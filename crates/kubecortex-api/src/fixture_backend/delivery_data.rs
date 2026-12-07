@@ -111,15 +111,36 @@ pub(super) fn kind_dev_extras() -> DeliveryScenario {
 /// Adds history, resources and an operation to the `checkout` application, and the kinds the
 /// base scenario leaves out.
 pub(super) fn more_objects(map: &mut Objects) {
-    if let Some(steps) = map.get_mut(&key("argoproj.io", "applications")) {
-        for step in steps {
-            if let Step::Rows(rows, _) = step {
-                for row in rows.iter_mut().filter(|r| r.name == "checkout") {
-                    enrich_checkout(row);
-                }
-            }
+    // Fictional timestamps for the Delivery home's Recent activity and source ages (rule E7).
+    // The clock is `fixture_epoch()`, 2027-01-15T08:00:00Z: `mystery` began a sync one minute
+    // before it (`search` keeps no operation: the bulk-sync tests dry-run it), `infra` failed
+    // three minutes before, `apps` changed nine minutes before,
+    // `ingress` sixteen minutes before, `syncing` twenty-three minutes before, and the
+    // `checkout` operation is 45 days old. The sources were fetched 2 minutes, 3 hours, 10
+    // minutes and 3 days before it.
+    edit_rows(map, "argoproj.io", "applications", |row| {
+        match row.name.as_str() {
+            "checkout" => enrich_checkout(row),
+            "mystery" => set_status(
+                row,
+                "operationState",
+                json!({"phase": "Running", "message": "sync in progress",
+                   "startedAt": "2027-01-15T07:59:00Z"}),
+            ),
+            _ => {}
         }
-    }
+    });
+    edit_rows(
+        map,
+        "kustomize.toolkit.fluxcd.io",
+        "kustomizations",
+        |row| match row.name.as_str() {
+            "apps" => stamp_ready(row, "2027-01-15T07:51:00Z"),
+            "infra" => stamp_ready(row, "2027-01-15T07:57:00Z"),
+            "syncing" => stamp_ready(row, "2027-01-15T07:37:00Z"),
+            _ => {}
+        },
+    );
     map.insert(
         key("argoproj.io", "applicationsets"),
         live(vec![object(
@@ -141,17 +162,7 @@ pub(super) fn more_objects(map: &mut Objects) {
                             "destinations": [{"server": "https://kubernetes.default.svc", "namespace": "*"}]}}),
         )]),
     );
-    map.insert(
-        key("source.toolkit.fluxcd.io", "gitrepositories"),
-        live(vec![object(
-            "flux-system",
-            "flux-system",
-            "5101",
-            json!({"spec": {"url": "https://git.example.com/shop/fleet.git", "interval": "1m"},
-                   "status": {"artifact": {"revision": "main@sha1:1111111111111111111111111111111111111111"},
-                              "conditions": [{"type": "Ready", "status": "True", "reason": "Succeeded"}]}}),
-        )]),
-    );
+    insert_flux_sources(map);
     map.insert(
         key("helm.toolkit.fluxcd.io", "helmreleases"),
         live(vec![
@@ -163,7 +174,8 @@ pub(super) fn more_objects(map: &mut Objects) {
                                 "chart": {"spec": {"chart": "ingress-nginx",
                                     "sourceRef": {"kind": "HelmRepository", "name": "nginx"}}}},
                        "status": {"history": [{"chartVersion": "4.11.0"}],
-                                  "conditions": [{"type": "Ready", "status": "True", "reason": "UpgradeSucceeded"}]}}),
+                                  "conditions": [{"type": "Ready", "status": "True", "reason": "UpgradeSucceeded",
+                                                  "lastTransitionTime": "2027-01-15T07:44:00Z"}]}}),
             ),
             object(
                 "flux-system",
@@ -173,6 +185,98 @@ pub(super) fn more_objects(map: &mut Objects) {
                        "status": {"conditions": [{"type": "Ready", "status": "True", "reason": "UpgradeSucceeded"}]}}),
             ),
         ]),
+    );
+}
+
+/// Calls `edit` on every row of one scripted listing (none when the kind is not scripted).
+fn edit_rows(
+    map: &mut Objects,
+    group: &str,
+    plural: &str,
+    mut edit: impl FnMut(&mut CustomObject),
+) {
+    if let Some(steps) = map.get_mut(&key(group, plural)) {
+        for step in steps {
+            if let Step::Rows(rows, _) = step {
+                rows.iter_mut().for_each(&mut edit);
+            }
+        }
+    }
+}
+
+/// Sets `status.<name>` on a row, keeping its other status fields.
+fn set_status(row: &mut CustomObject, name: &str, value: Value) {
+    let status = row
+        .fields
+        .entry("status".to_owned())
+        .or_insert_with(|| json!({}));
+    if let Value::Object(map) = status {
+        map.insert(name.to_owned(), value);
+    }
+}
+
+/// Sets `lastTransitionTime` on every condition of a row (the Ready condition is the only one).
+fn stamp_ready(row: &mut CustomObject, at: &str) {
+    let conditions = row
+        .fields
+        .get_mut("status")
+        .and_then(|status| status.get_mut("conditions"));
+    if let Some(Value::Array(list)) = conditions {
+        for condition in list.iter_mut() {
+            if let Value::Object(map) = condition {
+                map.insert("lastTransitionTime".to_owned(), json!(at));
+            }
+        }
+    }
+}
+
+/// The Flux sources of the staging context: a `GitRepository` that fetches and one that fails,
+/// a `HelmRepository` and an `OCIRepository`, so every source kind the home reads has a script.
+fn insert_flux_sources(map: &mut Objects) {
+    map.insert(
+        key("source.toolkit.fluxcd.io", "gitrepositories"),
+        live(vec![
+            object(
+                "flux-system",
+                "flux-system",
+                "5101",
+                json!({"spec": {"url": "https://git.example.com/shop/fleet.git", "interval": "1m"},
+                       "status": {"artifact": {"revision": "main@sha1:1111111111111111111111111111111111111111"},
+                                  "conditions": [{"type": "Ready", "status": "True", "reason": "Succeeded",
+                                                  "lastTransitionTime": "2027-01-15T07:58:00Z"}]}}),
+            ),
+            object(
+                "flux-system",
+                "storefront",
+                "5102",
+                json!({"spec": {"url": "https://git.example.com/shop/storefront.git", "interval": "5m"},
+                       "status": {"artifact": {"revision": "main@sha1:2222222222222222222222222222222222222222"},
+                                  "conditions": [{"type": "Ready", "status": "False", "reason": "GitOperationFailed",
+                                                  "lastTransitionTime": "2027-01-15T05:00:00Z"}]}}),
+            ),
+        ]),
+    );
+    map.insert(
+        key("source.toolkit.fluxcd.io", "helmrepositories"),
+        live(vec![object(
+            "flux-system",
+            "metrics",
+            "5301",
+            json!({"spec": {"url": "https://charts.example.com/metrics", "interval": "30m"},
+                   "status": {"conditions": [{"type": "Ready", "status": "True", "reason": "IndexationSucceeded",
+                                              "lastTransitionTime": "2027-01-15T07:50:00Z"}]}}),
+        )]),
+    );
+    map.insert(
+        key("source.toolkit.fluxcd.io", "ocirepositories"),
+        live(vec![object(
+            "flux-system",
+            "ledger-charts",
+            "5401",
+            json!({"spec": {"url": "oci://registry.example.com/ledger/charts", "interval": "1h"},
+                   "status": {"conditions": [{"type": "Ready", "status": "True", "reason": "Succeeded",
+                                              "lastTransitionTime": "2027-01-12T08:00:00Z"}]}}),
+        )]),
     );
 }
 

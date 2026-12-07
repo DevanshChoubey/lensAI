@@ -3,7 +3,8 @@
 //! values; the counts of each value among the items that pass the other groups' picks; and which
 //! objects stay drawn (those that pass, and the ones above them, faint).
 
-use egui::{RichText, Ui};
+use crate::theme::Palette;
+use egui::{Align, Label, Layout, RichText, Sense, Ui};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A filter group of the Tree (the mock's `W29_TG`).
@@ -11,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) enum TreeFacet {
     /// The object's kind.
     Kind,
-    /// Its sync, "Owned" for an owned object, "No sync status" for a declared one without.
+    /// Its Argo CD sync. An owned object has none, so it is not counted here.
     Sync,
     /// Its health, as shown.
     Health,
@@ -41,25 +42,31 @@ pub(super) struct TreeItem {
     pub(super) key: String,
     /// Its parent's key (the root's is `app`).
     pub(super) parent: String,
-    /// Kind, sync and health, as the filters group them.
+    /// Kind and health, as the filters group them.
     pub(super) kind: String,
-    pub(super) sync: String,
+    /// The Argo CD sync of a declared object ("No sync status" when it has none); `None` for an
+    /// owned object, which has no sync of its own.
+    pub(super) sync: Option<String>,
     pub(super) health: String,
 }
 
 impl TreeItem {
-    fn value(&self, facet: TreeFacet) -> &str {
+    /// The item's value in `facet`; `None` when the facet does not apply to it.
+    fn value(&self, facet: TreeFacet) -> Option<&str> {
         match facet {
-            TreeFacet::Kind => &self.kind,
-            TreeFacet::Sync => &self.sync,
-            TreeFacet::Health => &self.health,
+            TreeFacet::Kind => Some(&self.kind),
+            TreeFacet::Sync => self.sync.as_deref(),
+            TreeFacet::Health => Some(&self.health),
         }
     }
 
     /// Whether the item passes every group's picks except `skip` (an empty group passes all).
+    /// An item without a value in a picked group does not pass it.
     fn passes(&self, picks: &TreePicks, skip: Option<TreeFacet>) -> bool {
         picks.iter().all(|(facet, set)| {
-            Some(*facet) == skip || set.is_empty() || set.contains(self.value(*facet))
+            Some(*facet) == skip
+                || set.is_empty()
+                || self.value(*facet).is_some_and(|v| set.contains(v))
         })
     }
 }
@@ -72,11 +79,11 @@ pub(super) fn counts(
     facet: TreeFacet,
 ) -> Vec<(String, usize)> {
     let mut out: BTreeMap<String, usize> = BTreeMap::new();
-    for item in items {
-        out.entry(item.value(facet).to_owned()).or_insert(0);
+    for value in items.iter().filter_map(|i| i.value(facet)) {
+        out.entry(value.to_owned()).or_insert(0);
     }
     for item in items.iter().filter(|i| i.passes(picks, Some(facet))) {
-        if let Some(n) = out.get_mut(item.value(facet)) {
+        if let Some(n) = item.value(facet).and_then(|v| out.get_mut(v)) {
             *n = n.saturating_add(1);
         }
     }
@@ -119,7 +126,8 @@ pub(super) fn visible(items: &[TreeItem], picks: &TreePicks) -> Visible {
     Visible { kept, dim }
 }
 
-/// The Filters column: a heading with Clear, then each group's values with their counts.
+/// The Filters column: a heading with Clear, then each group's values, each count at the
+/// column's right edge (the mock's `.w29f .c`).
 pub(super) fn column(
     ui: &mut Ui,
     ctx: &crate::shell::ContentCtx<'_>,
@@ -138,7 +146,7 @@ pub(super) fn column(
         ui.label(RichText::new(facet.label()).size(11.0).color(p.ink_3));
         for (value, n) in counts(items, picks, facet) {
             let on = picks.get(&facet).is_some_and(|s| s.contains(&value));
-            if crate::tick::tick(ui, &p, on, &format!("{value} ({n})")) {
+            if value_row(ui, &p, (&value, n), on) {
                 let set = picks.entry(facet).or_default();
                 if on {
                     set.remove(&value);
@@ -148,6 +156,25 @@ pub(super) fn column(
             }
         }
     }
+}
+
+/// One value of a group: its box, its words and its count at the right edge. The box is named
+/// "value (n)" for a screen reader and the words and the count take the click too. True when
+/// it was clicked.
+fn value_row(ui: &mut Ui, p: &Palette, (value, n): (&str, usize), on: bool) -> bool {
+    ui.horizontal(|ui| {
+        let boxed = crate::tick::tick_bare(ui, p, on, &format!("{value} ({n})"));
+        let words = ui.add(Label::new(RichText::new(value).color(p.ink)).sense(Sense::click()));
+        let count = ui
+            .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add(
+                    Label::new(RichText::new(n.to_string()).color(p.ink_3)).sense(Sense::click()),
+                )
+            })
+            .inner;
+        boxed || words.clicked() || count.clicked()
+    })
+    .inner
 }
 
 #[cfg(test)]
@@ -163,16 +190,24 @@ mod tests {
             key: key.to_owned(),
             parent: parent.to_owned(),
             kind: kind.to_owned(),
-            sync: sync.to_owned(),
+            sync: Some(sync.to_owned()),
             health: health.to_owned(),
+        }
+    }
+
+    /// An owned object: no sync of its own (`None`), so no Sync value.
+    fn owned(key: &str, parent: &str, kind: &str, health: &str) -> TreeItem {
+        TreeItem {
+            sync: None,
+            ..item(key, parent, kind, "", health)
         }
     }
 
     fn items() -> Vec<TreeItem> {
         vec![
             item("dep", "app", "Deployment", "OutOfSync", "Progressing"),
-            item("rs", "dep", "ReplicaSet", "Owned", "Progressing"),
-            item("pod", "rs", "Pod", "Owned", "Degraded"),
+            owned("rs", "dep", "ReplicaSet", "Progressing"),
+            owned("pod", "rs", "Pod", "Degraded"),
             item("svc", "app", "Service", "Synced", "Healthy"),
         ]
     }
@@ -215,6 +250,27 @@ mod tests {
         assert_eq!(kept, vec!["dep", "pod", "rs"]);
         let dim: Vec<&str> = v.dim.iter().map(String::as_str).collect();
         assert_eq!(dim, vec!["dep", "rs"]);
+    }
+
+    #[test]
+    fn owned_objects_have_no_sync_value_so_the_sync_group_lists_only_argo_values() {
+        // Derived: the declared Deployment is OutOfSync and the Service Synced; the two owned
+        // objects carry no sync, so they add no value and no count (no "Owned" entry).
+        let sync = counts(&items(), &TreePicks::new(), TreeFacet::Sync);
+        assert_eq!(
+            sync,
+            vec![("OutOfSync".to_owned(), 1), ("Synced".to_owned(), 1)]
+        );
+    }
+
+    #[test]
+    fn an_owned_object_does_not_pass_a_sync_pick() {
+        // Sync = OutOfSync keeps the Deployment alone; the owned ReplicaSet and Pod (no sync)
+        // do not pass, and nothing under the Deployment is picked, so nothing is faint.
+        let v = visible(&items(), &picks(TreeFacet::Sync, &["OutOfSync"]));
+        let kept: Vec<&str> = v.kept.iter().map(String::as_str).collect();
+        assert_eq!(kept, vec!["dep"]);
+        assert!(v.dim.is_empty());
     }
 
     #[test]

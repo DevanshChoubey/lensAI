@@ -164,10 +164,12 @@ fn argo_no_match_says_so_with_the_total_and_keeps_the_unknown_notice() {
     // Wave 29: the list holds 15 objects.
     h.get_by_label_contains("The list has 15 applications");
     h.get_by_label_contains("This is the filter, not an empty cluster.");
-    // preview-7 is hidden, its unknown health is still named above the list.
+    // preview-7 is hidden, its unknown health is still named above the list. Wave 30: the
+    // mock's one muted line (`w29ListApps`: "<name> reports health <value>, which this version
+    // doesn't know. Shown as reported, never as healthy."), replacing the amber box's title.
     assert!(shown(
         &h,
-        "An application reports a value this version does not know"
+        "preview-7 reports health Hibernating, which this version doesn't know"
     ));
     assert_eq!(h.get_all_by_label("Clear filter").count(), 2);
     h.get_all_by_label("Clear filter")

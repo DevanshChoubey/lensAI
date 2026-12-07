@@ -27,7 +27,7 @@ use super::issue_line::{self, ListIssue};
 use super::{DetailKey, ListMode, OpsFeed, OpsRequest, Out, Sub};
 use crate::screens::states;
 use crate::shell::{ContentCtx, FilterSpec, matches_any};
-use egui::{RichText, Ui};
+use egui::{Align, Layout, RichText, Ui, WidgetInfo, WidgetType, vec2};
 use kubecortex_api::ChangeKind;
 use kubecortex_core::{
     ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, FacetGroup, FluxRow, GitOpsItem, GitOpsKind,
@@ -103,7 +103,7 @@ pub(super) fn show(
     // With a pane open, the switch, tiles and bar stand in the list's column (`above`), so the
     // pane keeps the whole height beside it.
     if !pane_open || sub.mode != ListMode::Applications {
-        let picked = parts::mode_switch(ui, sub.mode);
+        let picked = parts::mode_switch(ui, ctx, sub.mode);
         pick_mode(sub, picked);
     }
     let items = gitops_items(apps, &sets, &flux_rows);
@@ -144,7 +144,7 @@ pub(super) fn show(
     let open_issue = sub.pane.key().and_then(|k| issue_line::index_of(k));
     if !pane_open {
         asked.issue = issue_line::lines(ui, ctx, &issues, open_issue);
-        asked.tile = parts::tiles(ui, ctx, (sub.tile, any_facet), &summary);
+        asked.tile = parts::tiles(ui, ctx, (sub.tile, any_facet), &summary, false);
         parts::health_bar(ui, ctx, &summary);
     }
     let mut ordered = items.clone();
@@ -183,9 +183,9 @@ pub(super) fn show(
     let (tile, mode) = (sub.tile, sub.mode);
     let above = |ui: &mut Ui, ctx: &mut ContentCtx<'_>, asked: &mut Asked| {
         if pane_open {
-            asked.mode = parts::mode_switch(ui, mode);
+            asked.mode = parts::mode_switch(ui, ctx, mode);
             asked.issue = issue_line::lines(ui, ctx, &issues, open_issue);
-            asked.tile = parts::tiles(ui, ctx, (tile, any_facet), &summary);
+            asked.tile = parts::tiles(ui, ctx, (tile, any_facet), &summary, true);
             parts::health_bar(ui, ctx, &summary);
         }
         let controls = controls(ui, ctx, feed, (&ticks, bulk), flags);
@@ -333,7 +333,9 @@ fn pick_mode(sub: &mut Sub, picked: Option<ListMode>) {
     }
 }
 
-/// The bulk toolbar (or the protected line), the sort switch and the view switch.
+/// The toolbar, one row (the mock's `w29tb`): the bulk sync on the left (or the protected line),
+/// and on the right the sort word, "Most urgent first" when the order is another, and the list
+/// and cards icons.
 fn controls(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
@@ -342,25 +344,59 @@ fn controls(
     (order, cards): (GitOpsSort, bool),
 ) -> Asked {
     let theme = ctx.theme;
-    let mut asked = Asked {
-        bar: bulk_bar(ui, ctx, feed, (ticks, bulk)),
-        ..Asked::default()
-    };
+    let mut asked = Asked::default();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.label(RichText::new(order.words()).color(theme.palette.ink_3));
-        if order != GitOpsSort::Urgency
-            && common::button(ui, &theme, ("", "Most urgent first"), false)
-        {
-            asked.urgent = true;
+        if bulk {
+            asked.bar = toolbar(ui, ctx, feed, ticks);
+        } else {
+            common::muted(ui, &theme, NO_BULK);
         }
-        let view = if cards { "Table" } else { "Cards" };
-        if common::button(ui, &theme, ("", view), false) {
-            asked.cards = true;
-        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Right to left: the cards icon is added first, so it sits at the far right.
+            if icon_toggle(
+                ui,
+                &theme,
+                egui_phosphor::regular::SQUARES_FOUR,
+                "Cards",
+                cards,
+            ) {
+                asked.cards = true;
+            }
+            if icon_toggle(ui, &theme, egui_phosphor::regular::LIST, "Table", !cards) {
+                asked.cards = true;
+            }
+            if order != GitOpsSort::Urgency
+                && common::button(ui, &theme, ("", "Most urgent first"), false)
+            {
+                asked.urgent = true;
+            }
+            ui.label(RichText::new(order.words()).color(theme.palette.ink_3));
+        });
     });
     ui.add_space(8.0);
     asked
+}
+
+/// One of the two view icons: pressed when it is the view shown. True when it was clicked while
+/// not pressed (a press of the shown view changes nothing).
+fn icon_toggle(ui: &mut Ui, theme: &crate::theme::Theme, icon: &str, name: &str, on: bool) -> bool {
+    // Pressed is a raised sheet with dark ink (the mock's segmented icons), not egui's
+    // selection fill, which hid the glyph behind the accent colour.
+    let p = &theme.palette;
+    let (fill, ink, line) = if on {
+        (p.sheet, p.ink, p.line_2)
+    } else {
+        (p.sheet_2, p.ink_3, p.line)
+    };
+    let response = ui.add(
+        egui::Button::new(RichText::new(icon).color(ink))
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, line))
+            .min_size(vec2(30.0, 26.0)),
+    );
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, name));
+    response.on_hover_text(name).clicked() && !on
 }
 
 /// The notes under the Tool facet for a tool that is not installed (the mock's quiet "Not
@@ -671,21 +707,6 @@ fn apps_or_state<'a>(
 const NO_BULK: &str = "Sync several at once: not offered on production. Sync each application on \
                        its own; each asks for its name typed.";
 
-/// The bulk toolbar, or on a protected context the line in its place (no toolbar at all).
-fn bulk_bar(
-    ui: &mut Ui,
-    ctx: &ContentCtx<'_>,
-    feed: &OpsFeed<'_>,
-    (ticks, bulk): (&Ticks, bool),
-) -> Option<Bar> {
-    if bulk {
-        return toolbar(ui, ctx, feed, ticks);
-    }
-    common::muted(ui, &ctx.theme, NO_BULK);
-    ui.add_space(8.0);
-    None
-}
-
 /// Whether the open context is protected (rule A11), read as the banner reads it. With no Api
 /// handed over (tests of the drawing alone) it is not.
 fn protected(feed: &OpsFeed<'_>) -> bool {
@@ -720,9 +741,6 @@ impl Ticks {
     }
 }
 
-/// The width the toolbar's words and buttons need on one line.
-const BAR_LINE: f32 = 500.0;
-
 /// What the toolbar asked for.
 #[derive(Clone, Copy)]
 enum Bar {
@@ -730,16 +748,12 @@ enum Bar {
     Clear,
 }
 
-/// The bulk toolbar (the mock's `bar`): how many are ticked and how many of those the filter
-/// hides, "Sync N applications" (gated like Sync, rule A11) and Clear.
+/// The bulk sync (the mock's `bar`): the number ticked and, when the filter hides some of them,
+/// how many; "Sync N applications" (gated like Sync, rule A11) and Clear. With nothing ticked the
+/// sync is off and no sentence says why: the box and the row's own Sync say what to do.
 fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks) -> Option<Bar> {
     let theme = ctx.theme;
     let n = ticks.apps.len();
-    let said = match (n, ticks.hidden) {
-        (0, _) => "Tick applications to sync several at once".to_owned(),
-        (n, 0) => format!("{n} selected"),
-        (n, hidden) => format!("{n} selected, {hidden} hidden by the filter"),
-    };
     let label = match n {
         0 => "Sync applications".to_owned(),
         1 => "Sync 1 application".to_owned(),
@@ -748,34 +762,28 @@ fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks)
     let name = format!("{n} applications");
     let namespace = common_namespace(&ticks.apps);
     let mut asked = None;
-    let said = RichText::new(said).color(theme.palette.ink_3);
-    // Beside a pane the words stand over the buttons: the buttons would reach into the pane.
-    let narrow = ui.available_width() < BAR_LINE;
-    if narrow {
-        ui.label(said.clone());
-    }
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        if !narrow {
-            ui.label(said);
-        }
-        let sync = a11::Action {
-            kind: ChangeKind::ArgoSync,
-            target: (namespace, "Application", &name),
-            button: (egui_phosphor::regular::ARROWS_CLOCKWISE, &label),
-            primary: false,
+    if n > 0 {
+        let said = match ticks.hidden {
+            0 => format!("{n} selected"),
+            hidden => format!("{n} selected, {hidden} hidden by the filter"),
         };
-        if ui
-            .add_enabled_ui(n > 0, |ui| a11::action(ui, ctx, feed, &sync))
-            .inner
-        {
-            asked = Some(Bar::Sync);
-        }
-        if n > 0 && common::button(ui, &theme, ("", "Clear"), false) {
-            asked = Some(Bar::Clear);
-        }
-    });
-    ui.add_space(8.0);
+        ui.label(RichText::new(said).color(theme.palette.ink_3));
+    }
+    let sync = a11::Action {
+        kind: ChangeKind::ArgoSync,
+        target: (namespace, "Application", &name),
+        button: (egui_phosphor::regular::ARROWS_CLOCKWISE, &label),
+        primary: false,
+    };
+    if ui
+        .add_enabled_ui(n > 0, |ui| a11::action(ui, ctx, feed, &sync))
+        .inner
+    {
+        asked = Some(Bar::Sync);
+    }
+    if n > 0 && common::button(ui, &theme, ("", "Clear"), false) {
+        asked = Some(Bar::Clear);
+    }
     asked
 }
 
@@ -833,10 +841,10 @@ fn columns(bulk: bool) -> Vec<crate::screens::table::Column> {
         .chain([
             common::column("Name", None, false),
             common::column("Project", Some(110.0), true),
-            common::column("Sync", Some(150.0), false),
-            common::column("Health", Some(150.0), false),
-            common::column("Source", Some(200.0), true),
-            common::column("Activity", Some(200.0), true),
+            common::column("Sync", Some(130.0), false),
+            common::column("Health", Some(130.0), false),
+            common::column("Source", Some(170.0), true),
+            common::column("Activity", Some(190.0), true),
             common::column("", Some(40.0), false),
         ])
         .collect()
@@ -885,21 +893,25 @@ fn row(
         Some(_) | None => Cell::Text(String::new()),
     });
     let [sync, health] = parts::status_cells(item);
-    Row {
-        cells: tick
-            .into_iter()
-            .chain([
-                Cell::NameSub(item.name.clone(), parts::kind_line(item)),
-                Cell::Text(item.project.clone().unwrap_or_else(|| "—".to_owned())),
-                sync,
-                health,
-                Cell::Text(parts::source_words(item)),
-                Cell::Muted(parts::activity_words(item, ctx.view.now)),
-                acts::cell(item, gates),
-            ])
-            .collect(),
-        key,
+    let p = ctx.theme.palette;
+    let mut cells: Vec<Cell> = tick
+        .into_iter()
+        .chain([
+            parts::name_cell(item),
+            Cell::Text(item.project.clone().unwrap_or_else(|| "—".to_owned())),
+            sync,
+            health,
+            parts::source_cell(item),
+            parts::activity_cell(item, ctx.view.now, &p),
+            acts::cell(item, gates),
+        ])
+        .collect();
+    // The urgency's edge runs down the row's first cell (the mock's `.w29r td:first-child`).
+    if let Some(first) = cells.first_mut() {
+        let inner = std::mem::replace(first, Cell::Muted(String::new()));
+        *first = Cell::Edged(parts::edge_colour(item, &p), Box::new(inner));
     }
+    Row { key, cells }
 }
 
 pub(super) fn destination(a: &ArgoAppRow) -> String {
@@ -915,31 +927,40 @@ pub(super) fn destination(a: &ArgoAppRow) -> String {
     }
 }
 
-/// The line for values the app does not know (one compact line, Wave 30: no banners): each one
-/// named behind a click, never counted as healthy.
+/// The muted line for each value the app does not know (the mock's `w29Line warn`): the
+/// application, the value as reported, and that it is never counted as healthy (or synced).
 fn unknown_banner(ui: &mut Ui, ctx: &ContentCtx<'_>, apps: &[ArgoAppRow]) {
-    let mut lines = Vec::new();
     for a in apps {
         if let Reported::Unsupported { reason } = &a.health {
-            lines.push(format!("{} reports health: {reason}.", a.name));
+            unknown_line(ui, ctx, (&a.name, "health"), reason, "healthy");
         }
         if let Reported::Unsupported { reason } = &a.sync {
-            lines.push(format!("{} reports sync: {reason}.", a.name));
+            unknown_line(ui, ctx, (&a.name, "sync"), reason, "synced");
         }
     }
-    if lines.is_empty() {
-        return;
-    }
-    lines.push(
-        "It is shown as reported and never mapped to a colour or counted as healthy.".to_owned(),
-    );
-    issue_line::lines_inline(
-        ui,
-        ctx,
-        "unknown-values",
-        &[ListIssue::with(
-            "An application reports a value this version does not know",
-            lines.join("\n"),
-        )],
-    );
+}
+
+/// One such line: a warning icon, then the words in muted ink.
+fn unknown_line(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    (name, what): (&str, &str),
+    reason: &str,
+    never: &str,
+) {
+    let p = ctx.theme.palette;
+    let value = parts::quoted_value(reason).unwrap_or(reason);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(RichText::new(egui_phosphor::regular::WARNING).color(p.warn));
+        ui.label(
+            RichText::new(format!(
+                "{name} reports {what} {value}, which this version doesn't know. Shown as \
+                 reported, never as {never}."
+            ))
+            .size(12.5)
+            .color(p.ink_3),
+        );
+    });
+    ui.add_space(2.0);
 }

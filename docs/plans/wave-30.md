@@ -157,30 +157,31 @@ full app run under load. This wave does not touch it, and it passed three times 
   "found" in the table and outlined on graph cards, with the (i) and the card's hover saying it is
   KubeCortex AI's reading, not the controller's verdict. No rule is "Unknown".
 
-## Visual comparison (2026-12-07, 1600x1000)
+## Visual comparison (2026-12-07, 1600x1000, second round after review)
 
 App renders: `cargo run -p kubecortex-app --example delivery` (wgpu adapter found), copied to
 `scratchpad/dlv/w30-app-*.png`. Mock renders: headless Chrome on a copy of the mock with
-`#mockbar` hidden, `scratchpad/dlv/w30-mock-*.png`. The app's fixture data differ from the mock's
-(fictional both); the table compares layout and states, not names or counts.
+`#mockbar` hidden, `scratchpad/dlv/w30-mock-*.png`. Every pair below was opened side by side.
+The fixture's data is not the mock's data (both fictional). The table compares layout and states,
+not names or counts.
 
 | Screen | Mock file | App file | Match / differs (why) |
 | --- | --- | --- | --- |
-| Home, all tools | w30-mock-home | w30-app-home | Differs (read from the Flux-not-installed pair, same cards): the app's tool cards show the summary tiles in boxes that wrap (3 + 1), the health legend in words and a "Found" chip; the mock has 4 numbers in a row and an (i). The app scrolls past the page title. Not fixed in this round. |
-| Home, dark | w30-mock-home-dark | w30-app-home-dark | Rendered both; not yet read side by side (open item). |
-| Home, Flux not installed | w30-mock-home-flux-not-installed | w30-app-home-flux-not-installed | Flux card matches: "Not installed in staging-eu" and Check again, no warning. Other cards differ as above. |
-| Home, one tool forbidden | w30-mock-home-forbid (Rollouts) | w30-app-home-argo-forbidden (Argo CD) | Rendered both; not yet read side by side (open item). The fixture refuses Argo CD, the mock Rollouts. |
-| List, Applications | w30-mock-list-apps | w30-app-list-apps | Differs (read from the not-installed pair, same list): the mock's tiles span the width with bigger numbers; its rows have a two-line name and source and a health edge. Facets, bar and table order match. Not fixed in this round. |
-| List, dark | w30-mock-list-apps-dark | w30-app-list-apps-dark | Rendered both; not yet read side by side (open item). |
-| List, Sources | w30-mock-list-sources | w30-app-list-sources | Rendered both; not yet read side by side (open item). |
-| List, Projects | w30-mock-list-projects | w30-app-list-projects | Rendered both; not yet read side by side (open item). |
-| List, cards | w30-mock-list-cards | w30-app-list-cards | Rendered both; not yet read side by side (open item). |
-| List, Flux not installed (404) | w30-mock-list-flux-not-installed | w30-app-list-argo-only | Matches the state: header "8 Argo CD objects; Flux is not installed", no warning, Tool facet note. Fixed here: the unknown-value notice was a multi-line amber box, now one line (mock: one line). |
-| List, Flux-only | (none: the mock has no Argo CD-absent state) | w30-app-list-flux-only | Rendered both; not yet read side by side (open item). |
-| Issue in the side pane | w30-mock-page-issue-pane | w30-app-list-issue-pane | Matches the pattern (app read; mock pattern from `w29IssueLine`): one line with icon and caret, the server's words in the pane. The mock's pane adds what to do and facts; the app's has the words only. |
-| Page, Graph, Everything | w30-mock-page-graph-all (and w29-app-tree-light) | w30-app-page-graph-all | Matches: columns by depth, fixed cards with kind icon, name and chips, bezier connectors, Filters column, zoom controls at the right. Differs: the page header above the tabs is the earlier pane layout (no issue lines in this fixture). |
-| Page, Graph, dark | w30-mock-page-graph-all-dark | w30-app-page-graph-all-dark | Rendered both; not yet read side by side (open item). |
-| Page, Graph, Workloads | w30-mock-page-graph-workloads | w30-app-page-graph-workloads | Rendered both; not yet read side by side (open item). (tests cover the scope). |
-| Page, Table (and filtered) | w30-mock-page-table | w30-app-page-table, w30-app-page-table-filtered | App read (filtered): indented owned rows, "owned" sync, found health; a Health pick keeps the matching Pod and what is above it. Fixed here: the Health column was too narrow for the found chips. Mock not read side by side. |
-| Page, Changes | w30-mock-page-changes | w30-app-page-changes | Rendered both; not yet read side by side (open item). |
-| Page, Activity | w30-mock-page-activity | w30-app-page-activity | Rendered both; not yet read side by side (open item). |
+| Home, all tools | w30-mock-home | w30-app-home | Matches the layout. Each card has a number row with no boxes, a thin bar and an (i); Needs attention has compact lines with an edge, icon, word, link and chevron; activity rows show age, badge, object and outcome, with View all; there are four source cards and no sha; nothing scrolls. Differs: the counts (the fixture has 7 apps, the mock 14), 4 attention lines (so no "+N more"), and object names prefixed by kind. There is no "All sources" link, because there is no home pick for Sources mode. The Rollouts bar shows Paused and Other only, because core gives no healthy count. |
+| Home, dark | w30-mock-home-dark | w30-app-home-dark | Same structure and colours. Same data differences as light. |
+| Home, Flux not installed | w30-mock-home-flux-not-installed | w30-app-home-flux-not-installed | Matches: the quiet "Not installed in staging-eu" line with Check again, and no warning. Differs: fewer attention and activity rows (fixture). |
+| Home, one tool forbidden | w30-mock-home-forbid (Rollouts) | w30-app-home-argo-forbidden (Argo CD) | Same state: a lock line, Check again, no count. The fixture refuses Argo CD and the mock refuses Rollouts. The app greys the tool's title. |
+| List, Applications | w30-mock-list-apps | w30-app-list-apps | Matches: five tiles across the full width (All has its sub-line), a one-line legend with bold counts and shortened unknown values, the toolbar in one row, two-line names and sources, the urgency edge, coloured activity, Flux health as "—", right-aligned facet counts, and the unknown-value warning as one muted line. Fixed in this pass: the pressed list/cards icon was hidden under egui's selection fill, so it is now a raised sheet with dark ink. Differs: rows are 38 px high (the mock's are about 52 px, set by the shared table density). Most fixture apps have no `spec.source`, so they read "not set" (fixture). The fixture has no app with a per-row badge such as "Sync failed". |
+| List, dark | w30-mock-list-apps-dark | w30-app-list-apps-dark | Matches light. |
+| List, Sources | w30-mock-list-sources | w30-app-list-sources | Close. Argo CD repository rows are left out (read through the Argo CD API, see Unsupported). There is no failing-source warning line yet, because core does not provide it. |
+| List, Projects | w30-mock-list-projects | w30-app-list-projects | Close. |
+| List, cards | w30-mock-list-cards | w30-app-list-cards | Differs: 3 columns against the mock's 4 (the facet column is 210 px wide), and no per-card tick or Sync button. |
+| List, Flux not installed (404) | w30-mock-list-flux-not-installed | w30-app-list-argo-only | Matches the header ("Flux is not installed"), the "0 Flux" in the All tile, and that there is no warning. Differs: the mock greys out a "Flux 0" facet row, while the app shows the note "Flux: not installed in staging-eu". |
+| List, Flux only | (no mock state for Argo CD absent) | w30-app-list-flux-only | Flux rows, and one quiet line for Argo CD. |
+| Issue in the side pane | w30-mock-page-issue-pane | w30-app-list-issue-pane, w30-app-page-issue-pane | Matches the pattern: one line with a caret, and the words in the pane. Differs: the mock's issue pane adds "what to do" and a Controller message section, and uses icon buttons. |
+| Page, Graph, Everything | w30-mock-page-graph-all | w30-app-page-graph-all | Matches the header (actions top right, chips, one facts line, Last sync below), the cards, edges, Filters column (Sync lists Argo CD values only, counts right-aligned) and zoom. The pod chip reads "CrashLoopBackOff ×7", with the full text on hover. Differs: the side-pane bar leaves a 32 px band above the title. The switches are text toggles, not bordered segments. The Sync button says "Sync", not "Sync…". |
+| Page, Graph, dark | w30-mock-page-graph-all-dark | w30-app-page-graph-all-dark | Matches light. |
+| Page, Graph, Workloads | w30-mock-page-graph-workloads | w30-app-page-graph-workloads | Matches: the Service and ConfigMap drop out. |
+| Page, Table | w30-mock-page-table | w30-app-page-table, w30-app-page-table-filtered | Matches the indented owned rows, "—" for owned sync, and the found health. Differs: Kind and Name are separate columns (the mock has one Resource column). Filters list only values that are present; the mock also lists zero values, dimmed. |
+| Page, Changes | w30-mock-page-changes | w30-app-page-changes | The summary is one line, and field-level Unsupported is a muted line. Differs: Kind and Name are separate columns, there is no per-row Open, and events appear as a count column with the lines below it. |
+| Page, Activity | w30-mock-page-activity | w30-app-page-activity | Matches: a full-width table with outcome pills, Rollback per row and Started by. |

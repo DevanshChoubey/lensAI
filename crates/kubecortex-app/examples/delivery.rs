@@ -175,7 +175,13 @@ fn list_shots() -> Result<()> {
     save(&mut h, "list-sources")?;
     click(&mut h, "Projects")?;
     save(&mut h, "list-projects")?;
-    click(&mut h, "Applications")?;
+    // The mode switch's own "Applications" (the Projects table has a column of that name too).
+    let switch = h
+        .query_all_by_label("Applications")
+        .next()
+        .context("the mode switch")?;
+    switch.click();
+    h.run_steps(6);
     click_containing(&mut h, "Cards")?;
     save(&mut h, "list-cards")?;
     let mut h = open(
@@ -228,6 +234,16 @@ fn page_shots() -> Result<()> {
     save(&mut h, "page-changes")?;
     click(&mut h, "Activity")?;
     save(&mut h, "page-activity")?;
+    let mut h = open(
+        FixtureBackend::demo_checkout_degraded(),
+        false,
+        "Argo CD applications",
+    )?;
+    wait_for(&mut h, "the list", |h| has(h, "checkout"))?;
+    click(&mut h, "checkout")?;
+    wait_for(&mut h, "the pane", |h| has(h, "Application in"))?;
+    click_containing(&mut h, "Deployment is Degraded")?;
+    save(&mut h, "page-issue-pane")?;
     Ok(())
 }
 
