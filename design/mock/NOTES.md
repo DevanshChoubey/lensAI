@@ -1456,40 +1456,6 @@ Owner decisions (approved 2026-12-05):
 3. Nodes and custom resource definitions get no Delete: both take much more with them than one object. Not chosen: offer
    both, with the name typed.
 
-## Wave 25: every pane shows the whole object (2026-12-05)
-
-The owner opened a node and asked "why don't we show all the details like lens does, where is labels and other stuff??".
-**Approved 2026-12-05** ("Approve, build"), rows D1 to D14 as drawn. Block "Wave 25 (2026-12-05)" in `index.html`.
-One mock-only key, `w25`, opens each state, for example `#screen=nodes&gsel=nodes:0&w25=part`. Shots in `design/mock-shots-w25/`.
-The contents come from the Kubernetes API types, not from another app.
-
-| Id | What | States (`w25`) | Shots |
-| --- | --- | --- | --- |
-| D1 | The Overview tab has folding sections. What people need first is on top and open; long lists are folded, with their count | none, `all` | 01, 05, 06, 09, 11 |
-| D2 | Node: requests against what the node can give to pods, labels, taints, conditions, pods, capacity, system, images | none | 01, 16, 17 |
-| D11 | Pods are the Pods screen's table in every pane that lists them (node, Deployment, StatefulSet, DaemonSet, Job, Service endpoints): name first, columns that line up, failing first, the same hover, click and right-click menu. Wide: every column. Narrow: Name, Status, Restarts, Age | none | 01, 09, 11, 15, 16, 18, 19, 22, 23, 25, 27, 28 |
-| D14 | Owner request 2026-12-05: the pane opens at half the window in every list (it was a fixed 380 px, 20% of a 1920 px window). The list keeps at least 440 px, or half the room beside the sidebar when that is less, so at 1280 px the pane is a little under half. A dragged width is kept. The list's name stays readable and whole columns go, the right-most first and a status last, with "N columns hidden". A name that does not fit is cut in the middle, so its last part always shows; the whole name is on hover, and copy and filter use it | none | 01, 05, 09, 11 |
-| D12 | No metrics server: the CPU and Memory columns go, and one line says why | `#metrics=none` | 21, 26 |
-| D13 | Conditions, ReplicaSets, images, ports and recent jobs are tables too. Labels, annotations, environment, mounts and volumes are two columns | none, `all` | 06, 18, 20, 24 |
-| D3 | Pod: each container with requests, limits, ports, environment, mounts and probes; init containers, volumes, scheduling | none, `all` | 05, 06 |
-| D4 | Deployment: pods, labels, pod template, conditions, ReplicaSets, rollout settings. Service: ports, endpoints, selector, network | none | 09, 11 |
-| D5 | Every other kind: its own sections, then labels, annotations and the object's own facts | none | 14, 15, 22, 23, 24 |
-| D6 | More than 8 labels: 6, then "Show all 34", which adds a filter | `many` | 03 |
-| D7 | A long value is cut at three lines, with "Show all" and its size | `long` | 07 |
-| D8 | What is not set is one line at the end, not a row of empty sections | `none` | 04, 08 |
-| D9 | Partly refused: sums say "at least" and name what is missing; a refused list is never an empty one | `part`, `denied` | 02, 10, 12, 13 |
-| D10 | Values from a Secret are shown as a reference. `last-applied-configuration` is never shown. On a Secret every annotation shows only its size | none | 06, 14 |
-
-The first drawing put a status pill before each pod's name; the owner rejected it ("what is this pod view man ?"), so D11 replaces it.
-"Show all 38" opens the rest in place. The Pods screen's filter cannot pick a node, and opening it would lose the node being looked at.
-A ReplicaSet has no pane of its own in the app; its pods are listed in the Deployment's.
-
-Decided with the approval:
-
-1. Plain values in a container's environment are shown as written, as the YAML tab does. Values from Secrets never are, only
-   the reference.
-2. A section the user opens or closes stays that way on the next object, until the app quits.
-
 ## Feature gaps: ten capabilities on the cluster and object screens (2026-12-09)
 
 Source: the feature survey of 2026-12-09 (public docs and release notes only; clean room, our own words and
@@ -1538,6 +1504,40 @@ check), the dashboards Ingress points at the missing Service dash-web and Secret
 Rendered headless at 1600x1000 with the mock bar hidden, one or two per feature: `f1-history-*`, `f2-refs-*`,
 `f3-problems-*`, `f4-problems-grouped`, `f5-path-*`, `f6-traffic-*`, `f7-upgrade-*`, `f8-cert*`, `f9-checks-*`,
 `f10-helm-hook-*`. Not committed; the owner reviews them before this is approved.
+
+## Wave 25: every pane shows the whole object (2026-12-05)
+
+The owner opened a node and asked "why don't we show all the details like lens does, where is labels and other stuff??".
+**Approved 2026-12-05** ("Approve, build"), rows D1 to D14 as drawn. Block "Wave 25 (2026-12-05)" in `index.html`.
+One mock-only key, `w25`, opens each state, for example `#screen=nodes&gsel=nodes:0&w25=part`. Shots in `design/mock-shots-w25/`.
+The contents come from the Kubernetes API types, not from another app.
+
+| Id | What | States (`w25`) | Shots |
+| --- | --- | --- | --- |
+| D1 | The Overview tab has folding sections. What people need first is on top and open; long lists are folded, with their count | none, `all` | 01, 05, 06, 09, 11 |
+| D2 | Node: requests against what the node can give to pods, labels, taints, conditions, pods, capacity, system, images | none | 01, 16, 17 |
+| D11 | Pods are the Pods screen's table in every pane that lists them (node, Deployment, StatefulSet, DaemonSet, Job, Service endpoints): name first, columns that line up, failing first, the same hover, click and right-click menu. Wide: every column. Narrow: Name, Status, Restarts, Age | none | 01, 09, 11, 15, 16, 18, 19, 22, 23, 25, 27, 28 |
+| D14 | Owner request 2026-12-05: the pane opens at half the window in every list (it was a fixed 380 px, 20% of a 1920 px window). The list keeps at least 440 px, or half the room beside the sidebar when that is less, so at 1280 px the pane is a little under half. A dragged width is kept. The list's name stays readable and whole columns go, the right-most first and a status last, with "N columns hidden". A name that does not fit is cut in the middle, so its last part always shows; the whole name is on hover, and copy and filter use it | none | 01, 05, 09, 11 |
+| D12 | No metrics server: the CPU and Memory columns go, and one line says why | `#metrics=none` | 21, 26 |
+| D13 | Conditions, ReplicaSets, images, ports and recent jobs are tables too. Labels, annotations, environment, mounts and volumes are two columns | none, `all` | 06, 18, 20, 24 |
+| D3 | Pod: each container with requests, limits, ports, environment, mounts and probes; init containers, volumes, scheduling | none, `all` | 05, 06 |
+| D4 | Deployment: pods, labels, pod template, conditions, ReplicaSets, rollout settings. Service: ports, endpoints, selector, network | none | 09, 11 |
+| D5 | Every other kind: its own sections, then labels, annotations and the object's own facts | none | 14, 15, 22, 23, 24 |
+| D6 | More than 8 labels: 6, then "Show all 34", which adds a filter | `many` | 03 |
+| D7 | A long value is cut at three lines, with "Show all" and its size | `long` | 07 |
+| D8 | What is not set is one line at the end, not a row of empty sections | `none` | 04, 08 |
+| D9 | Partly refused: sums say "at least" and name what is missing; a refused list is never an empty one | `part`, `denied` | 02, 10, 12, 13 |
+| D10 | Values from a Secret are shown as a reference. `last-applied-configuration` is never shown. On a Secret every annotation shows only its size | none | 06, 14 |
+
+The first drawing put a status pill before each pod's name; the owner rejected it ("what is this pod view man ?"), so D11 replaces it.
+"Show all 38" opens the rest in place. The Pods screen's filter cannot pick a node, and opening it would lose the node being looked at.
+A ReplicaSet has no pane of its own in the app; its pods are listed in the Deployment's.
+
+Decided with the approval:
+
+1. Plain values in a container's environment are shown as written, as the YAML tab does. Values from Secrets never are, only
+   the reference.
+2. A section the user opens or closes stays that way on the next object, until the app quits.
 
 ## Limitations of the mock
 
