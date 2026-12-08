@@ -2075,7 +2075,7 @@ function w16SourceCard(){
       `${c} uses ${w16Svc()}, ${w16Via()}, because you chose it. KubeCortex AI has not asked it anything since: it checks the first time a metrics screen is opened on this context, or when you check now.${facts([["Service", w16Svc()],["Transport", `<b>${w16Via()}</b>`],["Set", "by you at 14:02"]])}`,
       `<button class="btn" data-act="promcheck">Check now</button><button class="btn" data-act="promother">Change</button>`);
     case "authrefused": return card(`<span class="st bad">Refused by an auth proxy</span>`, `Prometheus is behind an auth proxy that refused the request`,
-      `The request got through the API server to <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 9091 (https), but the proxy in front of Prometheus (kube-rbac-proxy) answered <span class="mono">401 Unauthorized</span>. The API server proxy does not pass your credentials on, so it sees an anonymous request. If the Service has a plain port (often 9090, web), pick that one. A URL with a token is a later step.${checked}`,
+      `The request got through the API server to <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 9091 (https), but the proxy in front of Prometheus (kube-rbac-proxy) answered <span class="mono">401 Unauthorized</span>. The API server proxy does not pass your credentials on, so it sees an anonymous request. If the Service has a plain port (often 9090, web), pick that one. Or use External URL, which can send a token.${checked}`,
       `<button class="btn" data-act="promother">Pick another port</button><button class="btn" data-act="promcheck">Check again</button>`);
     case "wrongport": return card(`<span class="st bad">Not Prometheus</span>`, `Something answered, but it is not Prometheus`,
       `<span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span> port 8080 (http) answered <span class="mono">GET /api/v1/status/buildinfo</span> with <span class="mono">404</span> and an HTML page. The Service or the port is wrong. KubeCortex AI tries the port named web or http-web first; this Service has none, so it took the first port.${checked}`,
@@ -2089,7 +2089,7 @@ function w16SourceCard(){
       `<button class="btn" data-act="promcheck">Check again</button>`);
     case "nonefound": return card(`<span class="st warn">None found</span>`, `KubeCortex AI looked and found no Prometheus in ${c}`,
       `No Service matched (label <span class="mono">app.kubernetes.io/name=prometheus</span> or <span class="mono">vmsingle</span>, or a name such as <span class="mono">prometheus-operated</span>) in the namespaces you can list. Services in namespaces you cannot list were not seen. Charts stay empty and say so; metrics-server figures are not affected.${checked}`,
-      `<button class="btn" data-act="promcheck">Check again</button><button class="btn" disabled title="No Service was found to choose from. Typing a Service and port is a later step.">Choose a Service</button>`);
+      `<button class="btn" data-act="promcheck">Check again</button><button class="btn" data-act="msrcmode" data-k="ext">Use an External URL</button>`);
     case "couldntlook": return card(`<span class="st bad">Couldn't look</span>`, `KubeCortex AI could not look for Prometheus in ${c}`,
       `Listing Services failed: <span class="mono">services is forbidden: User "dev@example.com" cannot list resource "services" in API group "" at the cluster scope</span>. This is not "none found": KubeCortex AI could not look.${checked}`,
       `<button class="btn" data-act="promcheck">Check again</button>`);
@@ -2116,14 +2116,42 @@ function w16SourceCard(){
   return "";
 }
 function w16ContextPane(){
-  const c = ctx(), off = S.promsrc==="off", auto = ["notchecked","detected","several","nonefound","couldntlook"].includes(S.promsrc);
-  const segBtn = (k,l,on,extra="") => `<button aria-pressed="${on}" ${extra}>${l}</button>`;
+  const c = ctx(), ext = S.promext==="set", off = !ext && S.promsrc==="off", auto = !ext && ["notchecked","detected","several","nonefound","couldntlook"].includes(S.promsrc);
+  const segBtn = (k,l,on,extra="") => `<button aria-pressed="${on}" data-act="msrcmode" data-k="${k}" ${extra}>${l}</button>`;
   return `
     <div class="set-row"><div>Context<div class="hint">These settings belong to one context.</div></div><div><select class="typename" style="margin-top:0;max-width:260px" aria-label="Context">${CONTEXTS.map(x=>`<option ${x.id===c.id?"selected":""}>${x.name}</option>`).join("")}</select></div></div>
     <div class="set-row"><div>Metrics source<div class="hint">Where history charts come from. "Now" CPU and memory stay on metrics-server; the two are never mixed in one figure.</div></div>
-      <div><div class="seg" role="group" aria-label="Metrics source">${segBtn("auto","Auto",auto)}${segBtn("svc","In-cluster Service",!off&&!auto,(off||auto)?'disabled title="Use a Service found by Auto: confirm it in the card below."':"")}${segBtn("ext","External URL",false,'disabled title="A later step: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."')}${segBtn("off","Off",off)}</div>
-      <div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>
-      ${w16SourceCard()}</div></div>`;
+      <div><div class="seg" role="group" aria-label="Metrics source">${segBtn("auto","Auto",auto)}${segBtn("svc","In-cluster Service",!ext&&!off&&!auto)}${segBtn("ext","External URL",ext)}${segBtn("off","Off",off)}</div>
+      <div class="hint" style="margin-top:6px">${ext?"External URL: a Prometheus-compatible address you type for this context (Thanos, Mimir, a hosted Prometheus).":"Auto finds a Service and asks you to confirm it. External URL takes an address you type."}</div>
+      ${ext?w16ExtCard():w16SourceCard()}</div></div>`;
+}
+/* ----- External URL (SRE agent design, section 8): URL, auth, Test, credentials in the keychain, blocked by Offline ----- */
+Object.assign(S, {promext:"", extauth:"none", exttest:"", sigv4src:"profile"});
+function w16ExtCard(){
+  const c = ctx().name, a = S.extauth, t = S.exttest, sig = a==="sigv4";
+  const url = sig ? "https://prom-eu.example.com/workspaces/ws-01/" : "https://metrics.example.com/prometheus";
+  const field = (label, inner, hint="") => `<label style="display:block;margin-top:10px"><span style="display:block;font-weight:500">${label}</span>${inner}</label>${hint?`<div class="ho-h">${hint}</div>`:""}`;
+  const authSeg = `<div class="seg" role="radiogroup" aria-label="Authentication" style="margin-top:4px">${[["none","None"],["bearer","Bearer token"],["basic","Basic"],["sigv4","AWS SigV4"]].map(([k,l])=>`<button aria-pressed="${a===k}" data-act="extauth" data-k="${k}">${l}</button>`).join("")}</div>`;
+  const kc = "Kept in the system keychain only; never shown again, logged or sent anywhere but this URL.";
+  const auth = a==="bearer" ? field("Token", `<input class="typename" type="password" value="example-token-value" aria-label="Bearer token">`, `Sent as <span class="mono">Authorization: Bearer</span>. ${kc}`)
+    : a==="basic" ? field("User name", `<input class="typename" value="metrics-reader" aria-label="User name">`) + field("Password", `<input class="typename" type="password" value="example-password" aria-label="Password">`, kc)
+    : sig ? field("Region", `<input class="typename" value="eu-west-1" style="max-width:200px" aria-label="Region">`, `Requests are signed for service <span class="mono">aps</span> in this region.`)
+      + `<div style="margin-top:10px;font-weight:500">Credentials</div><div class="seg" style="margin-top:4px"><button aria-pressed="${S.sigv4src!=="keys"}" data-act="sigv4src" data-k="profile">Named profile</button><button aria-pressed="${S.sigv4src==="keys"}" data-act="sigv4src" data-k="keys">Access keys</button></div>`
+      + (S.sigv4src==="keys" ? field("Access key ID", `<input class="typename" value="EXAMPLEKEYID000000" aria-label="Access key ID">`) + field("Secret access key", `<input class="typename" type="password" value="example-secret" aria-label="Secret access key">`, kc)
+        : field("Profile", `<input class="typename" value="metrics-reader" style="max-width:260px" aria-label="Profile name">`, `From your AWS config and credentials files. KubeCortex AI reads that one profile when it signs a request and keeps nothing from it.`))
+    : `<div class="ho-h" style="margin-top:8px">Sent with no credentials. Use this only for an address on a network you trust.</div>`;
+  const res = {
+    ok:[`<span class="st ok">Reachable</span>`, sig?"Signed request accepted":"Prometheus-compatible", `Answered <span class="mono">/api/v1/status/buildinfo</span> in 180 ms (version 2.53.1). The series KubeCortex AI needs are there: <span class="mono">container_cpu_usage_seconds_total</span>, <span class="mono">kube_pod_container_status_restarts_total</span>, <span class="mono">node_memory_MemAvailable_bytes</span>.`],
+    refused:[`<span class="st bad">Refused</span>`, sig?"The signature was refused":"The credentials were refused", sig?`Answered <span class="mono">403 Forbidden</span>: the request signature was not accepted. Check the region and that profile metrics-reader may query this workspace. Nothing else was tried.`:`Answered <span class="mono">401 Unauthorized</span>. Check the token or user name and password. Nothing else was tried.`],
+    unreach:[`<span class="st bad">Can't connect</span>`, "No answer from the address", `<span class="mono">connect: connection timed out</span> after 10 s. The address may be wrong, or only reachable from another network (VPN).`],
+    notprom:[`<span class="st bad">Not Prometheus</span>`, "Something answered, but it is not Prometheus", `<span class="mono">GET /api/v1/status/buildinfo</span> answered <span class="mono">404</span> with an HTML page. The path is probably missing a prefix such as <span class="mono">/prometheus</span>.`],
+    offline:[`<span class="st idle">Offline</span>`, "Not tested: the Offline switch is on", `Nothing was sent. Turn the Offline switch off to test or use this URL; until then charts on ${c} say Offline.`]}[t];
+  return `<div class="msrc"><div class="msrc-h">${t==="ok"?`<span class="st ok">Reachable</span>`:t?res[0]:`<span class="st idle">Not tested</span>`}<b>External URL for ${c}</b></div><div class="msrc-b">
+    ${field("URL", `<input class="typename" value="${url}" aria-label="URL">`, "The Prometheus HTTP API base. KubeCortex AI adds /api/v1/... to it.")}
+    <div style="margin-top:12px;font-weight:500">Authentication</div>${authSeg}${auth}
+    ${t?`<div class="msrc" style="margin-top:12px"><div class="msrc-h">${res[0]}<b>${res[1]}</b></div><div class="msrc-b">${res[2]} <span class="muted">Checked 14:22:10.</span></div></div>`:""}
+    <div class="ho-h" style="margin-top:12px">Saving this URL is your standing choice for KubeCortex AI to read from it while a metrics screen is open on ${c} or the SRE agent watches it. The Offline switch blocks it: while Offline is on, nothing is sent here.</div></div>
+    <div class="msrc-a"><button class="btn" data-act="exttest">${ic("play")}Test</button><button class="btn primary" data-act="extsave">Save</button></div></div>`;
 }
 
 /* ----- pod Metrics tab ----- */
@@ -5136,7 +5164,7 @@ html.ux19 .topo-canvas.fit19 svg.topo{width:100%!important;max-width:1030px}
 .tleg19 span{display:inline-flex;align-items:center;gap:6px}
 .tleg19 i{display:inline-block;width:18px;height:11px;border-radius:3px;border:1.6px solid var(--ink-3);background:var(--sheet)}
 .tleg19 i.l{height:0;border-width:1.6px 0 0;border-radius:0;width:20px}
-/* U22: the app's own dropdown, and the "later" tag on a disabled choice */
+/* U22: the app's own dropdown */
 .dd19{position:relative;display:inline-block}
 .dd19-b{gap:8px}
 .dd19-b .sw{width:9px;height:9px;border-radius:2px}
@@ -5146,7 +5174,6 @@ html.ux19 .topo-canvas.fit19 svg.topo{width:100%!important;max-width:1030px}
 .dd19-m button[aria-selected="true"]{background:var(--sheet-3);box-shadow:inset 3px 0 0 var(--accent)}
 .dd19-m .sw{width:9px;height:9px;border-radius:2px;flex:none}
 .dd19-m .muted{margin-left:auto;font-size:12px}
-.tag19{font-size:10.5px;font-weight:500;padding:0 5px;border-radius:4px;background:var(--sheet-3);color:var(--ink-3);margin-left:4px;line-height:15px}
 /* U25: the neutral crest, for comparison (owner decision; the default stays raspberry) */
 html[data-crest="neutral"]{--sk-tint:rgba(15,20,25,.05);--sk-edge:rgba(95,107,122,.55)}
 html[data-crest="neutral"][data-theme="dark"]{--sk-tint:rgba(255,255,255,.05);--sk-edge:rgba(174,182,193,.5)}
@@ -5445,9 +5472,8 @@ w16ContextPane = function(){
   const help = off ? `Off: no Prometheus is looked for or queried on ${c.name}. "Now" figures from metrics-server are not affected.`
     : auto ? `Auto: KubeCortex AI looks for a Prometheus Service in ${c.name} and asks you to confirm it before any chart is drawn.`
     : `In-cluster Service: history comes from <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, the Service you confirmed.`;
-  h = h.replace('<div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL is a later step.</div>',
-    `<div class="hint" style="margin-top:6px">${help}</div><div class="hint" style="margin-top:2px">External URL <span class="tag19">later</span>: a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it.</div>`);
-  h = h.replace(/(<button aria-pressed="false" disabled title="A later step[^"]*">External URL)<\/button>/, `$1<span class="tag19">later</span></button>`);
+  if (S.promext!=="set") h = h.replace('<div class="hint" style="margin-top:6px">Auto finds a Service and asks you to confirm it. External URL takes an address you type.</div>',
+    `<div class="hint" style="margin-top:6px">${help}</div><div class="hint" style="margin-top:2px">External URL: a Prometheus-compatible address you type for this context (Thanos, Mimir, a hosted Prometheus).</div>`);
   return h;
 };
 
@@ -7724,7 +7750,9 @@ renderMockbar = function(){
     + `<select data-mock="sreissue" aria-label="sreissue">${[["","Issue page: closed"],["r1","Issue: Needs attention"],["r4","Issue: Can wait"],["r7","Issue: Noise"],["r9","Issue: Not triaged"],["r6","Issue: production context"]].map(([v,l])=>`<option value="${v}" ${cur===v?"selected":""}>${l}</option>`).join("")}</select>`
     + sel("sent",[["","Send to AI: not sent"],["waiting","Send to AI: in the outbox, not picked up"],["picked","Send to AI: picked up"]])
     + sel("explain",[["","Explain more: one kept answer"],["asking","Explain more: running"],["none","Explain more: nothing asked"]])
-    + sel("sretest",[["","SRE settings: not tested"],["ok","SRE settings: Test worked"],["fail","SRE settings: Test failed"]]));
+    + sel("sretest",[["","SRE settings: not tested"],["ok","SRE settings: Test worked"],["fail","SRE settings: Test failed"]])
+    + sel("promext",[["","Metrics: Auto or Service"],["set","Metrics: External URL"]]) + sel("extauth",[["none","External URL auth: none"],["bearer","External URL auth: bearer token"],["basic","External URL auth: basic"],["sigv4","External URL auth: AWS SigV4"]])
+    + sel("sigv4src",[["profile","SigV4: named profile"],["keys","SigV4: access keys"]]) + sel("exttest",[["","External URL: not tested"],["ok","External URL: reachable"],["refused","External URL: refused"],["unreach","External URL: can't connect"],["notprom","External URL: not Prometheus"],["offline","External URL: Offline switch on"]]));
   const m = $('#mockbar select[data-mock="mcp"]'); if (m && !m.querySelector('option[value="auto"]')) m.insertAdjacentHTML("afterbegin", `<option value="auto" ${S.mcp==="auto"?"selected":""}>MCP: started with the SRE agent</option>`);
 };
 document.addEventListener("change", e => {
@@ -7732,6 +7760,7 @@ document.addEventListener("change", e => {
   if (k==="sreissue"){ const v = e.target.value; S.screen = "sre"; S.gsel = v ? {kind:"sre", key:v} : null; S.pane = v ? "expanded" : "open"; render(); }
   if (k==="sent" || k==="explain"){ S.screen = "sre"; if (!S.gsel || S.gsel.kind!=="sre"){ S.gsel = {kind:"sre", key:"r1"}; S.pane = "expanded"; } render(); }
   if (k==="sretest"){ S.screen = "settings"; S.setPane = "sre"; render(); }
+  if (["promext","extauth","sigv4src","exttest"].includes(k)){ if (k!=="promext") S.promext = "set"; S.screen = "settings"; S.setPane = "context"; render(); }
   if (k==="agent" || k==="triage"){ if (!["sre","home","settings"].includes(S.screen)) S.screen = "sre"; render(); }
   if (e.target.dataset?.srectx !== undefined){ S.issctx = e.target.value; render(); }
 });
@@ -7778,6 +7807,13 @@ act = function(a, el){
     mcpconn: () => { S.connect = el.dataset.k; render(); },
     mcpconnect: () => { S.setPane = "mcp"; S.mcptab = "connect"; go("settings"); },
     mcpaddfor: () => { S.mcptab = "server"; S.mcpadd = "form"; render(); },
+    msrcmode: () => { const k = el.dataset.k; if (k==="ext"){ S.promext = "set"; S.setPane = "context"; if (S.screen!=="settings") go("settings"); else render(); return; }
+      if (k==="svc" && S.promext!=="set" && ["notchecked","detected","several","nonefound","couldntlook"].includes(S.promsrc)){ toast("Use a Service found by Auto: confirm it in the card below"); return; }
+      S.promext = ""; S.promsrc = {auto:"notchecked", svc:"reachable", off:"off"}[k] || S.promsrc; render(); },
+    extauth: () => { S.extauth = el.dataset.k; S.exttest = ""; render(); },
+    sigv4src: () => { S.sigv4src = el.dataset.k; S.exttest = ""; render(); },
+    exttest: () => { S.exttest = S.exttest==="ok" ? "refused" : "ok"; render(); },
+    extsave: () => toast(`Saved for ${ctx().name}. Credentials went to the system keychain; charts read from this URL from now on`),
   };
   if (A[a]) return A[a](el);
   return _actSre(a, el);
