@@ -1490,6 +1490,55 @@ Decided with the approval:
    the reference.
 2. A section the user opens or closes stays that way on the next object, until the app quits.
 
+## Feature gaps: ten capabilities on the cluster and object screens (2026-12-09)
+
+Source: the feature survey of 2026-12-09 (public docs and release notes only; clean room, our own words and
+layout). Everything sits in one block of `index.html` ("Feature gaps", just above Wave 28) that wraps existing
+functions; no base line was edited. Nothing here touches the twin screens, the assistant or the Settings AI panes,
+which the SRE agent work replaces. Mock states are `g*` keys in the mock bar ("Gaps ...") and deep links.
+
+| # | Where | What it shows | Mock states (deep link keys) |
+|---|---|---|---|
+| 1 | History tab on Deployment, StatefulSet, DaemonSet, Service, Ingress, ConfigMap, volume claim and pod panes | One newest-first list of events and the spec and status changes KubeCortex AI recorded while watching, each with a diff and the field manager that wrote it (never a person). The first warning is marked and the changes in the 15 minutes before it are tinted, with a summary line. Sensitive env values say "changed, value not shown". Coverage is stated: nothing before recording started is claimed; events reach back about an hour. | `ghist` = recorded since 13:02, `fresh` (opened at 14:01, before unknown), `denied` (events forbidden), `empty`; filter `ghf` = all, warn, chg |
+| 2 | References section on workload, pod and Ingress panes; Broken reference rows on Problems | Each ConfigMap, Secret (name only), ServiceAccount, Service and class the object points at: Found, Missing, or Unknown when the read is refused (never Missing). A missing one says what breaks. | `grefs` = one missing, `ok`, `denied` |
+| 3 | Problems | New detectors: LoadBalancer with no address, disruption budget allowing 0, admission refusal (quota), stuck deleting (finalizer named), pod stuck after scheduling (volume attach), volume Lost, false condition on an operator object (cert-manager Certificate), aggregated API unavailable, kubelet version skew, broken reference. Each row names its detector. Checks that could not run are one line with details on click. | `gprob` = default, `partial`, `first`, `empty` |
+| 4 | Problems | By cause (default) or one row each. Groups follow the SRE design's precedence (node, missing objects, pod, owner) and say why they are grouped. "What changed before" links to the History tab or the Helm release; when nothing was recorded it says so. New marks since the last look, and Mark as seen. Row actions are taken from the base Problems screen, so other branches' changes to them flow through. | `gpview` = group, flat; `gseen` |
+| 5 | Path tab on Service and Ingress panes | Hop by hop from rule, address or Gateway route to Service, port, ready endpoints and a NetworkPolicy prediction; the first broken hop is named, later hops are "Not checked". Live DNS, TCP, TLS and HTTP checks run only on a button: from this computer (Ingress) or through the API server proxy. No pod is created. | `gpath` = degraded, `nopods`, `unsup` (policy kind not read); `gpsrc` = checkout, ingress, route; `gprobe` = not run, `ran`, `proxy403`; `gvia` = pc, proxy |
+| 6 | Traffic section on the workload Metrics tab | Requests per second, 5xx share, p50 and p95, CPU throttling, and a per-pod table marking the odd pod out. From the user's Prometheus (Wave 16 source and closed query list). | `gred` = values, `partial`, `nomesh` (Unsupported tiles, throttling still shown), `noprom` (Not set) |
+| 7 | Upgrade check screen (Cluster) | For v1.35, v1.36 or v1.37: removed APIs still in use, kubelet skew against the skew policy (up to 3 minors older, never newer), disruption budgets that would hold up a drain, risky webhooks and aggregated APIs. Read only. Two-step targets say the control plane moves one minor at a time. | `gupg` = 1.35, 1.36, 1.37 (no removal table: Unsupported for that part); `gupgst` = partial |
+| 8 | Secrets: Certificates view; Certificate section on TLS Secret panes | Subject, SANs, issuer, dates, public key type and chain, sorted by expiry. | `gsec` = certs; `gcert` = read, `bad` (not PEM: Unsupported), `denied` (Unknown) |
+| 9 | Best practice screen (Cluster); Best practice section on workload panes | Reliability, resource, image and Pod Security (baseline, restricted) checks with the workloads failing each. Skip here per object and check, with Undo. | `gskip` = comma list of `check:workload` |
+| 10 | Hooks tab on the Helm release page | The release's hooks (phase, weight, delete policy, result); for the failed one its Job, last pod, events and a masked 6-line log snippet, and the likely cause marked "Found by KubeCortex AI". When the delete policy removed the Job, pod and log are gone and the cause says Not known. | `ghook` = failing (release pending-upgrade), `failed` (release failed), `gone` |
+
+Data changed for consistency: node ip-10-4-3-08 now runs kubelet v1.31.6 (feeds the skew detector and the upgrade
+check), the dashboards Ingress points at the missing Service dash-web and Secret dash-tls, and Problems counts 18.
+
+### Owner decisions needed
+
+- **D7, certificates (feature 8). Needs the owner's OK before it is built.** Reading `tls.crt` means getting the
+  Secret, and the API answers with `tls.key` in the same response. The design parses only `tls.crt` and drops the
+  key unparsed (never shown, logged, kept or sent anywhere). The Certificates view reads every TLS Secret the user
+  may get, without a reveal click; D7 today says Secret values stay hidden until an explicit reveal. Options: allow
+  the public certificate as a stated exception to D7 (recommended), or read certificates only on a click per Secret.
+- **Skip for best-practice checks (feature 9).** Drawn as a local skip kept in the app's settings per context:
+  no cluster write, no confirmation, same on production. The alternative is an annotation on the object, which the
+  whole team sees but is a cluster write (A4 confirmation, and a pull request on production under A11).
+- **Upgrade check rows are illustrative.** The removed-API rows (`resource.k8s.io/v1beta1`,
+  `storagemigration.k8s.io/v1alpha1` as "removed in v1.35") are placeholders, not checked against upstream. The real
+  table must be derived per release from the upstream deprecation notes with provenance (A6). The skew rule (kubelet
+  up to 3 minors older than the API server, never newer) and one-minor-at-a-time control plane upgrades are the
+  upstream policy.
+- **History retention.** Drawn as kept in memory for the session. Keeping it across restarts needs a store and a
+  retention choice.
+- **Live path checks from this computer** contact the Ingress host on a button press, which D6 already allows as an
+  explicit user action; the Offline switch should block them.
+
+### Shots
+
+Rendered headless at 1600x1000 with the mock bar hidden, one or two per feature: `f1-history-*`, `f2-refs-*`,
+`f3-problems-*`, `f4-problems-grouped`, `f5-path-*`, `f6-traffic-*`, `f7-upgrade-*`, `f8-cert*`, `f9-checks-*`,
+`f10-helm-hook-*`. Not committed; the owner reviews them before this is approved.
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
