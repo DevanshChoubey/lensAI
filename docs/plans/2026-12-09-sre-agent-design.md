@@ -1,6 +1,7 @@
 # SRE agent: design (replaces the SRE twin and the assistant chat)
 
-Status: design, owner review pending, 2026-12-09. Supersedes `docs/plans/sre-agent.md` (twin notes,
+Status: **approved by the owner with the mock, 2026-12-09** ("Approve the mock"; mock on branch
+design/sre-agent, `design/mock/index.html` and `design/mock/NOTES.md`). Supersedes `docs/plans/sre-agent.md` (twin notes,
 2026-11-29), the twin parts of `wave-8.md` and the assistant chat of `wave-7.md`. Owner decisions
 that shaped it are quoted with their date.
 
@@ -277,3 +278,39 @@ Exact thresholds and their defaults; brief and prompt wording (kept in one file 
 shape); storage format of the issue store (JSON files like the twin's, `schema_version`); wave
 split and order (suggested: 1 remove + rename, 2 detectors and grouping, 3 triage and explain,
 4 issue screens and handoff, 5 Prometheus URL and F7).
+
+## Also approved with the mock: ten features from the Freelens/Radar survey
+
+Owner, 2026-12-09: "let's build the mock for all these as well, all 10". Survey (our own words,
+public docs only): kept outside the repo; the mock's NOTES.md section "Feature gaps" is the design
+contract for each, with its states. Several feed the SRE agent's detectors and its What changed
+before list.
+
+1. Change history per object (History tab, with diffs).
+2. Broken references (References section; Problems; SRE agent detector BrokenReference).
+3. More detectors in Problems (LoadBalancer without address, disruption budget blocking, admission
+   refused, stuck deleting, stuck after scheduling, lost volume, operator condition false, kubelet
+   skew).
+4. Problems grouped by shared cause, with "new since you last looked".
+5. Network path check (Path tab; live DNS/TCP/TLS/HTTP checks only on a click, blocked by Offline).
+6. Request rate, errors, p50/p95 latency, throttling and the odd pod out, from Prometheus.
+7. Upgrade check for a target Kubernetes version. The mock's removed-API rows are sample data; the
+   real table comes from the Kubernetes deprecated API guide with provenance per release (A6).
+8. Certificate expiry from TLS Secrets: only `tls.crt` is parsed; `tls.key` is never read, shown
+   or kept. Drawn without a Reveal click and approved with the mock (2026-12-09); D7 gets a line
+   saying so.
+9. Best-practice checks with a per-object skip (kept in the app's settings).
+10. Failed Helm hook diagnosis (Hooks tab on the Helm release page).
+
+## Other decisions approved with the mock (2026-12-09)
+
+- **F7 sweep:** Helm Install chart and Upgrade are removed from the mock (no plan covers them),
+  as are Appearance > High contrast, Watch reconnect, Reveal all keys, and Scaling chain/Promote
+  where no data exists. Git host connect (GitHub), update checks and KEDA Pause are built.
+- History is kept for the app session only; live path checks are blocked while Offline is on.
+- **Names:** the mock now says field manager `kubecortex` and branch prefix `kubecortex/`. The
+  code still uses field manager `lensai` (`kube_backend/patch_actions.rs`, `kubecortex-kube`
+  `manifest.rs`); renaming it changes server-side apply ownership of fields the app already wrote,
+  so the wave that renames it must handle the old manager (take ownership on the next edit, or
+  report the conflict per A5), with a test.
+
