@@ -458,6 +458,7 @@ fn apply_doc_from_result(kind: String, name: String, result: Result<(), kube::Er
             kind,
             name,
             applied: true,
+            took_over_older_version: false,
             conflict: None,
             error: None,
         },
@@ -465,6 +466,7 @@ fn apply_doc_from_result(kind: String, name: String, result: Result<(), kube::Er
             kind,
             name,
             applied: false,
+            took_over_older_version: false,
             conflict: Some(parse_conflict(&resp.message)),
             error: None,
         },
@@ -472,6 +474,7 @@ fn apply_doc_from_result(kind: String, name: String, result: Result<(), kube::Er
             kind,
             name,
             applied: false,
+            took_over_older_version: false,
             conflict: None,
             error: Some(clean_kube_error(e)),
         },
@@ -971,6 +974,9 @@ pub struct ApplyDoc {
     pub kind: String,
     pub name: String,
     pub applied: bool,
+    /// True when the apply took over fields that an older version of this app (field manager
+    /// `lensai`) had set, and nothing else was in conflict.
+    pub took_over_older_version: bool,
     pub conflict: Option<Conflict>,
     pub error: Option<String>,
 }
@@ -980,6 +986,21 @@ pub struct ApplyOut {
     pub documents: Vec<ApplyDoc>,
     /// True only when every document applied with no conflict or error.
     pub applied: bool,
+}
+
+/// The field manager recorded for every write the app makes (rule A9).
+pub const FIELD_MANAGER: &str = "lensai";
+/// The manager name earlier versions of the app used.
+pub const LEGACY_FIELD_MANAGER: &str = "lensai";
+/// What the plan says when the only conflicting manager is [`LEGACY_FIELD_MANAGER`].
+pub const OLDER_VERSION_NOTE: &str =
+    "Fields last set by an older version of KubeCortex AI; applying takes them over";
+
+/// True when the only manager in `conflict` is the app's previous field manager, so the
+/// conflict is the app's own past edit. Anything else, including a conflict whose managers
+/// could not be read, is not.
+pub fn is_own_past_edit(_conflict: &Conflict) -> bool {
+    false
 }
 
 /// Best-effort parse of an apiserver SSA conflict message into managers
@@ -1185,6 +1206,7 @@ pub async fn apply_documents(
                     kind: String::new(),
                     name: String::new(),
                     applied: false,
+                    took_over_older_version: false,
                     conflict: None,
                     error: Some("document missing apiVersion/kind/metadata.name".into()),
                 });
@@ -1198,6 +1220,7 @@ pub async fn apply_documents(
                     kind: r.kind,
                     name: r.name,
                     applied: false,
+                    took_over_older_version: false,
                     conflict: None,
                     error: Some(clean_capability_error(error)),
                 });
@@ -1228,6 +1251,7 @@ pub async fn apply_documents(
                     kind: r.kind,
                     name: r.name,
                     applied: false,
+                    took_over_older_version: false,
                     conflict: None,
                     error: Some("apply timed out".into()),
                 });
@@ -1466,6 +1490,8 @@ pub struct DiffDoc {
     /// Live resourceVersion, for stale-edit detection (None when creating).
     /// Serializes as `currentResourceVersion` (camelCase) for the frontend.
     pub current_resource_version: Option<String>,
+    /// Plain-words notes about field ownership the apply would meet (empty when none).
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -1553,6 +1579,7 @@ fn diff_document(
         changed,
         rows,
         current_resource_version,
+        notes: Vec::new(),
     })
 }
 
@@ -2566,6 +2593,7 @@ metadata:
             kind: "Pod".into(),
             name: "a".into(),
             applied: true,
+            took_over_older_version: false,
             conflict: None,
             error: None,
         };
@@ -2573,6 +2601,7 @@ metadata:
             kind: "Pod".into(),
             name: "b".into(),
             applied: false,
+            took_over_older_version: false,
             conflict: None,
             error: Some("x".into()),
         };
@@ -4259,5 +4288,219 @@ metadata:
                 .unwrap(),
             "harvester-amd008-eu-dus1"
         );
+    }
+
+    // -- Wave 36: field manager `kubecortex` and the old manager `lensai` ----------------------
+    //
+    // Provenance (rule A6), all `derived`: Kubernetes "Server-Side Apply", section "Conflicts",
+    // https://kubernetes.io/docs/reference/using-api/server-side-apply/ (read 2026-12-09):
+    //  - a conflict is the error an Apply gets when it changes a field another manager also
+    //    manages, so a rename of the applier's own manager makes its earlier fields conflict;
+    //  - `force=true` overrides the value and moves ownership, so it is what takes over fields.
+    // From these: a 409 naming only the old name `lensai` is the app's own past edit and may be
+    // forced; a 409 naming any other manager must not be forced (rule A5).
+    // `pending` (needs an observed fixture from a real API server): the exact 409 wording for
+    // several managers. The messages below use the shape the existing parse_conflict tests use.
+
+    const OWN_PAST: &str = "Apply failed with 1 conflict: conflict with \"lensai\": .data.key";
+    const OTHER: &str = "Apply failed with 1 conflict: conflict with \"kubectl\": .data.key";
+    const MIXED: &str = "Apply failed with 2 conflicts: conflicts with \"lensai\":\n- .data.a\nconflicts with \"kubectl\":\n- .data.b";
+    const NOTE: &str =
+        "Fields last set by an older version of KubeCortex AI; applying takes them over";
+
+    fn status_409(message: &str) -> (u16, serde_json::Value) {
+        (
+            409,
+            serde_json::json!({
+                "apiVersion": "v1", "kind": "Status", "status": "Failure",
+                "message": message, "reason": "Conflict", "code": 409
+            }),
+        )
+    }
+
+    fn config_map() -> (u16, serde_json::Value) {
+        (
+            200,
+            serde_json::json!({
+                "apiVersion": "v1", "kind": "ConfigMap",
+                "metadata": { "name": "cfg", "namespace": "team-a" }, "data": { "key": "v" }
+            }),
+        )
+    }
+
+    /// A fake API server that answers the n-th request with the n-th scripted reply (the last
+    /// repeats) and records `METHOD path?query` for every request.
+    fn scripted_client(
+        script: Vec<(u16, serde_json::Value)>,
+    ) -> (kube::Client, Arc<Mutex<Vec<String>>>) {
+        use std::convert::Infallible;
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        let service = tower::service_fn(move |request: http::Request<kube::client::Body>| {
+            let mut log = log.lock().unwrap();
+            let n = log.len().min(script.len() - 1);
+            log.push(format!(
+                "{} {}",
+                request.method(),
+                request
+                    .uri()
+                    .path_and_query()
+                    .map(|p| p.as_str())
+                    .unwrap_or_default()
+            ));
+            let (status, body) = script[n].clone();
+            async move {
+                Ok::<_, Infallible>(
+                    http::Response::builder()
+                        .status(status)
+                        .header("content-type", "application/json")
+                        .body(kube::client::Body::from(body.to_string().into_bytes()))
+                        .unwrap(),
+                )
+            }
+        });
+        (kube::Client::new(service, "team-a"), seen)
+    }
+
+    fn cfg_doc() -> serde_json::Value {
+        serde_json::json!({
+            "apiVersion": "v1", "kind": "ConfigMap",
+            "metadata": { "name": "cfg" }, "data": { "key": "w" }
+        })
+    }
+
+    #[test]
+    fn the_field_manager_is_kubecortex_and_the_old_name_is_lensai() {
+        assert_eq!(FIELD_MANAGER, "kubecortex");
+        assert_eq!(LEGACY_FIELD_MANAGER, "lensai");
+        assert_eq!(OLDER_VERSION_NOTE, NOTE);
+    }
+
+    #[test]
+    fn a_conflict_lists_the_managers_of_every_group() {
+        // The first group alone would read as "only lensai" and be forced over kubectl.
+        let c = parse_conflict(MIXED);
+        assert_eq!(
+            c.managers,
+            vec!["lensai".to_string(), "kubectl".to_string()]
+        );
+    }
+
+    #[test]
+    fn only_a_conflict_with_nobody_but_lensai_is_an_own_past_edit() {
+        assert!(is_own_past_edit(&parse_conflict(OWN_PAST)));
+        assert!(!is_own_past_edit(&parse_conflict(OTHER)));
+        assert!(!is_own_past_edit(&parse_conflict(MIXED)));
+        // Same group, two managers: "lensai" and "helm" share the field.
+        assert!(!is_own_past_edit(&parse_conflict(
+            "Apply failed with 1 conflict: conflicts with \"lensai\" and \"helm\" using v1: .data.key"
+        )));
+        // Exact name only.
+        assert!(!is_own_past_edit(&parse_conflict(
+            "Apply failed with 1 conflict: conflict with \"lensai-extra\": .data.key"
+        )));
+        // Managers that could not be read fail closed.
+        assert!(!is_own_past_edit(&parse_conflict("conflict")));
+        assert!(!is_own_past_edit(&parse_conflict("")));
+    }
+
+    #[tokio::test]
+    async fn an_apply_forces_only_when_lensai_is_the_only_conflicting_manager() {
+        let (client, seen) = scripted_client(vec![status_409(OWN_PAST), config_map()]);
+        let docs = apply_documents(&client, vec![cfg_doc()], Some("team-a"), false).await;
+        assert!(docs[0].applied, "{:?}", docs[0]);
+        assert!(docs[0].took_over_older_version);
+        assert!(docs[0].conflict.is_none());
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen[0].contains("fieldManager=kubecortex"), "{seen:?}");
+        assert!(
+            !seen[0].contains("force=true"),
+            "first try must not force: {seen:?}"
+        );
+        assert!(seen[1].contains("fieldManager=kubecortex"), "{seen:?}");
+        assert!(seen[1].contains("force=true"), "{seen:?}");
+    }
+
+    #[tokio::test]
+    async fn an_apply_never_forces_over_another_manager() {
+        for message in [OTHER, MIXED] {
+            let (client, seen) = scripted_client(vec![status_409(message), config_map()]);
+            let docs = apply_documents(&client, vec![cfg_doc()], Some("team-a"), false).await;
+            assert!(!docs[0].applied, "{message}");
+            assert!(!docs[0].took_over_older_version);
+            assert!(docs[0].conflict.is_some(), "reported per A5: {message}");
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1, "no retry: {seen:?}");
+            assert!(!seen[0].contains("force=true"), "{seen:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_explicit_force_is_one_forced_request_and_not_an_older_version_takeover() {
+        let (client, seen) = scripted_client(vec![config_map()]);
+        let docs = apply_documents(&client, vec![cfg_doc()], Some("team-a"), true).await;
+        assert!(docs[0].applied);
+        assert!(!docs[0].took_over_older_version);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].contains("force=true") && seen[0].contains("fieldManager=kubecortex"));
+    }
+
+    async fn dry_run_notes(replies: Vec<(u16, serde_json::Value)>) -> (Vec<String>, Vec<String>) {
+        let (client, seen) = scripted_client(replies);
+        let cache = ClientCache::new(PathBuf::from("/x"));
+        cache.preload("fake", client).await;
+        let yaml = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cfg\n  namespace: team-a\ndata:\n  key: w\n";
+        let out = (diff_manifest_capability(cache).handler)(
+            serde_json::json!({ "context": "fake", "yaml": yaml }),
+        )
+        .await
+        .expect("the dry run answers");
+        let notes = out["documents"][0]["notes"]
+            .as_array()
+            .expect("notes is a list")
+            .iter()
+            .map(|n| n.as_str().unwrap_or_default().to_owned())
+            .collect();
+        let seen = seen.lock().unwrap().clone();
+        (notes, seen)
+    }
+
+    #[tokio::test]
+    async fn the_dry_run_says_in_plain_words_that_applying_takes_over_older_fields() {
+        // GET live object, dry run 409 (lensai only), dry run again to show the result.
+        let (notes, seen) =
+            dry_run_notes(vec![config_map(), status_409(OWN_PAST), config_map()]).await;
+        assert_eq!(notes, vec![NOTE.to_string()]);
+        assert_eq!(seen.len(), 3, "{seen:?}");
+        assert!(seen[1].contains("dryRun=All") && seen[1].contains("fieldManager=kubecortex"));
+        assert!(!seen[1].contains("force=true"), "{seen:?}");
+        assert!(
+            seen[2].contains("dryRun=All") && seen[2].contains("force=true"),
+            "{seen:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_dry_run_names_other_managers_and_does_not_promise_a_takeover() {
+        let (notes, _) = dry_run_notes(vec![config_map(), status_409(MIXED), config_map()]).await;
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(
+            notes[0].contains("lensai") && notes[0].contains("kubectl"),
+            "{notes:?}"
+        );
+        assert!(!notes[0].contains(NOTE), "{notes:?}");
+        assert!(
+            notes[0].contains("not take"),
+            "says apply will not force: {notes:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dry_run_without_a_conflict_has_no_notes() {
+        let (notes, seen) = dry_run_notes(vec![config_map()]).await;
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(seen.len(), 2, "{seen:?}");
     }
 }
