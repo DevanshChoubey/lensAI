@@ -1422,7 +1422,7 @@ SCREENS.yaml = () => {
   <div class="pane" style="padding:12px 14px"><span class="muted">Nothing to edit.</span></div>
   <div class="pane" style="padding:12px 14px"><div class="notice warn"><div><div class="tt">Not supported</div>A Secret's YAML holds its values, so it is never read or sent anywhere. Use Reveal values on the Secret to see one key at a time.</div></div></div></div></div>`;
   const notice = {
-    ok:`<div class="notice" style="background:var(--ok-soft);border-left-color:var(--ok)"><div><div class="tt">Server dry run passed</div>The cluster accepted your edit as field manager <code>lensai</code>. Compared with the object now, 1 field changes; nothing else moves.</div></div>`,
+    ok:`<div class="notice" style="background:var(--ok-soft);border-left-color:var(--ok)"><div><div class="tt">Server dry run passed</div>The cluster accepted your edit as field manager <code>kubecortex</code>. Compared with the object now, 1 field changes; nothing else moves.</div></div>`,
     invalid:`<div class="notice bad"><div><div class="tt">Not valid YAML</div>Line 9: a list opened with <code>[</code> is never closed. Fix it before a dry run; nothing was sent to the cluster.</div></div>`,
     rejected:`<div class="notice bad"><div><div class="tt">Server dry run rejected</div>The cluster refused the change: admission webhook <code>images.policy.example.com</code> denied it: images must come from registry.example.com/approved/. Nothing was applied. Type errors such as a string in <code>spec.replicas</code> come back here too, with the field's path, because the cluster checks the schema.</div></div>`,
     conflict:`<div class="notice bad"><div><div class="tt">Conflict: the Deployment changed since you opened it</div>You opened resourceVersion 884213; the cluster now has 884297. Nothing was applied. Both versions are below.</div></div>`,
@@ -2791,7 +2791,7 @@ const CONFIRMS = {
   rollback:{verb:"Roll back release", kind:"HelmRelease", effect:"Helm creates revision 16 from revision 14's chart and values and applies its manifests, so the live release moves from revision 15 to the content of 14. The Deployment's image and LEDGER_DB_HOST change back. It runs only if the release is still at revision 15. Helm returns when the objects are submitted; it does not wait for pods to become ready.", dry:"Dry run: Helm accepted the rollback. Stored manifests of revisions 15 and 14 differ in 1 Deployment; 1 ConfigMap and 1 Secret are unchanged. Bound to revision 15."},
   uninstall:{verb:"Uninstall release", kind:"HelmRelease", effect:"Helm deletes the 7 objects in revision 15's manifest and removes the release's 4 stored revisions, so it can no longer be rolled back. Objects marked helm.sh/resource-policy: keep and claims created from volume templates stay. It runs only if the release is still at revision 15.", dry:"Dry run: Helm accepted the uninstall. The stored manifest lists 7 objects (1 Deployment, 1 Service, 1 ConfigMap, 1 Secret, 1 ServiceAccount, 1 HorizontalPodAutoscaler, 1 PodDisruptionBudget); none is marked to keep. Bound to revision 15."},
   "reveal-values":{verb:"Reveal release values", kind:"HelmRelease", effect:"The values you supplied for this revision are shown on screen for 60 seconds, then hidden again. They can include passwords. They are not logged or sent to an AI tool.", dry:"Permission check: get secrets allowed in the release's namespace."},
-  apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. The object is replaced as you edited it, as field manager lensai, only if it is still at resourceVersion 884213.", dry:"Dry run: passed at resourceVersion 884213."},
+  apply:{verb:"Apply changes", kind:"Deployment", effect:"1 field changes: the gateway image goes from 7.0.0 to 6.4.2. The object is replaced as you edited it, as field manager kubecortex, only if it is still at resourceVersion 884213.", dry:"Dry run: passed at resourceVersion 884213."},
   "delete-generic":{verb:"Delete", kind:"", effect:"The object is deleted. Objects that depend on it may stop working; nothing recreates it unless a controller owns it.", dry:"Dry run: allowed. 1 object removed."},
   "renew-cert":{verb:"Renew certificate", kind:"Certificate", effect:"cert-manager issues a new certificate and replaces the Secret's contents. Pods that mount it pick it up on their next restart.", dry:"Dry run: allowed. 1 Certificate gets the Issuing condition, no other object changes."},
   scale:{verb:"Scale deployment", kind:"Deployment", write:true, effect:"Replicas go from 3 to 5. New pods are scheduled; nothing else changes. An autoscaler on this deployment would override the number: none found.", dry:"Dry run: allowed at resourceVersion 884213. 2 pods would be created."},
@@ -3038,24 +3038,24 @@ function delivConfirm(key){
     return {verb:"Sync application", kind:"Application", write:true, block:S.argosync==="refused",
       effect:`Asks Argo CD to sync ${a.n} to Git revision ${a.git.replace("main @ ","")}. ${drift.length?`${drift.length} ${drift.length===1?"difference is":"differences are"} known now; the controller may change more.`:"Git and the cluster match now, so this re-applies the same revision."}`,
       dry: S.argosync==="refused" ? `Server dry run refused: admission webhook "apps.policy.example.com" denied the request: sync operations are not allowed on this project from this client. Nothing was changed, and you cannot confirm until a dry run passes.`
-        : `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (operation.sync, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`,
+        : `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (operation.sync, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`,
       extra: (drift.length?`<div class="notice warn" style="margin:8px 0"><div><div class="tt">This application owns objects that differ from Git</div>${drift.map(d=>`<div>${d}</div>`).join("")}<div style="margin-top:4px">A sync replaces live values with Git's. Edits made directly in the cluster are lost.</div></div></div>`:"") + ctrl("Argo CD")};
   }
   if (key==="argo-sync-bulk"){ const sel = argoSel().map(n=>ARGO.find(a=>a.n===n));
     return {verb:`Sync ${sel.length} applications`, kind:"Application", write:true, block:false,
       effect:`Asks Argo CD to sync ${sel.length} applications, each to the Git revision it shows. Each is a separate request: one refusal does not stop the others.`,
-      dry:`Server dry run: accepted for ${sel.length} of ${sel.length}. Dry-run patches of operation.sync (field manager lensai) passed validation and admission. They check the requests, not what the controller will do.`,
+      dry:`Server dry run: accepted for ${sel.length} of ${sel.length}. Dry-run patches of operation.sync (field manager kubecortex) passed validation and admission. They check the requests, not what the controller will do.`,
       extra:`<table class="t" style="margin:8px 0"><thead><tr><th>Application</th><th>Sync</th><th>Objects that differ</th></tr></thead><tbody>${sel.map(a=>`<tr style="cursor:default"><td class="nm">${a.n}</td><td>${syncChip(a.s)}</td><td style="white-space:normal">${a.drift.length?a.drift.length:"none, re-applies the same revision"}</td></tr>`).join("")}</tbody></table>
         <div class="notice warn" style="margin:8px 0"><div><div class="tt">Managed objects will be overwritten</div>${sel.reduce((n,a)=>n+a.drift.length,0)} objects owned by these applications differ from Git. A sync replaces live values with Git's, so edits made directly in the cluster are lost.</div></div>${ctrl("Argo CD")}`};
   }
   if (key==="flux-reconcile"){ const f = fluxCur();
     return {verb:"Reconcile", kind:f.k, write:true, block:false,
       effect:`Sets the reconcile request annotation on ${f.k} ${f.n}, which asks the Flux controller to fetch its source and apply it now instead of waiting for the interval.${f.ready==="False"?` It has been failing with ${f.reason}; the same error is likely unless the cause was fixed.`:""}`,
-      dry:`Server dry run: accepted. A dry-run patch of ${f.k} ${f.ns}/${f.n} (metadata.annotations, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`, extra:ctrl("Flux")};
+      dry:`Server dry run: accepted. A dry-run patch of ${f.k} ${f.ns}/${f.n} (metadata.annotations, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`, extra:ctrl("Flux")};
   }
   return {verb:"Promote rollout", kind:"Rollout", write:false, block:false,
     effect:`Clears the pause at step 2 of 5, so the controller moves on to step 3 (setWeight: 50). It does not skip the remaining steps.`,
-    dry:`Server dry run: accepted. A dry-run patch of Rollout checkout/checkout-web (status.pauseConditions, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`,
+    dry:`Server dry run: accepted. A dry-run patch of Rollout checkout/checkout-web (status.pauseConditions, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`,
     extra:`<div class="notice bad" style="margin:8px 0"><div><div class="tt">The analysis is failing</div>error-rate has failed 2 of the 3 measurements allowed. Promoting does not stop or fix the analysis run. If it fails again, the controller may abort the rollout and scale the canary back.</div></div>${ctrl("Rollouts")}`};
 }
 function delivEl(key){
@@ -3372,7 +3372,7 @@ PANE_DETAIL.keda = (key, mode) => {
   const chips = `${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready</span><span class="st ok">Active</span>'}${mgChip(o.mg)}`;
   const cnds = [["Ready","True","ScaledObjectReady","ScaledObject is defined correctly and is ready for scaling"],["Active",o.idle||p?"False":"True",o.idle?"ScalerNotActive":p?"ScaledObjectPaused":"ScalerActive",o.idle?"Scaling is not performed because triggers are not active":p?"no scaling while paused":"Scaling is performed because triggers are active",o.idle||p?"False":"True"],["Fallback","False","NoFallbackFound","No fallbacks are active on this scaled object","False"],["Paused",p?"True":"False",p?"ScaledObjectPaused":"ScaledObjectUnpaused",p?"ScaledObject is paused":"ScaledObject is not paused","False"]];
   return `${paneBar(mode,"ScaledObject")}${paneHead("pulse","ScaledObject",o.ns,o.n,chips,acts)}
-    ${p?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Paused</div>Annotation <code>autoscaling.keda.sh/paused: "true"</code>, set at 14:07:31 by field manager lensai. KEDA reports the Paused condition True. What it does with the replica count and its HPA while paused is KEDA's decision; the chain shows what it reports.</div></div></div>`:""}
+    ${p?`<div class="dsec"><div class="notice warn" style="margin:0"><div><div class="tt">Paused</div>Annotation <code>autoscaling.keda.sh/paused: "true"</code>, set at 14:07:31 by field manager kubecortex. KEDA reports the Paused condition True. What it does with the replica count and its HPA while paused is KEDA's decision; the chain shows what it reports.</div></div></div>`:""}
     ${mgChip(o.mg)?`<div class="dsec"><div class="notice" style="margin:0"><div><div class="tt">Managed by ${o.mg.tool}</div>${o.mg.note}</div></div></div>`:""}
     <div class="dsec"><dl class="facts"><dt>Target</dt><dd>${o.tgt} <span class="muted">(spec.scaleTargetRef)</span></dd><dt>Min / max</dt><dd>${o.min} / ${o.max}</dd><dt>HPA</dt><dd>${o.hpa} <span class="muted">(status.hpaName)</span></dd><dt>Polling, cooldown</dt><dd>30s, 300s</dd><dt>Last active</dt><dd>${o.idle?"3d ago":"14:08:02"} <span class="muted">(status.lastActiveTime)</span></dd></dl></div>
     ${main?`<div class="dsec"><h3>Triggers</h3>${TRIG.map(t=>`<div class="ctr"><div class="row"><span class="badge info">${t.t}</span><span class="mono muted" style="font-size:12px">${t.m}</span><span style="margin-left:auto" class="st ok">${t.h}</span></div>
@@ -3426,7 +3426,7 @@ function karpNodeSec(i){
   if (sclGate("karp")!=="ok") return "";
   const c = NCLAIMS.find(x=>x.node===i); if (!c) return "";
   return `<div class="dsec"><h3>Node provisioning (Karpenter)</h3><dl class="facts"><dt>NodePool</dt><dd>${c.pool}</dd><dt>NodeClaim</dt><dd><a class="cite" data-act="w11open" data-g="karpenter" data-k="nc.${c.n}">${c.n}</a></dd><dt>Disruption</dt><dd>${c.prot?`<span class="badge acc">${ic("shield-check")}Protected from disruption</span>`:'<span class="muted">Not protected</span>'}</dd></dl>
-    ${c.prot?`<div class="notice" style="margin:10px 0 0"><div><div class="tt">Protected</div>Annotation <code>karpenter.sh/do-not-disrupt: "true"</code>, set at 13:40:12 by field manager lensai. Karpenter reads it when choosing nodes to disrupt; what it still does to this node (for example on expiry) is Karpenter's decision.</div></div>`:""}</div>`;
+    ${c.prot?`<div class="notice" style="margin:10px 0 0"><div><div class="tt">Protected</div>Annotation <code>karpenter.sh/do-not-disrupt: "true"</code>, set at 13:40:12 by field manager kubecortex. Karpenter reads it when choosing nodes to disrupt; what it still does to this node (for example on expiry) is Karpenter's decision.</div></div>`:""}</div>`;
 }
 const karpNodeAct = i => { if (sclGate("karp")!=="ok") return ""; const c = NCLAIMS.find(x=>x.node===i); if (!c) return ""; const n = NODES[i];
   return c.prot ? `<button class="btn" data-confirm="karp-unprotect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Allow disruption</button>` : `<button class="btn" data-confirm="karp-protect" data-name="${n.name}" data-ns="(cluster-scoped)" data-kind="Node">Protect from disruption</button>`; };
@@ -3540,7 +3540,7 @@ SCREENS["esync-new"] = () => {
 /* ---------- confirmations ---------- */
 const W11_KEYS = ["pin-replicas","keda-pause","keda-resume","karp-protect","karp-unprotect","esync-refresh","esync-create"];
 function w11Confirm(key, el){
-  const dryPatch = (obj, path) => `Server dry run: accepted. The patch of ${obj} (${path}, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`;
+  const dryPatch = (obj, path) => `Server dry run: accepted. The patch of ${obj} (${path}, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`;
   const mgWarn = (tt, body) => `<div class="notice warn" style="margin:8px 0"><div><div class="tt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tt} ${mgChip(FLUX_CHECKOUT)}</div>${body}</div></div>`;
   if (key==="pin-replicas"){ const p = kedaPaused();
     return {verb:"Pin replicas", kind:"Deployment", write:true, block:false, effect:"Sets spec.replicas of Deployment checkout/orders-worker from 5 to 8.",
@@ -3574,7 +3574,7 @@ function w11Confirm(key, el){
   }
   return {verb:"Create ExternalSecret", kind:"ExternalSecret", write:true, block:false,
     effect:"Creates ExternalSecret checkout/orders-db from the YAML in the editor. The External Secrets controller then creates Secret orders-db with keys username and password from store vault-checkout.",
-    dry:`Server dry run: accepted. external-secrets.io/${esoVer()} ExternalSecret checkout/orders-db would be created (field manager lensai); the schema and admission passed. Nothing was created yet.`, extra:ctrlNote("the External Secrets controller")};
+    dry:`Server dry run: accepted. external-secrets.io/${esoVer()} ExternalSecret checkout/orders-db would be created (field manager kubecortex); the schema and admission passed. Nothing was created yet.`, extra:ctrlNote("the External Secrets controller")};
 }
 function w11El(key){
   const m = {"pin-replicas":{name:"orders-worker",ns:"checkout",kind:"Deployment"}, "keda-pause":{name:"orders-worker",ns:"checkout",kind:"ScaledObject"}, "keda-resume":{name:"orders-worker",ns:"checkout",kind:"ScaledObject"},
@@ -4533,10 +4533,10 @@ const PR_CANDS = [
   {path:"clusters/prod-payments/payments/payments-gateway.yaml", why:"Deployment payments-gateway in namespace payments", lines:[["spec:","c"],["-  replicas: 3","del"],["+  replicas: 5","add"],["  selector:","c"],["    matchLabels:","c"]]},
   {path:"overlays/prod-payments/payments-gateway/replicas-patch.yaml", why:"Kustomize patch that sets replicas on Deployment payments-gateway", lines:[["- op: replace","c"],["  path: /spec/replicas","c"],["-  value: 3","del"],["+  value: 5","add"]]}];
 const PR_JOB = {
-  scale:{title:"Scale payments-gateway to 5 replicas", branch:"lens/scale-payments-gateway-5",
+  scale:{title:"Scale payments-gateway to 5 replicas", branch:"kubecortex/scale-payments-gateway-5",
     body:"Changes replicas from 3 to 5 for Deployment payments/payments-gateway in prod-payments.\n\nRequested from KubeCortex AI at 14:18:40. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.",
     argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES, cands:PR_CANDS},
-  mcp:{title:"Scale payments-gateway to 5 replicas (proposed by editor)", branch:"lens/mcp-scale-payments-gateway-5",
+  mcp:{title:"Scale payments-gateway to 5 replicas (proposed by editor)", branch:"kubecortex/mcp-scale-payments-gateway-5",
     body:"Proposed through MCP by editor at 14:12:41. Its words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.\n\nNothing was applied to the cluster.",
     argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES}
 };
@@ -7850,7 +7850,7 @@ openConfirm = function(key, el){
   return _openConfirmW29(key, el);
 };
 const w29Ctrl = `<div class="notice" style="margin:8px 0"><div><div class="tt">What happens next depends on the Argo CD controller</div>KubeCortex AI only writes the request and stops. The controller decides what it does and when. The screen shows the result once the controller reports it, and keeps the old values until then.</div></div>`;
-const w29Dry = (a, field) => `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (${field}, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`;
+const w29Dry = (a, field) => `Server dry run: accepted. A dry-run patch of Application argocd/${a.n} (${field}, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`;
 const W29_SOPTS = [["prune","Prune","Delete live objects that are no longer in Git. Off: they stay and show as needing prune."],["dry","Dry run","Argo CD works out the sync and reports it, and applies nothing."],["apply","Apply only","Apply each object and skip the PreSync, Sync and PostSync hooks."],["force","Force","Delete and recreate objects that cannot be patched. Pods restart; this can cause downtime."],["replace","Replace","Replace each object instead of applying it: live fields that are not in Git are dropped."],["ssa","Server-side apply","Apply on the API server with field ownership; fields another manager owns are left alone."]];
 function w29Confirm(key){
   const a = ARGO.find(x=>x.n===S.app) || ARGO[1];
