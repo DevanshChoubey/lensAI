@@ -7750,6 +7750,54 @@ kindDetail = function(kind, key, mode){ const h = _kindDetailGB(kind, key, mode)
 Object.assign(G_ACTS, {gskip: el => { const k = el.dataset.k, l = gSkips(); S.gskip = (l.includes(k) ? l.filter(x=>x!==k) : [...l, k]).join(","); render(); toast(l.includes(k) ? "Skip removed" : "Skipped for this object. Nothing was written to the cluster"); }});
 G_BAR.push(["gskip","Gaps Best practice",[["replica:metrics-relay","1 skip"],["","no skips"],["pdb:cart-worker,limits:cart-worker","cart-worker skips 2"]]]);
 G_SCREEN.gskip = "checks";
+/* ---------- 10. Helm hooks: which hook failed, its Job, pod, events and a masked log snippet ----------
+   Hooks come from the release's stored manifest (helm.sh/hook annotations); their Job and pod are read like any
+   other object. When a delete policy removed the Job, the pod and its log are gone too, and the screen says so.
+   The log snippet masks values after password, token, secret and key, and the password in user:password@ URLs. */
+Object.assign(S, {ghook:""});
+const _helmViewG = helmView;
+helmView = function(name){
+  const v = _helmViewG(name);
+  if (name!=="ledger-sync" || !["failed","gone"].includes(S.ghook) || S.hdone[name]) return v;
+  const hist = v.hist.map(h => h.slice()); hist[0][3] = "failed"; hist[0][5] = "Upgrade failed: pre-upgrade hooks failed"; hist[0][4] = "just now";
+  return Object.assign({}, v, {st:"failed", hist, upd:"just now"});
+};
+function gHooks(v){
+  if (v.name!=="ledger-sync") return `<div style="padding:16px"><div class="empty" style="padding:28px 20px"><div class="eic">${ic("hook")}</div><h2>No hooks</h2>Revision ${v.rev}'s chart has no hooks (no <code>helm.sh/hook</code> annotations in its manifest).</div></div>`;
+  const st = S.ghook || "running", gone = st==="gone", failed = st!=="running";
+  const res = failed ? gChip("bad", gone ? "Failed, Job deleted" : "Failed") : gChip("bad", "Failing: attempt 3 of 4");
+  const line = st==="running" ? gLine("x-circle", "<b>The pre-upgrade hook ledger-migrate is failing.</b> Helm has not applied revision 3, so the release stays pending-upgrade. Helm waits for the hook until its timeout, then marks the release failed.", "bad")
+    : gLine("x-circle", `<b>Revision 3 failed: its pre-upgrade hook ledger-migrate failed.</b> Nothing from revision 3 was applied; the cluster still runs revision 2.${gone?" The hook's delete policy then removed its Job.":""}`, "bad");
+  const ev = [["14:04:12","Normal","SuccessfulCreate","Created pod: ledger-migrate-x7k2d"],["14:00:31","Normal","SuccessfulCreate","Created pod: ledger-migrate-q2m8n"],["13:58:21","Normal","SuccessfulCreate","Created pod: ledger-migrate-h5t9c"]];
+  if (failed) ev.unshift(["14:06:02","Warning","BackoffLimitExceeded","Job has reached the specified backoff limit"]);
+  if (gone) ev.unshift(["14:06:05","Normal","Deleted","Job deleted by Helm (hook-delete-policy: hook-failed)"]);
+  const log = ["migrate: ledger-sync schema 41 to 42","migrate: connecting to ledger-db.ledger-sync.svc:5432 as ledger","migrate: dsn=postgres://ledger:<span class=\"s\">••••••</span>@ledger-db.ledger-sync.svc:5432/ledger","migrate: password=<span class=\"s\">••••••</span> sslmode=require","FATAL: password authentication failed for user \"ledger\"","migrate: exit 1"];
+  const hooks = `<table class="t"><thead><tr><th>Hook</th><th>Runs</th><th class="num">Weight</th><th>Delete policy</th><th>Result</th></tr></thead><tbody>
+    <tr style="cursor:default"><td class="nm">Job ledger-migrate</td><td>pre-upgrade</td><td class="num">-5</td><td class="mono">${gone?"hook-failed":"before-hook-creation"}</td><td>${res}</td></tr>
+    <tr style="cursor:default"><td class="nm">Pod ledger-smoke-test</td><td>post-upgrade</td><td class="num">0</td><td class="mono">hook-succeeded</td><td>${gChip("idle","Not run")} <span class="muted">${failed?"the upgrade failed first":"runs after the upgrade"}</span></td></tr></tbody></table>`;
+  const job = sec25("Job ledger-migrate", gone ? "deleted" : failed ? "failed" : "failing", dl25([["Started","13:58:20, by Helm for revision 3"],["Attempts",`${failed?"4":"3"} of 4 (backoff limit 3)`],["Last pod", gone ? '<span class="muted">deleted with the Job</span>' : `<span class="mono">ledger-migrate-x7k2d</span> ${gChip("bad","Error")} exit code 1, container migrate`],["State", gone ? "Deleted at 14:06:05. What is below is what the API server still keeps." : failed ? "Failed: BackoffLimitExceeded" : "Running: the Job will start attempt 4"]]), true, "bad");
+  const evs = sec25("Events", ev.length, ev.map(e=>`<div class="w29ev ${e[1]==="Warning"?"w":""}" style="padding:3px 0"><span class="mono">${e[0]}</span> <b>${e[2]}</b> ${e[3]}</div>`).join("") + `<div class="muted" style="font-size:12px;margin-top:6px">From the Job and its pods. The API server keeps events about an hour.</div>`, true);
+  const logs = sec25("Log, last 6 lines", gone ? "gone" : "masked", gone ? `<div class="x25" style="padding:0">Not available: the hook's pod was deleted with its Job, and its log with it.</div>`
+    : `<pre class="code wrap" style="margin:0;border:1px solid var(--line);border-radius:var(--r-m)">${log.map(l=>`<span class="l">${l}</span>`).join("")}</pre><div class="muted" style="font-size:12px;margin-top:6px">Pod ledger-migrate-x7k2d, container migrate. Values after password, token, secret and key, and the password in user:password@ addresses, are masked here.</div>`, true);
+  const cause = gone ? `<div class="dsec w29ip"><b>Most likely cause</b><p style="margin-top:6px">Not known: the hook's log went with its pod, and the events say only that the Job hit its backoff limit (exit code 1). Run the upgrade again with the hook's delete policy set to keep the Job, or read the log from your log store.</p></div>`
+    : `<div class="dsec w29ip"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b>Most likely cause</b><span class="badge w29fb" title="Our reading of the hook's log and events, not something Helm reported">Found by KubeCortex AI</span></div>
+    <p>The migration's database login is refused (<span class="mono">password authentication failed for user "ledger"</span>). Revision 3 adds this hook; revision 2 had no migration, so nothing ran this login before.</p>
+    <p>Fix the login for user ledger (Secret <span class="mono">ledger-sync-db</span>, name only), then upgrade again${failed?" or roll back to 2":""}. KubeCortex AI does not rerun hooks.</p></div>`;
+  return `<div class="dsec">${line}${hooks}</div>${cause}${job}${evs}${logs}`;
+}
+const _helmDetailG = helmDetail;
+helmDetail = function(v){
+  const on = S.hsub==="hooks"; let h;
+  if (on){ S.hsub = "notes"; try { h = _helmDetailG(v); } finally { S.hsub = "hooks"; } } else h = _helmDetailG(v);
+  const d = w19Doc(h), bar = d.querySelector("#w19r > .subtabs"); if (!bar) return h;
+  const bad = v.name==="ledger-sync";
+  const hist = bar.querySelector('[data-k="history"]') || bar.lastElementChild;
+  hist.insertAdjacentHTML("afterend", `<button role="tab" data-act="helmtab" data-k="hooks" aria-selected="${on}">Hooks${bad?` <span class="badge bad" style="margin-left:2px">${S.ghook?"failed":"failing"}</span>`:""}</button>`);
+  if (on){ bar.querySelectorAll("button").forEach(b => { if (b.dataset.k!=="hooks") b.setAttribute("aria-selected", "false"); }); while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", gHooks(v)); }
+  return w19Out(d);
+};
+G_BAR.push(["ghook","Gaps Helm hook",[["","failing (release pending)"],["failed","failed (release failed)"],["gone","failed, Job deleted"]]]);
+G_SCREEN.ghook = () => { go("helm"); S.hsel = "ledger-sync"; S.pane = "open"; S.hsub = "hooks"; };
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
