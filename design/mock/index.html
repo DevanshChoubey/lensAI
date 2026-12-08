@@ -7298,8 +7298,8 @@ const GP = [
   ["p1","pg","bad","Failing","Deployment/payments-gateway","payments","1 of 3 replicas available; new pods crash with exit code 1",52,"Crash loop"],
   ["p2","pg","warn","Stuck","ReplicaSet/payments-gateway-66b4d7c8f","payments","Admission refused 1 pod: exceeded quota payments-quota (limits.memory: 512Mi asked, 3.8 of 4Gi used)",50,"Admission refused"],
   ["l1","ls","bad","Failing","Deployment/ledger-sync-api","ledger-sync","Image tag 1.9.0-rc2 not found in registry.example.com",8,"Image pull"],
-  ["l2","ls","warn","Stuck","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade: its pre-upgrade hook is failing",8,"Helm release stuck"],
-  ["l3","ls","bad","Failing","Job/ledger-migrate","ledger-sync","Pre-upgrade hook: 3 of 4 attempts failed, exit code 1",7,"Helm hook failing"],
+  ["l2","ls","warn","Stuck","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade: its post-upgrade hook is failing",8,"Helm release stuck"],
+  ["l3","ls","bad","Failing","Job/ledger-migrate","ledger-sync","Post-upgrade hook: 3 of 4 attempts failed, exit code 1",7,"Helm hook failing"],
   ["f1","fs","warn","Stuck","Pod/fraud-score-1","payments","Unschedulable: insufficient memory on 2 nodes, 1 cordoned",14,"Unschedulable"],
   ["f2","fs","warn","Stuck","PersistentVolumeClaim/data-fraud-score-1","payments","Pending: its class binds on first use, so it waits for fraud-score-1 to be scheduled",14,"Volume claim waiting"],
   ["d1","dash","bad","Failing","Certificate/dash-tls","monitoring","Ready is False: Issuer dash-issuer not found",125,"Operator condition false"],
@@ -7667,13 +7667,13 @@ const G_CERT = {
 };
 const gCertOk = n => !(S.gcert==="bad" && n==="edge-proxy-tls");
 const gExp = c => gChip(c.days<=7 ? "bad" : c.days<=30 ? "warn" : "ok", `in ${c.days} days`);
-const G_KEYNOTE = "Read from <span class=\"mono\">tls.crt</span> only. <span class=\"mono\">tls.key</span> comes in the same answer and is dropped unparsed: never shown, logged or kept.";
+const G_KEYNOTE = "The certificate check reads <span class=\"mono\">tls.crt</span> only. It drops <span class=\"mono\">tls.key</span> unparsed and never shows, logs or keeps it.";
 function gCertList(){
   const tls = SECRETS.map((s,i)=>[s,i]).filter(([s])=>s[2]==="kubernetes.io/tls" && (!S.ns.length || S.ns.includes(s[1]))).sort((a,b)=>(G_CERT[a[0][0]]?.days??999)-(G_CERT[b[0][0]]?.days??999));
   const denied = S.gcert==="denied";
   const rows = tls.map(([s,i]) => { const c = G_CERT[s[0]], used = SECRET_META[s[0]]?.used || "Deployment "+s[0].replace(/-tls$/,"");
     if (denied) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st idle">Unknown</span></td><td colspan="3" class="muted">No access to read it</td><td>${used}</td></tr>`;
-    if (!gCertOk(s[0])) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st warn">Unsupported</span></td><td colspan="3" class="muted">tls.crt is not a PEM certificate, so nothing is read from it</td><td>${used}</td></tr>`;
+    if (!gCertOk(s[0])) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st warn">Unsupported</span></td><td colspan="3" class="muted" style="white-space:normal">tls.crt is not a PEM certificate, so nothing is read from it</td><td>${used}</td></tr>`;
     return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${gExp(c)}<div class="sub">${c.until}</div></td><td>${c.cn}</td><td style="white-space:normal">${c.sans}</td><td>${c.iss}</td><td>${used}</td></tr>`; }).join("");
   const soon = denied ? 0 : tls.filter(([s]) => gCertOk(s[0]) && G_CERT[s[0]]?.days<=30).length;
   const narrow = !!(S.gsel && S.gsel.kind==="secrets");   /* with the pane open, the list keeps secret, expiry and subject */
@@ -7759,22 +7759,22 @@ const _helmViewG = helmView;
 helmView = function(name){
   const v = _helmViewG(name);
   if (name!=="ledger-sync" || !["failed","gone"].includes(S.ghook) || S.hdone[name]) return v;
-  const hist = v.hist.map(h => h.slice()); hist[0][3] = "failed"; hist[0][5] = "Upgrade failed: pre-upgrade hooks failed"; hist[0][4] = "just now";
+  const hist = v.hist.map(h => h.slice()); hist[0][3] = "failed"; hist[0][5] = "Upgrade failed: post-upgrade hooks failed"; hist[0][4] = "just now";
   return Object.assign({}, v, {st:"failed", hist, upd:"just now"});
 };
 function gHooks(v){
-  if (v.name!=="ledger-sync") return `<div style="padding:16px"><div class="empty" style="padding:28px 20px"><div class="eic">${ic("hook")}</div><h2>No hooks</h2>Revision ${v.rev}'s chart has no hooks (no <code>helm.sh/hook</code> annotations in its manifest).</div></div>`;
+  if (v.name!=="ledger-sync") return `<div style="padding:16px"><div class="empty" style="padding:28px 20px"><div class="eic">${ic("check-circle")}</div><h2>No hooks</h2>Revision ${v.rev}'s chart has no hooks (no <code>helm.sh/hook</code> annotations in its manifest).</div></div>`;
   const st = S.ghook || "running", gone = st==="gone", failed = st!=="running";
   const res = failed ? gChip("bad", gone ? "Failed, Job deleted" : "Failed") : gChip("bad", "Failing: attempt 3 of 4");
-  const line = st==="running" ? gLine("x-circle", "<b>The pre-upgrade hook ledger-migrate is failing.</b> Helm has not applied revision 3, so the release stays pending-upgrade. Helm waits for the hook until its timeout, then marks the release failed.", "bad")
-    : gLine("x-circle", `<b>Revision 3 failed: its pre-upgrade hook ledger-migrate failed.</b> Nothing from revision 3 was applied; the cluster still runs revision 2.${gone?" The hook's delete policy then removed its Job.":""}`, "bad");
+  const line = st==="running" ? gLine("x-circle", "<b>The post-upgrade hook ledger-migrate is failing.</b> Revision 3's objects are applied (ledger-sync-api now asks for image 1.9.0-rc2). The release stays pending-upgrade while Helm waits for the hook, until its timeout, then marks it failed.", "bad")
+    : gLine("x-circle", `<b>Revision 3 failed: its post-upgrade hook ledger-migrate failed.</b> Revision 3's objects stay applied; Helm does not undo them.${gone?" The hook's delete policy then removed its Job.":""}`, "bad");
   const ev = [["14:04:12","Normal","SuccessfulCreate","Created pod: ledger-migrate-x7k2d"],["14:00:31","Normal","SuccessfulCreate","Created pod: ledger-migrate-q2m8n"],["13:58:21","Normal","SuccessfulCreate","Created pod: ledger-migrate-h5t9c"]];
   if (failed) ev.unshift(["14:06:02","Warning","BackoffLimitExceeded","Job has reached the specified backoff limit"]);
   if (gone) ev.unshift(["14:06:05","Normal","Deleted","Job deleted by Helm (hook-delete-policy: hook-failed)"]);
   const log = ["migrate: ledger-sync schema 41 to 42","migrate: connecting to ledger-db.ledger-sync.svc:5432 as ledger","migrate: dsn=postgres://ledger:<span class=\"s\">••••••</span>@ledger-db.ledger-sync.svc:5432/ledger","migrate: password=<span class=\"s\">••••••</span> sslmode=require","FATAL: password authentication failed for user \"ledger\"","migrate: exit 1"];
   const hooks = `<table class="t"><thead><tr><th>Hook</th><th>Runs</th><th class="num">Weight</th><th>Delete policy</th><th>Result</th></tr></thead><tbody>
-    <tr style="cursor:default"><td class="nm">Job ledger-migrate</td><td>pre-upgrade</td><td class="num">-5</td><td class="mono">${gone?"hook-failed":"before-hook-creation"}</td><td>${res}</td></tr>
-    <tr style="cursor:default"><td class="nm">Pod ledger-smoke-test</td><td>post-upgrade</td><td class="num">0</td><td class="mono">hook-succeeded</td><td>${gChip("idle","Not run")} <span class="muted">${failed?"the upgrade failed first":"runs after the upgrade"}</span></td></tr></tbody></table>`;
+    <tr style="cursor:default"><td class="nm">Job ledger-migrate</td><td>post-upgrade</td><td class="num">-5</td><td class="mono">${gone?"hook-failed":"before-hook-creation"}</td><td>${res}</td></tr>
+    <tr style="cursor:default"><td class="nm">Pod ledger-smoke-test</td><td>post-upgrade</td><td class="num">5</td><td class="mono">hook-succeeded</td><td>${gChip("idle","Not run")} <span class="muted">${failed?"ledger-migrate failed first":"runs after ledger-migrate"}</span></td></tr></tbody></table>`;
   const job = sec25("Job ledger-migrate", gone ? "deleted" : failed ? "failed" : "failing", dl25([["Started","13:58:20, by Helm for revision 3"],["Attempts",`${failed?"4":"3"} of 4 (backoff limit 3)`],["Last pod", gone ? '<span class="muted">deleted with the Job</span>' : `<span class="mono">ledger-migrate-x7k2d</span> ${gChip("bad","Error")} exit code 1, container migrate`],["State", gone ? "Deleted at 14:06:05. What is below is what the API server still keeps." : failed ? "Failed: BackoffLimitExceeded" : "Running: the Job will start attempt 4"]]), true, "bad");
   const evs = sec25("Events", ev.length, ev.map(e=>`<div class="w29ev ${e[1]==="Warning"?"w":""}" style="padding:3px 0"><span class="mono">${e[0]}</span> <b>${e[2]}</b> ${e[3]}</div>`).join("") + `<div class="muted" style="font-size:12px;margin-top:6px">From the Job and its pods. The API server keeps events about an hour.</div>`, true);
   const logs = sec25("Log, last 6 lines", gone ? "gone" : "masked", gone ? `<div class="x25" style="padding:0">Not available: the hook's pod was deleted with its Job, and its log with it.</div>`

@@ -1474,7 +1474,7 @@ which the SRE agent work replaces. Mock states are `g*` keys in the mock bar ("G
 | 7 | Upgrade check screen (Cluster) | For v1.35, v1.36 or v1.37: removed APIs still in use, kubelet skew against the skew policy (up to 3 minors older, never newer), disruption budgets that would hold up a drain, risky webhooks and aggregated APIs. Read only. Two-step targets say the control plane moves one minor at a time. | `gupg` = 1.35, 1.36, 1.37 (no removal table: Unsupported for that part); `gupgst` = partial |
 | 8 | Secrets: Certificates view; Certificate section on TLS Secret panes | Subject, SANs, issuer, dates, public key type and chain, sorted by expiry. | `gsec` = certs; `gcert` = read, `bad` (not PEM: Unsupported), `denied` (Unknown) |
 | 9 | Best practice screen (Cluster); Best practice section on workload panes | Reliability, resource, image and Pod Security (baseline, restricted) checks with the workloads failing each. Skip here per object and check, with Undo. | `gskip` = comma list of `check:workload` |
-| 10 | Hooks tab on the Helm release page | The release's hooks (phase, weight, delete policy, result); for the failed one its Job, last pod, events and a masked 6-line log snippet, and the likely cause marked "Found by KubeCortex AI". When the delete policy removed the Job, pod and log are gone and the cause says Not known. | `ghook` = failing (release pending-upgrade), `failed` (release failed), `gone` |
+| 10 | Hooks tab on the Helm release page | The release's hooks (phase, weight, delete policy, result); for the failed one its Job, last pod, events and a masked 6-line log snippet, and the likely cause marked "Found by KubeCortex AI". When the delete policy removed the Job, pod and log are gone and the cause says Not known. | `ghook` = failing (post-upgrade hook, release pending-upgrade), `failed` (release failed), `gone` |
 
 Data changed for consistency: node ip-10-4-3-08 now runs kubelet v1.31.6 (feeds the skew detector and the upgrade
 check), the dashboards Ingress points at the missing Service dash-web and Secret dash-tls, and Problems counts 18.
@@ -1482,8 +1482,8 @@ check), the dashboards Ingress points at the missing Service dash-web and Secret
 ### Owner decisions needed
 
 - **D7, certificates (feature 8). Needs the owner's OK before it is built.** Reading `tls.crt` means getting the
-  Secret, and the API answers with `tls.key` in the same response. The design parses only `tls.crt` and drops the
-  key unparsed (never shown, logged, kept or sent anywhere). The Certificates view reads every TLS Secret the user
+  Secret, and the API answers with `tls.key` in the same response. The certificate check reads only `tls.crt` and drops
+  `tls.key` unparsed; it never shows, logs, keeps or sends it. (The existing Reveal on the Secret pane is unchanged.) The Certificates view reads every TLS Secret the user
   may get, without a reveal click; D7 today says Secret values stay hidden until an explicit reveal. Options: allow
   the public certificate as a stated exception to D7 (recommended), or read certificates only on a click per Secret.
 - **Skip for best-practice checks (feature 9).** Drawn as a local skip kept in the app's settings per context:
