@@ -7270,7 +7270,7 @@ document.head.insertAdjacentHTML("beforeend", `<style id="gapscss">
 .gpan .t td{white-space:normal}
 .gpanes{max-width:1100px}
 .gskip{font-size:12px}
-</style>`);
+.gprb{display:grid;grid-template-columns:72px 104px minmax(0,1fr) 64px;font-size:13px;border-top:1px solid var(--line)}.gprb>div{padding:8px 8px;border-bottom:1px solid var(--line);align-self:stretch;overflow-wrap:normal}.gprb .gprh{color:var(--ink-3);font-size:12px;font-weight:500}.gprb .num{text-align:right;white-space:nowrap}</style>`);
 
 /* ---------- Problems: more detectors, grouped by shared cause, new since you last looked ----------
    Each row is one finding of one detector. Groups follow the SRE design's precedence: node down, then missing
@@ -7552,7 +7552,7 @@ function gProbes(kind, key){
       : dash ? [["HTTP", "Service dash-web does not exist: nothing to call", "bad", ""]]
       : [["HTTP", `GET /healthz through Service ${svc} answered 200 OK${!ing&&r[0]==="payments-gateway"?" (the proxy picked the 1 ready pod)":""}`, "ok", "41 ms"]];
     res = `<div class="muted" style="font-size:12px;margin:4px 0 6px">Ran ${via==="pc"?"from this computer":"through the API server proxy"} at 14:07:02. ${via==="pc"?"The answer is what your network sees, not what pods inside the cluster see.":"The answer is what the API server sees from inside the cluster."}</div>`
-      + `<table class="t"><thead><tr><th style="width:70px">Check</th><th style="width:96px">Result</th><th>Detail</th><th class="num">Took</th></tr></thead><tbody>${rows.map(([c, t, s, ms]) => `<tr style="cursor:default"><td>${c}</td><td>${gChip(G_HOPW[s][0], s==="ok"?"Passed":s==="bad"?"Failed":"Not run")}</td><td style="white-space:normal">${t}</td><td class="num muted">${ms||"—"}</td></tr>`).join("")}</tbody></table>`;
+      + `<div class="gprb"><div class="gprh">Check</div><div class="gprh">Result</div><div class="gprh">Detail</div><div class="gprh num">Took</div>${rows.map(([c, t, s, ms]) => `<div>${c}</div><div>${gChip(G_HOPW[s][0], s==="ok"?"Passed":s==="bad"?"Failed":"Not run")}</div><div>${t}</div><div class="num muted">${ms||"—"}</div>`).join("")}</div>`;
   } else res = `<div class="muted" style="margin-top:2px">Not run yet.</div>`;
   return `<div class="dsec"><h3>Live checks</h3>${intro}${btns}${res}</div>`;
 }
@@ -7633,7 +7633,7 @@ SCREENS.upgrade = () => {
   const cnt = (n, word, tone) => n ? gChip(tone, `${n} ${word}`) : gChip("ok", "Nothing found");
   const steps = m-cur>1 ? gLine("stairs", `Control planes move one minor version at a time: v1.34 goes to v1.35 first${m-cur>2?", then v1.36":""}. This check looks at v${t} as the end point.`) : "";
   const rmBody = rm ? `<table class="t"><thead><tr><th>API</th><th>Kind</th><th>Where it is used</th><th>Use instead</th></tr></thead><tbody>${rm.map(r=>`<tr style="cursor:default"><td class="mono">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="mono">${r[3]}</td></tr>`).join("")}</tbody></table>
-      <div class="muted" style="font-size:12px;margin-top:8px">Removed in v1.35, from the upstream release notes (read 2026-12-09). Live objects are converted by the API server; what breaks is a client or a stored manifest that still asks for the old version.</div>`
+      <div class="muted" style="font-size:12px;margin-top:8px">From the Kubernetes deprecated API guide, bundled with this version of KubeCortex AI. Live objects are converted by the API server; what breaks is a client or a stored manifest that still asks for the old version.</div>`
     : gLine("question", `Unsupported: no removal table for v${t} yet, so removed APIs are not checked. KubeCortex AI knows removals only for releases whose notes were read (up to v1.36). The other checks below still ran.`, "warn");
   const skewBody = `<table class="t"><thead><tr><th>Node</th><th>Kubelet</th><th>Behind v${t}</th><th></th></tr></thead><tbody>${skew.map(s=>`<tr style="cursor:default"><td class="nm">${s[0]}</td><td>${s[1]}</td><td>${s[2]} minor ${s[2]===1?"version":"versions"}</td><td>${s[3]==="bad"?gChip("bad","Blocks")+` <span class="muted">upgrade or replace it first</span>`:gChip("ok","OK")}</td></tr>`).join("")}</tbody></table>
       <div class="muted" style="font-size:12px;margin-top:8px">A kubelet may be up to 3 minor versions older than the API server and never newer (Kubernetes version skew policy).</div>`;
