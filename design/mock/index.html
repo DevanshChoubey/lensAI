@@ -7456,6 +7456,57 @@ G_BODY.history = (kind, key) => {
 Object.assign(G_ACTS, {ghf: el => { S.ghf = el.dataset.k; render(); }});
 G_BAR.push(["ghist","Gaps History",[["","recorded since 13:02"],["fresh","opened 14:01 (before unknown)"],["denied","events forbidden"],["empty","nothing changed"]]]);
 G_SCREEN.ghist = () => { if (!(S.gsel && G_KTABS[S.gsel.kind]) && S.screen!=="pods"){ go("deployments"); S.gsel = {kind:"deployments", key:"2"}; S.pane = "expanded"; } S.detailTab = "history"; };
+/* ---------- 2. Broken references: what an object points at, and whether it exists ----------
+   A Secret is checked by name only (a get on the name, the answer's data dropped unread). "Unknown" is not "Missing":
+   when the read is refused, the row says so. */
+Object.assign(S, {grefs:""});
+const G_REFS = {
+  "deployments:payments-gateway":[["ServiceAccount","payments-gateway","pod service account","ok"],["Secret","payments-gateway-db","env from","ok"],["Secret","payments-webhook-signing","volume signing","ok"],["ConfigMap","gateway-config","volume config","ok"]],
+  "deployments:cart-worker":[["ServiceAccount","cart-worker","pod service account","ok"],["Secret","cart-worker-env","env from","ok"],["ConfigMap","cart-flags","env from, not optional","miss","Running pods started before it went. A new pod will not start: the kubelet reports CreateContainerConfigError."],["ConfigMap","checkout-flags","volume flags","ok"]],
+  "ingresses:dashboards":[["IngressClass","edge","class","ok"],["Service","dash-web","backend for dash.example.com /","miss","The ingress controller has nowhere to send requests, so it has not written an address."],["Secret","dash-tls","TLS for dash.example.com","miss","Certificate dash-tls should create it. Its Ready is False: Issuer dash-issuer not found."]],
+  "ingresses:shop":[["IngressClass","edge","class","ok"],["Service","edge-proxy","backend for shop.example.com /","ok"],["Secret","edge-proxy-tls","TLS for shop.example.com","ok"]],
+  "ingresses:api":[["IngressClass","edge","class","ok"],["Service","edge-proxy","backend for api.example.com /","ok"],["Secret","edge-proxy-tls","TLS for api.example.com","ok"]],
+};
+function gRefs(kind, key){
+  const name = kind==="pods" ? (PODS.find(p=>p.name===key)||PODS[5]).owner : kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0];
+  const k = kind==="pods" ? "deployments" : kind;
+  return G_REFS[`${k}:${name}`] || (["deployments","statefulsets","daemonsets","pods"].includes(kind) ? [["ServiceAccount",name,"pod service account","ok"],["ConfigMap","kube-root-ca.crt","projected volume","ok"]] : null);
+}
+function gRefSec(kind, key){
+  const refs = gRefs(kind, key); if (!refs) return "";
+  const denied = S.grefs==="denied", fixed = S.grefs==="ok";
+  const st = r => denied && r[0]==="Secret" ? "unk" : fixed ? "ok" : r[3];
+  const miss = refs.filter(r=>st(r)==="miss"), unk = refs.filter(r=>st(r)==="unk");
+  const chip = s => s==="ok" ? gChip("ok","Found") : s==="miss" ? gChip("bad","Missing") : `<span class="st idle" title="Your account may not get Secrets in this namespace, so whether it exists is not known">Unknown</span>`;
+  const body = (unk.length ? gLine("lock-simple", `Secrets: no access in this namespace, so ${unk.length===1?"1 Secret is":unk.length+" Secrets are"} unknown, not missing.`, "warn", `Your account may not <code>get secrets</code> here (the API server answered 403).`) : "")
+    + tbl25([["Kind"],["Name"],["Used as","wd"],["State"]], refs.map(r => [r[0], `<span class="mono">${r[1]}</span>`, r[2], chip(st(r))]))
+    + miss.map(r => `<div class="x25" style="padding:8px 0 0">${ic("warning-circle")} <b>${r[0]} ${r[1]}</b>: ${r[4]||"it does not exist in this namespace."}</div>`).join("")
+    + `<div class="muted" style="font-size:12px;margin-top:8px">Secrets are checked by name only; their contents are not read.</div>`;
+  return sec25("References", miss.length ? `${miss.length} missing` : unk.length ? `${unk.length} unknown` : `all ${refs.length} found`, body, true, miss.length ? "bad" : unk.length ? "warn" : "");
+}
+function gPutAfterFacts(h, html){
+  if (!html || w25On("denied") || w25On("reading")) return h;
+  const d = w19Doc(h), facts = d.querySelector("#w19r > .dsec dl.facts")?.closest(".dsec"); if (!facts) return h;
+  facts.insertAdjacentHTML("afterend", html); return w19Out(d);
+}
+const G_OVER = () => !["metrics","path","history"].includes(S.detailTab);
+const _kindDetailGR = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGR(kind, key, mode); return G_OVER() ? gPutAfterFacts(h, gRefSec(kind, key)) : h; };
+const _detailPaneGR = detailPane;
+detailPane = function(mode){ const h = _detailPaneGR(mode); return S.detailTab==="overview" ? gPutAfterFacts(h, gRefSec("pods", S.sel || PODS[5].name)) : h; };
+G_BAR.push(["grefs","Gaps References",[["","1 missing"],["ok","all found"],["denied","Secrets forbidden (unknown)"]]]);
+G_SCREEN.grefs = () => { if (!(S.gsel && (S.gsel.kind==="deployments"||S.gsel.kind==="ingresses"))){ go("deployments"); S.gsel = {kind:"deployments", key:"1"}; S.pane = "open"; } S.detailTab = "overview"; };
+/* the dashboards Ingress points at dash-web and dash-tls (the generic rule rows would contradict its references) */
+const _kindDetailGR2 = kindDetail;
+kindDetail = function(kind, key, mode){
+  const h = _kindDetailGR2(kind, key, mode);
+  if (kind!=="ingresses" || KINDS.ingresses.rows[key]?.[0]!=="dashboards" || !G_OVER()) return h;
+  const d = w19Doc(h);
+  d.querySelectorAll("#w19r > .dsec").forEach(s => { const t = s.querySelector("h3")?.textContent.trim();
+    if (t==="Rules") s.querySelector("tbody").innerHTML = `<tr><td>dash.example.com</td><td>/</td><td>dash-web:80 ${S.grefs==="ok"?"":gChip("bad","Missing")}</td></tr>`;
+    if (t==="TLS") s.innerHTML = `<h3>TLS</h3>Secret <span class="mono">dash-tls</span> ${S.grefs==="ok"?gChip("ok","Found"):S.grefs==="denied"?'<span class="st idle">Unknown</span>':gChip("bad","Missing")}`; });
+  return w19Out(d);
+};
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
