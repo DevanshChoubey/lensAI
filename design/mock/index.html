@@ -7656,6 +7656,49 @@ SCREENS.upgrade = () => {
 Object.assign(G_ACTS, {gupg: el => { S.gupg = el.dataset.k; render(); }});
 G_BAR.push(["gupg","Gaps Upgrade target",[["1.35","v1.35"],["1.36","v1.36 (two steps)"],["1.37","v1.37 (no removal table)"]]], ["gupgst","Gaps Upgrade reads",[["","all read"],["partial","webhooks forbidden"]]]);
 G_SCREEN.gupg = "upgrade"; G_SCREEN.gupgst = "upgrade";
+/* ---------- 8. Certificates from TLS Secrets (needs the owner's OK on rule D7, see NOTES.md) ----------
+   Only tls.crt is parsed, for subject, issuer, SANs and dates. tls.key arrives in the same API answer and is dropped
+   unparsed: never shown, logged or kept. A Secret the user may list but not get says Unknown, never "no certificate". */
+Object.assign(S, {gsec:"", gcert:""});
+const G_CERT = {
+  "payments-gateway-tls":{cn:"pay.example.com", sans:"pay.example.com", iss:"Example Issuing CA R2", from:"2026-09-16", until:"2026-12-15", days:6, key:"RSA 2048", chain:"leaf and 1 intermediate"},
+  "edge-proxy-tls":{cn:"shop.example.com", sans:"shop.example.com, api.example.com", iss:"Example Issuing CA R2", from:"2026-10-11", until:"2027-01-09", days:31, key:"ECDSA P-256", chain:"leaf and 1 intermediate"},
+  "checkout-api-tls":{cn:"checkout-api.checkout.svc", sans:"checkout-api.checkout.svc, checkout-api", iss:"Example Internal CA", from:"2026-09-03", until:"2027-03-02", days:83, key:"ECDSA P-256", chain:"leaf only"},
+};
+const gCertOk = n => !(S.gcert==="bad" && n==="edge-proxy-tls");
+const gExp = c => gChip(c.days<=7 ? "bad" : c.days<=30 ? "warn" : "ok", `in ${c.days} days`);
+const G_KEYNOTE = "Read from <span class=\"mono\">tls.crt</span> only. <span class=\"mono\">tls.key</span> comes in the same answer and is dropped unparsed: never shown, logged or kept.";
+function gCertList(){
+  const tls = SECRETS.map((s,i)=>[s,i]).filter(([s])=>s[2]==="kubernetes.io/tls" && (!S.ns.length || S.ns.includes(s[1]))).sort((a,b)=>(G_CERT[a[0][0]]?.days??999)-(G_CERT[b[0][0]]?.days??999));
+  const denied = S.gcert==="denied";
+  const rows = tls.map(([s,i]) => { const c = G_CERT[s[0]], used = SECRET_META[s[0]]?.used || "Deployment "+s[0].replace(/-tls$/,"");
+    if (denied) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st idle">Unknown</span></td><td colspan="3" class="muted">No access to read it</td><td>${used}</td></tr>`;
+    if (!gCertOk(s[0])) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st warn">Unsupported</span></td><td colspan="3" class="muted">tls.crt is not a PEM certificate, so nothing is read from it</td><td>${used}</td></tr>`;
+    return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${gExp(c)}<div class="sub">${c.until}</div></td><td>${c.cn}</td><td style="white-space:normal">${c.sans}</td><td>${c.iss}</td><td>${used}</td></tr>`; }).join("");
+  const soon = denied ? 0 : tls.filter(([s]) => gCertOk(s[0]) && G_CERT[s[0]]?.days<=30).length;
+  const narrow = !!(S.gsel && S.gsel.kind==="secrets");   /* with the pane open, the list keeps secret, expiry and subject */
+  return `${narrow ? `<style>.gcl td:nth-child(n+4),.gcl th:nth-child(n+4){display:none}</style>` : ""}${denied ? gLine("lock-simple", "Certificates: no access, so their expiry is unknown.", "warn", "Your account may <code>list secrets</code> but not <code>get</code> them here (the API server answered 403). Listing shows names and types only; the certificate is in the Secret's data.") : gLine("certificate", `${tls.length} TLS Secrets. <b>${soon} ${soon===1?"expires":"expire"} within 30 days.</b> ${G_KEYNOTE}`)}
+    <table class="t gcl"><thead><tr><th>Secret</th><th>Expires</th><th>Subject</th><th>Names (SANs)</th><th>Issuer</th><th>Used by</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+const _secretsG = SCREENS.secrets;
+SCREENS.secrets = () => {
+  const seg = `<div class="seg" role="group" aria-label="Show"><button data-act="gsec" data-k="" aria-pressed="${S.gsec!=="certs"}">All Secrets</button><button data-act="gsec" data-k="certs" aria-pressed="${S.gsec==="certs"}">Certificates</button></div>`;
+  if (S.rbac!=="ok") return _secretsG();
+  if (S.gsec!=="certs"){ const d = w19Doc(_secretsG()), top = d.querySelector(".vh-top"); if (top) top.insertAdjacentHTML("beforeend", seg); return w19Out(d); }
+  return header("Secrets", "Config", "TLS Secrets", seg) + wrap(gCertList());
+};
+function gCertSec(key){
+  const s = SECRETS[key]; if (!s || s[2]!=="kubernetes.io/tls") return "";
+  if (S.gcert==="denied") return sec25("Certificate", "unknown", gLine("lock-simple", "No access to read it, so the certificate is unknown.", "warn", "Your account may not <code>get secrets</code> here (403)."), true, "warn");
+  if (!gCertOk(s[0])) return sec25("Certificate", "Unsupported", `<div class="x25" style="padding:0">tls.crt is not a PEM certificate, so nothing is read from it. ${G_KEYNOTE}</div>`, true, "warn");
+  const c = G_CERT[s[0]]; if (!c) return "";
+  return sec25("Certificate", `expires in ${c.days} days`, dl25([["Subject", c.cn], ["Names (SANs)", c.sans], ["Issuer", c.iss], ["Valid from", c.from], ["Valid until", `${c.until} ${gExp(c)}`], ["Public key", c.key], ["Chain", c.chain]]) + `<div class="muted" style="font-size:12px;margin-top:8px">${G_KEYNOTE}</div>`, true, c.days<=7 ? "bad" : c.days<=30 ? "warn" : "");
+}
+const _kindDetailGC = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGC(kind, key, mode); return kind==="secrets" ? gPutAfterFacts(h, gCertSec(+key)) : h; };
+Object.assign(G_ACTS, {gsec: el => { S.gsec = el.dataset.k; S.gsel = null; render(); }});
+G_BAR.push(["gsec","Gaps Secrets view",[["","all Secrets"],["certs","certificates"]]], ["gcert","Gaps Certificates",[["","read"],["bad","1 not a certificate"],["denied","get forbidden (unknown)"]]]);
+G_SCREEN.gsec = "secrets"; G_SCREEN.gcert = () => { go("secrets"); S.gsec = "certs"; };
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
