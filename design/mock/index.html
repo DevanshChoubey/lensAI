@@ -7212,6 +7212,168 @@ function uxDeepLinksAfterRender(){
 }
 
 /* =====================================================================
+   Feature gaps (2026-12-09): ten capabilities from the feature survey, drawn on the cluster and object screens only
+   (the SRE agent work replaces the twin screens and the assistant, so nothing here touches them). Problems grouped by
+   shared cause with "new since you last looked" and "What changed before", more detectors, broken references, a
+   History tab per object, a network path check, traffic figures per workload, an upgrade check, certificates read
+   from TLS Secrets, best-practice checks with a per-object skip, and Helm hook diagnosis.
+   Mock-only state keys start with "g" and are strings, so the deep-link parser reads them. All data is fictional.
+   ===================================================================== */
+Object.assign(S, {gprob:"", gpview:"group", gseen:""});
+/* one quiet line; with details it opens on click (a partial or failed read is never a box) */
+function gLine(icon, html, tone="", details=""){
+  if (!details) return `<div class="w29line ${tone}">${ic(icon)}<span>${html}</span></div>`;
+  return `<details class="gl ${tone}"><summary>${ic(icon)}<span>${html}</span><span class="gmore">Details</span></summary><div class="gd">${details}</div></details>`;
+}
+const gChip = (tone, t) => `<span class="st ${tone}">${t}</span>`;
+const gAgo = m => typeof m==="string" ? m : m<60 ? `${m}m` : m<1440 ? `${Math.round(m/60)}h` : `${Math.round(m/1440)}d`;
+document.head.insertAdjacentHTML("beforeend", `<style id="gapscss">
+.gl{margin:0 0 10px;font-size:12.5px;color:var(--ink-2);min-width:0}
+.gl > summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-width:0}
+.gl > summary::-webkit-details-marker{display:none}
+.gl > summary > .ph{flex:none;font-size:15px} .gl.warn > summary > .ph{color:var(--warn)} .gl.bad > summary > .ph{color:var(--bad)}
+.gl .gmore{color:var(--ink-3);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;white-space:nowrap}
+.gl[open] .gmore{color:var(--ink-2)}
+.gl .gd{margin:6px 0 0 23px;line-height:1.55;color:var(--ink-2)} .gl .gd ul{margin:0;padding-left:18px}
+.w29line.bad > .ph{color:var(--bad)} .w29line.ok > .ph{color:var(--ok)}
+.gtop{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap} .gtop .w29line{margin:0}
+.t.gp td{vertical-align:top} .t.gp td.gsev{width:92px} .t.gp td.gwhy{white-space:normal;min-width:260px}
+.t.gp tr.gh td{background:var(--sheet-2);padding-top:9px;padding-bottom:9px;cursor:default}
+.t.gp tr.gh .ght{display:flex;align-items:center;gap:8px;flex-wrap:wrap} .t.gp tr.gh .ght b{font-weight:600;color:var(--ink)}
+.t.gp tr.gh .ght .muted{font-size:12.5px}
+.t.gp tr.gh .gchg{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-size:12.5px;color:var(--ink-2);white-space:normal} .t.gp tr.gh .gchg .ph{color:var(--ink-3);flex:none;align-self:center}
+.t.gp tr.gm td:nth-child(2){padding-left:22px}
+.gdet{font-size:11.5px;color:var(--ink-3)}
+.gnew{background:var(--info-soft);color:var(--info)}
+.gtabs{margin-top:0}
+.ghist td{vertical-align:top} .ghist td.gw{white-space:nowrap;width:76px} .ghist td.gk{width:96px} .ghist .gsum{white-space:normal} .ghist .gby{white-space:nowrap;color:var(--ink-2);font-family:var(--mono);font-size:11.5px}
+.ghist tr.gbreak td{box-shadow:inset 2px 0 0 var(--bad)} .ghist tr.gbefore td{background:color-mix(in srgb,var(--warn-soft) 55%,transparent)}
+.ghist tr.gstart td{color:var(--ink-3);font-size:12.5px;white-space:normal}
+.ghist details > summary{cursor:pointer;color:var(--ink-2);font-size:12.5px;list-style:none;display:inline-flex;align-items:center;gap:4px;margin-top:3px}
+.ghist details > summary::-webkit-details-marker{display:none} .ghist details[open] > summary .ph{transform:rotate(90deg)}
+.ghist pre.code{margin:6px 0 2px;border:1px solid var(--line);border-radius:var(--r-m)}
+.ghops{list-style:none;margin:0;padding:0;position:relative}
+.ghop{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:8px 0;position:relative}
+.ghop:not(:last-child)::after{content:"";position:absolute;left:13px;top:34px;bottom:-6px;width:2px;background:var(--line)}
+.ghop .gn{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--sheet-3);color:var(--ink-2)}
+.ghop.ok .gn{background:var(--ok-soft);color:var(--ok)} .ghop.warn .gn{background:var(--warn-soft);color:var(--warn)} .ghop.bad .gn{background:var(--bad-soft);color:var(--bad)}
+.ghop .gt{font-weight:500;color:var(--ink)} .ghop .gx{font-size:12.5px;color:var(--ink-2);line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.ghop.skip{opacity:.55}
+.gtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.gtile{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:10px 12px;min-width:0}
+.gtile .k{font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .gtile .v{font-size:20px;font-weight:600;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.gtile .v.bad{color:var(--bad)} .gtile .v.warn{color:var(--warn)} .gtile .s{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtile .gu{font-size:12px;color:var(--ink-2);margin-top:6px;line-height:1.45;white-space:normal}
+.t.godd tr.odd td{background:color-mix(in srgb,var(--warn-soft) 60%,transparent)}
+.gseg{margin:0 0 12px}
+.gpan{margin-bottom:12px} .gpan h2 .st{margin-left:6px}
+.gpan .t td{white-space:normal}
+.gpanes{max-width:1100px}
+.gskip{font-size:12px}
+</style>`);
+
+/* ---------- Problems: more detectors, grouped by shared cause, new since you last looked ----------
+   Each row is one finding of one detector. Groups follow the SRE design's precedence: node down, then missing
+   reference, then failing dependency, then owner. "What changed before" lists recorded changes to the cited objects
+   in the window before the group's first finding; nothing is listed that was not recorded. */
+NODES[2].ver = "v1.31.6";             /* the cordoned node runs an older kubelet: 3 minors behind, the most the skew policy allows */
+const GP_LOOKED = "13:55", GP_NOW = 14*60+6;
+const GP_GROUPS = [
+  {id:"node", title:"Node ip-10-4-1-90 is not ready", why:"same node",
+    chg:[`No change to the node was recorded. Its kubelet stopped posting status at 14:04.`]},
+  {id:"pg", title:"Helm release payments-gateway, revision 15", why:"same owner",
+    chg:[`<a class="cite" data-act="ghist" data-k="deployments:2">Deployment payments-gateway: image and 2 env vars changed</a> 13:14, by <span class="mono">helm</span>, 1 min before the first problem`,
+         `<a class="cite" data-act="ghelm" data-k="payments-gateway">Helm release payments-gateway: revision 15, chart 6.4.2 to 7.0.0</a> 13:14`]},
+  {id:"ls", title:"Helm release ledger-sync, revision 3", why:"same owner",
+    chg:[`<a class="cite" data-act="ghelm" data-k="ledger-sync">Helm release ledger-sync: revision 3, chart 1.8.4 to 1.9.0-rc2</a> 13:58, by <span class="mono">helm</span>, at the same minute as the first problem`]},
+  {id:"fs", title:"Pod fraud-score-1 cannot be scheduled", why:"same pod: the claim waits for it",
+    chg:[`<a class="cite" data-act="ghist" data-k="statefulsets:0">StatefulSet fraud-score: replicas 1 to 2</a> 13:52, by <span class="mono">kubectl-scale</span>, at the same minute as the first problem`]},
+  {id:"dash", title:"dash.example.com: objects it needs are missing", why:"same missing objects (Issuer dash-issuer, Secret dash-tls)",
+    chg:[`None recorded. KubeCortex AI has watched this context since 13:02, and these problems started before that.`]},
+];
+/* [id, group, sev, word, object, ns, why, since (min, or text), detector] */
+const GP = [
+  ["n1","node","bad","Failing","Node/ip-10-4-1-90","","NotReady: kubelet stopped posting status",2,"Node not ready"],
+  ["n2","node","warn","Stuck","Pod/session-store-1","checkout","Scheduled to ip-10-4-2-57 at 14:03 and still ContainerCreating: volume pvc-5d1e07b2 is still attached to ip-10-4-1-90",3,"Stuck after scheduling"],
+  ["p1","pg","bad","Failing","Deployment/payments-gateway","payments","1 of 3 replicas available; new pods crash with exit code 1",52,"Crash loop"],
+  ["p2","pg","warn","Stuck","ReplicaSet/payments-gateway-66b4d7c8f","payments","Admission refused 1 pod: exceeded quota payments-quota (limits.memory: 512Mi asked, 3.8 of 4Gi used)",50,"Admission refused"],
+  ["l1","ls","bad","Failing","Deployment/ledger-sync-api","ledger-sync","Image tag 1.9.0-rc2 not found in registry.example.com",8,"Image pull"],
+  ["l2","ls","warn","Stuck","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade: its pre-upgrade hook is failing",8,"Helm release stuck"],
+  ["l3","ls","bad","Failing","Job/ledger-migrate","ledger-sync","Pre-upgrade hook: 3 of 4 attempts failed, exit code 1",7,"Helm hook failing"],
+  ["f1","fs","warn","Stuck","Pod/fraud-score-1","payments","Unschedulable: insufficient memory on 2 nodes, 1 cordoned",14,"Unschedulable"],
+  ["f2","fs","warn","Stuck","PersistentVolumeClaim/data-fraud-score-1","payments","Pending: its class binds on first use, so it waits for fraud-score-1 to be scheduled",14,"Volume claim waiting"],
+  ["d1","dash","bad","Failing","Certificate/dash-tls","monitoring","Ready is False: Issuer dash-issuer not found",125,"Operator condition false"],
+  ["d2","dash","warn","Stuck","Ingress/dashboards","monitoring","No address after 2h. Its backend Service dash-web and TLS Secret dash-tls do not exist",125,"Broken reference"],
+  ["a1","","bad","Failing","APIService/v1beta1.metrics.example.com","","Available is False: Service monitoring/metrics-adapter has no ready endpoints",35,"Aggregated API unavailable"],
+  ["v1","","bad","Failing","PersistentVolumeClaim/reports-archive","ledger-sync","Lost: its volume pvc-9a7c21e0 no longer exists",300,"Volume lost"],
+  ["c1","","warn","At risk","Deployment/cart-worker","checkout","Points at ConfigMap cart-flags, which does not exist. Running pods started before it went; a new pod will not start",40,"Broken reference"],
+  ["s1","","warn","Stuck","PersistentVolumeClaim/old-exports","ledger-sync","Deleting for 2h. Finalizer kubernetes.io/pvc-protection stays while pod ledger-sync-api-84cf6d5b9-pp3fj uses it",125,"Stuck deleting"],
+  ["lb","","warn","Stuck","Service/edge-proxy-public","ingress","LoadBalancer with no address for 25m. Last event: no free addresses in pool public-v4",25,"No address"],
+  ["b1","","warn","At risk","PodDisruptionBudget/ledger-cache","ledger-sync","Allows 0 disruptions for 6 days (needs 3 of 3 pods), so a node drain waits on it",8640,"Disruption budget blocks evictions"],
+  ["k1","","warn","At risk","Node/ip-10-4-3-08","","Kubelet v1.31.6 is 3 minor versions behind the control plane (v1.34.2), the most the version skew policy allows. A control plane upgrade puts it outside",126720,"Kubelet version skew"],
+];
+const gpNew = r => S.gprob!=="first" && !S.gseen && typeof r[7]==="number" && r[7] <= GP_NOW-(13*60+55);
+const gpList = () => S.gprob==="empty" ? [] : S.gprob==="partial" ? GP.filter(r=>r[8]!=="Admission refused") : GP;
+const _problemsG = SCREENS.problems;
+/* the row actions stay whatever the base screen draws, so changes to them elsewhere flow through */
+function gpActs(){
+  const d = w19Doc(_problemsG()), m = {}; let first = "", key = "";
+  d.querySelectorAll("tbody tr").forEach(tr => { const o = tr.querySelector("td.nm")?.getAttribute("title"), td = tr.lastElementChild; if (!o||!td) return; m[o] = td.innerHTML; if (!first){ first = td.innerHTML; key = o; } });
+  return o => m[o] ?? (first ? first.split(key).join(o) : "");
+}
+function gpRow(r, acts, inGroup){
+  const [id, g, sev, word, o, ns, why, since, det] = r, n = o.split("/");
+  return `<tr class="${inGroup?"gm":""}" style="cursor:default"><td class="gsev">${gChip(sev, word)}</td>
+    <td class="nm" title="${o}">${n[0]}/${n.slice(1).join("/")}${gpNew(r)?` <span class="badge gnew">New</span>`:""}<div class="sub">${ns}${ns?" · ":""}<span class="gdet">${det}</span></div></td>
+    <td class="gwhy">${why}${id==="l2"||id==="l3"?` <a class="cite" data-act="ghelm" data-k="ledger-sync" data-tab="hooks">Hooks</a>`:""}</td><td class="muted">${gAgo(since)}</td><td class="num" style="white-space:nowrap">${acts(o)}</td></tr>`;
+}
+SCREENS.problems = () => {
+  const list = gpList(), acts = gpActs(), grouped = S.gpview!=="flat";
+  const seg = `<div class="seg" role="group" aria-label="Show problems"><button data-act="gpview" data-k="group" aria-pressed="${grouped}">By cause</button><button data-act="gpview" data-k="flat" aria-pressed="${!grouped}">One row each</button></div>`;
+  const hd = header("Problems", "Cluster", "pods, nodes and releases", seg);
+  if (!list.length) return hd + `<div class="vb"><div class="vb-main">${gLine("check-circle", "24 checks ran at 14:06:41 on every object you can read.", "ok")}<div class="empty"><div class="eic">${ic("check-circle")}</div><h2>No problems found</h2>Nothing in this context is failing, stuck or at risk by the checks KubeCortex AI runs.</div></div></div>`;
+  const nNew = list.filter(gpNew).length, groups = GP_GROUPS.filter(g => list.some(r=>r[1]===g.id)), singles = list.filter(r=>!r[1]);
+  const look = S.gprob==="first" ? "First look at this context: nothing is marked new."
+    : S.gseen ? "Marked as seen at 14:06. Problems that start after now get a New mark."
+    : `You last looked at ${GP_LOOKED}. <b>${nNew} new</b> since then.`;
+  const top = `<div class="gtop">${gLine("eye", `${list.length} problems${grouped?` in ${groups.length + singles.length} causes`:""}, worst first. ${look}`)}${nNew&&!S.gseen&&S.gprob!=="first"?`<button class="btn" data-act="gpseen">Mark as seen</button>`:""}</div>`
+    + (S.gprob==="partial" ? gLine("warning", "2 checks could not run here, so problems they find are missing from this list.", "warn",
+      `<ul><li>Admission refused: events in <b>payments</b> and <b>kube-system</b> cannot be listed (the API server answered 403).</li><li>Operator conditions for Gateway API: <code>gateways.gateway.networking.k8s.io</code> cannot be listed (403). Certificates, Argo CD, Flux and Rollouts were read.</li></ul>`) : "");
+  const sevRank = r => (r[2]==="bad"?0:1)*1e7 + (typeof r[7]==="number"?r[7]:9e6);
+  const head = `<thead><tr><th>Severity</th><th>Object</th><th>Why</th><th>Since</th><th></th></tr></thead>`;
+  let body;
+  if (!grouped) body = `<tbody>${[...list].sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, false)).join("")}</tbody>`;
+  else {
+    const blocks = [...groups.map(g => ({g, rows:list.filter(r=>r[1]===g.id)})), ...singles.map(r => ({rows:[r]}))]
+      .sort((a,b) => Math.min(...a.rows.map(sevRank)) - Math.min(...b.rows.map(sevRank)));
+    body = blocks.map(({g, rows}) => !g ? `<tbody>${gpRow(rows[0], acts, false)}</tbody>` : `<tbody>
+      <tr class="gh"><td colspan="5"><div class="ght">${ic(rows.some(r=>r[2]==="bad")?"warning-circle":"warning")}<b>${g.title}</b><span class="muted">${rows.length} problems · grouped by ${g.why}</span>${rows.some(gpNew)?`<span class="badge gnew">New</span>`:""}</div>
+        <div class="gchg">${ic("clock-counter-clockwise")}<span>What changed before: ${g.chg.join("<br>")}</span></div></td></tr>
+      ${rows.sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, true)).join("")}</tbody>`).join("");
+  }
+  return hd + `<div class="vb"><div class="vb-main">${top}<table class="t gp">${head}${body}</table></div></div>`;
+};
+{ const it = NAV.find(g=>g[0]==="Cluster")[1].find(x=>x[0]==="problems"); it[2] = () => gpList().length; }
+W19_BAD.problems = () => [null, gpList().length, "problems"];
+const G_ACTS = {
+  gpview: el => { S.gpview = el.dataset.k; render(); },
+  gpseen: () => { S.gseen = "1"; render(); toast("Marked as seen"); },
+  ghelm: el => { go("helm"); S.hsel = el.dataset.k; S.pane = "open"; S.hsub = el.dataset.tab || "history"; render(); },
+  ghist: el => { const [k, i] = el.dataset.k.split(":"); go(k); S.gsel = {kind:k, key:i}; S.pane = "expanded"; S.detailTab = "history"; render(); },
+};
+const _actG = act;
+act = function(a, el){ if (G_ACTS[a]) return G_ACTS[a](el); return _actG(a, el); };
+const G_BAR = [["gprob","Gaps Problems",[["","grouped, new since"],["first","first look"],["partial","2 checks could not run"],["empty","none found"]]]];
+const _mockbarG = renderMockbar;
+renderMockbar = function(){
+  _mockbarG();
+  $("#mockbar").insertAdjacentHTML("beforeend", G_BAR.map(([k, t, opts]) => `<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${t}: ${l}</option>`).join("")}</select>`).join(""));
+};
+const G_SCREEN = {gprob:"problems"};
+document.addEventListener("change", e => { const k = e.target.dataset?.mock; if (!(k in G_SCREEN)) return; const sc = G_SCREEN[k]; if (typeof sc==="function") sc(); else if (sc) go(sc); }, true);
+/* ---------- end of feature gaps ---------- */
+
+/* =====================================================================
    Wave 28 (2026-12-06): no cluster rail; window buttons in a pill at the top right. Owner: "remove the left most bar
    for clusters and also move the min/max/hide button to right", with a reference whose window buttons sit in a white,
    rounded pill at the window's top-right corner.
