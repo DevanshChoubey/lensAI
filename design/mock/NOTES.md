@@ -34,7 +34,7 @@ sent and picked up), and between desktop and EKS mode (see "SRE agent (2026-12-0
 | Logs | `L`, or Logs tab | Multi-pod stream, level and pod filters, volume histogram, dropped-lines marker |
 | Terminals | Tools > Terminals, `Ctrl+J` | Dock at the bottom: local kubectl, pod exec, node shell, each bound to a context. Mock states: open, session ended (why and when, text kept until the tab closes), no shell in container (`#term=noshell`: "This container has no shell", the shells tried in order, the `kubectl debug` command to copy and Open logs; the app never starts a debug container itself, it would change the pod), leftover node-shell pod found on start (offered for deletion through the confirmation, never deleted silently) |
 | Port forwards | `F` | Active and reconnecting forwards; New forward dialog |
-| Helm releases | `H` | Filter on release, chart and namespace. Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Upgrade, Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
+| Helm releases | `H` | Filter on release, chart and namespace. Releases read from Helm storage Secrets (a snapshot, re-read every 30 s and with F5), with Values, Diff, History and Notes tabs; rollback and uninstall (destructive, bound to the revision shown; typed name on protected contexts); install and upgrade dialogs (drawn for the end state; Wave 6 builds them disabled, they need chart repositories and the network). Values stay hidden behind a confirmed 60 second reveal; Secret manifests in the diff show key names only. Mock states (Helm selector): ok with values hidden, values revealed, release pending-upgrade (ledger-sync: Roll back and Uninstall disabled with the reason), no helm binary (write buttons disabled with what to install; Toolbox row agrees), a revision that could not be read (History row and a list row marked, never dropped), dry run refused (confirm disabled), revision moved at confirm (nothing run), helm failed (release read again, Helm's message shown once). Also driven by the existing selectors: Secrets forbidden (cannot read releases), Partial (RBAC) (namespaces missing, named), Empty (says other storage drivers are not read) |
 | Topology | `T` | Ingress, Services, workloads and external hosts in layers, with a side panel that says why each edge exists. Red edges lead to something not fully ready; edges to hosts outside the cluster are dotted and "not checked". Mock states (Topology selector): ok, no workloads in scope, every workload kind forbidden (page-level no access panel) (says what to do), partial (Ingresses forbidden: the dashed "not readable" box stands where they would be), capped (150 of 412 objects; hidden counts by kind; every not-ready object is always shown; the dashed "Hidden / + 262 more objects" box sits under the first Ingress), Ingress rules to a resource backend (the footer adds "2 Ingress rules send to a resource backend, which is not drawn."; shown only when the count is above zero), connecting (Ingresses and EndpointSlices have not answered: the card names the kinds still waited for and says nothing is drawn until all six have answered; this is not an empty cluster). A card is amber when at least half of its replicas or endpoints are ready but not all (fraud-score 1 of 2), red when fewer than half are (payments-gateway 1 of 3); an edge is red when its target is red and dotted when its target is outside the cluster or outside the scope |
 | Toolbox | Tools > Toolbox | CLI tools on PATH, exec-auth plugins and their state |
 | App log | Tools > App log | The app's own log, with no secrets or object contents |
@@ -67,7 +67,7 @@ sent and picked up), and between desktop and EKS mode (see "SRE agent (2026-12-0
 | `W` | SRE agent (on the Logs screen `W` stays "wrap") |
 | `↑` `↓`, `Enter` | Move through rows (the side pane follows), expand the pane to the full page |
 | `L S Y`, `Del` | Logs, shell, YAML, delete (on a selected pod) |
-| `Esc` | Close one thing per press: overlay, then the expanded page back to list and pane, then the pane; on an issue page, back to Twin |
+| `Esc` | Close one thing per press: overlay, then the expanded page back to list and pane, then the pane; on an issue page, back to the SRE agent list |
 | `Ctrl+W`, `Ctrl+F4` | Close the active tab (not in the terminal) |
 | `Ctrl+Shift+T` | Reopen the last closed tab |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+PgDn`, `Ctrl+PgUp` | Next and previous tab |
@@ -202,7 +202,7 @@ and "Approvals: ..." (`apst=ok|self|taken|expired|declined|norole|nohelm|empty`;
 `a3`, `aprsel=a3`). Deep links, for example `#mode=eks&web=expired`, `#mode=eks&screen=approvals&apst=taken`,
 `#mode=eks&screen=forwards`. Choosing a Web or Approvals state switches to web mode. The sign-in
 states are derived in `render()`, so deep links work. Sign in on the page works (signing in, then signed
-in after about a second); approve and decline (a reason is required) update the incident and the queue
+in after about a second); approve and decline (a reason is required) update the request and the queue
 together. Not drawn: the identity provider's own page, a session renewing, per-namespace approver rules.
 
 ## Delivery (Wave 10)
@@ -469,11 +469,10 @@ Full list with states, reasons and app status: `docs/plans/ux-review-w12.md`. Wh
 - Pods on a protected context: "Delete selected" disabled with the A11 reason; hint bar without `Del` and `S`
   (`#screen=pods&ctx=prod-payments&chk=1,3`). Other lists have no "Delete selected" (no checkbox column).
 - Events: All by default; the Reasons panel is built from the listed events (`#screen=events`).
-- INC-0408 on prod-payments is always the PR draft (`#screen=incident&inc=i4`).
 - Helm pane header names the context; Helm and PR draft diffs wrap (`#screen=helm&hsel=payments-gateway`).
 - Under 1240 px: more `narrow-hide` columns (Nodes, Forwards), usage bars hidden with figures kept,
   Settings rows stacked, freshness label wraps. Beside the side pane the CPU bar is hidden too.
-- Detail fact values wrap instead of being cut; Twin sidebar incidents have a title; Git hosts nav icon.
+- Detail fact values wrap instead of being cut; Git hosts nav icon.
 
 ## AI tools (Wave 10)
 
@@ -487,7 +486,7 @@ then masked; the activity log holds no tokens or values). All names are fictiona
   "An AI client is connected" with one-click Stop. A client proposal opens the normal confirmation
   dialog with the line "Proposed by editor through MCP"; Esc or Later keeps it waiting (badge),
   Decline tells the client. Stopping the server cancels a waiting proposal.
-- **CLI handoff** ("Ask in your AI CLI") from the pod, deployment, Problems and incident panes and
+- **CLI handoff** ("Ask in your AI CLI") from the pod, deployment and Problems panes and
   the palette. The CLI runs with the user's own Kubernetes rights, outside KubeCortex AI's confirmation;
   the dialog says so, and a protected context needs the typed name. KubeCortex AI writes a kubeconfig
   scoped to one context (mode 0600, deleted when the tab closes), never downloads a tool, and only
@@ -529,13 +528,11 @@ selection; web mode uses the existing mode selector).
 | cli-06-entry-pod-pane | Entry point: "Ask in AI CLI" in the pod side pane | `#screen=pods&sel=5` |
 | cli-07-entry-deployment-pane | Entry point: deployment side pane | `#screen=deployments&gsel=deployments:2` |
 | cli-08-entry-problems | Entry point: AI CLI button on each Problems row | `#screen=problems` |
-| cli-09-entry-incident | Entry point: incident right pane | `#screen=incident&inc=i1` |
 | cli-10-handoff-pod | Handoff dialog: tool, context, scoped kubeconfig (0600 temp file, deleted when the tab closes), starter prompt, MCP option (server off), own-rights warning | `#screen=pods&sel=5&handoff=pod` |
 | cli-11-handoff-pod-mcp | Same with the MCP server running and "Also connect the KubeCortex AI MCP server" ticked | `#screen=pods&sel=5&handoff=pod&mcp=running&hmcp=1` |
 | cli-12-handoff-workload | Handoff from a deployment | `#screen=deployments&gsel=deployments:2&handoff=workload&hsrc=payments-gateway` |
 | cli-13-handoff-problem | Handoff from a Problems row | `#screen=problems&handoff=problem&hsrc=Deployment/ledger-sync-api` |
-| cli-14-handoff-incident-prod | Handoff from an incident on a protected (production) context: "Ask in AI CLI" disabled with the reason (A11; the AI CLI runs with the user's own rights) | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
-| cli-15-handoff-prod-confirm | Removed. A protected context gets no typed-name step; the handoff is disabled instead (see cli-14) | none |
+| cli-15-handoff-prod-confirm | Removed. A protected context gets no typed-name step; the handoff is disabled instead (A11) | none |
 | cli-16-handoff-palette | Handoff from the palette ("Ask in your AI CLI") | `#screen=overview&handoff=palette` |
 | cli-17-handoff-no-tool | Handoff with no tool configured: empty state with Add a CLI tool | `#screen=pods&sel=5&handoff=pod&cli=none` |
 | cli-18-tab-running | Result: dock tab "AI: my-ai-cli (staging-eu)" running | `#screen=pods&aitab=running&dockH=380` |
@@ -559,7 +556,7 @@ Open questions for the owner:
 
 Owner decision, 2026-11-30 (rule A11 in `docs/engineering-rules.md`). A protected context (`protected:
 true`, the existing production flag) gets no direct write from KubeCortex AI. Every write to it (scale, a
-proposal from the MCP client, a twin proposal) becomes a pull request draft against the Git source that
+proposal from the MCP client) becomes a pull request draft against the Git source that
 owns the object. Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
 names only: `git.example.com`, `platform/cluster-config`, `platform/payments-deploy`, `payments-gateway-prod`.
 
@@ -574,17 +571,13 @@ What changes on a protected context:
   "Found by" line names it and its tracking label); then a linked repository for the context (Settings >
   Clusters, "Linked repositories", order matters, one repository can serve several contexts); otherwise
   "No Git source", which has no apply fallback. Copy patch sends nothing; Create branch and commit works
-  against a local clone; Open pull request stays disabled until a Git host is connected (Settings >
-  Git hosts, a placeholder pane: nothing is sent to any host).
+  against a local clone; Open pull request is enabled once GitHub is connected (Settings > Git hosts:
+  token, Connect; until then it says it needs a host).
 - **Multiple matches** (a linked repository has a Deployment in `clusters/` and a Kustomize patch in
   `overlays/`): KubeCortex AI does not choose. The dialog lists both files and the change applies to the one
   picked. Found-by lines show the repository, the local clone path and the clean commit it was read at.
 - **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
   keeps it waiting, Decline tells the client.
-- **Twin proposal** on a protected context is a simple pull request draft (Renew certificate, a
-  `renewBefore` change in `envs/prod-payments/checkout/certificate.yaml`), with or without the
-  `prodpr=twin` selector; there is no Approve on production. The twin never writes to
-  the cluster. No working-folder or trace work is drawn; that is deferred to an owner discussion.
 - **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
   is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;
   "That is the owner's call; KubeCortex AI does not make it for you." The mock does not change the protected
@@ -600,16 +593,14 @@ Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock stat
 | prod-03-scale-pick | Two files match in the linked repository: picker, no default, Push disabled until one is chosen | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale-pick` |
 | prod-04-no-source | No Git source owns the object: "No Git source" error, no apply fallback, Link a repository offered | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=nosource` |
 | prod-05-mcp-proposal | Editor's proposal through MCP in the PR dialog, Later and Decline | `#screen=pods&ctx=prod-payments&prodpr=mcp&mcp=running&mcpprop=waiting` |
-| prod-06-twin-proposal | Twin's proposal on INC-0408: simple PR draft for the certificate renewal, no working-folder panel | `#screen=incident&inc=i4&prodpr=twin` |
-| prod-07-ai-cli-disabled | Handoff from an incident on prod: "Ask in AI CLI" disabled with the A11 reason | `#screen=incident&inc=i4&handoff=incident&hsrc=i4` |
 | prod-08-pod-actions | Pod side pane on prod: Shell disabled, Evict and Delete hidden, reasons shown, handoff disabled | `#screen=pods&ctx=prod-payments&sel=5` |
 | prod-09-node-actions | Node pane on prod: Cordon and Drain disabled with reasons, Node shell not offered | `#screen=nodes&ctx=prod-payments&gsel=nodes:2` |
 | prod-10-turn-off-flag | Settings > Clusters: turn off production, typed name, Audit note, owner's-call warning | `#screen=settings&setPane=clusters&prodpr=protoff` |
 | prod-11-linked-repos | Settings > Clusters: Linked repositories table (order, context, repository, path rules) and Link a repository form | `#screen=settings&setPane=clusters&prodpr=linked` |
-| prod-12-git-hosts | Settings > Git hosts: no host connected, branch prefix `lens/`, Open pull request stays disabled | `#screen=settings&setPane=githosts` |
+| prod-12-git-hosts | Settings > Git hosts: GitHub not connected (token field, Connect) or connected (`&ghost=connected`); Open pull request needs it | `#screen=settings&setPane=githosts` |
 
 The `prodpr` values are `scale`, `scale-linked`, `scale-pick`, `nosource`, `mcp` (with `mcpprop=waiting`),
-`twin` (incident i4 only), `protoff`, `linked` and `githosts`. `prodpick` holds the picker's choice
+`protoff`, `linked` and `githosts`. `prodpick` holds the picker's choice
 (`&prodpick=0` or `1`). Every deep link above was checked with a headless DOM dump.
 
 Open questions for the owner:
@@ -625,12 +616,9 @@ Open questions for the owner:
   PR draft?
 - Roll back on prod is shown disabled. Is a Git revert a PR draft the owner wants?
 - karp-protect and karp-unprotect are blocked on prod; the owner should confirm that is intended.
-- The certificate renewal in the twin draft uses `renewBefore` (720h to 744h) as a placeholder. The
-  real mechanism (a cert-manager renewal or a Secret rotation) is not decided.
 - The protected flag in the mock is not changed by Turn off production; the owner decides whether the
   flag change itself needs a second approval.
 - Git host: GitHub (owner decision 2026-11-30). Since 2026-12-09 the Git hosts pane takes a token and shows Connected (F7).
-- Twin working folder is deferred to an owner discussion and is not drawn.
 
 ## Wave 16: Prometheus (phase 1)
 
@@ -1475,7 +1463,7 @@ Offline switch on; the note that the Offline switch blocks it.
 
 **Mock states** (selector, deep-link key): agent `running|paused|off`; triage `on|off|notset|limit|failed`;
 issue selector (r1 Needs attention, r4 Can wait, r7 Noise, r9 Not triaged, r6 production; deep link
-`gsel=sre:<id>&pane=expanded`); sent `|waiting|picked`; explain `|asking|none` (empty = one kept answer); `sretest` `|ok|fail`; `promext`, `extauth`
+`gsel=sre:<id>&pane=expanded`); sent `|waiting|picked`; Git host `ghost=connected`; updates `updchk=weekly`; explain `|asking|none` (empty = one kept answer); `sretest` `|ok|fail`; `promext`, `extauth`
 `none|bearer|basic|sigv4`, `sigv4src` `profile|keys`, `exttest` `|ok|refused|unreach|notprom|offline`;
 `mcp=auto`. Examples: `#screen=sre&gsel=sre:r1&pane=expanded&sent=picked`, `#screen=sre&triage=failed`,
 `#screen=sre&gsel=sre:r6&pane=expanded`, `#screen=settings&setPane=context&promext=set&extauth=sigv4&exttest=ok`.
@@ -1485,20 +1473,24 @@ channel push arriving inside a Claude Code session (outside the app), and the ag
 
 ### F7: no greyed-out "later" placeholders (2026-12-09)
 
-Built: External URL (above); Git hosts (GitHub: token, Connect, connected state, Remove); Updates
-(Off or Weekly, with what Weekly sends); KEDA Pause on every ScaledObject (was "Not drawn in the mock");
+Built: External URL (above); Git hosts (GitHub: token, Connect, connected state, Remove; Open pull request
+in the production dialog works once connected); Updates (Off or Weekly, with what Weekly sends; a standing
+choice turned on in Settings counts as an explicit action under rule F6); KEDA Pause on every ScaledObject
+(was "Not drawn in the mock"; the dialog names the picked object);
 CLI tools Detect with no tools explains itself instead of being greyed; "Choose a Service" became
 "Use an External URL".
 
 Removed: Helm Upgrade and Install chart and their forms (`docs/plans/wave-6.md` keeps install and upgrade
 out of scope; no plan covers them yet); Appearance High contrast ("later wave"); Settings Watch reconnect
-(said "Not available"); Secret values "Reveal all keys" (replaced by the rule in words: one key at a time).
+(said "Not available"); Secret values "Reveal all keys" (replaced by the rule in words: one key at a time);
+Scaling chain on ScaledObjects other than orders-worker and Promote on Rollouts other than the main one
+(both greyed as "Not drawn in the mock"; the mock has no chain or step data for them).
 
 Kept, because they depend on state rather than waiting for a later build: production buttons off with the
 A11 reason, web-mode "desktop only" buttons, Use selected before a source is picked, token Copy after the
 token was hidden, Roll back on the current or a broken revision, Open pull request without a Git host,
 bulk actions with nothing ticked, Diff on a new object, Edit YAML on a Secret, transport and port while the
-MCP server runs.
+MCP server runs, Promote on a complete Rollout, New forward in web mode, Add file and Paste kubeconfig in web mode.
 
 ## Limitations of the mock
 
