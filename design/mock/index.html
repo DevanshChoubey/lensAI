@@ -7571,6 +7571,45 @@ Object.assign(G_ACTS, {gpsrc: el => { S.gpsrc = el.dataset.k; render(); }, gprob
 G_BAR.push(["gpath","Gaps Path",[["","service degraded"],["nopods","no ready pods"],["unsup","policy kind not read"]]], ["gprobe","Gaps Live checks",[["","not run"],["ran","ran"],["proxy403","proxy forbidden"]]]);
 G_SCREEN.gpath = () => { if (!(S.gsel && ["services","ingresses"].includes(S.gsel.kind))){ go("services"); S.gsel = {kind:"services", key:"1"}; S.pane = "expanded"; } S.detailTab = "path"; };
 G_SCREEN.gprobe = G_SCREEN.gpath;
+/* ---------- 6. Traffic per workload: request rate, error rate, p50 and p95 latency, CPU throttling ----------
+   Read from the Prometheus the user already runs (Wave 16 source, a closed list of named queries). Request figures
+   need request series from a proxy or library in the pods; when there are none the tiles say Unsupported, and with no
+   source at all they say Not set. Throttling comes from cAdvisor. The odd pod out is the one far from the others. */
+Object.assign(S, {gred:""});
+const G_RED = {
+  "checkout-api":{rps:"182/s", err:["0.4%",""], p50:"38 ms", p95:["640 ms","warn"], thr:["11%",""], pods:[
+    ["checkout-api-7d9f8c6b5-2xkqp","61/s","0.3%","120 ms","2%"],["checkout-api-7d9f8c6b5-9wq4m","60/s","0.2%","118 ms","3%"],["checkout-api-7d9f8c6b5-k7c2n","61/s","0.8%","1.9 s","31%","p95 is 16 times the other pods', and 31% of its CPU periods are throttled (limit 1 CPU)"]]},
+  "payments-gateway":{rps:"12.4/s", err:["31%","bad"], p50:"44 ms", p95:["2.1 s","bad"], thr:["0%",""], pods:[
+    ["payments-gateway-5f7c9b8d6-q8r1t","12.4/s","31%","2.1 s","0%","takes every request: the other 2 pods are not ready"],["payments-gateway-66b4d7c8f-lm5sd",null],["payments-gateway-66b4d7c8f-x2v9p",null]]},
+};
+function gRed(kind, key){
+  const o = w17Obj(kind, key); if (!o) return "";
+  const v = G_RED[o.name] || {rps:"3.1/s", err:["0%",""], p50:"21 ms", p95:["95 ms",""], thr:["1%",""], pods:[]};
+  const link = `<a class="cite" data-act="promset" data-k="off">${ic("gear")}Metrics source settings</a>`;
+  if (S.gred==="noprom") return `<div class="dsec"><h3>Traffic</h3>${gLine("plug", `Not set: no Prometheus is set for ${ctx().name}, so requests, errors, latency and throttling are not read. ${link}`)}</div>`;
+  const nomesh = S.gred==="nomesh", partial = S.gred==="partial";
+  const tile = (k, val, tone, s) => `<div class="gtile"><div class="k">${k}</div><div class="v ${tone||""}">${val}</div><div class="s">${s}</div></div>`;
+  const unsup = k => `<div class="gtile"><div class="k">${k}</div><div style="margin:7px 0 2px"><span class="st warn">Unsupported</span></div><div class="gu">No request series for these pods. This is not zero.</div></div>`;
+  const tiles = nomesh ? unsup("Requests") + unsup("Errors (5xx)") + unsup("Latency p50 and p95") + tile("CPU throttled", v.thr[0], v.thr[1], "of CPU periods, 5 min")
+    : tile("Requests", v.rps, "", "last 5 min") + tile("Errors (5xx)", v.err[0], v.err[1], "of requests") + tile("Latency p50", v.p50, "", "half are faster") + tile("Latency p95", v.p95[0], v.p95[1], "95% are faster") + tile("CPU throttled", v.thr[0], v.thr[1], "of CPU periods, 5 min");
+  const pods = v.pods.map(p => partial && p[0].endsWith("k7c2n") ? [p[0], null] : p);
+  const odd = pods.find(p => p[5]);
+  const table = !pods.length || nomesh ? "" : `<table class="t godd" style="margin-top:4px"><thead><tr><th>Pod</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">p95</th><th class="num">Throttled</th></tr></thead><tbody>
+    ${pods.map(p => p[1]==null ? `<tr style="cursor:default"><td class="nm">${mid25(p[0], 40)}</td><td colspan="4" class="muted" style="text-align:right">No series${partial&&p[0].endsWith("k7c2n")?": its proxy is not scraped":": not ready, so it gets no traffic"}</td></tr>`
+      : `<tr class="${p[5]?"odd":""}" style="cursor:default"><td class="nm">${mid25(p[0], 40)}${p[5]?` <span class="badge warn">Odd one out</span>`:""}</td><td class="num">${p[1]}</td><td class="num">${p[2]}</td><td class="num">${p[3]}</td><td class="num">${p[4]}</td></tr>`).join("")}</tbody></table>`;
+  const oddLine = odd && !nomesh ? gLine("warning", `<b>${odd[0].split("-").slice(-1)[0]}</b> ${odd[5]}.`, "warn") : "";
+  const src = `<div class="msrcl" style="margin:8px 0 0;white-space:normal">From Prometheus <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, ${w16Via()}, last 5 minutes, read 14:06:30. Requests from <span class="mono">mesh_requests_total</span> and <span class="mono">mesh_request_duration_seconds</span>${nomesh?" (no series)":""}; throttling from <span class="mono">container_cpu_cfs_throttled_periods_total</span>. Errors count 5xx answers only.</div>`;
+  return `<div class="dsec"><h3>Traffic</h3>${partial?`<div class="mpart">Partial: 1 of 3 pods has no request series (k7c2n). The workload figures leave it out.</div>`:""}<div class="gtiles">${tiles}</div>${oddLine}${table}${src}</div>`;
+}
+const _objMetG = w17ObjMetrics;
+w17ObjMetrics = (kind, key) => {
+  const h = _objMetG(kind, key);
+  if (!W17_WL.has(kind) || !["values","cached"].includes(S.objmet)) return h;
+  const d = w19Doc(h), now = d.querySelector("#w19r > .dsec"); if (!now) return h;
+  now.insertAdjacentHTML("afterend", gRed(kind, key)); return w19Out(d);
+};
+G_BAR.push(["gred","Gaps Traffic",[["","values (odd pod out)"],["partial","1 pod no series"],["nomesh","no request series (Unsupported)"],["noprom","no Prometheus (Not set)"]]]);
+G_SCREEN.gred = () => { if (!(S.gsel && W17_WL.has(S.gsel.kind))){ go("deployments"); S.gsel = {kind:"deployments", key:"0"}; S.pane = "expanded"; } S.detailTab = "metrics"; S.objmet = "values"; };
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
