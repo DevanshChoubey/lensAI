@@ -1577,8 +1577,7 @@ function helmDetail(v){
   const notice = (pending ? `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">${v.name} is ${v.st}, revision ${v.rev}, for ${v.upd.replace(" ago","")}</div>${why}</div></div>` : "")
     + (nohelm ? `<div class="notice warn" style="margin:12px 16px 0"><div><div class="tt">Helm is not installed or not on PATH</div>${why}<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-act="helmcheck">Check again</button><button class="btn" data-go="toolbox">Toolbox</button></div></div></div>` : "");
   const rbTo = v.prev;
-  const acts = `<button class="btn" data-form="upgrade" ${pending||nohelm?"disabled":""} title="Upgrade needs chart repositories and the network. It is built in a later wave.">${ic("cloud-arrow-down")}Upgrade</button>
-    <button class="btn danger" data-confirm="rollback" data-name="${v.name}" data-ns="${v.ns}" ${blocked?"disabled":""} ${blocked&&why?`title="${why.replace(/<[^>]+>/g,"").replace(/"/g,"'").slice(0,140)}"`:""}>${ic("arrow-u-up-left")}${rbTo==null?"No earlier revision":`Roll back to ${rbTo}`}</button>
+  const acts = `<button class="btn danger" data-confirm="rollback" data-name="${v.name}" data-ns="${v.ns}" ${blocked?"disabled":""} ${blocked&&why?`title="${why.replace(/<[^>]+>/g,"").replace(/"/g,"'").slice(0,140)}"`:""}>${ic("arrow-u-up-left")}${rbTo==null?"No earlier revision":`Roll back to ${rbTo}`}</button>
     <button class="btn danger" data-confirm="uninstall" data-name="${v.name}" data-ns="${v.ns}" ${pending||nohelm?"disabled":""}>${ic("trash")}Uninstall</button>`;
   const tab = S.hsub;
   const body = tab==="values" ? helmValues(v)
@@ -1600,7 +1599,7 @@ SCREENS.helm = () => {
   const rows = helmRows(), snapNote = "~Snapshot taken 14:05:22. Helm storage has no watch: the list is read again every 30 seconds and with F5.";
   const hd = (what, extra) => header("Helm releases", "Packages", what, extra);
   if (S.rbac!=="ok") return hd("") + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic" style="background:var(--warn-soft);color:var(--warn)">${ic("lock-simple")}</div><h2>You cannot read Helm releases here</h2>Helm keeps each release as a Secret named <code>sh.helm.release.v1.NAME.vN</code>. Your credentials for ${ctx().name} are not allowed to <code>list secrets</code> in ${S.ns.length?S.ns.join(", "):"any namespace"}. This is an RBAC refusal, not a cluster without releases. Ask a cluster admin for the <code>secrets: list</code> permission, or switch context.<div style="margin-top:12px"><button class="btn">Copy the refusal</button></div></div></div></div>`;
-  if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>KubeCortex AI found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which KubeCortex AI does not read yet. Install a chart to create the first release, or pick other namespaces with N.<div style="margin-top:12px"><button class="btn primary" data-form="install">Install chart</button></div></div></div></div>`;
+  if (S.data==="empty" || !rows.length) return hd(snapNote) + `<div class="vb"><div class="vb-main"><div class="empty"><div class="eic">${ic("package")}</div><h2>No Helm releases in ${S.ns.length?S.ns.join(", "):"any namespace"}</h2>KubeCortex AI found no release Secrets. If the team installs with Helm, they may use the ConfigMap or SQL storage driver, which KubeCortex AI does not read yet. Pick other namespaces with N.</div></div></div>`;
   const cur = rows.find(r=>r.name===helmCur()) || null;   /* no row is open until one is picked (object side pane) */
   const partial = S.data==="partial" ? `<div class="notice warn"><div><div class="tt">Partial list: 2 namespaces are not readable</div>Releases in 3 of 5 namespaces are shown. Your credentials are not allowed to list secrets in <code>ingress</code> and <code>kube-system</code>, so releases there (edge-proxy among them) are missing, not absent.</div></div>` : "";
   const unread = S.helm==="unreadable" ? `<div class="notice warn"><div><div class="tt">1 release could not be read</div>The Secret <code>sh.helm.release.v1.legacy-batch.v2</code> in batch did not decode. It is listed from its name only. Its chart, status and values are unknown.</div></div>` : "";
@@ -1612,7 +1611,7 @@ SCREENS.helm = () => {
   const listPane = `<div class="vb-main">${helmBanner()}${partial}${unread}${!nShown ? noMatch("releases", total, false) : `<table class="t"><thead><tr><th>Release</th><th class="opt">Namespace</th><th>Chart</th><th class="opt">App version</th><th class="num">Revision</th><th>Status</th><th class="opt">Updated</th></tr></thead><tbody>
   ${shown.map(r=>`<tr data-act="helmsel" data-k="${r.name}" aria-selected="${!!cur&&r.name===cur.name}"><td class="nm">${r.name}</td><td class="opt">${r.ns}</td><td>${r.chart}</td><td class="opt">${r.app}</td><td class="num">${r.rev}</td><td><span class="st ${stClass(r.st)}">${r.st}</span>${r.bad?' <span class="badge bad">pods failing</span>':""}</td><td class="muted opt">${r.upd}</td></tr>`).join("")}${extraRow}
   </tbody></table>`}</div>`;
-  const head = header("Helm releases", "Packages", snapNote, `<button class="btn primary" data-form="install" title="Install needs chart repositories and the network. It is built in a later wave.">Install chart</button>`, {noun:"releases", total, shown:nShown, ph:"Filter by release, chart or namespace"});
+  const head = header("Helm releases", "Packages", snapNote, "", {noun:"releases", total, shown:nShown, ph:"Filter by release, chart or namespace"});
   if (cur && S.pane==="expanded") return head + `<div class="vb"><div class="expanded-page"><div class="in">${paneBar("expanded","Release")}${helmDetail(cur)}</div></div></div>`;
   return head + `<div class="vb">${cur?splitHtml(listPane, paneBar("open","Release")+helmDetail(cur)):listPane}</div>`;
 };
@@ -1935,15 +1934,6 @@ function unlockMock(){ S.locked=false; $("#lock").classList.remove("on"); $("#lo
 
 /* ---------- forms: Helm install/upgrade, new forward, scale ---------- */
 const FORMS = {
-  upgrade:["Upgrade payments-gateway", `
-    <dl class="target"><dt>Context</dt><dd class="ctxline">CTX</dd><dt>Namespace</dt><dd>payments</dd><dt>Release</dt><dd>payments-gateway, revision 15</dd></dl>
-    <label style="display:block;margin:8px 0 4px">Chart version</label><select class="typename"><option>7.0.1 (repo example-charts)</option><option>7.0.0 (installed)</option><option>6.4.2</option></select>
-    <label style="display:block;margin:10px 0 4px">Values</label><pre class="code" style="border:1px solid var(--line);border-radius:var(--r-m)"><span class="l"><span class="k">replicaCount</span>: <span class="n">3</span></span><span class="l add"><span class="k">ledgerDb</span>:</span><span class="l add">  <span class="k">host</span>: <span class="s">ledger-db.payments.svc</span></span></pre>
-    <div class="notice" style="margin-top:10px"><div>Rendered against the cluster: 1 Deployment and 1 ConfigMap change. You review the diff before anything is applied.</div></div>`, "Render and review"],
-  install:["Install a chart", `
-    <label style="display:block;margin:4px 0">Chart</label><input class="typename" value="example-charts/metrics-relay">
-    <label style="display:block;margin:10px 0 4px">Release name</label><input class="typename" value="metrics-relay-2">
-    <label style="display:block;margin:10px 0 4px">Namespace</label><select class="typename">${NAMESPACES.map(n=>`<option>${n}</option>`).join("")}</select>`, "Render and review"],
   forward:["New port forward", `
     <dl class="target"><dt>Context</dt><dd class="ctxline">CTX</dd><dt>Target</dt><dd>svc/checkout-api in checkout</dd></dl>
     <div class="grid g2"><label>Remote port<select class="typename"><option>80 (http)</option><option>9090 (metrics)</option></select></label><label>Local port<input class="typename" value="8080"></label></div>
@@ -1965,13 +1955,12 @@ function openForm(k){
 
 const SET_PANES = {
   appearance:["Appearance", () => `
-    <div class="set-row"><div>Theme<div class="hint">Follows the system until you choose.</div></div><div class="swatches"><button aria-pressed="false" data-act="theme-light"><i style="background:#FFFFFF"></i>Light</button><button aria-pressed="false" data-act="theme-dark"><i style="background:#121519"></i>Dark</button><button aria-pressed="true"><i style="background:linear-gradient(90deg,#FFFFFF 50%,#121519 50%)"></i>System</button><button aria-pressed="false" disabled title="It is built in a later wave."><i style="background:#000;border-color:#fff"></i>High contrast</button></div></div>
+    <div class="set-row"><div>Theme<div class="hint">Follows the system until you choose.</div></div><div class="swatches"><button aria-pressed="false" data-act="theme-light"><i style="background:#FFFFFF"></i>Light</button><button aria-pressed="false" data-act="theme-dark"><i style="background:#121519"></i>Dark</button><button aria-pressed="true"><i style="background:linear-gradient(90deg,#FFFFFF 50%,#121519 50%)"></i>System</button></div></div>
     <div class="set-row"><div>Text size<div class="hint">Ctrl + and Ctrl − change it anywhere.</div></div><div><div class="seg">${[["small","Small"],["default","Default"],["large","Large"]].map(([k,t])=>`<button aria-pressed="${(S.textSize||"default")===k}" data-act="text-${k}">${t}</button>`).join("")}</div></div></div>
     <div class="set-row"><div>Row density</div><div><div class="seg">${[["compact","Compact"],["comfortable","Comfortable"]].map(([k,t])=>`<button aria-pressed="${(S.density||"compact")===k}" data-act="density-${k}">${t}</button>`).join("")}</div></div></div>`],
   clusters:["Clusters", () => `
     <div class="set-row"><div>Protected contexts<div class="hint">Production changes there go through a pull request (A11). Turning the flag off needs the name typed and is recorded in Audit.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""} ${c.protected?`data-act="protoff" data-k="${c.id}"`:""}> ${c.name}</label>`).join("")}</div></div>
-    ${linkedRepoSec()}
-    <div class="set-row"><div>Watch reconnect<div class="hint">After this long a dropped watch turns the view stale.</div></div><div><div class="seg"><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">5 s</button><button aria-pressed="true" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">15 s</button><button aria-pressed="false" disabled title="Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.">60 s</button></div><div class="muted" style="margin-top:8px">Not available. A dropped watch turns the view stale the moment it drops, so a view is never shown as live after its connection was lost.</div></div></div>`],
+    ${linkedRepoSec()}`],
   context:["Context", () => w16ContextPane()],
   githosts:["Git hosts", () => githostsPane()],
   mcp:["MCP server", () => mcpPane()],
@@ -2000,10 +1989,10 @@ const SET_PANES = {
   backup:["Backup", `
     <div class="set-row"><div>Back up settings<div class="hint">Contexts' names and colours, workspaces, collections and preferences. Never kubeconfig credentials.</div></div><div><button class="btn">Export to file</button> <button class="btn">Import from file</button></div></div>`],
   security:["Security", () => { const un = S.lockst==="unavail"; return `
-    <div class="set-row"><div>Secret values<div class="hint">Hidden until revealed; never sent to an AI tool.</div></div><div class="seg"><button aria-pressed="true">Reveal one key at a time</button><button aria-pressed="false" disabled title="It is built in a later wave.">Reveal all keys</button></div></div>
+    <div class="set-row"><div>Secret values<div class="hint">Hidden until revealed; never sent to an AI tool.</div></div><div class="muted">One key at a time, for 60 seconds, after you confirm.</div></div>
     <div class="set-row"><div>Lock now<div class="hint">Hides this window until you sign in to your system again. Watches, forwards and terminals keep running, and your kubeconfig files are not protected.</div></div><div><button class="btn" data-act="lock" ${un?"disabled":""}>Lock <kbd>Ctrl+L</kbd></button>${un?`<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">No system sign-in is available</div>A lock needs something to unlock it, and this system offers no sign-in that KubeCortex AI can ask for. Set one up in your system settings.</div></div>`:""}</div></div>
     <div class="set-row"><div>Lock after idle<div class="hint">No keyboard or pointer input in the window.</div></div><div class="seg"><button aria-pressed="false" ${un?"disabled":""}>Never</button><button aria-pressed="${!un}" ${un?"disabled":""}>15 min</button><button aria-pressed="false" ${un?"disabled":""}>1 h</button></div></div>`; }],
-  updates:["Updates", `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div class="seg"><button aria-pressed="true">Off</button><button aria-pressed="false" disabled title="Nothing is checked over the network by default.">Weekly</button></div></div>`],
+  updates:["Updates", () => `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div><div class="seg"><button aria-pressed="${S.updchk!=='weekly'}" data-act="updchk" data-k="off">Off</button><button aria-pressed="${S.updchk==='weekly'}" data-act="updchk" data-k="weekly">Weekly</button></div><div class="ho-h">${S.updchk==='weekly'?"Once a week KubeCortex AI asks its release feed whether a newer version exists. It sends nothing about you or your clusters, and downloads nothing: a newer version is shown here with a link.":"Nothing is checked. Weekly asks the release feed once a week and downloads nothing."}</div></div></div>`],
 };
 SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
   <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="sre"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",context:"gauge",githosts:"git-pull-request",sre:"pulse",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
@@ -2126,7 +2115,7 @@ function w16ContextPane(){
       ${ext?w16ExtCard():w16SourceCard()}</div></div>`;
 }
 /* ----- External URL (SRE agent design, section 8): URL, auth, Test, credentials in the keychain, blocked by Offline ----- */
-Object.assign(S, {promext:"", extauth:"none", exttest:"", sigv4src:"profile"});
+Object.assign(S, {promext:"", extauth:"none", exttest:"", sigv4src:"profile", updchk:"off", ghost:""});
 function w16ExtCard(){
   const c = ctx().name, a = S.extauth, t = S.exttest, sig = a==="sigv4";
   const url = sig ? "https://prom-eu.example.com/workspaces/ws-01/" : "https://metrics.example.com/prometheus";
@@ -3378,7 +3367,7 @@ PANE_DETAIL.keda = (key, mode) => {
       <div class="dsec"><h3>Secrets it reads</h3><table class="t"><thead><tr><th>Secret</th><th>Key</th></tr></thead><tbody>${a.refs.map(([s,k])=>`<tr style="cursor:default"><td class="mono">${s}</td><td class="mono">${k}</td></tr>`).join("")}</tbody></table>
       <div class="muted" style="margin-top:6px">From spec.secretTargetRef. The values are never read.${a.n==="orders-queue-auth"?' Secret orders-queue is synced by <a class="cite" data-act="w11open" data-g="esync" data-k="es.orders-queue">ExternalSecret orders-queue</a>.':""}</div></div>`; }
   const o = SOS.find(x=>x.n===name) || SOS[0], main = o.n==="orders-worker", p = main && kedaPaused();
-  const acts = (p ? `<button class="btn primary" data-confirm="keda-resume" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("play")}Resume</button>` : `<button class="btn" data-confirm="keda-pause" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject" ${main?"":"disabled title=\"Not drawn in the mock\""}>${ic("pause")}Pause</button>`)
+  const acts = (p ? `<button class="btn primary" data-confirm="keda-resume" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("play")}Resume</button>` : `<button class="btn" data-confirm="keda-pause" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("pause")}Pause</button>`)
     + `<button class="btn" data-act="w11open" data-g="scaling" data-k="${main?"orders-worker":o.n}" data-x="1" ${main?"":"disabled"}>${ic("flow-arrow")}Scaling chain</button>`;
   const chips = `${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready</span><span class="st ok">Active</span>'}${mgChip(o.mg)}`;
   const cnds = [["Ready","True","ScaledObjectReady","ScaledObject is defined correctly and is ready for scaling"],["Active",o.idle||p?"False":"True",o.idle?"ScalerNotActive":p?"ScaledObjectPaused":"ScalerActive",o.idle?"Scaling is not performed because triggers are not active":p?"no scaling while paused":"Scaling is performed because triggers are active",o.idle||p?"False":"True"],["Fallback","False","NoFallbackFound","No fallbacks are active on this scaled object","False"],["Paused",p?"True":"False",p?"ScaledObjectPaused":"ScaledObjectUnpaused",p?"ScaledObject is paused":"ScaledObject is not paused","False"]];
@@ -4328,7 +4317,7 @@ function cliPane(){
   if (S.mode==="eks") return desktopOnly("Ask in your AI CLI");
   const none = S.cli==="none", det = S.clidetect==="1";
   const list = none ? (S.cliedit ? "" : `<div class="cli-empty">${ic("terminal")}<h3>No CLI tools yet</h3><div>Add the command you already use, for example <span class="mono">my-ai-cli --flag</span>. KubeCortex AI starts only the commands you enter here.</div>
-      <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" disabled title="Detect looks for the programs your commands name. Add a command first.">${ic("magnifying-glass")}Detect installed</button></div></div>`)
+      <div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button class="btn primary" data-act="cliadd">${ic("plus")}Add a CLI tool</button><button class="btn" data-act="clidetectnone">${ic("magnifying-glass")}Detect installed</button><span class="ho-h" style="display:block;margin-top:6px">Detect looks for the programs your commands name, so it needs a command first.</span></div></div>`)
     : `<table class="t mcp-tbl"><thead><tr><th>Name</th><th>Command line</th><th>On PATH</th><th></th></tr></thead><tbody>${CLI_TOOLS.map((t,i)=>`<tr><td class="nm nw">${t.name}</td><td class="mono">${t.cmd}</td>
       <td>${det?(t.path?`<span class="st ok">Found</span><div class="sub mono">${t.path}</div>`:`<span class="st warn">Not found</span>`):`<span class="muted">Not checked</span>`}</td>
       <td class="num nw"><button class="btn" data-act="cliedit" data-k="${i}">${ic("pencil-simple")}Edit</button> <button class="btn danger" data-act="cliremove" data-k="${i}">Remove</button></td></tr>`).join("")}</tbody></table>
@@ -4633,12 +4622,12 @@ function linkedRepoSec(){
     ${S.prodpr==="linked"?linkForm():""}</div></div>`;
 }
 function githostsPane(){
-  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context. Without a host, Open pull request stays disabled; Copy patch and Create branch and commit (with a local clone) still work.</div>
-    <div class="notice warn"><div><div class="tt">No Git host connected</div>Pull requests need a host. Which host is still open (see NOTES.md), so this pane is a placeholder: nothing is sent to any host.</div></div>
-    <div class="set-row"><div>Git host<div class="hint">For example git.example.com.</div></div><div><input class="typename" placeholder="git.example.com" disabled aria-label="Git host"> <button class="btn" disabled title="Host choice pending">Connect</button></div></div>
-    <div class="set-row"><div>Token<div class="hint">Kept in the system keychain, never shown again.</div></div><div class="muted">Not set</div></div>
+  const on = S.ghost==="connected";
+  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context. Until a host is connected, Copy patch and Create branch and commit (with a local clone) work, and Open pull request says it needs a host.</div>
+    <div class="set-row"><div>Git host<div class="hint">GitHub for now (owner decision 2026-11-30).</div></div><div><b>GitHub</b> <span class="st ${on?"ok":"idle"}" style="margin-left:6px">${on?"Connected as you, 14:24":"Not connected"}</span></div></div>
+    <div class="set-row"><div>Token<div class="hint">A token you create on GitHub, with access to the repositories below. Kept in the system keychain only, never shown again or logged.</div></div><div>${on?`<span class="mono">••••••••••••••••</span> <button class="btn" data-act="ghostremove" style="margin-left:6px">Remove</button>`:`<input class="typename" type="password" placeholder="Paste a token" aria-label="GitHub token" style="max-width:360px"> <div style="margin-top:8px"><button class="btn primary" data-act="ghostconnect">Connect</button></div>`}</div></div>
     <div class="set-row"><div>Branch prefix<div class="hint">Branches KubeCortex AI creates start with this.</div></div><div><span class="mono">lens/</span></div></div>
-    <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">None. Connect a host first.</div></div>`;
+    <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">${on?"The repositories linked under Clusters > Linked repositories.":"None until a host is connected."}</div></div>`;
 }
 const PROD_ACTS = {
   prodcopy: () => toast("Patch copied: no credentials in it. Nothing was sent anywhere"),
@@ -7813,6 +7802,10 @@ act = function(a, el){
     extauth: () => { S.extauth = el.dataset.k; S.exttest = ""; render(); },
     sigv4src: () => { S.sigv4src = el.dataset.k; S.exttest = ""; render(); },
     exttest: () => { S.exttest = S.exttest==="ok" ? "refused" : "ok"; render(); },
+    updchk: () => { S.updchk = el.dataset.k; render(); },
+    clidetectnone: () => toast("Add a CLI tool first: Detect looks for the programs your commands name"),
+    ghostconnect: () => { S.ghost = "connected"; render(); toast("Connected to GitHub. The token went to the system keychain"); },
+    ghostremove: () => { S.ghost = ""; render(); toast("Token removed from the keychain"); },
     extsave: () => toast(`Saved for ${ctx().name}. Credentials went to the system keychain; charts read from this URL from now on`),
   };
   if (A[a]) return A[a](el);
