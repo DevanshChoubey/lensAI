@@ -6560,6 +6560,595 @@ function uxDeepLinksAfterRender(){
 }
 
 /* =====================================================================
+   Feature gaps (2026-12-09): ten capabilities from the feature survey, drawn on the cluster and object screens only
+   (the SRE agent work replaces the twin screens and the assistant, so nothing here touches them). Problems grouped by
+   shared cause with "new since you last looked" and "What changed before", more detectors, broken references, a
+   History tab per object, a network path check, traffic figures per workload, an upgrade check, certificates read
+   from TLS Secrets, best-practice checks with a per-object skip, and Helm hook diagnosis.
+   Mock-only state keys start with "g" and are strings, so the deep-link parser reads them. All data is fictional.
+   ===================================================================== */
+Object.assign(S, {gprob:"", gpview:"group", gseen:""});
+/* one quiet line; with details it opens on click (a partial or failed read is never a box) */
+function gLine(icon, html, tone="", details=""){
+  if (!details) return `<div class="w29line ${tone}">${ic(icon)}<span>${html}</span></div>`;
+  return `<details class="gl ${tone}"><summary>${ic(icon)}<span>${html}</span><span class="gmore">Details</span></summary><div class="gd">${details}</div></details>`;
+}
+const gChip = (tone, t) => `<span class="st ${tone}">${t}</span>`;
+const gAgo = m => typeof m==="string" ? m : m<60 ? `${m}m` : m<1440 ? `${Math.round(m/60)}h` : `${Math.round(m/1440)}d`;
+document.head.insertAdjacentHTML("beforeend", `<style id="gapscss">
+.gl{margin:0 0 10px;font-size:12.5px;color:var(--ink-2);min-width:0}
+.gl > summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-width:0}
+.gl > summary::-webkit-details-marker{display:none}
+.gl > summary > .ph{flex:none;font-size:15px} .gl.warn > summary > .ph{color:var(--warn)} .gl.bad > summary > .ph{color:var(--bad)}
+.gl .gmore{color:var(--ink-3);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;white-space:nowrap}
+.gl[open] .gmore{color:var(--ink-2)}
+.gl .gd{margin:6px 0 0 23px;line-height:1.55;color:var(--ink-2)} .gl .gd ul{margin:0;padding-left:18px}
+.w29line.bad > .ph{color:var(--bad)} .w29line.ok > .ph{color:var(--ok)}
+.gtop{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap} .gtop .w29line{margin:0}
+.t.gp td{vertical-align:top} .t.gp td.gsev{width:92px} .t.gp td.gwhy{white-space:normal;min-width:260px}
+.t.gp tr.gh td{background:var(--sheet-2);padding-top:9px;padding-bottom:9px;cursor:default}
+.t.gp tr.gh .ght{display:flex;align-items:center;gap:8px;flex-wrap:wrap} .t.gp tr.gh .ght b{font-weight:600;color:var(--ink)}
+.t.gp tr.gh .ght .muted{font-size:12.5px}
+.t.gp tr.gh .gchg{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-size:12.5px;color:var(--ink-2);white-space:normal} .t.gp tr.gh .gchg .ph{color:var(--ink-3);flex:none;align-self:center}
+.t.gp tr.gm td:nth-child(2){padding-left:22px}
+.gdet{font-size:11.5px;color:var(--ink-3)}
+.gnew{background:var(--info-soft);color:var(--info)}
+.gtabs{margin-top:0}
+.ghist td{vertical-align:top} .ghist td.gw{white-space:nowrap;width:76px} .ghist td.gk{width:96px} .ghist .gsum{white-space:normal} .ghist td.gw,.ghist td.gby,.split > .pane + .pane .ghist td.gw,.split > .pane + .pane .ghist td.gby{white-space:nowrap;overflow-wrap:normal} .ghist .gby{color:var(--ink-2);font-family:var(--mono);font-size:11.5px}
+.ghist tr.gbreak td:first-child{box-shadow:inset 2px 0 0 var(--bad)} .ghist tr.gbefore td{background:color-mix(in srgb,var(--warn-soft) 55%,transparent)}
+.ghist tr.gstart td{color:var(--ink-3);font-size:12.5px;white-space:normal}
+.ghist details > summary{cursor:pointer;color:var(--ink-2);font-size:12.5px;list-style:none;display:inline-flex;align-items:center;gap:4px;margin-top:3px}
+.ghist details > summary::-webkit-details-marker{display:none} .ghist details[open] > summary .ph{transform:rotate(90deg)}
+.ghist pre.code{margin:6px 0 2px;border:1px solid var(--line);border-radius:var(--r-m)}
+.ghops{list-style:none;margin:0;padding:0;position:relative}
+.ghop{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:8px 0;position:relative}
+.ghop:not(:last-child)::after{content:"";position:absolute;left:13px;top:34px;bottom:-6px;width:2px;background:var(--line)}
+.ghop .gn{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--sheet-3);color:var(--ink-2)}
+.ghop.ok .gn{background:var(--ok-soft);color:var(--ok)} .ghop.warn .gn{background:var(--warn-soft);color:var(--warn)} .ghop.bad .gn{background:var(--bad-soft);color:var(--bad)}
+.ghop .gt{font-weight:500;color:var(--ink)} .ghop .gx{font-size:12.5px;color:var(--ink-2);line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.ghop.skip{opacity:.55}
+.gtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.gtile{border:1px solid var(--line);border-radius:var(--r-l);background:var(--sheet);padding:10px 12px;min-width:0}
+.gtile .k{font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .gtile .v{font-size:20px;font-weight:600;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.gtile .v.bad{color:var(--bad)} .gtile .v.warn{color:var(--warn)} .gtile .s{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtile .gu{font-size:12px;color:var(--ink-2);margin-top:6px;line-height:1.45;white-space:normal}
+.t.godd tr.odd td{background:color-mix(in srgb,var(--warn-soft) 60%,transparent)}
+.gseg{margin:0 0 12px}
+.gpan{margin-bottom:12px} .gpan h2 .st{margin-left:6px}
+.gpan .t td{white-space:normal}
+.gpanes{max-width:1100px}
+.gskip{font-size:12px}
+.gprb{display:grid;grid-template-columns:72px 104px minmax(0,1fr) 64px;font-size:13px;border-top:1px solid var(--line)}.gprb>div{padding:8px 8px;border-bottom:1px solid var(--line);align-self:stretch;overflow-wrap:normal}.gprb .gprh{color:var(--ink-3);font-size:12px;font-weight:500}.gprb .num{text-align:right;white-space:nowrap}</style>`);
+
+/* ---------- Problems: more detectors, grouped by shared cause, new since you last looked ----------
+   Each row is one finding of one detector. Groups follow the SRE design's precedence: node down, then missing
+   reference, then failing dependency, then owner. "What changed before" lists recorded changes to the cited objects
+   in the window before the group's first finding; nothing is listed that was not recorded. */
+NODES[2].ver = "v1.31.6";             /* the cordoned node runs an older kubelet: 3 minors behind, the most the skew policy allows */
+const GP_LOOKED = "13:55", GP_NOW = 14*60+6;
+const GP_GROUPS = [
+  {id:"node", title:"Node ip-10-4-1-90 is not ready", why:"same node",
+    chg:[`No change to the node was recorded. Its kubelet stopped posting status at 14:04.`]},
+  {id:"pg", title:"Helm release payments-gateway, revision 15", why:"same owner",
+    chg:[`<a class="cite" data-act="ghist" data-k="deployments:2">Deployment payments-gateway: image and 2 env vars changed</a> 13:14, by <span class="mono">helm</span>, 1 min before the first problem`,
+         `<a class="cite" data-act="ghelm" data-k="payments-gateway">Helm release payments-gateway: revision 15, chart 6.4.2 to 7.0.0</a> 13:14`]},
+  {id:"ls", title:"Helm release ledger-sync, revision 3", why:"same owner",
+    chg:[`<a class="cite" data-act="ghelm" data-k="ledger-sync">Helm release ledger-sync: revision 3, chart 1.8.4 to 1.9.0-rc2</a> 13:58, by <span class="mono">helm</span>, at the same minute as the first problem`]},
+  {id:"fs", title:"Pod fraud-score-1 cannot be scheduled", why:"same pod: the claim waits for it",
+    chg:[`<a class="cite" data-act="ghist" data-k="statefulsets:0">StatefulSet fraud-score: replicas 1 to 2</a> 13:52, by <span class="mono">kubectl-scale</span>, at the same minute as the first problem`]},
+  {id:"dash", title:"dash.example.com: objects it needs are missing", why:"same missing objects (Issuer dash-issuer, Secret dash-tls)",
+    chg:[`None recorded. KubeCortex AI has watched this context since 13:02, and these problems started before that.`]},
+];
+/* [id, group, sev, word, object, ns, why, since (min, or text), detector] */
+const GP = [
+  ["n1","node","bad","Failing","Node/ip-10-4-1-90","","NotReady: kubelet stopped posting status",2,"Node not ready"],
+  ["n2","node","warn","Stuck","Pod/session-store-1","checkout","Scheduled to ip-10-4-2-57 at 14:03 and still ContainerCreating: volume pvc-5d1e07b2 is still attached to ip-10-4-1-90",3,"Stuck after scheduling"],
+  ["p1","pg","bad","Failing","Deployment/payments-gateway","payments","1 of 3 replicas available; new pods crash with exit code 1",52,"Crash loop"],
+  ["p2","pg","warn","Stuck","ReplicaSet/payments-gateway-66b4d7c8f","payments","Admission refused 1 pod: exceeded quota payments-quota (limits.memory: 512Mi asked, 3.8 of 4Gi used)",50,"Admission refused"],
+  ["l1","ls","bad","Failing","Deployment/ledger-sync-api","ledger-sync","Image tag 1.9.0-rc2 not found in registry.example.com",8,"Image pull"],
+  ["l2","ls","warn","Stuck","HelmRelease/ledger-sync","ledger-sync","Stuck in pending-upgrade: its post-upgrade hook is failing",8,"Helm release stuck"],
+  ["l3","ls","bad","Failing","Job/ledger-migrate","ledger-sync","Post-upgrade hook: 3 of 4 attempts failed, exit code 1",7,"Helm hook failing"],
+  ["f1","fs","warn","Stuck","Pod/fraud-score-1","payments","Unschedulable: insufficient memory on 2 nodes, 1 cordoned",14,"Unschedulable"],
+  ["f2","fs","warn","Stuck","PersistentVolumeClaim/data-fraud-score-1","payments","Pending: its class binds on first use, so it waits for fraud-score-1 to be scheduled",14,"Volume claim waiting"],
+  ["d1","dash","bad","Failing","Certificate/dash-tls","monitoring","Ready is False: Issuer dash-issuer not found",125,"Operator condition false"],
+  ["d2","dash","warn","Stuck","Ingress/dashboards","monitoring","No address after 2h. Its backend Service dash-web and TLS Secret dash-tls do not exist",125,"Broken reference"],
+  ["a1","","bad","Failing","APIService/v1beta1.metrics.example.com","","Available is False: Service monitoring/metrics-adapter has no ready endpoints",35,"Aggregated API unavailable"],
+  ["v1","","bad","Failing","PersistentVolumeClaim/reports-archive","ledger-sync","Lost: its volume pvc-9a7c21e0 no longer exists",300,"Volume lost"],
+  ["c1","","warn","At risk","Deployment/cart-worker","checkout","Points at ConfigMap cart-flags, which does not exist. Running pods started before it went; a new pod will not start",40,"Broken reference"],
+  ["s1","","warn","Stuck","PersistentVolumeClaim/old-exports","ledger-sync","Deleting for 2h. Finalizer kubernetes.io/pvc-protection stays while pod ledger-sync-api-84cf6d5b9-pp3fj uses it",125,"Stuck deleting"],
+  ["lb","","warn","Stuck","Service/edge-proxy-public","ingress","LoadBalancer with no address for 25m. Last event: no free addresses in pool public-v4",25,"No address"],
+  ["b1","","warn","At risk","PodDisruptionBudget/ledger-cache","ledger-sync","Allows 0 disruptions for 6 days (needs 3 of 3 pods), so a node drain waits on it",8640,"Disruption budget blocks evictions"],
+  ["k1","","warn","At risk","Node/ip-10-4-3-08","","Kubelet v1.31.6 is 3 minor versions behind the control plane (v1.34.2), the most the version skew policy allows. A control plane upgrade puts it outside",126720,"Kubelet version skew"],
+];
+const gpNew = r => S.gprob!=="first" && !S.gseen && typeof r[7]==="number" && r[7] <= GP_NOW-(13*60+55);
+const gpList = () => S.gprob==="empty" ? [] : S.gprob==="partial" ? GP.filter(r=>r[8]!=="Admission refused") : GP;
+const _problemsG = SCREENS.problems;
+/* the row actions stay whatever the base screen draws, so changes to them elsewhere flow through */
+function gpActs(){
+  const d = w19Doc(_problemsG()), m = {}; let first = "", key = "";
+  d.querySelectorAll("tbody tr").forEach(tr => { const o = tr.querySelector("td.nm")?.getAttribute("title"), td = tr.lastElementChild; if (!o||!td) return; m[o] = td.innerHTML; if (!first){ first = td.innerHTML; key = o; } });
+  return o => m[o] ?? (first ? first.split(key).join(o) : "");
+}
+function gpRow(r, acts, inGroup){
+  const [id, g, sev, word, o, ns, why, since, det] = r, n = o.split("/");
+  return `<tr class="${inGroup?"gm":""}" style="cursor:default"><td class="gsev">${gChip(sev, word)}</td>
+    <td class="nm" title="${o}">${n[0]}/${n.slice(1).join("/")}${gpNew(r)?` <span class="badge gnew">New</span>`:""}<div class="sub">${ns}${ns?" · ":""}<span class="gdet">${det}</span></div></td>
+    <td class="gwhy">${why}${id==="l2"||id==="l3"?` <a class="cite" data-act="ghelm" data-k="ledger-sync" data-tab="hooks">Hooks</a>`:""}</td><td class="muted">${gAgo(since)}</td><td class="num" style="white-space:nowrap">${acts(o)}</td></tr>`;
+}
+SCREENS.problems = () => {
+  const list = gpList(), acts = gpActs(), grouped = S.gpview!=="flat";
+  const seg = `<div class="seg" role="group" aria-label="Show problems"><button data-act="gpview" data-k="group" aria-pressed="${grouped}">By cause</button><button data-act="gpview" data-k="flat" aria-pressed="${!grouped}">One row each</button></div>`;
+  const hd = header("Problems", "Cluster", "pods, nodes and releases", seg);
+  if (!list.length) return hd + `<div class="vb"><div class="vb-main">${gLine("check-circle", "24 checks ran at 14:06:41 on every object you can read.", "ok")}<div class="empty"><div class="eic">${ic("check-circle")}</div><h2>No problems found</h2>Nothing in this context is failing, stuck or at risk by the checks KubeCortex AI runs.</div></div></div>`;
+  const nNew = list.filter(gpNew).length, groups = GP_GROUPS.filter(g => list.some(r=>r[1]===g.id)), singles = list.filter(r=>!r[1]);
+  const look = S.gprob==="first" ? "First look at this context: nothing is marked new."
+    : S.gseen ? "Marked as seen at 14:06. Problems that start after now get a New mark."
+    : `You last looked at ${GP_LOOKED}. <b>${nNew} new</b> since then.`;
+  const top = `<div class="gtop">${gLine("eye", `${list.length} problems${grouped?` in ${groups.length + singles.length} causes`:""}, worst first. ${look}`)}${nNew&&!S.gseen&&S.gprob!=="first"?`<button class="btn" data-act="gpseen">Mark as seen</button>`:""}</div>`
+    + (S.gprob==="partial" ? gLine("warning", "2 checks could not run here, so problems they find are missing from this list.", "warn",
+      `<ul><li>Admission refused: events in <b>payments</b> and <b>kube-system</b> cannot be listed (the API server answered 403).</li><li>Operator conditions for Gateway API: <code>gateways.gateway.networking.k8s.io</code> cannot be listed (403). Certificates, Argo CD, Flux and Rollouts were read.</li></ul>`) : "");
+  const sevRank = r => (r[2]==="bad"?0:1)*1e7 + (typeof r[7]==="number"?r[7]:9e6);
+  const head = `<thead><tr><th>Severity</th><th>Object</th><th>Why</th><th>Since</th><th></th></tr></thead>`;
+  let body;
+  if (!grouped) body = `<tbody>${[...list].sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, false)).join("")}</tbody>`;
+  else {
+    const blocks = [...groups.map(g => ({g, rows:list.filter(r=>r[1]===g.id)})), ...singles.map(r => ({rows:[r]}))]
+      .sort((a,b) => Math.min(...a.rows.map(sevRank)) - Math.min(...b.rows.map(sevRank)));
+    body = blocks.map(({g, rows}) => !g ? `<tbody>${gpRow(rows[0], acts, false)}</tbody>` : `<tbody>
+      <tr class="gh"><td colspan="5"><div class="ght">${ic(rows.some(r=>r[2]==="bad")?"warning-circle":"warning")}<b>${g.title}</b><span class="muted">${rows.length} problems · grouped by ${g.why}</span>${rows.some(gpNew)?`<span class="badge gnew">New</span>`:""}</div>
+        <div class="gchg">${ic("clock-counter-clockwise")}<span>What changed before: ${g.chg.join("<br>")}</span></div></td></tr>
+      ${rows.sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, true)).join("")}</tbody>`).join("");
+  }
+  return hd + `<div class="vb"><div class="vb-main">${top}<table class="t gp">${head}${body}</table></div></div>`;
+};
+{ const it = NAV.find(g=>g[0]==="Cluster")[1].find(x=>x[0]==="problems"); it[2] = () => gpList().length; }
+W19_BAD.problems = () => [null, gpList().length, "problems"];
+const G_ACTS = {
+  gpview: el => { S.gpview = el.dataset.k; render(); },
+  gpseen: () => { S.gseen = "1"; render(); toast("Marked as seen"); },
+  ghelm: el => { go("helm"); S.hsel = el.dataset.k; S.pane = "open"; S.hsub = el.dataset.tab || "history"; render(); },
+  ghist: el => { const [k, i] = el.dataset.k.split(":"); go(k); S.gsel = {kind:k, key:i}; S.pane = "expanded"; S.detailTab = "history"; render(); },
+};
+const _actG = act;
+act = function(a, el){ if (G_ACTS[a]) return G_ACTS[a](el); return _actG(a, el); };
+const G_BAR = [["gprob","Gaps Problems",[["","grouped, new since"],["first","first look"],["partial","2 checks could not run"],["empty","none found"]]]];
+const _mockbarG = renderMockbar;
+renderMockbar = function(){
+  _mockbarG();
+  $("#mockbar").insertAdjacentHTML("beforeend", G_BAR.map(([k, t, opts]) => `<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${t}: ${l}</option>`).join("")}</select>`).join(""));
+};
+const G_SCREEN = {gprob:"problems"};
+document.addEventListener("change", e => { const k = e.target.dataset?.mock; if (!(k in G_SCREEN)) return; const sc = G_SCREEN[k]; if (typeof sc==="function") sc(); else if (sc) go(sc); }, true);
+/* ---------- Object pane tabs added here: Path (Services, Ingresses) and History (most kinds, and pods) ---------- */
+Object.assign(S, {ghist:"", ghf:"all"});
+const G_KTABS = {deployments:["history"], statefulsets:["history"], daemonsets:["history"], services:["path","history"], ingresses:["path","history"], configmaps:["history"], pvc:["history"]};
+const G_TABL = {path:"Path", history:"History"};
+const G_BODY = {};
+const _kindDetailG = kindDetail;
+kindDetail = function(kind, key, mode){
+  const mine = G_KTABS[kind]; if (!mine) return _kindDetailG(kind, key, mode);
+  const on = mine.includes(S.detailTab) ? S.detailTab : null; let h;
+  if (on){ S.detailTab = "overview"; try { h = _kindDetailG(kind, key, mode); } finally { S.detailTab = on; } } else h = _kindDetailG(kind, key, mode);
+  const d = w19Doc(h), root = d.getElementById("w19r"); let bar = root.querySelector(":scope > .subtabs");
+  if (!bar){ const dh = root.querySelector(":scope > .dhead"); if (!dh) return h;
+    dh.insertAdjacentHTML("afterend", `<div class="subtabs" role="tablist"><button aria-selected="${!on}" data-dtab="overview">Overview</button></div>`); bar = root.querySelector(":scope > .subtabs"); }
+  mine.forEach(t => bar.insertAdjacentHTML("beforeend", `<button aria-selected="${on===t}" data-dtab="${t}">${G_TABL[t]}</button>`));
+  if (on){ bar.querySelectorAll("button").forEach(b => { if (!mine.includes(b.dataset.dtab)) b.setAttribute("aria-selected", "false"); });
+    while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", G_BODY[on](kind, key)); }
+  return w19Out(d);
+};
+const _detailPaneG = detailPane;
+detailPane = function(mode){
+  const on = S.detailTab==="history"; let h;
+  if (on){ S.detailTab = "events"; try { h = _detailPaneG(mode); } finally { S.detailTab = "history"; } } else h = _detailPaneG(mode);
+  const d = w19Doc(h), bar = d.querySelector("#w19r > .subtabs"); if (!bar) return h;
+  const ev = bar.querySelector('[data-dtab="events"]') || bar.lastElementChild;
+  ev.insertAdjacentHTML("afterend", `<button aria-selected="${on}" data-dtab="history">History</button>`);
+  if (on){ ev.setAttribute("aria-selected", "false"); while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", G_BODY.history("pods", S.sel || PODS[5].name)); }
+  return w19Out(d);
+};
+
+/* ---------- 1. History: one time-ordered list of events and recorded spec and status changes ----------
+   The cluster keeps no spec history, so spec and status changes are what KubeCortex AI saw while it watched this
+   context; events reach back as far as the API server keeps them (about an hour). "By" is the field manager that
+   wrote the change, never a person. Values whose names look sensitive are never shown, as in the Helm diff. */
+const G_REC = "13:02";
+const gPG = {name:"payments-gateway", start:"13:15", rows:[
+  {t:"14:06:41", k:"Event", warn:true, sum:"BackOff on pod payments-gateway-66b4d7c8f-lm5sd: back-off restarting failed container gateway <span class=\"muted\">×212</span>", by:"kubelet"},
+  {t:"14:01:03", k:"Event", sum:"ScalingReplicaSet: scaled up replica set payments-gateway-66b4d7c8f to 2", by:"deployment-controller"},
+  {t:"13:16:40", k:"Status", sum:"Available: True to False, reason MinimumReplicasUnavailable", by:"kube-controller-manager",
+    diff:[["status","c"],["-   availableReplicas: 3","del"],["+   availableReplicas: 1","add"],["    conditions[Available]:",""],["-     status: \"True\"","del"],["+     status: \"False\"","add"]]},
+  {t:"13:15:02", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> BackOff on pod payments-gateway-66b4d7c8f-lm5sd", by:"kubelet"},
+  {t:"13:14:12", k:"Spec", mark:"before", open:true, sum:"Generation 41 to 42: image and 2 env vars in container gateway", by:"helm",
+    diff:[["spec.template.spec.containers[gateway]","c"],["-   image: registry.example.com/payments-gateway:6.4.2","del"],["+   image: registry.example.com/payments-gateway:7.0.0","add"],["    env:",""],["-     LEDGER_DB_HOST: ledger-db.payments.svc","del"],["+     LEDGER_DB_HOST: ledger-db.example.com","add"],["      LEDGER_DB_PASSWORD: changed, value not shown (the name looks sensitive)","c"]]},
+  {t:"13:14:12", k:"Revision", mark:"before", sum:`<a class="cite" data-act="ghelm" data-k="payments-gateway">Helm release payments-gateway: revision 15</a>, chart 6.4.2 to 7.0.0`, by:"helm"},
+]};
+const gFS = {name:"fraud-score", start:"13:52", rows:[
+  {t:"14:05:58", k:"Event", warn:true, sum:"FailedScheduling on pod fraud-score-1: 0/4 nodes are available: 2 Insufficient memory <span class=\"muted\">×9</span>", by:"default-scheduler"},
+  {t:"13:52:32", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> FailedScheduling on pod fraud-score-1", by:"default-scheduler"},
+  {t:"13:52:31", k:"Event", sum:"SuccessfulCreate: create Pod fraud-score-1 in StatefulSet fraud-score successful", by:"statefulset-controller"},
+  {t:"13:52:30", k:"Spec", mark:"before", open:true, sum:"Generation 6 to 7: replicas 1 to 2", by:"kubectl-scale", diff:[["spec","c"],["-   replicas: 1","del"],["+   replicas: 2","add"]]},
+]};
+function gHistData(kind, key){
+  if (kind==="deployments" && DEPLOYS[key]?.name==="payments-gateway") return gPG;
+  if (kind==="statefulsets" && KINDS.statefulsets.rows[key]?.[0]==="fraud-score") return gFS;
+  if (kind==="pods"){ const p = PODS.find(x=>x.name===key) || PODS[5];
+    if (p.owner==="payments-gateway" && p.bad) return {name:p.name, start:"13:15", rows:[gPG.rows[0], {t:"13:15:02", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> BackOff: back-off restarting failed container gateway", by:"kubelet"},
+      {t:"13:15:01", k:"Status", sum:"Ready: True to False, containers not ready: gateway", by:"kubelet", diff:[["status.conditions[Ready]","c"],["-   status: \"True\"","del"],["+   status: \"False\"","add"],["+   reason: ContainersNotReady","add"]]},
+      {t:"13:14:20", k:"Created", mark:"before", sum:"Created by ReplicaSet payments-gateway-66b4d7c8f (revision 15)", by:"replicaset-controller"}]};
+    return {name:p.name, rows:[{t:"13:58:47", k:"Event", sum:"Pulled: container image already present on machine", by:"kubelet"}]}; }
+  const name = kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0];
+  return {name, rows:[{t:"13:40:05", k:"Status", sum:"Observed generation caught up with generation 12", by:"kube-controller-manager", diff:[["status","c"],["-   observedGeneration: 11","del"],["+   observedGeneration: 12","add"]]}]};
+}
+const G_KTONE = {Event:"idle", Spec:"info", Status:"idle", Revision:"info", Created:"idle"};
+G_BODY.history = (kind, key) => {
+  const h = gHistData(kind, key), fresh = S.ghist==="fresh", denied = S.ghist==="denied", f = S.ghf;
+  const rec = fresh ? "14:01" : G_REC;
+  let rows = S.ghist==="empty" ? [] : h.rows.filter(r => !(fresh && r.k!=="Event" && r.t < "14:01") && !(denied && r.k==="Event"));
+  const all = rows.length;
+  rows = rows.filter(r => f==="warn" ? r.warn : f==="chg" ? r.k!=="Event" : true);
+  const seg = `<div class="seg" role="group" aria-label="Show"><button data-act="ghf" data-k="all" aria-pressed="${f==="all"}">All</button><button data-act="ghf" data-k="warn" aria-pressed="${f==="warn"}">Warnings</button><button data-act="ghf" data-k="chg" aria-pressed="${f==="chg"}">Spec and status</button></div>`;
+  const before = rows.filter(r => r.mark==="before" && r.k!=="Event");
+  const sum = !h.start || S.ghist==="empty" ? "" : fresh
+    ? gLine("clock-counter-clockwise", `Started failing at ${h.start}, before recording started at ${rec}: spec changes then are not known.${h===gPG?" Helm's own history has revision 15 at 13:14.":""}`, "warn")
+    : before.length ? gLine("clock-counter-clockwise", `Started failing at ${h.start}. In the 15 minutes before: ${before.map(r=>`<b>${r.k==="Revision"?"a Helm revision":r.k==="Created"?"the pod was created":"1 spec change"}</b> (${r.t.slice(0,5)}, by <span class="mono">${r.by}</span>)`).join(" and ")}.`) : "";
+  const cov = fresh ? gLine("info", `Spec and status changes are recorded since 14:01, when KubeCortex AI opened this context. Events reach back about an hour (the API server's own limit).`)
+    : denied ? gLine("warning", `Events: no access in this namespace, so only spec and status changes are shown.`, "warn", `Your account may not <code>list events</code> here (the API server answered 403). Spec and status changes come from the object's own watch.`) : "";
+  const tr = r => `<tr class="${r.mark==="break"?"gbreak":r.mark==="before"?"gbefore":""}" style="cursor:default"><td class="gw muted">${r.t}</td><td class="gk">${gChip(r.warn?"warn":G_KTONE[r.k], r.k)}</td>
+    <td class="gsum">${r.sum}${r.diff?`<details ${r.open?"open":""}><summary>${ic("caret-right")}Diff</summary><pre class="code wrap">${r.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre></details>`:""}</td><td class="gby">${r.by}</td></tr>`;
+  const start = `<tr class="gstart" style="cursor:default"><td class="gw">${rec}</td><td class="gk">${gChip("idle","Started")}</td><td colspan="2">Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.</td></tr>`;
+  const table = !all ? `<div class="empty" style="padding:24px;margin-top:4px"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing changed</h2>No spec or status change since ${rec}, and the API server has no events for ${h.name}.</div>`
+    : `<table class="t ghist"><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By ${w29Info("The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")||`<tr><td colspan="4" class="muted">Nothing matches this filter.</td></tr>`}${f==="warn"?"":start}</tbody></table>`;
+  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Kept in memory for this session${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
+};
+Object.assign(G_ACTS, {ghf: el => { S.ghf = el.dataset.k; render(); }});
+G_BAR.push(["ghist","Gaps History",[["","recorded since 13:02"],["fresh","opened 14:01 (before unknown)"],["denied","events forbidden"],["empty","nothing changed"]]]);
+G_SCREEN.ghist = () => { if (!(S.gsel && G_KTABS[S.gsel.kind]) && S.screen!=="pods"){ go("deployments"); S.gsel = {kind:"deployments", key:"2"}; S.pane = "expanded"; } S.detailTab = "history"; };
+/* ---------- 2. Broken references: what an object points at, and whether it exists ----------
+   A Secret is checked by name only (a get on the name, the answer's data dropped unread). "Unknown" is not "Missing":
+   when the read is refused, the row says so. */
+Object.assign(S, {grefs:""});
+const G_REFS = {
+  "deployments:payments-gateway":[["ServiceAccount","payments-gateway","pod service account","ok"],["Secret","payments-gateway-db","env from","ok"],["Secret","payments-webhook-signing","volume signing","ok"],["ConfigMap","gateway-config","volume config","ok"]],
+  "deployments:cart-worker":[["ServiceAccount","cart-worker","pod service account","ok"],["Secret","cart-worker-env","env from","ok"],["ConfigMap","cart-flags","env from, not optional","miss","Running pods started before it went. A new pod will not start: the kubelet reports CreateContainerConfigError."],["ConfigMap","checkout-flags","volume flags","ok"]],
+  "ingresses:dashboards":[["IngressClass","edge","class","ok"],["Service","dash-web","backend for dash.example.com /","miss","The ingress controller has nowhere to send requests, so it has not written an address."],["Secret","dash-tls","TLS for dash.example.com","miss","Certificate dash-tls should create it. Its Ready is False: Issuer dash-issuer not found."]],
+  "ingresses:shop":[["IngressClass","edge","class","ok"],["Service","edge-proxy","backend for shop.example.com /","ok"],["Secret","edge-proxy-tls","TLS for shop.example.com","ok"]],
+  "ingresses:api":[["IngressClass","edge","class","ok"],["Service","edge-proxy","backend for api.example.com /","ok"],["Secret","edge-proxy-tls","TLS for api.example.com","ok"]],
+};
+function gRefs(kind, key){
+  const name = kind==="pods" ? (PODS.find(p=>p.name===key)||PODS[5]).owner : kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0];
+  const k = kind==="pods" ? "deployments" : kind;
+  return G_REFS[`${k}:${name}`] || (["deployments","statefulsets","daemonsets","pods"].includes(kind) ? [["ServiceAccount",name,"pod service account","ok"],["ConfigMap","kube-root-ca.crt","projected volume","ok"]] : null);
+}
+function gRefSec(kind, key){
+  const refs = gRefs(kind, key); if (!refs) return "";
+  const denied = S.grefs==="denied", fixed = S.grefs==="ok";
+  const st = r => denied && r[0]==="Secret" ? "unk" : fixed ? "ok" : r[3];
+  const miss = refs.filter(r=>st(r)==="miss"), unk = refs.filter(r=>st(r)==="unk");
+  const chip = s => s==="ok" ? gChip("ok","Found") : s==="miss" ? gChip("bad","Missing") : `<span class="st idle" title="Your account may not get Secrets in this namespace, so whether it exists is not known">Unknown</span>`;
+  const body = (unk.length ? gLine("lock-simple", `Secrets: no access in this namespace, so ${unk.length===1?"1 Secret is":unk.length+" Secrets are"} unknown, not missing.`, "warn", `Your account may not <code>get secrets</code> here (the API server answered 403).`) : "")
+    + tbl25([["Kind"],["Name"],["Used as","wd"],["State"]], refs.map(r => [r[0], `<span class="mono">${r[1]}</span>`, r[2], chip(st(r))]))
+    + miss.map(r => `<div class="x25" style="padding:8px 0 0">${ic("warning-circle")} <b>${r[0]} ${r[1]}</b>: ${r[4]||"it does not exist in this namespace."}</div>`).join("")
+    + `<div class="muted" style="font-size:12px;margin-top:8px">Secrets are checked by name only; their contents are not read.</div>`;
+  return sec25("References", miss.length ? `${miss.length} missing` : unk.length ? `${unk.length} unknown` : `all ${refs.length} found`, body, true, miss.length ? "bad" : unk.length ? "warn" : "");
+}
+function gPutAfterFacts(h, html){
+  if (!html || w25On("denied") || w25On("reading")) return h;
+  const d = w19Doc(h), facts = d.querySelector("#w19r > .dsec dl.facts")?.closest(".dsec"); if (!facts) return h;
+  facts.insertAdjacentHTML("afterend", html); return w19Out(d);
+}
+const G_OVER = () => !["metrics","path","history"].includes(S.detailTab);
+const _kindDetailGR = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGR(kind, key, mode); return G_OVER() ? gPutAfterFacts(h, gRefSec(kind, key)) : h; };
+const _detailPaneGR = detailPane;
+detailPane = function(mode){ const h = _detailPaneGR(mode); return S.detailTab==="overview" ? gPutAfterFacts(h, gRefSec("pods", S.sel || PODS[5].name)) : h; };
+G_BAR.push(["grefs","Gaps References",[["","1 missing"],["ok","all found"],["denied","Secrets forbidden (unknown)"]]]);
+G_SCREEN.grefs = () => { if (!(S.gsel && (S.gsel.kind==="deployments"||S.gsel.kind==="ingresses"))){ go("deployments"); S.gsel = {kind:"deployments", key:"1"}; S.pane = "open"; } S.detailTab = "overview"; };
+/* the dashboards Ingress points at dash-web and dash-tls (the generic rule rows would contradict its references) */
+const _kindDetailGR2 = kindDetail;
+kindDetail = function(kind, key, mode){
+  const h = _kindDetailGR2(kind, key, mode);
+  if (kind!=="ingresses" || KINDS.ingresses.rows[key]?.[0]!=="dashboards" || !G_OVER()) return h;
+  const d = w19Doc(h);
+  d.querySelectorAll("#w19r > .dsec").forEach(s => { const t = s.querySelector("h3")?.textContent.trim();
+    if (t==="Rules") s.querySelector("tbody").innerHTML = `<tr><td>dash.example.com</td><td>/</td><td>dash-web:80 ${S.grefs==="ok"?"":gChip("bad","Missing")}</td></tr>`;
+    if (t==="TLS") s.innerHTML = `<h3>TLS</h3>Secret <span class="mono">dash-tls</span> ${S.grefs==="ok"?gChip("ok","Found"):S.grefs==="denied"?'<span class="st idle">Unknown</span>':gChip("bad","Missing")}`; });
+  return w19Out(d);
+};
+/* ---------- 5. Path: from an Ingress, Gateway route or Service down to ready pods ----------
+   Hops are worked out from the objects (rules, ports, endpoints, policies); the first broken hop is named and later
+   hops are not checked. The policy hop is a prediction from the policies' rules: the network plugin enforces them.
+   Live checks (DNS, TCP, TLS, HTTP) run only when the user presses a button, from this computer or through the API
+   server proxy. No pod is ever created for them. */
+Object.assign(S, {gpath:"", gpsrc:"checkout", gprobe:"", gvia:"pc"});
+function gHops(kind, key){
+  if (kind==="ingresses"){ const r = KINDS.ingresses.rows[key], host = r[3];
+    if (r[0]==="dashboards") return [
+      ["Rule", `${host} / goes to Service dash-web port 80`, "ok"],
+      ["Address", "No address: the ingress controller has not written one", "bad"],
+      ["Service", "Service dash-web does not exist in monitoring", "bad"],
+      ["Ready pods", "", "skip"], ["Network policy", "", "skip"]];
+    return [["Rule", `${host} / goes to Service edge-proxy port 80`, "ok"], ["Address", "10.4.0.50, written by the ingress controller", "ok"],
+      ["Service", "edge-proxy exists. Port 80 goes to targetPort http, which container proxy names as 8080", "ok"],
+      ["Ready pods", "2 of 2 endpoints ready", "ok"], ["Network policy", "No policy selects the edge-proxy pods, so nothing is filtered", "ok"]];
+  }
+  const svc = KINDS.services.rows[key], src = S.gpsrc, nopods = S.gpath==="nopods", unsup = S.gpath==="unsup";
+  if (svc[0]!=="payments-gateway") return [["Service", `${svc[0]} exists. Port ${svc[4].split("/")[0]} goes to the pods' named port`, "ok"], ["Ready pods", `${svc[5]} endpoints ready`, svc[5].startsWith(svc[5].split(" of ")[1]) ? "ok" : "warn"], ["Network policy", "No policy selects these pods", "ok"]];
+  const head = src==="route" ? [["Gateway", "Gateway edge in ingress, listener https 443 for pay.example.com: Programmed is True", "ok"], ["Route", "HTTPRoute pay in payments: Accepted and ResolvedRefs are True. Rule /pay goes to payments-gateway port 80", "ok"]]
+    : [["From", src==="ingress" ? "The ingress controller's pods (app=edge-proxy) in ingress" : "Pods app=checkout-api in checkout, 3 ready", "ok"]];
+  const blocked = src!=="checkout";
+  return [...head,
+    ["Service", "payments-gateway.payments.svc, ClusterIP 10.43.18.7. Port 80 goes to targetPort http, which container gateway names as 8080", "ok"],
+    ["Ready pods", nopods ? "0 of 3 endpoints ready: every pod is crash looping" : "1 of 3 endpoints ready: payments-gateway-5f7c9b8d6-q8r1t. The 2 crash-looping pods get no traffic", nopods ? "bad" : "warn"],
+    nopods ? ["Network policy", "", "skip"]
+    : unsup ? ["Network policy", "Not known: 4 policies of kind NetworkRule (policy.example.com) also select these pods, and KubeCortex AI does not read that kind. The 2 NetworkPolicies alone would allow it", "unk"]
+    : blocked ? ["Network policy", `payments-default-deny selects these pods and denies ingress. No rule allows namespace ingress, so the traffic is dropped`, "bad"]
+    : ["Network policy", "payments-default-deny selects these pods and denies ingress; allow-checkout-to-gateway allows namespace checkout, pods app=checkout-api, port 8080. Allowed", "ok"]];
+}
+const G_HOPW = {ok:["ok","Passes"], warn:["warn","Degraded"], bad:["bad","Broken"], skip:["idle","Not checked"], unk:["idle","Unknown"]};
+function gProbes(kind, key){
+  const ing = kind==="ingresses", r = ing ? KINDS.ingresses.rows[key] : KINDS.services.rows[key], dash = ing && r[0]==="dashboards";
+  const host = ing ? r[3] : `${r[0]}.${r[1]}.svc`, svc = ing ? (dash ? "dash-web" : "edge-proxy") : r[0], ns = ing ? r[1] : r[1];
+  const btns = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${ing?`<button class="btn" data-act="gprobe" data-k="pc">${ic("desktop")}Run from this computer</button>`:""}<button class="btn" data-act="gprobe" data-k="proxy">${ic("arrows-left-right")}Run through the API server proxy</button></div>`;
+  const intro = `<div class="muted" style="font-size:12.5px">Nothing is sent until you press a button. ${ing?`From this computer: DNS, TCP, TLS and an HTTP GET to https://${host}/, over your own network. `:""}Through the proxy: an HTTP GET to Service ${svc} with <code>services/proxy</code>, from inside the cluster. No pod is created.</div>`;
+  let res = "";
+  if (S.gprobe==="proxy403") res = gLine("lock-simple", `Can't run through the proxy: no permission.`, "warn", `Your account may not use <span class="mono">services/proxy</span> in ${ns} (the API server answered 403). A cluster admin can grant it.`);
+  else if (S.gprobe==="ran"){
+    const via = S.gvia==="proxy" || !ing ? "proxy" : "pc";
+    const rows = via==="pc" ? (dash ? [["DNS", `${host}: no such name (NXDOMAIN)`, "bad", "22 ms"], ["TCP", "Not run: no address", "skip", ""], ["TLS", "Not run", "skip", ""], ["HTTP", "Not run", "skip", ""]]
+        : [["DNS", `${host} is 10.4.0.50`, "ok", "14 ms"], ["TCP", "10.4.0.50:443 connected", "ok", "21 ms"], ["TLS", `Certificate for ${host}, valid until 2027-01-09, issuer Example Issuing CA R2`, "ok", "38 ms"], ["HTTP", "GET / answered 200 OK", "ok", "92 ms"]])
+      : dash ? [["HTTP", "Service dash-web does not exist: nothing to call", "bad", ""]]
+      : [["HTTP", `GET /healthz through Service ${svc} answered 200 OK${!ing&&r[0]==="payments-gateway"?" (the proxy picked the 1 ready pod)":""}`, "ok", "41 ms"]];
+    res = `<div class="muted" style="font-size:12px;margin:4px 0 6px">Ran ${via==="pc"?"from this computer":"through the API server proxy"} at 14:07:02. ${via==="pc"?"The answer is what your network sees, not what pods inside the cluster see.":"The answer is what the API server sees from inside the cluster."}</div>`
+      + `<div class="gprb"><div class="gprh">Check</div><div class="gprh">Result</div><div class="gprh">Detail</div><div class="gprh num">Took</div>${rows.map(([c, t, s, ms]) => `<div>${c}</div><div>${gChip(G_HOPW[s][0], s==="ok"?"Passed":s==="bad"?"Failed":"Not run")}</div><div>${t}</div><div class="num muted">${ms||"—"}</div>`).join("")}</div>`;
+  } else res = `<div class="muted" style="margin-top:2px">Not run yet.</div>`;
+  return `<div class="dsec"><h3>Live checks</h3>${intro}${btns}${res}</div>`;
+}
+G_BODY.path = (kind, key) => {
+  const hops = gHops(kind, key), first = hops.findIndex(h => h[2]==="bad"), deg = hops.findIndex(h => h[2]==="warn"), unk = hops.findIndex(h => h[2]==="unk");
+  const svcPG = kind==="services" && KINDS.services.rows[key][0]==="payments-gateway";
+  const pick = svcPG ? `<div class="seg gseg" role="group" aria-label="Start from"><button data-act="gpsrc" data-k="checkout" aria-pressed="${S.gpsrc==="checkout"}">From checkout-api pods</button><button data-act="gpsrc" data-k="ingress" aria-pressed="${S.gpsrc==="ingress"}">From the ingress controller</button><button data-act="gpsrc" data-k="route" aria-pressed="${S.gpsrc==="route"}">From HTTPRoute pay</button></div>` : "";
+  const verdict = first>=0 ? gLine("x-circle", `<b>Broken at hop ${first+1}: ${hops[first][0].toLowerCase()}.</b> ${hops[first][1]}.`, "bad")
+    : unk>=0 ? gLine("question", `<b>Not known whether traffic gets through</b>: hop ${unk+1} could not be worked out.`, "warn")
+    : deg>=0 ? gLine("warning", `<b>Reaches ready pods, degraded at hop ${deg+1}.</b> ${hops[deg][1]}.`, "warn")
+    : gLine("check-circle", `<b>Reaches ready pods.</b> Every hop passes.`, "ok");
+  const list = `<ol class="ghops">${hops.map(([t, x, s], i) => `<li class="ghop ${s}"><span class="gn">${i+1}</span><div style="min-width:0"><div class="gt">${t}</div><div class="gx">${s==="skip" ? "Not checked: an earlier hop is broken." : x+"."}${t==="Network policy"&&s!=="skip"?` <span class="muted">Predicted from the policies' rules; the network plugin enforces them.</span>`:""}</div></div><span>${gChip(...G_HOPW[s])}</span></li>`).join("")}</ol>`;
+  return `<div class="dsec">${pick}${verdict}${list}<div class="muted" style="font-size:12px;margin-top:6px">Worked out from the objects, read at 14:06:41. No traffic was sent.</div></div>${gProbes(kind, key)}`;
+};
+Object.assign(G_ACTS, {gpsrc: el => { S.gpsrc = el.dataset.k; render(); }, gprobe: el => { S.gvia = el.dataset.k; S.gprobe = "ran"; render(); toast(el.dataset.k==="pc" ? "Checked from this computer" : "Checked through the API server proxy"); }});
+G_BAR.push(["gpath","Gaps Path",[["","service degraded"],["nopods","no ready pods"],["unsup","policy kind not read"]]], ["gprobe","Gaps Live checks",[["","not run"],["ran","ran"],["proxy403","proxy forbidden"]]]);
+G_SCREEN.gpath = () => { if (!(S.gsel && ["services","ingresses"].includes(S.gsel.kind))){ go("services"); S.gsel = {kind:"services", key:"1"}; S.pane = "expanded"; } S.detailTab = "path"; };
+G_SCREEN.gprobe = G_SCREEN.gpath;
+/* ---------- 6. Traffic per workload: request rate, error rate, p50 and p95 latency, CPU throttling ----------
+   Read from the Prometheus the user already runs (Wave 16 source, a closed list of named queries). Request figures
+   need request series from a proxy or library in the pods; when there are none the tiles say Unsupported, and with no
+   source at all they say Not set. Throttling comes from cAdvisor. The odd pod out is the one far from the others. */
+Object.assign(S, {gred:""});
+const G_RED = {
+  "checkout-api":{rps:"182/s", err:["0.4%",""], p50:"38 ms", p95:["640 ms","warn"], thr:["11%",""], pods:[
+    ["checkout-api-7d9f8c6b5-2xkqp","61/s","0.3%","120 ms","2%"],["checkout-api-7d9f8c6b5-9wq4m","60/s","0.2%","118 ms","3%"],["checkout-api-7d9f8c6b5-k7c2n","61/s","0.8%","1.9 s","31%","p95 is 16 times the other pods', and 31% of its CPU periods are throttled (limit 1 CPU)"]]},
+  "payments-gateway":{rps:"12.4/s", err:["31%","bad"], p50:"44 ms", p95:["2.1 s","bad"], thr:["0%",""], pods:[
+    ["payments-gateway-5f7c9b8d6-q8r1t","12.4/s","31%","2.1 s","0%","takes every request: the other 2 pods are not ready"],["payments-gateway-66b4d7c8f-lm5sd",null],["payments-gateway-66b4d7c8f-x2v9p",null]]},
+};
+function gRed(kind, key){
+  const o = w17Obj(kind, key); if (!o) return "";
+  const v = G_RED[o.name] || {rps:"3.1/s", err:["0%",""], p50:"21 ms", p95:["95 ms",""], thr:["1%",""], pods:[]};
+  const link = `<a class="cite" data-act="promset" data-k="off">${ic("gear")}Metrics source settings</a>`;
+  if (S.gred==="noprom") return `<div class="dsec"><h3>Traffic</h3>${gLine("plug", `Not set: no Prometheus is set for ${ctx().name}, so requests, errors, latency and throttling are not read. ${link}`)}</div>`;
+  const nomesh = S.gred==="nomesh", partial = S.gred==="partial";
+  const tile = (k, val, tone, s) => `<div class="gtile"><div class="k">${k}</div><div class="v ${tone||""}">${val}</div><div class="s">${s}</div></div>`;
+  const unsup = k => `<div class="gtile"><div class="k">${k}</div><div style="margin:7px 0 2px"><span class="st warn">Unsupported</span></div><div class="gu">No request series for these pods. This is not zero.</div></div>`;
+  const tiles = nomesh ? unsup("Requests") + unsup("Errors (5xx)") + unsup("Latency p50 and p95") + tile("CPU throttled", v.thr[0], v.thr[1], "of CPU periods, 5 min")
+    : tile("Requests", v.rps, "", "last 5 min") + tile("Errors (5xx)", v.err[0], v.err[1], "of requests") + tile("Latency p50", v.p50, "", "half are faster") + tile("Latency p95", v.p95[0], v.p95[1], "95% are faster") + tile("CPU throttled", v.thr[0], v.thr[1], "of CPU periods, 5 min");
+  const pods = v.pods.map(p => partial && p[0].endsWith("k7c2n") ? [p[0], null] : p);
+  const odd = pods.find(p => p[5]);
+  const table = !pods.length || nomesh ? "" : `<table class="t godd" style="margin-top:4px"><thead><tr><th>Pod</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">p95</th><th class="num">Throttled</th></tr></thead><tbody>
+    ${pods.map(p => p[1]==null ? `<tr style="cursor:default"><td class="nm">${mid25(p[0], 40)}</td><td colspan="4" class="muted" style="text-align:right">No series${partial&&p[0].endsWith("k7c2n")?": its proxy is not scraped":": not ready, so it gets no traffic"}</td></tr>`
+      : `<tr class="${p[5]?"odd":""}" style="cursor:default"><td class="nm">${mid25(p[0], 40)}${p[5]?` <span class="badge warn">Odd one out</span>`:""}</td><td class="num">${p[1]}</td><td class="num">${p[2]}</td><td class="num">${p[3]}</td><td class="num">${p[4]}</td></tr>`).join("")}</tbody></table>`;
+  const oddLine = odd && !nomesh ? gLine("warning", `<b>${odd[0].split("-").slice(-1)[0]}</b> ${odd[5]}.`, "warn") : "";
+  const src = `<div class="msrcl" style="margin:8px 0 0;white-space:normal">From Prometheus <span class="mono">${W16_SVC.ns}/${W16_SVC.n}</span>, ${w16Via()}, last 5 minutes, read 14:06:30. Requests from <span class="mono">mesh_requests_total</span> and <span class="mono">mesh_request_duration_seconds</span>${nomesh?" (no series)":""}; throttling from <span class="mono">container_cpu_cfs_throttled_periods_total</span>. Errors count 5xx answers only.</div>`;
+  return `<div class="dsec"><h3>Traffic</h3>${partial?`<div class="mpart">Partial: 1 of 3 pods has no request series (k7c2n). The workload figures leave it out.</div>`:""}<div class="gtiles">${tiles}</div>${oddLine}${table}${src}</div>`;
+}
+const _objMetG = w17ObjMetrics;
+w17ObjMetrics = (kind, key) => {
+  const h = _objMetG(kind, key);
+  if (!W17_WL.has(kind) || !["values","cached"].includes(S.objmet)) return h;
+  const d = w19Doc(h), now = d.querySelector("#w19r > .dsec"); if (!now) return h;
+  now.insertAdjacentHTML("afterend", gRed(kind, key)); return w19Out(d);
+};
+G_BAR.push(["gred","Gaps Traffic",[["","values (odd pod out)"],["partial","1 pod no series"],["nomesh","no request series (Unsupported)"],["noprom","no Prometheus (Not set)"]]]);
+G_SCREEN.gred = () => { if (!(S.gsel && W17_WL.has(S.gsel.kind))){ go("deployments"); S.gsel = {kind:"deployments", key:"0"}; S.pane = "expanded"; } S.detailTab = "metrics"; S.objmet = "values"; };
+/* ---------- 7. Upgrade check: what would break on a chosen target Kubernetes version ----------
+   Read only. Removed APIs come from a per-release table whose every entry carries its source (A6); a release with no
+   table yet says Unsupported for that part, and the other parts still run. The removed-API rows below are illustrative
+   placeholders (NOTES.md). Skew uses the version skew policy: a kubelet may be up to 3 minor versions older than the
+   API server, never newer. Control planes move one minor version at a time. */
+Object.assign(S, {gupg:"1.35", gupgst:""});
+Object.assign(TITLES, {upgrade:"Upgrade check"}); Object.assign(ICONS, {upgrade:"arrow-circle-up"});
+{ const g = NAV.find(x=>x[0]==="Cluster")[1]; g.splice(g.findIndex(x=>x[0]==="problems")+1, 0, ["upgrade","Upgrade check"]); }
+const G_RM = {"1.35":[["resource.k8s.io/v1beta1","ResourceClaimTemplate","Helm release ledger-sync, stored manifest of revision 3","resource.k8s.io/v1"],
+  ["storagemigration.k8s.io/v1alpha1","StorageVersionMigration","Requested 214 times in 24 h by a client the API server does not name (its deprecated-API metric)","storagemigration.k8s.io/v1beta1"]]};
+G_RM["1.36"] = G_RM["1.35"];
+const G_PDB = [["ledger-cache","ledger-sync","min available 3, 3 pods ready","0","ip-10-4-1-21, ip-10-4-2-57"],["fraud-score","payments","min available 1, 1 pod ready","0","ip-10-4-2-57"],["checkout-api","checkout","max unavailable 1, 3 pods ready","1",""]];
+SCREENS.upgrade = () => {
+  const t = S.gupg, m = +t.split(".")[1], cur = 34, partial = S.gupgst==="partial";
+  const seg = `<div class="seg" role="group" aria-label="Target version">${["1.35","1.36","1.37"].map(v=>`<button data-act="gupg" data-k="${v}" aria-pressed="${t===v}">v${v}</button>`).join("")}</div>`;
+  const rm = G_RM[t];
+  const skew = NODES.map(n => { const nm = +n.ver.split(".")[1], gap = m-nm; return [n.name.split(".")[0], n.ver, gap, gap>3 ? "bad" : "ok"]; });
+  const pdbBad = G_PDB.filter(p => p[3]==="0");
+  const blocks = (rm ? rm.length : 0) + skew.filter(s=>s[3]==="bad").length + pdbBad.length, checks = partial ? 0 : 2;
+  const pan = (icon, title, chip, body) => `<div class="panel gpan"><h2>${ic(icon)}${title}${chip}</h2>${body}</div>`;
+  const cnt = (n, word, tone) => n ? gChip(tone, `${n} ${word}`) : gChip("ok", "Nothing found");
+  const steps = m-cur>1 ? gLine("stairs", `Control planes move one minor version at a time: v1.34 goes to v1.35 first${m-cur>2?", then v1.36":""}. This check looks at v${t} as the end point.`) : "";
+  const rmBody = rm ? `<table class="t"><thead><tr><th>API</th><th>Kind</th><th>Where it is used</th><th>Use instead</th></tr></thead><tbody>${rm.map(r=>`<tr style="cursor:default"><td class="mono">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="mono">${r[3]}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">From the Kubernetes deprecated API guide, bundled with this version of KubeCortex AI. Live objects are converted by the API server; what breaks is a client or a stored manifest that still asks for the old version.</div>`
+    : gLine("question", `Unsupported: no removal table for v${t} yet, so removed APIs are not checked. KubeCortex AI knows removals only for releases whose notes were read (up to v1.36). The other checks below still ran.`, "warn");
+  const skewBody = `<table class="t"><thead><tr><th>Node</th><th>Kubelet</th><th>Behind v${t}</th><th></th></tr></thead><tbody>${skew.map(s=>`<tr style="cursor:default"><td class="nm">${s[0]}</td><td>${s[1]}</td><td>${s[2]} minor ${s[2]===1?"version":"versions"}</td><td>${s[3]==="bad"?gChip("bad","Blocks")+` <span class="muted">upgrade or replace it first</span>`:gChip("ok","OK")}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">A kubelet may be up to 3 minor versions older than the API server and never newer (Kubernetes version skew policy).</div>`;
+  const pdbBody = `<table class="t"><thead><tr><th>Disruption budget</th><th>Rule</th><th class="num">Allowed now</th><th>Drains it would hold up</th></tr></thead><tbody>${G_PDB.map(p=>`<tr style="cursor:default"><td class="nm">${p[0]}<div class="sub">${p[1]}</div></td><td>${p[2]}</td><td class="num">${p[3]==="0"?gChip("bad","0"):p[3]}</td><td>${p[4]||'<span class="muted">none</span>'}</td></tr>`).join("")}</tbody></table>`;
+  const whBody = partial ? gLine("lock-simple", "Webhooks: no access, so they are not checked.", "warn", "Your account may not <code>list validatingwebhookconfigurations</code> or <code>mutatingwebhookconfigurations</code> (the API server answered 403). Aggregated APIs were read.")
+      + `<table class="t" style="margin-top:6px"><tbody><tr style="cursor:default"><td class="nm">APIService v1beta1.metrics.example.com</td><td>Available is False: no ready endpoints for monitoring/metrics-adapter</td><td>${gChip("warn","Check")}</td></tr></tbody></table>`
+    : `<table class="t"><thead><tr><th>Object</th><th>Why it matters during an upgrade</th><th></th></tr></thead><tbody>
+      <tr style="cursor:default"><td class="nm">Validating webhook images.policy.example.com</td><td>Fails closed and applies in every namespace, kube-system too. Both its pods run on ip-10-4-2-57: while that node drains, every pod create is refused.</td><td>${gChip("warn","Check")}</td></tr>
+      <tr style="cursor:default"><td class="nm">APIService v1beta1.metrics.example.com</td><td>Available is False: no ready endpoints for monitoring/metrics-adapter. Discovery and namespace deletion can stall on it.</td><td>${gChip("warn","Check")}</td></tr>
+      <tr style="cursor:default"><td class="nm">Mutating webhook sidecar.example.com</td><td>Fails open with a 10 s timeout, so it cannot block.</td><td>${gChip("ok","OK")}</td></tr></tbody></table>`;
+  const verdict = gLine(blocks ? "x-circle" : "check-circle", blocks ? `<b>${blocks} ${blocks===1?"thing blocks":"things block"} v${t}</b>${checks?` and ${checks} need a look`:""}.${rm?"":" Removed APIs were not checked."}` : "Nothing found that blocks it.", blocks ? "bad" : "ok");
+  return header("Upgrade check", "Cluster", "nodes, budgets, webhooks and API use", seg) + `<div class="vb"><div class="vb-main"><div class="gpanes">
+    ${gLine("info", `Control plane v1.34.2 (k3s). Read only: KubeCortex AI does not upgrade clusters, it reads what would break. Read at 14:06:41.`)}${verdict}${steps}
+    ${pan("trash", "Removed APIs still in use", rm ? cnt(rm.length, "in use", "bad") : `<span class="st warn">Unsupported</span>`, rmBody)}
+    ${pan("hard-drives", "Kubelet version skew", cnt(skew.filter(s=>s[3]==="bad").length, "outside the policy", "bad"), skewBody)}
+    ${pan("shield", "Disruption budgets that block a drain", cnt(pdbBad.length, "allow 0", "bad"), pdbBody)}
+    ${pan("plugs", "Webhooks and aggregated APIs", partial ? `<span class="st warn">Partial</span>` : cnt(2, "to check", "warn"), whBody)}
+  </div></div></div>`;
+};
+Object.assign(G_ACTS, {gupg: el => { S.gupg = el.dataset.k; render(); }});
+G_BAR.push(["gupg","Gaps Upgrade target",[["1.35","v1.35"],["1.36","v1.36 (two steps)"],["1.37","v1.37 (no removal table)"]]], ["gupgst","Gaps Upgrade reads",[["","all read"],["partial","webhooks forbidden"]]]);
+G_SCREEN.gupg = "upgrade"; G_SCREEN.gupgst = "upgrade";
+/* ---------- 8. Certificates from TLS Secrets (needs the owner's OK on rule D7, see NOTES.md) ----------
+   Only tls.crt is parsed, for subject, issuer, SANs and dates. tls.key arrives in the same API answer and is dropped
+   unparsed: never shown, logged or kept. A Secret the user may list but not get says Unknown, never "no certificate". */
+Object.assign(S, {gsec:"", gcert:""});
+const G_CERT = {
+  "payments-gateway-tls":{cn:"pay.example.com", sans:"pay.example.com", iss:"Example Issuing CA R2", from:"2026-09-16", until:"2026-12-15", days:6, key:"RSA 2048", chain:"leaf and 1 intermediate"},
+  "edge-proxy-tls":{cn:"shop.example.com", sans:"shop.example.com, api.example.com", iss:"Example Issuing CA R2", from:"2026-10-11", until:"2027-01-09", days:31, key:"ECDSA P-256", chain:"leaf and 1 intermediate"},
+  "checkout-api-tls":{cn:"checkout-api.checkout.svc", sans:"checkout-api.checkout.svc, checkout-api", iss:"Example Internal CA", from:"2026-09-03", until:"2027-03-02", days:83, key:"ECDSA P-256", chain:"leaf only"},
+};
+const gCertOk = n => !(S.gcert==="bad" && n==="edge-proxy-tls");
+const gExp = c => gChip(c.days<=7 ? "bad" : c.days<=30 ? "warn" : "ok", `in ${c.days} days`);
+const G_KEYNOTE = "The certificate check reads <span class=\"mono\">tls.crt</span> only. It drops <span class=\"mono\">tls.key</span> unparsed and never shows, logs or keeps it.";
+function gCertList(){
+  const tls = SECRETS.map((s,i)=>[s,i]).filter(([s])=>s[2]==="kubernetes.io/tls" && (!S.ns.length || S.ns.includes(s[1]))).sort((a,b)=>(G_CERT[a[0][0]]?.days??999)-(G_CERT[b[0][0]]?.days??999));
+  const denied = S.gcert==="denied";
+  const rows = tls.map(([s,i]) => { const c = G_CERT[s[0]], used = SECRET_META[s[0]]?.used || "Deployment "+s[0].replace(/-tls$/,"");
+    if (denied) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st idle">Unknown</span></td><td colspan="3" class="muted">No access to read it</td><td>${used}</td></tr>`;
+    if (!gCertOk(s[0])) return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td><span class="st warn">Unsupported</span></td><td colspan="3" class="muted" style="white-space:normal">tls.crt is not a PEM certificate, so nothing is read from it</td><td>${used}</td></tr>`;
+    return `<tr data-gsel="secrets:${i}"><td class="nm">${s[0]}<div class="sub">${s[1]}</div></td><td>${gExp(c)}<div class="sub">${c.until}</div></td><td>${c.cn}</td><td style="white-space:normal">${c.sans}</td><td>${c.iss}</td><td>${used}</td></tr>`; }).join("");
+  const soon = denied ? 0 : tls.filter(([s]) => gCertOk(s[0]) && G_CERT[s[0]]?.days<=30).length;
+  const narrow = !!(S.gsel && S.gsel.kind==="secrets");   /* with the pane open, the list keeps secret, expiry and subject */
+  return `${narrow ? `<style>.gcl td:nth-child(n+4),.gcl th:nth-child(n+4){display:none}</style>` : ""}${denied ? gLine("lock-simple", "Certificates: no access, so their expiry is unknown.", "warn", "Your account may <code>list secrets</code> but not <code>get</code> them here (the API server answered 403). Listing shows names and types only; the certificate is in the Secret's data.") : gLine("certificate", `${tls.length} TLS Secrets. <b>${soon} ${soon===1?"expires":"expire"} within 30 days.</b> ${G_KEYNOTE}`)}
+    <table class="t gcl"><thead><tr><th>Secret</th><th>Expires</th><th>Subject</th><th>Names (SANs)</th><th>Issuer</th><th>Used by</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+const _secretsG = SCREENS.secrets;
+SCREENS.secrets = () => {
+  const seg = `<div class="seg" role="group" aria-label="Show"><button data-act="gsec" data-k="" aria-pressed="${S.gsec!=="certs"}">All Secrets</button><button data-act="gsec" data-k="certs" aria-pressed="${S.gsec==="certs"}">Certificates</button></div>`;
+  if (S.rbac!=="ok") return _secretsG();
+  if (S.gsec!=="certs"){ const d = w19Doc(_secretsG()), top = d.querySelector(".vh-top"); if (top) top.insertAdjacentHTML("beforeend", seg); return w19Out(d); }
+  return header("Secrets", "Config", "TLS Secrets", seg) + wrap(gCertList());
+};
+function gCertSec(key){
+  const s = SECRETS[key]; if (!s || s[2]!=="kubernetes.io/tls") return "";
+  if (S.gcert==="denied") return sec25("Certificate", "unknown", gLine("lock-simple", "No access to read it, so the certificate is unknown.", "warn", "Your account may not <code>get secrets</code> here (403)."), true, "warn");
+  if (!gCertOk(s[0])) return sec25("Certificate", "Unsupported", `<div class="x25" style="padding:0">tls.crt is not a PEM certificate, so nothing is read from it. ${G_KEYNOTE}</div>`, true, "warn");
+  const c = G_CERT[s[0]]; if (!c) return "";
+  return sec25("Certificate", `expires in ${c.days} days`, dl25([["Subject", c.cn], ["Names (SANs)", c.sans], ["Issuer", c.iss], ["Valid from", c.from], ["Valid until", `${c.until} ${gExp(c)}`], ["Public key", c.key], ["Chain", c.chain]]) + `<div class="muted" style="font-size:12px;margin-top:8px">${G_KEYNOTE}</div>`, true, c.days<=7 ? "bad" : c.days<=30 ? "warn" : "");
+}
+const _kindDetailGC = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGC(kind, key, mode); return kind==="secrets" ? gPutAfterFacts(h, gCertSec(+key)) : h; };
+Object.assign(G_ACTS, {gsec: el => { S.gsec = el.dataset.k; S.gsel = null; render(); }});
+G_BAR.push(["gsec","Gaps Secrets view",[["","all Secrets"],["certs","certificates"]]], ["gcert","Gaps Certificates",[["","read"],["bad","1 not a certificate"],["denied","get forbidden (unknown)"]]]);
+G_SCREEN.gsec = "secrets"; G_SCREEN.gcert = () => { go("secrets"); S.gsec = "certs"; };
+/* ---------- 9. Best practice: built-in checks on live workloads, with a per-object skip ----------
+   A skip is kept in KubeCortex AI's own settings for the context; nothing is written to the cluster, so it needs no
+   confirmation and works the same on production. (An annotation on the object would be a cluster write: A4, and a
+   pull request on production under A11. Left to the owner, NOTES.md.) Pod Security levels are the upstream names. */
+Object.assign(S, {gskip:"replica:metrics-relay"});
+Object.assign(TITLES, {checks:"Best practice"}); Object.assign(ICONS, {checks:"list-checks"});
+{ const g = NAV.find(x=>x[0]==="Cluster")[1]; g.splice(g.findIndex(x=>x[0]==="upgrade")+1, 0, ["checks","Best practice"]); }
+const G_BP = [
+  ["replica","Reliability","Single replica","One pod: a restart or a node drain is an outage.",["metrics-relay","ledger-sync-api"]],
+  ["pdb","Reliability","No disruption budget","A drain can evict every pod at once.",["cart-worker","edge-proxy","payments-gateway"]],
+  ["probe","Reliability","No readiness probe","Traffic reaches a pod before it can answer.",["metrics-relay"]],
+  ["limits","Resources","No memory limit","One pod can take a node's memory and get others evicted.",["cart-worker","metrics-relay"]],
+  ["requests","Resources","No CPU or memory requests","The scheduler places the pod without knowing what it needs.",[]],
+  ["tag","Images","Image tag latest or none","The image can change under the same name.",[]],
+  ["root","Pod Security, restricted","Runs as root","A container escape starts as root on the node.",["cart-worker","edge-proxy"]],
+  ["esc","Pod Security, restricted","Privilege escalation allowed","A process can gain more rights than its parent.",["edge-proxy"]],
+  ["host","Pod Security, baseline","Host network or host path","The pod sees the node's network or files.",["node-exporter"]],
+  ["priv","Pod Security, baseline","Privileged container","The container has every right the node has.",[]],
+];
+const gSkips = () => S.gskip ? S.gskip.split(",").filter(Boolean) : [];
+const gSkipped = (c, n) => gSkips().includes(`${c}:${n}`);
+const G_SKIPNOTE = "Skips are kept in KubeCortex AI's settings for this context. Nothing is written to the cluster.";
+SCREENS.checks = () => {
+  const rows = G_BP.map(([id, cat, t, why, objs]) => { const on = objs.filter(n=>!gSkipped(id, n)), sk = objs.filter(n=>gSkipped(id, n));
+    return `<tr style="cursor:default"><td class="nm">${t}<div class="sub">${cat}</div></td><td style="white-space:normal">${why}</td>
+      <td style="white-space:normal">${on.length ? on.map(n=>`<span class="badge" style="margin:0 4px 4px 0">${n}</span>`).join("") : gChip("ok","All pass")}${sk.length?`<div class="sub">${sk.length} skipped: ${sk.join(", ")}</div>`:""}</td><td class="num">${on.length||'<span class="muted">0</span>'}</td></tr>`; }).join("");
+  const n = G_BP.filter(c => c[4].some(x=>!gSkipped(c[0], x))).length, sk = gSkips();
+  return header("Best practice", "Cluster", "14 workloads") + `<div class="vb"><div class="vb-main"><div class="gpanes">
+    ${gLine("list-checks", `${G_BP.length} checks on 14 workloads, read at 14:06:41. <b>${n} checks</b> have workloads to look at.`)}
+    ${sk.length ? gLine("eye-slash", `${sk.length} ${sk.length===1?"skip":"skips"}: ${sk.map(s=>{ const [c, o] = s.split(":"); return `${o} skips "${G_BP.find(x=>x[0]===c)[2]}"`; }).join("; ")}.`, "", `${G_SKIPNOTE} Undo a skip from the workload's pane.`) : ""}
+    <table class="t"><thead><tr><th>Check</th><th>Why it matters</th><th>Workloads</th><th class="num">Count</th></tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
+};
+function gBpSec(kind, key){
+  const name = kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0]; if (!name) return "";
+  const fails = G_BP.filter(c => c[4].includes(name)), pass = G_BP.length - fails.length;
+  const on = fails.filter(c => !gSkipped(c[0], name)), sk = fails.filter(c => gSkipped(c[0], name));
+  const row = (c, skipped) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)${skipped?";opacity:.65":""}"><div style="flex:1;min-width:0"><b style="font-weight:500">${c[2]}</b> <span class="muted" style="font-size:12px">${c[1]}</span><div class="muted" style="font-size:12.5px">${skipped ? "Skipped here by you on 2026-12-08." : c[3]}</div></div>
+    <button class="btn gskip" data-act="gskip" data-k="${c[0]}:${name}">${skipped ? ic("arrow-counter-clockwise")+"Undo skip" : ic("eye-slash")+"Skip here"}</button></div>`;
+  const body = on.map(c=>row(c,false)).join("") + sk.map(c=>row(c,true)).join("")
+    + `<div class="muted" style="font-size:12px;margin-top:8px">Passes ${pass} other ${pass===1?"check":"checks"}. ${G_SKIPNOTE} <a class="cite" data-go="checks">All checks</a></div>`;
+  return sec25("Best practice", on.length ? `${on.length} to look at` : sk.length ? `${sk.length} skipped` : "all pass", body, true, on.length ? "warn" : "");
+}
+const _kindDetailGB = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGB(kind, key, mode);
+  if (!["deployments","statefulsets","daemonsets"].includes(kind) || !G_OVER()) return h;
+  const d = w19Doc(h), refs = d.querySelector('#w19r > details[data-s25="References"]');
+  if (!refs) return gPutAfterFacts(h, gBpSec(kind, key));
+  refs.insertAdjacentHTML("afterend", gBpSec(kind, key)); return w19Out(d); };
+Object.assign(G_ACTS, {gskip: el => { const k = el.dataset.k, l = gSkips(); S.gskip = (l.includes(k) ? l.filter(x=>x!==k) : [...l, k]).join(","); render(); toast(l.includes(k) ? "Skip removed" : "Skipped for this object. Nothing was written to the cluster"); }});
+G_BAR.push(["gskip","Gaps Best practice",[["replica:metrics-relay","1 skip"],["","no skips"],["pdb:cart-worker,limits:cart-worker","cart-worker skips 2"]]]);
+G_SCREEN.gskip = "checks";
+/* ---------- 10. Helm hooks: which hook failed, its Job, pod, events and a masked log snippet ----------
+   Hooks come from the release's stored manifest (helm.sh/hook annotations); their Job and pod are read like any
+   other object. When a delete policy removed the Job, the pod and its log are gone too, and the screen says so.
+   The log snippet masks values after password, token, secret and key, and the password in user:password@ URLs. */
+Object.assign(S, {ghook:""});
+const _helmViewG = helmView;
+helmView = function(name){
+  const v = _helmViewG(name);
+  if (name!=="ledger-sync" || !["failed","gone"].includes(S.ghook) || S.hdone[name]) return v;
+  const hist = v.hist.map(h => h.slice()); hist[0][3] = "failed"; hist[0][5] = "Upgrade failed: post-upgrade hooks failed"; hist[0][4] = "just now";
+  return Object.assign({}, v, {st:"failed", hist, upd:"just now"});
+};
+function gHooks(v){
+  if (v.name!=="ledger-sync") return `<div style="padding:16px"><div class="empty" style="padding:28px 20px"><div class="eic">${ic("check-circle")}</div><h2>No hooks</h2>Revision ${v.rev}'s chart has no hooks (no <code>helm.sh/hook</code> annotations in its manifest).</div></div>`;
+  const st = S.ghook || "running", gone = st==="gone", failed = st!=="running";
+  const res = failed ? gChip("bad", gone ? "Failed, Job deleted" : "Failed") : gChip("bad", "Failing: attempt 3 of 4");
+  const line = st==="running" ? gLine("x-circle", "<b>The post-upgrade hook ledger-migrate is failing.</b> Revision 3's objects are applied (ledger-sync-api now asks for image 1.9.0-rc2). The release stays pending-upgrade while Helm waits for the hook, until its timeout, then marks it failed.", "bad")
+    : gLine("x-circle", `<b>Revision 3 failed: its post-upgrade hook ledger-migrate failed.</b> Revision 3's objects stay applied; Helm does not undo them.${gone?" The hook's delete policy then removed its Job.":""}`, "bad");
+  const ev = [["14:04:12","Normal","SuccessfulCreate","Created pod: ledger-migrate-x7k2d"],["14:00:31","Normal","SuccessfulCreate","Created pod: ledger-migrate-q2m8n"],["13:58:21","Normal","SuccessfulCreate","Created pod: ledger-migrate-h5t9c"]];
+  if (failed) ev.unshift(["14:06:02","Warning","BackoffLimitExceeded","Job has reached the specified backoff limit"]);
+  if (gone) ev.unshift(["14:06:05","Normal","Deleted","Job deleted by Helm (hook-delete-policy: hook-failed)"]);
+  const log = ["migrate: ledger-sync schema 41 to 42","migrate: connecting to ledger-db.ledger-sync.svc:5432 as ledger","migrate: dsn=postgres://ledger:<span class=\"s\">••••••</span>@ledger-db.ledger-sync.svc:5432/ledger","migrate: password=<span class=\"s\">••••••</span> sslmode=require","FATAL: password authentication failed for user \"ledger\"","migrate: exit 1"];
+  const hooks = `<table class="t"><thead><tr><th>Hook</th><th>Runs</th><th class="num">Weight</th><th>Delete policy</th><th>Result</th></tr></thead><tbody>
+    <tr style="cursor:default"><td class="nm">Job ledger-migrate</td><td>post-upgrade</td><td class="num">-5</td><td class="mono">${gone?"hook-failed":"before-hook-creation"}</td><td>${res}</td></tr>
+    <tr style="cursor:default"><td class="nm">Pod ledger-smoke-test</td><td>post-upgrade</td><td class="num">5</td><td class="mono">hook-succeeded</td><td>${gChip("idle","Not run")} <span class="muted">${failed?"ledger-migrate failed first":"runs after ledger-migrate"}</span></td></tr></tbody></table>`;
+  const job = sec25("Job ledger-migrate", gone ? "deleted" : failed ? "failed" : "failing", dl25([["Started","13:58:20, by Helm for revision 3"],["Attempts",`${failed?"4":"3"} of 4 (backoff limit 3)`],["Last pod", gone ? '<span class="muted">deleted with the Job</span>' : `<span class="mono">ledger-migrate-x7k2d</span> ${gChip("bad","Error")} exit code 1, container migrate`],["State", gone ? "Deleted at 14:06:05. What is below is what the API server still keeps." : failed ? "Failed: BackoffLimitExceeded" : "Running: the Job will start attempt 4"]]), true, "bad");
+  const evs = sec25("Events", ev.length, ev.map(e=>`<div class="w29ev ${e[1]==="Warning"?"w":""}" style="padding:3px 0"><span class="mono">${e[0]}</span> <b>${e[2]}</b> ${e[3]}</div>`).join("") + `<div class="muted" style="font-size:12px;margin-top:6px">From the Job and its pods. The API server keeps events about an hour.</div>`, true);
+  const logs = sec25("Log, last 6 lines", gone ? "gone" : "masked", gone ? `<div class="x25" style="padding:0">Not available: the hook's pod was deleted with its Job, and its log with it.</div>`
+    : `<pre class="code wrap" style="margin:0;border:1px solid var(--line);border-radius:var(--r-m)">${log.map(l=>`<span class="l">${l}</span>`).join("")}</pre><div class="muted" style="font-size:12px;margin-top:6px">Pod ledger-migrate-x7k2d, container migrate. Values after password, token, secret and key, and the password in user:password@ addresses, are masked here.</div>`, true);
+  const cause = gone ? `<div class="dsec w29ip"><b>Most likely cause</b><p style="margin-top:6px">Not known: the hook's log went with its pod, and the events say only that the Job hit its backoff limit (exit code 1). Run the upgrade again with the hook's delete policy set to keep the Job, or read the log from your log store.</p></div>`
+    : `<div class="dsec w29ip"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b>Most likely cause</b><span class="badge w29fb" title="Our reading of the hook's log and events, not something Helm reported">Found by KubeCortex AI</span></div>
+    <p>The migration's database login is refused (<span class="mono">password authentication failed for user "ledger"</span>). Revision 3 adds this hook; revision 2 had no migration, so nothing ran this login before.</p>
+    <p>Fix the login for user ledger (Secret <span class="mono">ledger-sync-db</span>, name only), then upgrade again${failed?" or roll back to 2":""}. KubeCortex AI does not rerun hooks.</p></div>`;
+  return `<div class="dsec">${line}${hooks}</div>${cause}${job}${evs}${logs}`;
+}
+const _helmDetailG = helmDetail;
+helmDetail = function(v){
+  const on = S.hsub==="hooks"; let h;
+  if (on){ S.hsub = "notes"; try { h = _helmDetailG(v); } finally { S.hsub = "hooks"; } } else h = _helmDetailG(v);
+  const d = w19Doc(h), bar = d.querySelector("#w19r > .subtabs"); if (!bar) return h;
+  const bad = v.name==="ledger-sync";
+  const hist = bar.querySelector('[data-k="history"]') || bar.lastElementChild;
+  hist.insertAdjacentHTML("afterend", `<button role="tab" data-act="helmtab" data-k="hooks" aria-selected="${on}">Hooks${bad?` <span class="badge bad" style="margin-left:2px">${S.ghook?"failed":"failing"}</span>`:""}</button>`);
+  if (on){ bar.querySelectorAll("button").forEach(b => { if (b.dataset.k!=="hooks") b.setAttribute("aria-selected", "false"); }); while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", gHooks(v)); }
+  return w19Out(d);
+};
+G_BAR.push(["ghook","Gaps Helm hook",[["","failing (release pending)"],["failed","failed (release failed)"],["gone","failed, Job deleted"]]]);
+G_SCREEN.ghook = () => { go("helm"); S.hsel = "ledger-sync"; S.pane = "open"; S.hsub = "hooks"; };
+/* ---------- end of feature gaps ---------- */
+
+/* =====================================================================
    Wave 28 (2026-12-06): no cluster rail; window buttons in a pill at the top right. Owner: "remove the left most bar
    for clusters and also move the min/max/hide button to right", with a reference whose window buttons sit in a white,
    rounded pill at the window's top-right corner.
