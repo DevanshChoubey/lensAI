@@ -1886,9 +1886,9 @@ SCREENS.home = () => `<div class="vh" style="padding-bottom:6px"><div class="vh-
     <tr data-go="forwards"><td>Port forward</td><td class="nm">127.0.0.1:8080 to svc/checkout-api</td><td class="muted">staging-eu</td></tr>
     <tr data-act="dock"><td>Terminal</td><td class="nm">node shell: ip-10-4-3-08</td><td class="muted">staging-eu</td></tr></tbody></table></div>
   <div class="panel"><h2>Pick up where you left off</h2><table class="t"><tbody>
-    <tr data-open="payments-gateway-66b4d7c8f-lm5sd"><td class="nm">Pod payments-gateway-66b4d7c8f-lm5sd</td><td class="muted">staging-eu, 6 min ago</td></tr>
-    <tr data-go="helm"><td class="nm">Helm release payments-gateway</td><td class="muted">staging-eu, 9 min ago</td></tr>
-    <tr data-go="yaml"><td class="nm">Unsaved edit: Deployment payments-gateway</td><td class="muted">staging-eu, draft kept locally</td></tr></tbody></table></div>
+    <tr data-open="payments-gateway-66b4d7c8f-lm5sd"><td style="white-space:normal"><div class="nm">Pod payments-gateway-66b4d7c8f-lm5sd</div><div class="sub">staging-eu, 6 min ago</div></td></tr>
+    <tr data-go="helm"><td style="white-space:normal"><div class="nm">Helm release payments-gateway</div><div class="sub">staging-eu, 9 min ago</div></td></tr>
+    <tr data-go="yaml"><td style="white-space:normal"><div class="nm">Unsaved edit: Deployment payments-gateway</div><div class="sub">staging-eu, draft kept locally</div></td></tr></tbody></table></div>
   <div class="panel"><h2>Getting started</h2>
     <div style="padding:3px 0"><span class="st ok">Done</span> Add a kubeconfig file</div>
     <div style="padding:3px 0"><span class="st ok">Done</span> Give each context a colour</div>
@@ -2703,7 +2703,7 @@ function sreDetail(id, mode){
   const acts = `${sent?`<button class="btn" data-act="sresend">${ic("tray-arrow-up")}Send again</button>`:`<button class="btn primary" data-act="sresend">${ic("tray-arrow-up")}Send to AI</button>`}
     ${v==="NotTriaged"?`<button class="btn" data-act="sretriage">${ic("scales")}Triage now</button>`:""}
     <button class="btn" data-act="sredismiss">${ic("x")}Dismiss</button><button class="btn" data-act="sresnooze">${ic("clock")}Snooze${ic("caret-down")}</button><button class="btn" data-act="sremute">${ic("speaker-slash")}Mute this kind here</button>`;
-  const sentLine = sent==="picked" ? `<div class="mcp-origin" role="status" style="margin-top:10px">${ic("check-circle")}<div><b>Sent at 14:10:02.</b> Waiting in the outbox; picked up by ${MCP_CLIENT} at 14:12:40. ${MCP_CLIENT} reads the cluster through the kubecortex tools; anything it proposes comes back to you to confirm.</div></div>`
+  const sentLine = sent==="picked" ? `<div class="mcp-origin" role="status" style="margin-top:10px">${ic("check-circle")}<div><b>Sent at 14:10:02.</b> Waiting in the outbox; picked up by the client "${MCP_CLIENT}" at 14:12:40. That client reads the cluster through the kubecortex tools; anything it proposes comes back to you to confirm.</div></div>`
     : sent==="waiting" ? `<div class="mcp-origin" role="status" style="margin-top:10px">${ic("tray-arrow-up")}<div><b>Sent at 14:10:02.</b> Waiting in the outbox; no AI tool has picked it up yet. Ask your AI tool for KubeCortex issues, or run its issue prompt (in Claude Code, <span class="mono">/kubecortex:issue</span>). A Claude Code session started with channels gets it straight away.</div></div>`
     : !mcpUp ? `<div class="ho-h">The MCP server is not running. Send to AI starts it, as the SRE agent's own setting allows (<a class="cite" data-act="mcpsettings">MCP server</a>).</div>`
     : `<div class="ho-h">Send to AI puts this issue in the MCP server's outbox. Your AI tool picks it up from there; nothing is sent anywhere else.</div>`;
@@ -2756,7 +2756,7 @@ function renderWebGate(){
    busy:`<div class="notice"><div>If nothing happens in 2 minutes the sign-in stops. Nothing has been signed in or changed yet.</div></div><div style="display:flex;gap:8px;justify-content:center"><button class="btn" data-act="signincancel" id="si-go">Cancel</button></div>`,
    failed:`<div class="notice bad"><div><div class="tt">Sign-in failed</div>id.example.com did not accept the request: the sign-in link had expired (login_timeout). Nobody was signed in and nothing was changed. Sign in again from the start. If it keeps failing, ask your administrator to check the issuer URL in the chart values.</div></div>
      <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in again</button></div>`,
-   expired:`<ul><li>Confirmations that were waiting were cancelled: 1 (restart of deployment fraud-score in payments, staging-eu). Nothing was applied. Open it again to confirm it after you sign in.</li><li>Open logs, exec sessions and watches in this tab were stopped.</li><li>The twin kept running in the cluster. Approval requests are still waiting; none was approved or declined by this expiry.</li></ul>
+   expired:`<ul><li>Confirmations that were waiting were cancelled: 1 (restart of deployment fraud-score in payments, staging-eu). Nothing was applied. Open it again to confirm it after you sign in.</li><li>Open logs, exec sessions and watches in this tab were stopped.</li><li>The SRE agent kept running in the cluster. Approval requests are still waiting; none was approved or declined by this expiry.</li></ul>
      <div style="display:flex;gap:8px;justify-content:center"><button class="btn primary" data-act="signin" id="si-go">${ic("sign-in")}Sign in again</button></div>
      <div class="webnote">${ic("info")}<span>A session ends after 1 hour without activity, or 8 hours after sign-in. Yours was idle for 61 minutes.</span></div>`}[w];
   el.innerHTML = `<div class="card wide" role="dialog" aria-modal="true" aria-labelledby="si-t"><span class="dic">${ic(head[0], w==="busy"?"spin":"")}</span><h2 id="si-t" style="font-size:17px">${head[1]}</h2><p class="muted" style="margin:4px 0 12px">${head[2]}</p>${body}</div>`;
@@ -2771,7 +2771,7 @@ function webLimits(){
 }
 function openWho(){
   $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="who-t"><div class="dialog-h"><h2 id="who-t" style="font-size:16px">Signed in as Priya Nair</h2></div><div class="dialog-b">
-    <dl class="facts" style="grid-template-columns:130px 1fr"><dt>Account</dt><dd>priya.nair@example.com</dd><dt>Groups</dt><dd>sre-oncall, lens-users</dd><dt>Kubernetes requests run as</dt><dd style="white-space:normal">User <code>priya.nair@example.com</code>, groups <code>sre-oncall</code>, <code>lens-users</code>, through impersonation by the server's service account <code>lens-server</code>. Your cluster permissions apply, not the server's.</dd><dt>Session</dt><dd>Signed in 13:09. Ends after 1 hour without activity, or at 21:09 at the latest</dd><dt>Can approve</dt><dd>Twin requests on contexts where you may do the action yourself, except ones you asked for</dd></dl>
+    <dl class="facts" style="grid-template-columns:130px 1fr"><dt>Account</dt><dd>priya.nair@example.com</dd><dt>Groups</dt><dd>sre-oncall, lens-users</dd><dt>Kubernetes requests run as</dt><dd style="white-space:normal">User <code>priya.nair@example.com</code>, groups <code>sre-oncall</code>, <code>lens-users</code>, through impersonation by the server's service account <code>lens-server</code>. Your cluster permissions apply, not the server's.</dd><dt>Session</dt><dd>Signed in 13:09. Ends after 1 hour without activity, or at 21:09 at the latest</dd><dt>Can approve</dt><dd>Requests from AI tools on contexts where you may do the action yourself, except ones you asked for</dd></dl>
     <div class="muted" style="font-size:12px">Your identity provider token is not kept after sign-in; the server keeps only your name, groups and session.</div></div>
     <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button><button class="btn" data-act="signout">Sign out</button></div></div>`;
   $("#scrim").classList.add("open");
@@ -2814,7 +2814,7 @@ function helmConfirm(key, el){
 }
 function openConfirm(key, el){
   if (key==="nodeshell" && S.mode==="eks"){ S.dock=true; S.dockTab=2; render(); toast("Node shell is not available in web mode"); return; }
-  const c = W11_KEYS.includes(key) ? w11Confirm(key) : DELIV_KEYS.includes(key) ? delivConfirm(key) : (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
+  const c = W11_KEYS.includes(key) ? w11Confirm(key, el) : DELIV_KEYS.includes(key) ? delivConfirm(key) : (key==="rollback"||key==="uninstall") ? helmConfirm(key, el) : CONFIRMS[key], cx = el?.dataset.cx ? byCtx(el.dataset.cx) : ctx();
   let name = S.sel || "payments-gateway-66b4d7c8f-lm5sd", ns = "payments";
   const pod = PODS.find(x=>x.name===name); if (pod) ns = pod.ns;
   if (el?.dataset.name){ name = el.dataset.name; ns = el.dataset.ns; }
@@ -3022,7 +3022,7 @@ function rollFull(){ const r = ROLL;
 PANE_DETAIL.rollout = (key, mode) => {
   const r = ROLLS.find(x=>x.n===key) || ROLLS[0], main = r.n===ROLL.n;
   const promote = main ? `<button class="btn danger" data-confirm="rollout-promote" data-name="${r.n}" data-ns="${r.ns}" data-kind="Rollout">${ic("skip-forward")}Promote</button>`
-    : `<button class="btn" disabled title="${r.st[1]==="Healthy"?"Nothing to promote: the rollout is complete":"Not drawn in the mock"}">${ic("skip-forward")}Promote</button>`;
+    : r.st[1]==="Healthy" ? `<button class="btn" disabled title="Nothing to promote: the rollout is complete">${ic("skip-forward")}Promote</button>` : "";
   const head = `${paneBar(mode,"Rollout")}${paneHead("stairs","Rollout",r.ns,r.n,`<span class="st ${r.st[0]}">${r.st[1]}</span><span class="muted">${r.at}</span>`,promote)}`;
   if (main && mode==="expanded") return head + rollFull();
   const facts = `<div class="dsec"><dl class="facts"><dt>Strategy</dt><dd>${r.strat}</dd><dt>Where</dt><dd style="white-space:normal">${r.at}</dd><dt>Traffic</dt><dd>${r.wt}</dd><dt>Image</dt><dd class="mono">${r.img}</dd><dt>Analysis</dt><dd><span class="st ${r.an[0]}">${r.an[1]}</span></dd></dl></div>`;
@@ -3368,7 +3368,7 @@ PANE_DETAIL.keda = (key, mode) => {
       <div class="muted" style="margin-top:6px">From spec.secretTargetRef. The values are never read.${a.n==="orders-queue-auth"?' Secret orders-queue is synced by <a class="cite" data-act="w11open" data-g="esync" data-k="es.orders-queue">ExternalSecret orders-queue</a>.':""}</div></div>`; }
   const o = SOS.find(x=>x.n===name) || SOS[0], main = o.n==="orders-worker", p = main && kedaPaused();
   const acts = (p ? `<button class="btn primary" data-confirm="keda-resume" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("play")}Resume</button>` : `<button class="btn" data-confirm="keda-pause" data-name="${o.n}" data-ns="${o.ns}" data-kind="ScaledObject">${ic("pause")}Pause</button>`)
-    + `<button class="btn" data-act="w11open" data-g="scaling" data-k="${main?"orders-worker":o.n}" data-x="1" ${main?"":"disabled"}>${ic("flow-arrow")}Scaling chain</button>`;
+    + (main ? `<button class="btn" data-act="w11open" data-g="scaling" data-k="orders-worker" data-x="1">${ic("flow-arrow")}Scaling chain</button>` : "");
   const chips = `${p?'<span class="st idle">Paused</span>':o.idle?'<span class="st idle">Ready, not active</span>':'<span class="st ok">Ready</span><span class="st ok">Active</span>'}${mgChip(o.mg)}`;
   const cnds = [["Ready","True","ScaledObjectReady","ScaledObject is defined correctly and is ready for scaling"],["Active",o.idle||p?"False":"True",o.idle?"ScalerNotActive":p?"ScaledObjectPaused":"ScalerActive",o.idle?"Scaling is not performed because triggers are not active":p?"no scaling while paused":"Scaling is performed because triggers are active",o.idle||p?"False":"True"],["Fallback","False","NoFallbackFound","No fallbacks are active on this scaled object","False"],["Paused",p?"True":"False",p?"ScaledObjectPaused":"ScaledObjectUnpaused",p?"ScaledObject is paused":"ScaledObject is not paused","False"]];
   return `${paneBar(mode,"ScaledObject")}${paneHead("pulse","ScaledObject",o.ns,o.n,chips,acts)}
@@ -3539,7 +3539,7 @@ SCREENS["esync-new"] = () => {
 
 /* ---------- confirmations ---------- */
 const W11_KEYS = ["pin-replicas","keda-pause","keda-resume","karp-protect","karp-unprotect","esync-refresh","esync-create"];
-function w11Confirm(key){
+function w11Confirm(key, el){
   const dryPatch = (obj, path) => `Server dry run: accepted. The patch of ${obj} (${path}, field manager lensai) passed validation and admission. It checks the request, not what the controller will do.`;
   const mgWarn = (tt, body) => `<div class="notice warn" style="margin:8px 0"><div><div class="tt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tt} ${mgChip(FLUX_CHECKOUT)}</div>${body}</div></div>`;
   if (key==="pin-replicas"){ const p = kedaPaused();
@@ -3549,6 +3549,11 @@ function w11Confirm(key){
        <div style="margin-top:4px"><b>HPA keda-hpa-orders-worker</b>, owned by ScaledObject orders-worker. ${p?"The ScaledObject is paused (KEDA reports Paused True); whether it writes replicas while paused is KEDA's decision.":"Its scaleTargetRef is this Deployment; on its next sync it writes its desired count, now 5."}</div>
        <div style="margin-top:6px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">${mgChip(FLUX_CHECKOUT)}<span>re-applies ./apps/checkout on its interval; if the source sets spec.replicas, it replaces yours.</span></div>
        <div class="muted" style="margin-top:6px">Found from this Deployment's references now. To hold a number, ${p?"keep the ScaledObject paused":"pause the ScaledObject first"} or change min and max in Git.</div></div></div>`};
+  }
+  if (key==="keda-pause" && el?.dataset?.name && el.dataset.name!=="orders-worker"){ const n = el.dataset.name, ns = el.dataset.ns;
+    return {verb:"Pause ScaledObject", kind:"ScaledObject", write:true, block:false,
+      effect:`Adds the annotation autoscaling.keda.sh/paused: "true" to ScaledObject ${ns}/${n}. It asks KEDA to stop scaling ${n} at its current replica count. Reversible with Resume.`,
+      dry:dryPatch(`ScaledObject ${ns}/${n}`,"metadata.annotations"), extra:ctrlNote("KEDA")};
   }
   if (key==="keda-pause" || key==="keda-resume"){ const up = key==="keda-pause";
     return {verb:up?"Pause ScaledObject":"Resume ScaledObject", kind:"ScaledObject", write:true, block:false,
@@ -3750,7 +3755,7 @@ function act(a, el){
     case "helmcheck": toast("Still not found: helm is not on PATH"); break;
     case "toposel": S.tsel=el.dataset.k; render(); break;
     case "hidereveal": S.revealGone=S.revealed; S.revealed=null; render(); break;
-    case "confirmgo": { const p=S.pending; if(p&&W11_KEYS.includes(p.key)){ closeOverlay(); w11Done(p.key); break; }
+    case "confirmgo": { const p=S.pending; if(p&&p.key==="keda-pause"&&p.name&&p.name!=="orders-worker"){ closeOverlay(); toast(`Paused ScaledObject ${p.ns}/${p.name}. KEDA stops scaling it until you resume`); break; } if(p&&W11_KEYS.includes(p.key)){ closeOverlay(); w11Done(p.key); break; }
       if(p?.key==="reveal-values"){ closeOverlay(); S.hv={rel:p.name, until:Date.now()+60000}; S.hGone=false; S.hsub="values"; tickHv(); render(); break; }
       if(p?.key==="rollback"||p?.key==="uninstall"){ closeOverlay(); helmRun(p); break; }
       if(p?.key==="reveal"){ closeOverlay(); S.revealed={name:p.name, ns:p.ns, key:p.skey, until:Date.now()+60000}; S.revealGone=null; tickReveal(); render(); break; }
@@ -4572,9 +4577,10 @@ function prodBody(job, src, picked, split){
   const off = src==="pick" && picked==null;
   let row = `<button class="btn" data-act="prodcopy" ${off?"disabled":""}>${ic("copy")}Copy patch</button>`;
   if (local) row += `<button class="btn" data-act="prodcommit" ${off?"disabled":""}>${ic("git-branch")}Create branch and commit</button>`;
-  row += `<button class="btn primary" disabled title="Connect a Git host in Settings to open pull requests">${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
+  const gh = S.ghost==="connected";
+  row += `<button class="btn primary" ${gh?(off?"disabled":'data-act="prodopenpr"'):'disabled title="Connect a Git host in Settings to open pull requests"'}>${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
   const acts = `<div class="practs">${row}</div>`;
-  const hints = `<div class="ho-h">${off?"Choose the file first: KubeCortex AI does not pick one. ":""}Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a></div>`
+  const hints = `<div class="ho-h">${off?"Choose the file first: KubeCortex AI does not pick one. ":""}${gh?`Opens a draft pull request on GitHub with your token; nothing is written to the cluster. <a class="cite" data-act="prodgithosts">Git hosts</a>`:`Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a>`}</div>`
     + `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
   return split ? {body: h + hints, acts} : h + acts + hints;
 }
@@ -4624,12 +4630,13 @@ function linkedRepoSec(){
 function githostsPane(){
   const on = S.ghost==="connected";
   return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context. Until a host is connected, Copy patch and Create branch and commit (with a local clone) work, and Open pull request says it needs a host.</div>
-    <div class="set-row"><div>Git host<div class="hint">GitHub for now (owner decision 2026-11-30).</div></div><div><b>GitHub</b> <span class="st ${on?"ok":"idle"}" style="margin-left:6px">${on?"Connected as you, 14:24":"Not connected"}</span></div></div>
+    <div class="set-row"><div>Git host<div class="hint">Pull requests go to GitHub.</div></div><div><b>GitHub</b> <span class="st ${on?"ok":"idle"}" style="margin-left:6px">${on?"Connected as you, 14:24":"Not connected"}</span></div></div>
     <div class="set-row"><div>Token<div class="hint">A token you create on GitHub, with access to the repositories below. Kept in the system keychain only, never shown again or logged.</div></div><div>${on?`<span class="mono">••••••••••••••••</span> <button class="btn" data-act="ghostremove" style="margin-left:6px">Remove</button>`:`<input class="typename" type="password" placeholder="Paste a token" aria-label="GitHub token" style="max-width:360px"> <div style="margin-top:8px"><button class="btn primary" data-act="ghostconnect">Connect</button></div>`}</div></div>
     <div class="set-row"><div>Branch prefix<div class="hint">Branches KubeCortex AI creates start with this.</div></div><div><span class="mono">lens/</span></div></div>
     <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">${on?"The repositories linked under Clusters > Linked repositories.":"None until a host is connected."}</div></div>`;
 }
 const PROD_ACTS = {
+  prodopenpr: () => { closeOverlay(); toast("Draft pull request opened on GitHub. Nothing was written to the cluster; merging it is the change"); },
   prodcopy: () => toast("Patch copied: no credentials in it. Nothing was sent anywhere"),
   prodcommit: () => toast(`Committed on ${PR_JOB.scale.branch} in ~/src/cluster-config (local only). Nothing was pushed`),
   prodpick: el => { S.prodpick = el.dataset.k; openProdPr("pick", !!S.pending?.mcp); },
@@ -6561,8 +6568,8 @@ function uxDeepLinksAfterRender(){
      grouped tabs already switch clusters. The switcher's list is unchanged.
    - Settings, Theme and who you are signed in as move to a slim row pinned to the bottom of the sidebar. The Assistant
      stays in the top bar (it was in both places).
-   - 2026-12-06, owner (PR 56 review): Home and the SRE twin are not in the sidebar until those screens exist in the
-     app. When they do, they go under "Go to" (the twin with its open-incident count). Not drawn disabled meanwhile.
+   - 2026-12-06, owner (PR 56 review): Home and the SRE agent are not in the sidebar until those screens exist in the
+     app. When they do, they go under "Go to" (the SRE agent with its count). Not drawn disabled meanwhile.
    - 2026-12-06, owner (PR 56 review): the sidebar is shown on every screen, so there is always a click way to a
      cluster and to Settings (this replaces Wave 19 U11, "Home and Settings drop the cluster sidebar"):
        - No cluster open: the card reads "No cluster open" over "Pick one"; clicking it (or C) opens the same switcher.
@@ -6610,7 +6617,7 @@ renderNav = function(){
   _renderNavW28();
   if (!w28On()) return;
   const nav = $("#nav"), find = nav.querySelector(".nav-find");
-  /* PR 56 review: Home and the SRE twin wait for their screens; with no cluster open the card says so and the
+  /* PR 56 review: Home and the SRE agent wait for their screens; with no cluster open the card says so and the
      links that need a cluster are hidden */
   if (S.w28ctx==="none"){
     const card = nav.querySelector(".nav-ctx");
