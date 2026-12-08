@@ -7699,6 +7699,57 @@ kindDetail = function(kind, key, mode){ const h = _kindDetailGC(kind, key, mode)
 Object.assign(G_ACTS, {gsec: el => { S.gsec = el.dataset.k; S.gsel = null; render(); }});
 G_BAR.push(["gsec","Gaps Secrets view",[["","all Secrets"],["certs","certificates"]]], ["gcert","Gaps Certificates",[["","read"],["bad","1 not a certificate"],["denied","get forbidden (unknown)"]]]);
 G_SCREEN.gsec = "secrets"; G_SCREEN.gcert = () => { go("secrets"); S.gsec = "certs"; };
+/* ---------- 9. Best practice: built-in checks on live workloads, with a per-object skip ----------
+   A skip is kept in KubeCortex AI's own settings for the context; nothing is written to the cluster, so it needs no
+   confirmation and works the same on production. (An annotation on the object would be a cluster write: A4, and a
+   pull request on production under A11. Left to the owner, NOTES.md.) Pod Security levels are the upstream names. */
+Object.assign(S, {gskip:"replica:metrics-relay"});
+Object.assign(TITLES, {checks:"Best practice"}); Object.assign(ICONS, {checks:"list-checks"});
+{ const g = NAV.find(x=>x[0]==="Cluster")[1]; g.splice(g.findIndex(x=>x[0]==="upgrade")+1, 0, ["checks","Best practice"]); }
+const G_BP = [
+  ["replica","Reliability","Single replica","One pod: a restart or a node drain is an outage.",["metrics-relay","ledger-sync-api"]],
+  ["pdb","Reliability","No disruption budget","A drain can evict every pod at once.",["cart-worker","edge-proxy","payments-gateway"]],
+  ["probe","Reliability","No readiness probe","Traffic reaches a pod before it can answer.",["metrics-relay"]],
+  ["limits","Resources","No memory limit","One pod can take a node's memory and get others evicted.",["cart-worker","metrics-relay"]],
+  ["requests","Resources","No CPU or memory requests","The scheduler places the pod without knowing what it needs.",[]],
+  ["tag","Images","Image tag latest or none","The image can change under the same name.",[]],
+  ["root","Pod Security, restricted","Runs as root","A container escape starts as root on the node.",["cart-worker","edge-proxy"]],
+  ["esc","Pod Security, restricted","Privilege escalation allowed","A process can gain more rights than its parent.",["edge-proxy"]],
+  ["host","Pod Security, baseline","Host network or host path","The pod sees the node's network or files.",["node-exporter"]],
+  ["priv","Pod Security, baseline","Privileged container","The container has every right the node has.",[]],
+];
+const gSkips = () => S.gskip ? S.gskip.split(",").filter(Boolean) : [];
+const gSkipped = (c, n) => gSkips().includes(`${c}:${n}`);
+const G_SKIPNOTE = "Skips are kept in KubeCortex AI's settings for this context. Nothing is written to the cluster.";
+SCREENS.checks = () => {
+  const rows = G_BP.map(([id, cat, t, why, objs]) => { const on = objs.filter(n=>!gSkipped(id, n)), sk = objs.filter(n=>gSkipped(id, n));
+    return `<tr style="cursor:default"><td class="nm">${t}<div class="sub">${cat}</div></td><td style="white-space:normal">${why}</td>
+      <td style="white-space:normal">${on.length ? on.map(n=>`<span class="badge" style="margin:0 4px 4px 0">${n}</span>`).join("") : gChip("ok","All pass")}${sk.length?`<div class="sub">${sk.length} skipped: ${sk.join(", ")}</div>`:""}</td><td class="num">${on.length||'<span class="muted">0</span>'}</td></tr>`; }).join("");
+  const n = G_BP.filter(c => c[4].some(x=>!gSkipped(c[0], x))).length, sk = gSkips();
+  return header("Best practice", "Cluster", "14 workloads") + `<div class="vb"><div class="vb-main"><div class="gpanes">
+    ${gLine("list-checks", `${G_BP.length} checks on 14 workloads, read at 14:06:41. <b>${n} checks</b> have workloads to look at.`)}
+    ${sk.length ? gLine("eye-slash", `${sk.length} ${sk.length===1?"skip":"skips"}: ${sk.map(s=>{ const [c, o] = s.split(":"); return `${o} skips "${G_BP.find(x=>x[0]===c)[2]}"`; }).join("; ")}.`, "", `${G_SKIPNOTE} Undo a skip from the workload's pane.`) : ""}
+    <table class="t"><thead><tr><th>Check</th><th>Why it matters</th><th>Workloads</th><th class="num">Count</th></tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
+};
+function gBpSec(kind, key){
+  const name = kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0]; if (!name) return "";
+  const fails = G_BP.filter(c => c[4].includes(name)), pass = G_BP.length - fails.length;
+  const on = fails.filter(c => !gSkipped(c[0], name)), sk = fails.filter(c => gSkipped(c[0], name));
+  const row = (c, skipped) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)${skipped?";opacity:.65":""}"><div style="flex:1;min-width:0"><b style="font-weight:500">${c[2]}</b> <span class="muted" style="font-size:12px">${c[1]}</span><div class="muted" style="font-size:12.5px">${skipped ? "Skipped here by you on 2026-12-08." : c[3]}</div></div>
+    <button class="btn gskip" data-act="gskip" data-k="${c[0]}:${name}">${skipped ? ic("arrow-counter-clockwise")+"Undo skip" : ic("eye-slash")+"Skip here"}</button></div>`;
+  const body = on.map(c=>row(c,false)).join("") + sk.map(c=>row(c,true)).join("")
+    + `<div class="muted" style="font-size:12px;margin-top:8px">Passes ${pass} other ${pass===1?"check":"checks"}. ${G_SKIPNOTE} <a class="cite" data-go="checks">All checks</a></div>`;
+  return sec25("Best practice", on.length ? `${on.length} to look at` : sk.length ? `${sk.length} skipped` : "all pass", body, true, on.length ? "warn" : "");
+}
+const _kindDetailGB = kindDetail;
+kindDetail = function(kind, key, mode){ const h = _kindDetailGB(kind, key, mode);
+  if (!["deployments","statefulsets","daemonsets"].includes(kind) || !G_OVER()) return h;
+  const d = w19Doc(h), refs = d.querySelector('#w19r > details[data-s25="References"]');
+  if (!refs) return gPutAfterFacts(h, gBpSec(kind, key));
+  refs.insertAdjacentHTML("afterend", gBpSec(kind, key)); return w19Out(d); };
+Object.assign(G_ACTS, {gskip: el => { const k = el.dataset.k, l = gSkips(); S.gskip = (l.includes(k) ? l.filter(x=>x!==k) : [...l, k]).join(","); render(); toast(l.includes(k) ? "Skip removed" : "Skipped for this object. Nothing was written to the cluster"); }});
+G_BAR.push(["gskip","Gaps Best practice",[["replica:metrics-relay","1 skip"],["","no skips"],["pdb:cart-worker,limits:cart-worker","cart-worker skips 2"]]]);
+G_SCREEN.gskip = "checks";
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
