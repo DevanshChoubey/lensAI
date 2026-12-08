@@ -7246,8 +7246,8 @@ document.head.insertAdjacentHTML("beforeend", `<style id="gapscss">
 .gdet{font-size:11.5px;color:var(--ink-3)}
 .gnew{background:var(--info-soft);color:var(--info)}
 .gtabs{margin-top:0}
-.ghist td{vertical-align:top} .ghist td.gw{white-space:nowrap;width:76px} .ghist td.gk{width:96px} .ghist .gsum{white-space:normal} .ghist .gby{white-space:nowrap;color:var(--ink-2);font-family:var(--mono);font-size:11.5px}
-.ghist tr.gbreak td{box-shadow:inset 2px 0 0 var(--bad)} .ghist tr.gbefore td{background:color-mix(in srgb,var(--warn-soft) 55%,transparent)}
+.ghist td{vertical-align:top} .ghist td.gw{white-space:nowrap;width:76px} .ghist td.gk{width:96px} .ghist .gsum{white-space:normal} .ghist td.gw,.ghist td.gby,.split > .pane + .pane .ghist td.gw,.split > .pane + .pane .ghist td.gby{white-space:nowrap;overflow-wrap:normal} .ghist .gby{color:var(--ink-2);font-family:var(--mono);font-size:11.5px}
+.ghist tr.gbreak td:first-child{box-shadow:inset 2px 0 0 var(--bad)} .ghist tr.gbefore td{background:color-mix(in srgb,var(--warn-soft) 55%,transparent)}
 .ghist tr.gstart td{color:var(--ink-3);font-size:12.5px;white-space:normal}
 .ghist details > summary{cursor:pointer;color:var(--ink-2);font-size:12.5px;list-style:none;display:inline-flex;align-items:center;gap:4px;margin-top:3px}
 .ghist details > summary::-webkit-details-marker{display:none} .ghist details[open] > summary .ph{transform:rotate(90deg)}
@@ -7371,6 +7371,91 @@ renderMockbar = function(){
 };
 const G_SCREEN = {gprob:"problems"};
 document.addEventListener("change", e => { const k = e.target.dataset?.mock; if (!(k in G_SCREEN)) return; const sc = G_SCREEN[k]; if (typeof sc==="function") sc(); else if (sc) go(sc); }, true);
+/* ---------- Object pane tabs added here: Path (Services, Ingresses) and History (most kinds, and pods) ---------- */
+Object.assign(S, {ghist:"", ghf:"all"});
+const G_KTABS = {deployments:["history"], statefulsets:["history"], daemonsets:["history"], services:["path","history"], ingresses:["path","history"], configmaps:["history"], pvc:["history"]};
+const G_TABL = {path:"Path", history:"History"};
+const G_BODY = {};
+const _kindDetailG = kindDetail;
+kindDetail = function(kind, key, mode){
+  const mine = G_KTABS[kind]; if (!mine) return _kindDetailG(kind, key, mode);
+  const on = mine.includes(S.detailTab) ? S.detailTab : null; let h;
+  if (on){ S.detailTab = "overview"; try { h = _kindDetailG(kind, key, mode); } finally { S.detailTab = on; } } else h = _kindDetailG(kind, key, mode);
+  const d = w19Doc(h), root = d.getElementById("w19r"); let bar = root.querySelector(":scope > .subtabs");
+  if (!bar){ const dh = root.querySelector(":scope > .dhead"); if (!dh) return h;
+    dh.insertAdjacentHTML("afterend", `<div class="subtabs" role="tablist"><button aria-selected="${!on}" data-dtab="overview">Overview</button></div>`); bar = root.querySelector(":scope > .subtabs"); }
+  mine.forEach(t => bar.insertAdjacentHTML("beforeend", `<button aria-selected="${on===t}" data-dtab="${t}">${G_TABL[t]}</button>`));
+  if (on){ bar.querySelectorAll("button").forEach(b => { if (!mine.includes(b.dataset.dtab)) b.setAttribute("aria-selected", "false"); });
+    while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", G_BODY[on](kind, key)); }
+  return w19Out(d);
+};
+const _detailPaneG = detailPane;
+detailPane = function(mode){
+  const on = S.detailTab==="history"; let h;
+  if (on){ S.detailTab = "events"; try { h = _detailPaneG(mode); } finally { S.detailTab = "history"; } } else h = _detailPaneG(mode);
+  const d = w19Doc(h), bar = d.querySelector("#w19r > .subtabs"); if (!bar) return h;
+  const ev = bar.querySelector('[data-dtab="events"]') || bar.lastElementChild;
+  ev.insertAdjacentHTML("afterend", `<button aria-selected="${on}" data-dtab="history">History</button>`);
+  if (on){ ev.setAttribute("aria-selected", "false"); while (bar.nextSibling) bar.nextSibling.remove(); bar.insertAdjacentHTML("afterend", G_BODY.history("pods", S.sel || PODS[5].name)); }
+  return w19Out(d);
+};
+
+/* ---------- 1. History: one time-ordered list of events and recorded spec and status changes ----------
+   The cluster keeps no spec history, so spec and status changes are what KubeCortex AI saw while it watched this
+   context; events reach back as far as the API server keeps them (about an hour). "By" is the field manager that
+   wrote the change, never a person. Values whose names look sensitive are never shown, as in the Helm diff. */
+const G_REC = "13:02";
+const gPG = {name:"payments-gateway", start:"13:15", rows:[
+  {t:"14:06:41", k:"Event", warn:true, sum:"BackOff on pod payments-gateway-66b4d7c8f-lm5sd: back-off restarting failed container gateway <span class=\"muted\">×212</span>", by:"kubelet"},
+  {t:"14:01:03", k:"Event", sum:"ScalingReplicaSet: scaled up replica set payments-gateway-66b4d7c8f to 2", by:"deployment-controller"},
+  {t:"13:16:40", k:"Status", sum:"Available: True to False, reason MinimumReplicasUnavailable", by:"kube-controller-manager",
+    diff:[["status","c"],["-   availableReplicas: 3","del"],["+   availableReplicas: 1","add"],["    conditions[Available]:",""],["-     status: \"True\"","del"],["+     status: \"False\"","add"]]},
+  {t:"13:15:02", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> BackOff on pod payments-gateway-66b4d7c8f-lm5sd", by:"kubelet"},
+  {t:"13:14:12", k:"Spec", mark:"before", open:true, sum:"Generation 41 to 42: image and 2 env vars in container gateway", by:"helm",
+    diff:[["spec.template.spec.containers[gateway]","c"],["-   image: registry.example.com/payments-gateway:6.4.2","del"],["+   image: registry.example.com/payments-gateway:7.0.0","add"],["    env:",""],["-     LEDGER_DB_HOST: ledger-db.payments.svc","del"],["+     LEDGER_DB_HOST: ledger-db.example.com","add"],["      LEDGER_DB_PASSWORD: changed, value not shown (the name looks sensitive)","c"]]},
+  {t:"13:14:12", k:"Revision", mark:"before", sum:`<a class="cite" data-act="ghelm" data-k="payments-gateway">Helm release payments-gateway: revision 15</a>, chart 6.4.2 to 7.0.0`, by:"helm"},
+]};
+const gFS = {name:"fraud-score", start:"13:52", rows:[
+  {t:"14:05:58", k:"Event", warn:true, sum:"FailedScheduling on pod fraud-score-1: 0/4 nodes are available: 2 Insufficient memory <span class=\"muted\">×9</span>", by:"default-scheduler"},
+  {t:"13:52:32", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> FailedScheduling on pod fraud-score-1", by:"default-scheduler"},
+  {t:"13:52:31", k:"Event", sum:"SuccessfulCreate: create Pod fraud-score-1 in StatefulSet fraud-score successful", by:"statefulset-controller"},
+  {t:"13:52:30", k:"Spec", mark:"before", open:true, sum:"Generation 6 to 7: replicas 1 to 2", by:"kubectl-scale", diff:[["spec","c"],["-   replicas: 1","del"],["+   replicas: 2","add"]]},
+]};
+function gHistData(kind, key){
+  if (kind==="deployments" && DEPLOYS[key]?.name==="payments-gateway") return gPG;
+  if (kind==="statefulsets" && KINDS.statefulsets.rows[key]?.[0]==="fraud-score") return gFS;
+  if (kind==="pods"){ const p = PODS.find(x=>x.name===key) || PODS[5];
+    if (p.owner==="payments-gateway" && p.bad) return {name:p.name, start:"13:15", rows:[gPG.rows[0], {t:"13:15:02", k:"Event", warn:true, mark:"break", sum:"<b>First warning.</b> BackOff: back-off restarting failed container gateway", by:"kubelet"},
+      {t:"13:15:01", k:"Status", sum:"Ready: True to False, containers not ready: gateway", by:"kubelet", diff:[["status.conditions[Ready]","c"],["-   status: \"True\"","del"],["+   status: \"False\"","add"],["+   reason: ContainersNotReady","add"]]},
+      {t:"13:14:20", k:"Created", mark:"before", sum:"Created by ReplicaSet payments-gateway-66b4d7c8f (revision 15)", by:"replicaset-controller"}]};
+    return {name:p.name, rows:[{t:"13:58:47", k:"Event", sum:"Pulled: container image already present on machine", by:"kubelet"}]}; }
+  const name = kind==="deployments" ? DEPLOYS[key]?.name : KINDS[kind]?.rows[key]?.[0];
+  return {name, rows:[{t:"13:40:05", k:"Status", sum:"Observed generation caught up with generation 12", by:"kube-controller-manager", diff:[["status","c"],["-   observedGeneration: 11","del"],["+   observedGeneration: 12","add"]]}]};
+}
+const G_KTONE = {Event:"idle", Spec:"info", Status:"idle", Revision:"info", Created:"idle"};
+G_BODY.history = (kind, key) => {
+  const h = gHistData(kind, key), fresh = S.ghist==="fresh", denied = S.ghist==="denied", f = S.ghf;
+  const rec = fresh ? "14:01" : G_REC;
+  let rows = S.ghist==="empty" ? [] : h.rows.filter(r => !(fresh && r.k!=="Event" && r.t < "14:01") && !(denied && r.k==="Event"));
+  const all = rows.length;
+  rows = rows.filter(r => f==="warn" ? r.warn : f==="chg" ? r.k!=="Event" : true);
+  const seg = `<div class="seg" role="group" aria-label="Show"><button data-act="ghf" data-k="all" aria-pressed="${f==="all"}">All</button><button data-act="ghf" data-k="warn" aria-pressed="${f==="warn"}">Warnings</button><button data-act="ghf" data-k="chg" aria-pressed="${f==="chg"}">Spec and status</button></div>`;
+  const before = rows.filter(r => r.mark==="before" && r.k!=="Event");
+  const sum = !h.start || S.ghist==="empty" ? "" : fresh
+    ? gLine("clock-counter-clockwise", `Started failing at ${h.start}, before recording started at ${rec}: spec changes then are not known.${h===gPG?" Helm's own history has revision 15 at 13:14.":""}`, "warn")
+    : before.length ? gLine("clock-counter-clockwise", `Started failing at ${h.start}. In the 15 minutes before: ${before.map(r=>`<b>${r.k==="Revision"?"a Helm revision":r.k==="Created"?"the pod was created":"1 spec change"}</b> (${r.t.slice(0,5)}, by <span class="mono">${r.by}</span>)`).join(" and ")}.`) : "";
+  const cov = fresh ? gLine("info", `Spec and status changes are recorded since 14:01, when KubeCortex AI opened this context. Events reach back about an hour (the API server's own limit).`)
+    : denied ? gLine("warning", `Events: no access in this namespace, so only spec and status changes are shown.`, "warn", `Your account may not <code>list events</code> here (the API server answered 403). Spec and status changes come from the object's own watch.`) : "";
+  const tr = r => `<tr class="${r.mark==="break"?"gbreak":r.mark==="before"?"gbefore":""}" style="cursor:default"><td class="gw muted">${r.t}</td><td class="gk">${gChip(r.warn?"warn":G_KTONE[r.k], r.k)}</td>
+    <td class="gsum">${r.sum}${r.diff?`<details ${r.open?"open":""}><summary>${ic("caret-right")}Diff</summary><pre class="code wrap">${r.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre></details>`:""}</td><td class="gby">${r.by}</td></tr>`;
+  const start = `<tr class="gstart" style="cursor:default"><td class="gw">${rec}</td><td class="gk">${gChip("idle","Started")}</td><td colspan="2">Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.</td></tr>`;
+  const table = !all ? `<div class="empty" style="padding:24px;margin-top:4px"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing changed</h2>No spec or status change since ${rec}, and the API server has no events for ${h.name}.</div>`
+    : `<table class="t ghist"><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By ${w29Info("The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")||`<tr><td colspan="4" class="muted">Nothing matches this filter.</td></tr>`}${f==="warn"?"":start}</tbody></table>`;
+  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Kept in memory for this session${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
+};
+Object.assign(G_ACTS, {ghf: el => { S.ghf = el.dataset.k; render(); }});
+G_BAR.push(["ghist","Gaps History",[["","recorded since 13:02"],["fresh","opened 14:01 (before unknown)"],["denied","events forbidden"],["empty","nothing changed"]]]);
+G_SCREEN.ghist = () => { if (!(S.gsel && G_KTABS[S.gsel.kind]) && S.screen!=="pods"){ go("deployments"); S.gsel = {kind:"deployments", key:"2"}; S.pane = "expanded"; } S.detailTab = "history"; };
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
