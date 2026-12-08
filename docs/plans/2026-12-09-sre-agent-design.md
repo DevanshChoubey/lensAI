@@ -209,9 +209,35 @@ it lists every greyed control in today's app and either builds or removes it.
   unattended on a server are to be checked before this ships.
 - Shipped as a Helm chart; Send to Claude still happens on the user's desktop.
 
+## Calls made after the builder check (owner may overrule)
+
+- **What a brief may contain (D7).** Triage briefs, Explain runs and the handoff starter use the
+  same masked reads the MCP server and P7's starter already use, and nothing else: object
+  identity, status, conditions, events, readings, the What-changed list (kinds, names, revisions,
+  times), and log lines through the existing log mask. Never: Secret data, ConfigMap data values,
+  env var values, Helm values or manifests, annotations other than a fixed list of known keys,
+  tokens. A test builds a brief from a fixture holding all of these and asserts none appears.
+- **CLIs in v1: Claude Code and Codex.** Cursor's CLI stays out until its lockdown is solved
+  (`kubecortex-agent-cli` marks it `gated`); per F7 it is not shown, not greyed. "Tools off": Claude
+  Code runs with every tool disallowed, Codex in its read-only, no-network sandbox with no tools;
+  a run whose tool use is detected in the event stream is discarded as `NotTriaged`.
+- **MCP proposals keep their current home** (the MCP status-bar indicator and review card from
+  `ai-tools.md`), with production ones as pull-request drafts. Removing the twin's Approvals screen
+  does not touch them.
+- **Manual triage and limits.** An untriaged issue has **Triage now** (counts against the hourly
+  limit). Over the limit, issues stay `NotTriaged { reason: "hourly limit reached" }` and are
+  queued for the next window, newest first. "Worsened" = severity rose, a new detector kind joined,
+  or the finding count doubled; that re-triages once.
+- **Grouping precedence.** A finding joins one issue only, by the first key that applies: node
+  down/pressure, then missing reference, then failing dependency (Service with no ready pods,
+  failing operator condition), then owner. Issue identity = (context, key kind, key object).
+- **Prometheus external URL** is its own wave in this work. Background reads to it count under the
+  user's standing choice of setting it (D6). SigV4 credentials come from a named AWS profile or
+  keys kept in the OS keychain (D7); if signing needs a new crate, that is asked before download.
+
 ## Owner questions (to settle before the plan)
 
-Filled in after the builder check.
+Filled in from the owner's answers below.
 
 ## Left to the builder
 
