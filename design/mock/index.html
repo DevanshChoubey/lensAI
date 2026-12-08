@@ -7507,6 +7507,70 @@ kindDetail = function(kind, key, mode){
     if (t==="TLS") s.innerHTML = `<h3>TLS</h3>Secret <span class="mono">dash-tls</span> ${S.grefs==="ok"?gChip("ok","Found"):S.grefs==="denied"?'<span class="st idle">Unknown</span>':gChip("bad","Missing")}`; });
   return w19Out(d);
 };
+/* ---------- 5. Path: from an Ingress, Gateway route or Service down to ready pods ----------
+   Hops are worked out from the objects (rules, ports, endpoints, policies); the first broken hop is named and later
+   hops are not checked. The policy hop is a prediction from the policies' rules: the network plugin enforces them.
+   Live checks (DNS, TCP, TLS, HTTP) run only when the user presses a button, from this computer or through the API
+   server proxy. No pod is ever created for them. */
+Object.assign(S, {gpath:"", gpsrc:"checkout", gprobe:"", gvia:"pc"});
+function gHops(kind, key){
+  if (kind==="ingresses"){ const r = KINDS.ingresses.rows[key], host = r[3];
+    if (r[0]==="dashboards") return [
+      ["Rule", `${host} / goes to Service dash-web port 80`, "ok"],
+      ["Address", "No address: the ingress controller has not written one", "bad"],
+      ["Service", "Service dash-web does not exist in monitoring", "bad"],
+      ["Ready pods", "", "skip"], ["Network policy", "", "skip"]];
+    return [["Rule", `${host} / goes to Service edge-proxy port 80`, "ok"], ["Address", "10.4.0.50, written by the ingress controller", "ok"],
+      ["Service", "edge-proxy exists. Port 80 goes to targetPort http, which container proxy names as 8080", "ok"],
+      ["Ready pods", "2 of 2 endpoints ready", "ok"], ["Network policy", "No policy selects the edge-proxy pods, so nothing is filtered", "ok"]];
+  }
+  const svc = KINDS.services.rows[key], src = S.gpsrc, nopods = S.gpath==="nopods", unsup = S.gpath==="unsup";
+  if (svc[0]!=="payments-gateway") return [["Service", `${svc[0]} exists. Port ${svc[4].split("/")[0]} goes to the pods' named port`, "ok"], ["Ready pods", `${svc[5]} endpoints ready`, svc[5].startsWith(svc[5].split(" of ")[1]) ? "ok" : "warn"], ["Network policy", "No policy selects these pods", "ok"]];
+  const head = src==="route" ? [["Gateway", "Gateway edge in ingress, listener https 443 for pay.example.com: Programmed is True", "ok"], ["Route", "HTTPRoute pay in payments: Accepted and ResolvedRefs are True. Rule /pay goes to payments-gateway port 80", "ok"]]
+    : [["From", src==="ingress" ? "The ingress controller's pods (app=edge-proxy) in ingress" : "Pods app=checkout-api in checkout, 3 ready", "ok"]];
+  const blocked = src!=="checkout";
+  return [...head,
+    ["Service", "payments-gateway.payments.svc, ClusterIP 10.43.18.7. Port 80 goes to targetPort http, which container gateway names as 8080", "ok"],
+    ["Ready pods", nopods ? "0 of 3 endpoints ready: every pod is crash looping" : "1 of 3 endpoints ready: payments-gateway-5f7c9b8d6-q8r1t. The 2 crash-looping pods get no traffic", nopods ? "bad" : "warn"],
+    nopods ? ["Network policy", "", "skip"]
+    : unsup ? ["Network policy", "Not known: 4 policies of kind NetworkRule (policy.example.com) also select these pods, and KubeCortex AI does not read that kind. The 2 NetworkPolicies alone would allow it", "unk"]
+    : blocked ? ["Network policy", `payments-default-deny selects these pods and denies ingress. No rule allows namespace ingress, so the traffic is dropped`, "bad"]
+    : ["Network policy", "payments-default-deny selects these pods and denies ingress; allow-checkout-to-gateway allows namespace checkout, pods app=checkout-api, port 8080. Allowed", "ok"]];
+}
+const G_HOPW = {ok:["ok","Passes"], warn:["warn","Degraded"], bad:["bad","Broken"], skip:["idle","Not checked"], unk:["idle","Unknown"]};
+function gProbes(kind, key){
+  const ing = kind==="ingresses", r = ing ? KINDS.ingresses.rows[key] : KINDS.services.rows[key], dash = ing && r[0]==="dashboards";
+  const host = ing ? r[3] : `${r[0]}.${r[1]}.svc`, svc = ing ? (dash ? "dash-web" : "edge-proxy") : r[0], ns = ing ? r[1] : r[1];
+  const btns = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${ing?`<button class="btn" data-act="gprobe" data-k="pc">${ic("desktop")}Run from this computer</button>`:""}<button class="btn" data-act="gprobe" data-k="proxy">${ic("arrows-left-right")}Run through the API server proxy</button></div>`;
+  const intro = `<div class="muted" style="font-size:12.5px">Nothing is sent until you press a button. ${ing?`From this computer: DNS, TCP, TLS and an HTTP GET to https://${host}/, over your own network. `:""}Through the proxy: an HTTP GET to Service ${svc} with <code>services/proxy</code>, from inside the cluster. No pod is created.</div>`;
+  let res = "";
+  if (S.gprobe==="proxy403") res = gLine("lock-simple", `Can't run through the proxy: no permission.`, "warn", `Your account may not use <span class="mono">services/proxy</span> in ${ns} (the API server answered 403). A cluster admin can grant it.`);
+  else if (S.gprobe==="ran"){
+    const via = S.gvia==="proxy" || !ing ? "proxy" : "pc";
+    const rows = via==="pc" ? (dash ? [["DNS", `${host}: no such name (NXDOMAIN)`, "bad", "22 ms"], ["TCP", "Not run: no address", "skip", ""], ["TLS", "Not run", "skip", ""], ["HTTP", "Not run", "skip", ""]]
+        : [["DNS", `${host} is 10.4.0.50`, "ok", "14 ms"], ["TCP", "10.4.0.50:443 connected", "ok", "21 ms"], ["TLS", `Certificate for ${host}, valid until 2027-01-09, issuer Example Issuing CA R2`, "ok", "38 ms"], ["HTTP", "GET / answered 200 OK", "ok", "92 ms"]])
+      : dash ? [["HTTP", "Service dash-web does not exist: nothing to call", "bad", ""]]
+      : [["HTTP", `GET /healthz through Service ${svc} answered 200 OK${!ing&&r[0]==="payments-gateway"?" (the proxy picked the 1 ready pod)":""}`, "ok", "41 ms"]];
+    res = `<div class="muted" style="font-size:12px;margin:4px 0 6px">Ran ${via==="pc"?"from this computer":"through the API server proxy"} at 14:07:02. ${via==="pc"?"The answer is what your network sees, not what pods inside the cluster see.":"The answer is what the API server sees from inside the cluster."}</div>`
+      + `<table class="t"><thead><tr><th style="width:70px">Check</th><th style="width:96px">Result</th><th>Detail</th><th class="num">Took</th></tr></thead><tbody>${rows.map(([c, t, s, ms]) => `<tr style="cursor:default"><td>${c}</td><td>${gChip(G_HOPW[s][0], s==="ok"?"Passed":s==="bad"?"Failed":"Not run")}</td><td style="white-space:normal">${t}</td><td class="num muted">${ms||"—"}</td></tr>`).join("")}</tbody></table>`;
+  } else res = `<div class="muted" style="margin-top:2px">Not run yet.</div>`;
+  return `<div class="dsec"><h3>Live checks</h3>${intro}${btns}${res}</div>`;
+}
+G_BODY.path = (kind, key) => {
+  const hops = gHops(kind, key), first = hops.findIndex(h => h[2]==="bad"), deg = hops.findIndex(h => h[2]==="warn"), unk = hops.findIndex(h => h[2]==="unk");
+  const svcPG = kind==="services" && KINDS.services.rows[key][0]==="payments-gateway";
+  const pick = svcPG ? `<div class="seg gseg" role="group" aria-label="Start from"><button data-act="gpsrc" data-k="checkout" aria-pressed="${S.gpsrc==="checkout"}">From checkout-api pods</button><button data-act="gpsrc" data-k="ingress" aria-pressed="${S.gpsrc==="ingress"}">From the ingress controller</button><button data-act="gpsrc" data-k="route" aria-pressed="${S.gpsrc==="route"}">From HTTPRoute pay</button></div>` : "";
+  const verdict = first>=0 ? gLine("x-circle", `<b>Broken at hop ${first+1}: ${hops[first][0].toLowerCase()}.</b> ${hops[first][1]}.`, "bad")
+    : unk>=0 ? gLine("question", `<b>Not known whether traffic gets through</b>: hop ${unk+1} could not be worked out.`, "warn")
+    : deg>=0 ? gLine("warning", `<b>Reaches ready pods, degraded at hop ${deg+1}.</b> ${hops[deg][1]}.`, "warn")
+    : gLine("check-circle", `<b>Reaches ready pods.</b> Every hop passes.`, "ok");
+  const list = `<ol class="ghops">${hops.map(([t, x, s], i) => `<li class="ghop ${s}"><span class="gn">${i+1}</span><div style="min-width:0"><div class="gt">${t}</div><div class="gx">${s==="skip" ? "Not checked: an earlier hop is broken." : x+"."}${t==="Network policy"&&s!=="skip"?` <span class="muted">Predicted from the policies' rules; the network plugin enforces them.</span>`:""}</div></div><span>${gChip(...G_HOPW[s])}</span></li>`).join("")}</ol>`;
+  return `<div class="dsec">${pick}${verdict}${list}<div class="muted" style="font-size:12px;margin-top:6px">Worked out from the objects, read at 14:06:41. No traffic was sent.</div></div>${gProbes(kind, key)}`;
+};
+Object.assign(G_ACTS, {gpsrc: el => { S.gpsrc = el.dataset.k; render(); }, gprobe: el => { S.gvia = el.dataset.k; S.gprobe = "ran"; render(); toast(el.dataset.k==="pc" ? "Checked from this computer" : "Checked through the API server proxy"); }});
+G_BAR.push(["gpath","Gaps Path",[["","service degraded"],["nopods","no ready pods"],["unsup","policy kind not read"]]], ["gprobe","Gaps Live checks",[["","not run"],["ran","ran"],["proxy403","proxy forbidden"]]]);
+G_SCREEN.gpath = () => { if (!(S.gsel && ["services","ingresses"].includes(S.gsel.kind))){ go("services"); S.gsel = {kind:"services", key:"1"}; S.pane = "expanded"; } S.detailTab = "path"; };
+G_SCREEN.gprobe = G_SCREEN.gpath;
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
