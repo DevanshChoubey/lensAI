@@ -7610,6 +7610,52 @@ w17ObjMetrics = (kind, key) => {
 };
 G_BAR.push(["gred","Gaps Traffic",[["","values (odd pod out)"],["partial","1 pod no series"],["nomesh","no request series (Unsupported)"],["noprom","no Prometheus (Not set)"]]]);
 G_SCREEN.gred = () => { if (!(S.gsel && W17_WL.has(S.gsel.kind))){ go("deployments"); S.gsel = {kind:"deployments", key:"0"}; S.pane = "expanded"; } S.detailTab = "metrics"; S.objmet = "values"; };
+/* ---------- 7. Upgrade check: what would break on a chosen target Kubernetes version ----------
+   Read only. Removed APIs come from a per-release table whose every entry carries its source (A6); a release with no
+   table yet says Unsupported for that part, and the other parts still run. The removed-API rows below are illustrative
+   placeholders (NOTES.md). Skew uses the version skew policy: a kubelet may be up to 3 minor versions older than the
+   API server, never newer. Control planes move one minor version at a time. */
+Object.assign(S, {gupg:"1.35", gupgst:""});
+Object.assign(TITLES, {upgrade:"Upgrade check"}); Object.assign(ICONS, {upgrade:"arrow-circle-up"});
+{ const g = NAV.find(x=>x[0]==="Cluster")[1]; g.splice(g.findIndex(x=>x[0]==="problems")+1, 0, ["upgrade","Upgrade check"]); }
+const G_RM = {"1.35":[["resource.k8s.io/v1beta1","ResourceClaimTemplate","Helm release ledger-sync, stored manifest of revision 3","resource.k8s.io/v1"],
+  ["storagemigration.k8s.io/v1alpha1","StorageVersionMigration","Requested 214 times in 24 h by a client the API server does not name (its deprecated-API metric)","storagemigration.k8s.io/v1beta1"]]};
+G_RM["1.36"] = G_RM["1.35"];
+const G_PDB = [["ledger-cache","ledger-sync","min available 3, 3 pods ready","0","ip-10-4-1-21, ip-10-4-2-57"],["fraud-score","payments","min available 1, 1 pod ready","0","ip-10-4-2-57"],["checkout-api","checkout","max unavailable 1, 3 pods ready","1",""]];
+SCREENS.upgrade = () => {
+  const t = S.gupg, m = +t.split(".")[1], cur = 34, partial = S.gupgst==="partial";
+  const seg = `<div class="seg" role="group" aria-label="Target version">${["1.35","1.36","1.37"].map(v=>`<button data-act="gupg" data-k="${v}" aria-pressed="${t===v}">v${v}</button>`).join("")}</div>`;
+  const rm = G_RM[t];
+  const skew = NODES.map(n => { const nm = +n.ver.split(".")[1], gap = m-nm; return [n.name.split(".")[0], n.ver, gap, gap>3 ? "bad" : "ok"]; });
+  const pdbBad = G_PDB.filter(p => p[3]==="0");
+  const blocks = (rm ? rm.length : 0) + skew.filter(s=>s[3]==="bad").length + pdbBad.length, checks = partial ? 0 : 2;
+  const pan = (icon, title, chip, body) => `<div class="panel gpan"><h2>${ic(icon)}${title}${chip}</h2>${body}</div>`;
+  const cnt = (n, word, tone) => n ? gChip(tone, `${n} ${word}`) : gChip("ok", "Nothing found");
+  const steps = m-cur>1 ? gLine("stairs", `Control planes move one minor version at a time: v1.34 goes to v1.35 first${m-cur>2?", then v1.36":""}. This check looks at v${t} as the end point.`) : "";
+  const rmBody = rm ? `<table class="t"><thead><tr><th>API</th><th>Kind</th><th>Where it is used</th><th>Use instead</th></tr></thead><tbody>${rm.map(r=>`<tr style="cursor:default"><td class="mono">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="mono">${r[3]}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">Removed in v1.35, from the upstream release notes (read 2026-12-09). Live objects are converted by the API server; what breaks is a client or a stored manifest that still asks for the old version.</div>`
+    : gLine("question", `Unsupported: no removal table for v${t} yet, so removed APIs are not checked. KubeCortex AI knows removals only for releases whose notes were read (up to v1.36). The other checks below still ran.`, "warn");
+  const skewBody = `<table class="t"><thead><tr><th>Node</th><th>Kubelet</th><th>Behind v${t}</th><th></th></tr></thead><tbody>${skew.map(s=>`<tr style="cursor:default"><td class="nm">${s[0]}</td><td>${s[1]}</td><td>${s[2]} minor ${s[2]===1?"version":"versions"}</td><td>${s[3]==="bad"?gChip("bad","Blocks")+` <span class="muted">upgrade or replace it first</span>`:gChip("ok","OK")}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">A kubelet may be up to 3 minor versions older than the API server and never newer (Kubernetes version skew policy).</div>`;
+  const pdbBody = `<table class="t"><thead><tr><th>Disruption budget</th><th>Rule</th><th class="num">Allowed now</th><th>Drains it would hold up</th></tr></thead><tbody>${G_PDB.map(p=>`<tr style="cursor:default"><td class="nm">${p[0]}<div class="sub">${p[1]}</div></td><td>${p[2]}</td><td class="num">${p[3]==="0"?gChip("bad","0"):p[3]}</td><td>${p[4]||'<span class="muted">none</span>'}</td></tr>`).join("")}</tbody></table>`;
+  const whBody = partial ? gLine("lock-simple", "Webhooks: no access, so they are not checked.", "warn", "Your account may not <code>list validatingwebhookconfigurations</code> or <code>mutatingwebhookconfigurations</code> (the API server answered 403). Aggregated APIs were read.")
+      + `<table class="t" style="margin-top:6px"><tbody><tr style="cursor:default"><td class="nm">APIService v1beta1.metrics.example.com</td><td>Available is False: no ready endpoints for monitoring/metrics-adapter</td><td>${gChip("warn","Check")}</td></tr></tbody></table>`
+    : `<table class="t"><thead><tr><th>Object</th><th>Why it matters during an upgrade</th><th></th></tr></thead><tbody>
+      <tr style="cursor:default"><td class="nm">Validating webhook images.policy.example.com</td><td>Fails closed and applies in every namespace, kube-system too. Both its pods run on ip-10-4-2-57: while that node drains, every pod create is refused.</td><td>${gChip("warn","Check")}</td></tr>
+      <tr style="cursor:default"><td class="nm">APIService v1beta1.metrics.example.com</td><td>Available is False: no ready endpoints for monitoring/metrics-adapter. Discovery and namespace deletion can stall on it.</td><td>${gChip("warn","Check")}</td></tr>
+      <tr style="cursor:default"><td class="nm">Mutating webhook sidecar.example.com</td><td>Fails open with a 10 s timeout, so it cannot block.</td><td>${gChip("ok","OK")}</td></tr></tbody></table>`;
+  const verdict = gLine(blocks ? "x-circle" : "check-circle", blocks ? `<b>${blocks} ${blocks===1?"thing blocks":"things block"} v${t}</b>${checks?` and ${checks} need a look`:""}.${rm?"":" Removed APIs were not checked."}` : "Nothing found that blocks it.", blocks ? "bad" : "ok");
+  return header("Upgrade check", "Cluster", "nodes, budgets, webhooks and API use", seg) + `<div class="vb"><div class="vb-main"><div class="gpanes">
+    ${gLine("info", `Control plane v1.34.2 (k3s). Read only: KubeCortex AI does not upgrade clusters, it reads what would break. Read at 14:06:41.`)}${verdict}${steps}
+    ${pan("trash", "Removed APIs still in use", rm ? cnt(rm.length, "in use", "bad") : `<span class="st warn">Unsupported</span>`, rmBody)}
+    ${pan("hard-drives", "Kubelet version skew", cnt(skew.filter(s=>s[3]==="bad").length, "outside the policy", "bad"), skewBody)}
+    ${pan("shield", "Disruption budgets that block a drain", cnt(pdbBad.length, "allow 0", "bad"), pdbBody)}
+    ${pan("plugs", "Webhooks and aggregated APIs", partial ? `<span class="st warn">Partial</span>` : cnt(2, "to check", "warn"), whBody)}
+  </div></div></div>`;
+};
+Object.assign(G_ACTS, {gupg: el => { S.gupg = el.dataset.k; render(); }});
+G_BAR.push(["gupg","Gaps Upgrade target",[["1.35","v1.35"],["1.36","v1.36 (two steps)"],["1.37","v1.37 (no removal table)"]]], ["gupgst","Gaps Upgrade reads",[["","all read"],["partial","webhooks forbidden"]]]);
+G_SCREEN.gupg = "upgrade"; G_SCREEN.gupgst = "upgrade";
 /* ---------- end of feature gaps ---------- */
 
 /* =====================================================================
