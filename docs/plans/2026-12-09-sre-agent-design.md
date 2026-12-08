@@ -17,10 +17,13 @@ user's own CLI**. The fixing happens there, not here.
 
 An **SRE agent** that runs in the background: inside the desktop app while it is open, and later
 as a Deployment inside a cluster (EKS first). It detects problems from watches, events, logs and
-Prometheus with deterministic detectors; groups them by shared cause; asks the user's own coding
-CLI (Claude Code, Codex or Cursor's CLI) whether each one matters; and shows the ones that do as
-**issues** in the app. On an issue the user can ask the CLI to explain more, then press **Send to
-Claude**, which opens their CLI with the issue written out and the app's MCP server connected.
+Prometheus with deterministic detectors; groups them by shared cause; asks a command the user
+chose (Claude Code, Codex, Gemini CLI, a local model, anything that takes text and prints an
+answer) whether each one matters; and shows the ones that do as **issues** in the app. On an issue
+the user can ask that command to explain more, then press **Send to AI**, which puts the issue in
+the outbox of the app's MCP server. Whatever AI tool the user works in (Claude Code, Claude Desktop,
+Codex, Cursor, VS Code, Gemini CLI, ...) picks it up from there over MCP; tools that support
+server push (Claude Code channels) get it in the open session straight away.
 The agent never changes the cluster and never proposes a change itself.
 
 ## Goals
@@ -28,12 +31,13 @@ The agent never changes the cluster and never proposes a change itself.
 1. **Detection that is right.** Deterministic detectors over the data the app already reads. No
    model decides *that* something is wrong; the model only helps decide *whether it matters* and
    explains it. Every issue cites the objects and readings it came from (A1, C5).
-2. **Triage on the user's own plan.** Triage and explanations run through a CLI the user has
-   installed and signed in to. No API keys, no provider code in the app (owner, 2026-12-09: "we
+2. **Triage on the user's own plan.** Triage and explanations run through a command the user
+   has installed and signed in to. No API keys, no provider code in the app (owner, 2026-12-09: "we
    should surely use claude cli or some other cli ... which allows user to use their own claude/
    code plans").
-3. **A clean handoff.** Approved issues go to the user's CLI with everything it needs to start:
-   what is wrong, evidence, what changed before it broke, the scoped kubeconfig, and the MCP server.
+3. **One handoff for every AI tool.** Owner, 2026-12-09: "the person could be using anything",
+   "MCP for all". Sent issues reach the user's own AI tool, whichever it is, through one route:
+   the app's MCP server. No tool-specific paths.
 4. **One engine, two places.** The detection, grouping, triage and issue store are written once in
    headless code. The desktop app runs them now; a cluster Deployment runs the same code later
    (owner, 2026-12-09: the agent is deployed in-cluster too, "similarly here also it does").
@@ -55,7 +59,7 @@ The agent never changes the cluster and never proposes a change itself.
   grouping exist to prevent that.
 - An issue that states a number or cause the engine did not read. The CLI's text is shown as the
   CLI's text, labelled, never mixed into engine figures.
-- A "Send to Claude" that leaks Secrets or more access than the one context.
+- A "Send to AI" that leaks Secrets or more access than the one context.
 - Greyed-out "later" controls. Owner, 2026-12-09: "let's not grey anything". A control is built
   or not shown (new rule F7 below).
 
@@ -64,12 +68,11 @@ The agent never changes the cluster and never proposes a change itself.
 - A1/A2/C5: issues carry freshness; detectors answer `Unsupported { reason }` when their input is
   missing (no Prometheus, metrics-server absent, forbidden by RBAC), never a silent empty result.
 - A3: no `_ =>` over the new closed enums (`DetectorKind`, `IssueState`, `TriageVerdict`, ...).
-- A11: production (protected) contexts. The CLI handoff is not offered there today (P7). See
-  "Owner questions".
+- A11: production (protected) contexts. The MCP route keeps them PR-only (section 5).
 - D1: nothing on the UI thread; the engine runs on `kubecortex-api`'s runtime; CLI runs are child
   processes with timeouts and cancellation (D4).
-- D5: logs, events and annotations are untrusted. They reach the CLI marked as data, never as
-  instructions, and the CLI runs with tools off for triage and explain (below).
+- D5: logs, events and annotations are untrusted. They reach the triage command marked as data, never as
+  instructions, and the triage command runs with tools off for triage and explain (below).
 - D6: sending cluster data to a CLI vendor without a click is a standing choice the user turns on
   in Settings (the same reading D6 already gives the twin's "Investigate automatically" toggle).
 - D7: no Secret values, tokens or Helm values ever reach a CLI prompt; logs follow a "send log lines"
@@ -118,19 +121,25 @@ before the first finding (using the change-triage code already in `kubecortex-ku
 and the app's revision history). An issue clears when all its findings clear for a quiet period,
 and reopens if they return.
 
-### 3. Triage (the user's CLI, optional)
+### 3. Triage (a command the user chose, optional)
 
 For a new or worsened issue, the engine builds a **triage brief**: the issue's facts, evidence
 (masked), what changed before, and a closed question: "Does this need a person now?". The CLI is
-run non-interactively with tools off, output parsed into a closed `TriageVerdict { NeedsAttention,
-CanWait, Noise }` plus a one-line reason. Anything unparseable is `NotTriaged { reason }`.
+run non-interactively, the brief on stdin, output parsed into a closed `TriageVerdict {
+NeedsAttention, CanWait, Noise }` plus a one-line reason. Anything unparseable is
+`NotTriaged { reason }`.
 
-- CLIs: the three `kubecortex-agent-cli` already normalises (Claude Code, Codex, Cursor's CLI).
-  The user picks one in Settings; installed ones are found by a PATH check only (no downloads).
+- The command: presets for Claude Code (`claude -p`, every tool disallowed), Codex (`codex exec`,
+  read-only sandbox), Gemini CLI (`gemini -p`) and a local model (`ollama run <model>`), plus
+  **Custom command** (any program that reads text and prints an answer). Presets are offered only
+  when their program is on PATH (a PATH check, no downloads); Custom is always offered.
+- Containment, because a custom command's own tools cannot be switched off by the app: it runs
+  in an empty temporary directory, with no `KUBECONFIG`, no kubeconfig path and no MCP config in
+  its environment, and receives only the masked brief. The app reads only its printed answer.
 - Limits: at most N triage runs per hour (Settings, default 20), one at a time, each with a
   timeout; the engine says when a limit or the vendor's own rate limit was hit.
 - Noise issues are kept but hidden behind a "Show N hidden as noise" line, so nothing vanishes.
-- The verdict and reason are the CLI's words, labelled with the CLI's name; the engine's figures
+- The verdict and reason are the triage command's words, labelled with its name; the engine's figures
   are never rewritten by it.
 
 ### 4. Issues in the app
@@ -143,33 +152,51 @@ must show).
 - **Issues list**: one row per issue: severity, title, context and namespace, verdict chip, age,
   "new" mark, finding count. Filters: context, verdict, state (open, cleared, dismissed). Sorted
   by verdict then severity then age.
-- **Issue page**: summary; why it matters (verdict + reason, labelled with the CLI); evidence
+- **Issue page**: summary; why it matters (verdict + reason, labelled with the triage command); evidence
   (findings with readings and freshness, links to the objects); What changed before; **Explain
-  more** (a question box; each answer is the CLI run on the issue's brief plus the question, tools
-  off; answers kept on the issue); actions **Send to Claude** (label uses the chosen CLI's name),
+  more** (a question box; each answer is the triage command run on the issue's brief plus the question, tools
+  off; answers kept on the issue); actions **Send to AI**,
   **Dismiss** (with optional reason), **Snooze** (1 h, 1 day), **Mute this kind here** (a rule:
   detector + namespace/owner).
 - **Agent status line** on the list: running/paused, which contexts are watched, last triage,
   coverage.
 - Home keeps a compact "Issues" card (top 3 NeedsAttention).
 
-### 5. Send to Claude (handoff)
+### 5. Send to AI (handoff, one route: MCP)
 
-Reuses P7's handoff (`kubecortex-api/src/ai_cli.rs`, `app/ai_handoff.rs`): the chosen CLI opens in
-the dock terminal with a kubeconfig scoped to the issue's context (0600, removed at the end), the
-MCP client config pointing at the bridge, and a **starter prompt** built from the issue: title,
-verdict, evidence, what changed before, the Explain-more answers so far, and "you have read access
-through the kubecortex MCP server; propose changes for the user to confirm". The issue moves to
-**Handed off** (kept, still cleared automatically when its findings clear).
+Owner, 2026-12-09: "MCP for all". Every common AI tool is an MCP client, so the app's existing MCP
+server (P6) is the single handoff point.
 
-MCP gains read tools `sre_issues` and `sre_issue(id)` so an already-open CLI session can pick up
-issues by id without a new terminal.
+- **Send to AI** puts the issue in the MCP server's **outbox** and marks it **Sent** (kept, and
+  still cleared automatically when its findings clear). The handoff text is built from the issue:
+  title, verdict, evidence, what changed before, the Explain-more answers so far, and "read the
+  cluster through the kubecortex tools; propose changes for the user to confirm in the app".
+- **New MCP surface** (read only): tools `kubecortex_issues` (outbox first, then open issues) and
+  `kubecortex_issue(id)`; the same as MCP **prompts** (`issue`, `issues`) for tools that show
+  server prompts as commands (Claude Code shows them as `/kubecortex:issue`); and as resources.
+- **Push where the tool supports it**: the server also declares Claude Code's channel capability
+  and sends each sent issue as a channel event, so a Claude Code session started with channels on
+  shows it at once. Research preview (2026-12-09, code.claude.com/docs/en/channels): needs
+  `--channels`, and until a KubeCortex plugin is on Anthropic's allowlist or an org's
+  `allowedChannelPlugins`, the development flag with its warning; documented for the terminal CLI
+  only. Every other tool, and Claude Code without channels, picks issues up by asking ("any
+  KubeCortex issues?") or through the prompt. Nothing else differs by tool.
+- **Production contexts need nothing special**: over MCP the AI can only read and propose, and a
+  proposal on a protected context is a pull-request draft (A11, P6). No kubeconfig is handed to
+  any tool by this route. P7's terminal handoff is not used by the SRE agent.
+- **The MCP server must be running** for the outbox: when the SRE agent is on, the MCP server is
+  started with it (the user's standing choice; D6 wording updated with the auto-start below).
+  Windows has no Unix-socket server today (`Unsupported`); the builder adds a named-pipe transport
+  or the agent says Send to AI is not available on Windows yet.
 
 ### 6. Settings > SRE agent (replaces Assistant, Twin and the API-key panes)
 
 - On/off, watched contexts (default: none; the user picks).
-- CLI for triage, explain and handoff (detected list; none installed shows how to install, no
-  download from the app).
+- Triage command: a preset or a custom command, with a **Test** button that runs it once on a
+  fixed sample brief and shows what came back.
+- **Connect your AI tool**: copy-ready MCP setup for Claude Code, Claude Desktop, Codex, Cursor,
+  VS Code, Gemini CLI and a generic stdio entry (each pointing at `kubecortex-mcp-bridge` with a
+  per-client token), and which clients are connected now.
 - Triage automatically on/off (D6 standing choice; default off until the user turns it on, with
   the text saying what is sent and to whom).
 - Send log lines (on/off, max lines), runs per hour, detector thresholds and mute rules.
@@ -207,7 +234,7 @@ it lists every greyed control in today's app and either builds or removes it.
 - Triage runs the CLI inside the agent's container, signed in with a long-lived token the user
   creates (Claude Code: `claude setup-token`), stored as a Secret. Each vendor's terms for running
   unattended on a server are to be checked before this ships.
-- Shipped as a Helm chart; Send to Claude still happens on the user's desktop.
+- Shipped as a Helm chart; Send to AI still goes through the MCP server the user connects to.
 
 ## Calls made after the builder check (owner may overrule)
 
@@ -217,10 +244,9 @@ it lists every greyed control in today's app and either builds or removes it.
   times), and log lines through the existing log mask. Never: Secret data, ConfigMap data values,
   env var values, Helm values or manifests, annotations other than a fixed list of known keys,
   tokens. A test builds a brief from a fixture holding all of these and asserts none appears.
-- **CLIs in v1: Claude Code and Codex.** Cursor's CLI stays out until its lockdown is solved
-  (`kubecortex-agent-cli` marks it `gated`); per F7 it is not shown, not greyed. "Tools off": Claude
-  Code runs with every tool disallowed, Codex in its read-only, no-network sandbox with no tools;
-  a run whose tool use is detected in the event stream is discarded as `NotTriaged`.
+- **Triage commands** are superseded by the owner's "MCP for all" answer: presets plus Custom
+  command, contained as in section 3. Where a preset can switch tools off (Claude Code, Codex) it
+  does.
 - **MCP proposals keep their current home** (the MCP status-bar indicator and review card from
   `ai-tools.md`), with production ones as pull-request drafts. Removing the twin's Approvals screen
   does not touch them.
@@ -237,7 +263,13 @@ it lists every greyed control in today's app and either builds or removes it.
 
 ## Owner questions (to settle before the plan)
 
-Filled in from the owner's answers below.
+- **Auto-start (owner, 2026-12-09: "Yes, resume automatically").** If the agent was on when the
+  app closed, it resumes watching its chosen contexts at launch, and triages if that was on. D6 is
+  reworded: starting the app contacts no cluster, except the contexts the user set the SRE agent
+  to watch.
+- **Handoff and production (owner, 2026-12-09: "the person could be using anything", then "Yes,
+  MCP for all").** One route, the MCP outbox, for every tool; push only where a tool supports it.
+  Production needs no special case (section 5).
 
 ## Left to the builder
 
