@@ -73,7 +73,7 @@ fn a_custom_command_is_run_exactly_as_written_without_a_shell() {
     assert_eq!(c.program, "my-tool");
     assert_eq!(c.args, ["--flag", "a b; rm -rf /"]);
     assert_eq!(c.name, "Custom command");
-    assert!(c.extra_env.is_empty());
+    assert_eq!(c.extra_env.len(), 0);
 }
 
 #[test]

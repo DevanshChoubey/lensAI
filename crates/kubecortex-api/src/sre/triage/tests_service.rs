@@ -5,6 +5,11 @@
 //! text), section 6 (Test runs a fixed sample brief; "Triage automatically" is off by default)
 //! and rule A1. Time is a manual clock; the only real waits are the child processes. Unix only.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote type names"
+)]
+
 use super::brief::triage_brief;
 use super::service::{
     Ctx, DueReport, LIMIT_REACHED, TestOutcome, TriageError, TriageReport, TriageService,
@@ -39,7 +44,7 @@ struct World {
 const REPLY: &str = "echo 'VERDICT: NEEDS_ATTENTION'\necho 'REASON: it keeps crashing'\n";
 
 fn start() -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+    UNIX_EPOCH + Duration::from_hours(500_000)
 }
 
 /// A fresh, open, untriaged issue named `name`, with the canary fields cleared of marks.
@@ -143,7 +148,7 @@ impl World {
 fn reason_of(i: &Issue) -> String {
     match &i.triage.as_ref().unwrap().result {
         TriageResult::NotTriaged { reason } => reason.clone(),
-        TriageResult::Verdict { .. } => unreachable!("expected NotTriaged"),
+        TriageResult::Verdict { .. } => panic!("expected NotTriaged"),
     }
 }
 
@@ -153,7 +158,7 @@ async fn triage_now_keeps_the_verdict_labelled_with_the_commands_name() {
     let before = w.issue("a");
     let report = w.svc.triage_now(&w.ctx(), &World::id("a")).await.unwrap();
     let TriageReport::Done(t) = report else {
-        unreachable!("{report:?}")
+        panic!("{report:?}")
     };
     assert_eq!(
         t.result,
@@ -196,7 +201,7 @@ async fn an_answer_that_is_not_in_the_form_is_not_triaged_and_never_guessed() {
     );
     let report = w.svc.triage_now(&w.ctx(), &World::id("a")).await.unwrap();
     let TriageReport::Done(t) = report else {
-        unreachable!()
+        panic!()
     };
     assert_eq!(
         t.result,
@@ -353,7 +358,7 @@ async fn nothing_runs_by_itself_while_triage_automatically_is_off() {
     assert!(!w.svc.automatic(), "off until the user turns it on");
     let err = w.svc.triage_due(&w.ctx()).await.unwrap_err();
     assert_eq!(err, TriageError::AutomaticOff);
-    assert!(w.runs().is_empty());
+    assert_eq!(w.runs().len(), 0);
     assert_eq!(w.svc.status(&w.ctx()).status, TriageStatus::Off);
     w.svc.set_automatic(true);
     assert_eq!(w.svc.status(&w.ctx()).status, TriageStatus::On);
@@ -428,15 +433,12 @@ async fn wait_for(p: &Path) {
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    unreachable!("{} never appeared", p.display());
+    panic!("{} never appeared", p.display());
 }
 
 #[tokio::test]
 async fn cancel_stops_the_run_and_a_waiting_one_and_leaves_the_issues_as_they_were() {
-    let w = World::new(
-        &format!("echo up >> \"$0.up\"\nexec sleep 30\n"),
-        &["a", "b"],
-    );
+    let w = World::new("echo up >> \"$0.up\"\nexec sleep 30\n", &["a", "b"]);
     let up = w.path("fake.sh.up");
     let (id_a, id_b) = (World::id("a"), World::id("b"));
     let driver = async {
@@ -503,7 +505,7 @@ async fn the_result_is_written_by_id_with_the_basis_of_what_was_sent() {
     let cx = w.ctx();
     let (r, ()) = tokio::join!(w.svc.triage_now(&cx, &id), driver);
     let TriageReport::Done(t) = r.unwrap() else {
-        unreachable!()
+        panic!()
     };
     assert_eq!(t.basis, sent_basis);
     let now = w.issue("a");
@@ -581,7 +583,7 @@ async fn explain_refuses_empty_and_long_questions_and_keeps_nothing_when_the_com
     ));
     let err = w.svc.explain(&w.ctx(), &id, "why?").await.unwrap_err();
     assert!(err.to_string().contains("code 1: nope"), "{err}");
-    assert!(w.issue("a").explain.is_empty());
+    assert_eq!(w.issue("a").explain.len(), 0);
     let none = World::new("true\n", &["a"]);
     assert_eq!(
         none.svc.explain(&none.ctx(), &id, "why?").await,
@@ -655,7 +657,7 @@ async fn the_preview_is_the_brief_without_running_anything() {
     let w = World::new(REPLY, &["a"]);
     let b = w.svc.preview(&w.ctx(), &World::id("a")).unwrap();
     assert!(b.text.contains("| KubeCortex issue: Issue a"), "{}", b.text);
-    assert!(w.runs().is_empty());
+    assert_eq!(w.runs().len(), 0);
     assert!(matches!(
         w.svc.preview(&w.ctx(), &World::id("zzz")),
         Err(TriageError::NotFound { .. })

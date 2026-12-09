@@ -7,7 +7,8 @@
 
 #![allow(
     clippy::doc_markdown,
-    reason = "docs and provenance text quote detector and type names"
+    clippy::too_many_lines,
+    reason = "docs quote type names; the fixture is one long struct literal"
 )]
 
 use super::brief::{explain_brief, test_brief, triage_brief};
@@ -61,7 +62,7 @@ fn hostile_text() -> String {
     .join("\n")
 }
 
-pub(super) fn issue() -> Issue {
+pub(crate) fn issue() -> Issue {
     let ctx = ContextId("staging-eu".to_owned());
     let object = ObjectRef {
         context: ctx.clone(),
@@ -255,7 +256,7 @@ fn the_brief_asks_for_the_two_lines_and_marks_cluster_text_as_data() {
         .skip(1)
         .take_while(|l| *l != "--- END DATA ---")
         .collect();
-    assert!(!inside.is_empty());
+    assert_ne!(inside.len(), 0);
     assert!(inside.iter().all(|l| l.starts_with("| ")), "{inside:?}");
 }
 

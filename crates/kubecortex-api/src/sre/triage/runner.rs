@@ -102,12 +102,15 @@ impl Scratch {
     /// The I/O error from creating it.
     pub fn create(base: &Path, seq: u64) -> std::io::Result<Self> {
         let path = base.join(format!("kubecortex-sre-{}-{seq}", std::process::id()));
-        let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
+            let mut b = std::fs::DirBuilder::new();
+            b.mode(0o700);
+            b
+        };
+        #[cfg(not(unix))]
+        let builder = std::fs::DirBuilder::new();
         builder.create(&path)?;
         Ok(Self { path })
     }
@@ -137,7 +140,7 @@ const LIMIT_PHRASES: [&str; 6] = [
 ];
 
 fn limit_words(limit: Duration) -> String {
-    if limit.as_millis() % 1000 == 0 {
+    if limit.as_millis().is_multiple_of(1000) {
         format!("{} s", limit.as_secs())
     } else {
         format!("{} ms", limit.as_millis())
@@ -162,7 +165,7 @@ fn failure_detail(stderr: &str, stdout: &str) -> String {
 async fn read_capped<R: AsyncRead + Unpin>(mut r: R, cap: usize) -> (Vec<u8>, bool) {
     let mut kept = Vec::new();
     let mut over = false;
-    let mut chunk = [0_u8; 8192];
+    let mut chunk = vec![0_u8; 8192];
     loop {
         match r.read(&mut chunk).await {
             Ok(0) | Err(_) => return (kept, over),
@@ -190,6 +193,25 @@ enum Ended {
     Cancelled,
 }
 
+fn spawn(spec: &RunSpec, scratch: &Scratch) -> Result<tokio::process::Child, RunFailure> {
+    let dir = scratch.path().to_string_lossy().into_owned();
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args)
+        .env_clear()
+        .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .env("TMPDIR", &dir)
+        .env("TEMP", &dir)
+        .env("TMP", &dir)
+        .current_dir(scratch.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    cmd.spawn().map_err(|e| RunFailure::Spawn {
+        kind: e.kind().to_string(),
+    })
+}
+
 /// Runs `spec` with `brief` on stdin in `scratch`. `cancel` becoming `true` stops it; a dropped
 /// sender never cancels.
 ///
@@ -206,22 +228,7 @@ pub async fn run(
     if *cancel.borrow() {
         return Err(RunFailure::Cancelled);
     }
-    let dir = scratch.path().to_string_lossy().into_owned();
-    let mut cmd = Command::new(&spec.program);
-    cmd.args(&spec.args)
-        .env_clear()
-        .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .env("TMPDIR", &dir)
-        .env("TEMP", &dir)
-        .env("TMP", &dir)
-        .current_dir(scratch.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| RunFailure::Spawn {
-        kind: e.kind().to_string(),
-    })?;
+    let mut child = spawn(spec, scratch)?;
     let stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();

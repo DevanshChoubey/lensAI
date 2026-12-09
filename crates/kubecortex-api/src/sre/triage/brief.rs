@@ -2,7 +2,7 @@
 //!
 //! The brief is built from an [`Issue`] and nothing else, field by field, so a field the issue
 //! does not hold cannot reach it: object identity, status, readings with freshness, the
-//! What-changed list (kinds, names, revisions, times). Never Secret data, ConfigMap values, env
+//! What-changed list (kinds, names, revisions, times). Never Secret data, `ConfigMap` values, env
 //! values, Helm values, manifests, tokens or kubeconfig paths. The issue carries no log lines (the
 //! detectors read none), so none are sent. The text then goes through the same masking as the
 //! handoff exit plus a fail-closed check for env assignments and kubeconfig paths.

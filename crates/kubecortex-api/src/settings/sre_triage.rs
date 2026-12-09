@@ -27,16 +27,15 @@ fn int_in(
     let Some(found) = super::item(doc, TABLE, key) else {
         return default;
     };
-    match found
+    if let Some(n) = found
         .as_integer()
         .and_then(|n| u32::try_from(n).ok())
         .filter(|n| range.contains(n))
     {
-        Some(n) => n,
-        None => {
-            super::unknown(issues, TABLE, key, found);
-            default
-        }
+        n
+    } else {
+        super::unknown(issues, TABLE, key, found);
+        default
     }
 }
 
@@ -142,7 +141,7 @@ mod tests {
         assert_eq!(s.preset, None);
         assert_eq!(s.runs_per_hour, 20);
         assert_eq!(s.timeout_secs, 120);
-        assert!(s.custom_command.is_empty());
+        assert_eq!(s.custom_command.len(), 0);
     }
 
     #[test]

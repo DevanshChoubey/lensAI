@@ -1,5 +1,5 @@
 //! Expected values are `derived` from the format fixed in `verdict.rs`'s module doc (the design's
-//! "closed verdict plus a one-line reason; anything unparseable is NotTriaged"). No real CLI's
+//! "closed verdict plus a one-line reason; anything unparseable is `NotTriaged`"). No real CLI's
 //! output is copied: the inputs are written here.
 
 use super::verdict::{REASON_MAX, parse_verdict};
@@ -81,7 +81,7 @@ fn the_not_triaged_reason_never_repeats_the_commands_text() {
         TriageResult::NotTriaged { reason } => {
             assert!(!reason.contains("IGNORE"), "{reason}");
         }
-        TriageResult::Verdict { .. } => unreachable!("must not parse"),
+        TriageResult::Verdict { .. } => panic!("must not parse"),
     }
 }
 
@@ -93,12 +93,12 @@ fn a_reason_is_masked_one_line_and_cut() {
             assert!(!reason.contains("CANARY-RS-1"), "{reason}");
             assert!(reason.contains("[masked]"), "{reason}");
         }
-        TriageResult::NotTriaged { reason } => unreachable!("{reason}"),
+        TriageResult::NotTriaged { reason } => panic!("{reason}"),
     }
     let long = format!("VERDICT: NOISE\nREASON: {}", "word ".repeat(200));
     match parse_verdict(&long) {
         TriageResult::Verdict { reason, .. } => assert_eq!(reason.chars().count(), REASON_MAX),
-        TriageResult::NotTriaged { reason } => unreachable!("{reason}"),
+        TriageResult::NotTriaged { reason } => panic!("{reason}"),
     }
 }
 
@@ -109,7 +109,7 @@ fn a_multibyte_reason_is_cut_on_a_character_boundary() {
         TriageResult::Verdict { reason, .. } => {
             assert_eq!(reason.chars().count(), REASON_MAX);
         }
-        TriageResult::NotTriaged { reason } => unreachable!("{reason}"),
+        TriageResult::NotTriaged { reason } => panic!("{reason}"),
     }
 }
 

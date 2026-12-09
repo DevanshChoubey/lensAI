@@ -15,14 +15,16 @@ pub mod limits;
 pub mod runner;
 pub mod service;
 #[cfg(test)]
-mod tests_brief;
+pub(crate) mod tests_brief;
 #[cfg(test)]
 mod tests_command;
 #[cfg(test)]
 mod tests_limits;
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests_runner;
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests_service;
 #[cfg(test)]
 mod tests_verdict;

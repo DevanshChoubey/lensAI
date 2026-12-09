@@ -82,3 +82,32 @@ no cluster writes. The CLI is the user's; the app only reads its printed answer.
   rules (the hourly window arithmetic, the allowlists, the parse table).
 - **P** (`pending`): preset flags, vendor env names, rate-limit phrases, `.cmd` launching on Windows.
 - Nothing here is `observed`: no real AI CLI was run, by rule.
+
+## As built (2026-12-09)
+
+All ten tasks are in. Differences from the plan above:
+
+- `SCHEMA_VERSION` is now 2 (`sre/persist.rs`): v1 files still read (new `Issue` fields default); an older
+  build refuses a v2 file instead of dropping triage and answers.
+- `TriageService::triage_due` reads its own "triage automatically" flag (`Api::sre_set_triage_automatic`,
+  default off) and answers `TriageError::AutomaticOff`; Wave 34 sets it from `AgentState.triage` at resume.
+- A refused (over-limit) issue that already holds a verdict keeps it and is queued; one with none gets
+  `NotTriaged { "hourly limit reached" }`.
+- The handoff text carries the verdict and kept answers, labelled as the command's words; `issue_json` keeps
+  its keys (the `triage` value is a sentence). Both share one fail-closed line check (`handoff::finish`:
+  masking, then env assignments, kubeconfig and service-account token paths withheld).
+- A bug found by the tests: draining the queue re-popped a refused issue forever (memory blowup); the queue is
+  now taken whole before the pass.
+
+### Pending (nothing here is `observed`)
+
+- Every preset flag in `command::PRESETS`, in particular Claude Code's `--tools ""` (tools off): unverified.
+- Vendor sign-in variable names; rate-limit phrases; `.cmd`/`.bat` launching on Windows.
+- Log lines: an `Issue` holds none, so none are sent; "Send log lines" waits for a collector.
+
+### Owner questions
+
+1. `HOME` passes to the command (so a signed-in CLI works), leaving `~/.kube/config` reachable by a tool that
+   ignores the env. Accept, or require a per-preset config directory?
+2. Should Explain and Test count against the hourly limit? (Built: no.)
+3. Allow user-listed env names for Custom commands? (Built: no; needs a denylist on top of the allowlist.)
