@@ -141,6 +141,11 @@ pub(crate) fn node_model(
         | MetricQuery::PodFsWrite
         | MetricQuery::VolumeUsedBytes
         | MetricQuery::VolumeCapacityBytes
+        | MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled
         | MetricQuery::PodOwners => LineLabel::Whole,
     };
     one_model(query, answer, |reply| {

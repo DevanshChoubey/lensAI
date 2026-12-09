@@ -65,6 +65,7 @@ pub struct Api {
     sre_triage: Arc<crate::sre::TriageService>,
     /// The update check and the Git host token (Wave 36).
     web: web_hosts::WebState,
+    live: Arc<dyn crate::live::LiveProbe>,
     /// The machine the Toolbox reads and installs on (Wave 36).
     toolbox: Arc<dyn crate::toolbox::ToolboxHost>,
     /// The app's own log (Wave 36); the process-wide one, a private one in tests.
@@ -110,6 +111,7 @@ impl Api {
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
             web: web_hosts::WebState::real(),
+            live: Arc::new(crate::live::NetProbe::new(crate::OfflineGate::new())),
             toolbox: Arc::new(crate::toolbox::SystemToolbox),
             app_log: crate::applog::global(),
         })
@@ -329,11 +331,13 @@ pub use mcp::{McpPlan, McpPlanKind, McpReview, McpToolInfo};
 pub use mcp_clients::McpRevoked;
 #[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
+pub use path::LiveTarget;
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
 mod esync;
 mod history;
+mod path;
 mod problems_view;
 pub use problems_view::ProblemReads;
 mod forwards;
@@ -360,6 +364,7 @@ mod metrics_cache;
 mod metrics_external;
 mod metrics_objects;
 mod toolbox_api;
+mod traffic;
 mod web_hosts;
 pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
 pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
@@ -368,6 +373,7 @@ pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
 };
+pub use traffic::TRAFFIC_TILES;
 pub use web_hosts::{UPDATE_INTERVAL_SECS, update_due};
 mod nav_counts;
 mod ops;
@@ -428,6 +434,8 @@ mod tests_ops;
 #[cfg(test)]
 mod tests_overview;
 #[cfg(test)]
+mod tests_path;
+#[cfg(test)]
 mod tests_production;
 #[cfg(test)]
 mod tests_reveal;
@@ -439,6 +447,8 @@ mod tests_several;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_traffic;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests_triage;

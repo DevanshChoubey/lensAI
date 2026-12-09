@@ -95,7 +95,7 @@ const SERVICES: Raw = &[
         "ClusterIP",
         "10.43.18.7",
         "80/TCP",
-        "0 of 2",
+        "1 of 3",
     ],
     &[
         "edge-proxy",

@@ -16,6 +16,7 @@ mod events;
 mod forwards;
 mod helm;
 pub(crate) mod history_tab;
+pub(crate) mod path_tab;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;

@@ -68,6 +68,11 @@ pub(crate) fn chart_words(query: MetricQuery) -> (&'static str, &'static str) {
         | MetricQuery::LastTerminatedReason
         | MetricQuery::FsRead
         | MetricQuery::FsWrite
+        | MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled
         | MetricQuery::PodOwners => (query.wire(), ""),
     }
 }

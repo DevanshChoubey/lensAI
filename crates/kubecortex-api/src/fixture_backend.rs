@@ -45,6 +45,7 @@ mod io_wave4;
 mod metrics;
 mod metrics_demo;
 mod metrics_demo_objects;
+mod metrics_demo_traffic;
 mod metrics_range;
 mod metrics_scenarios;
 #[cfg(test)]
@@ -60,6 +61,7 @@ mod problems;
 mod scaling;
 mod helpers;
 mod net_data;
+mod path_counts;
 mod row_helpers;
 mod topology_fixtures;
 mod wave5;
@@ -250,6 +252,24 @@ pub fn fixture_epoch() -> SystemTime {
     UNIX_EPOCH + Duration::from_hours(500_000)
 }
 
+fn path_key(subject: &ObjectRef, source: Option<&str>) -> String {
+    format!(
+        "{}/{}/{}|{}",
+        subject.namespace.as_deref().unwrap_or(""),
+        subject.kind.as_str(),
+        subject.name,
+        source.unwrap_or("")
+    )
+}
+
+fn proxy_key(service: &ObjectRef, port: &str) -> String {
+    format!(
+        "{}/{}:{port}",
+        service.namespace.as_deref().unwrap_or(""),
+        service.name
+    )
+}
+
 /// A backend replaying fictional [`Scenario`]s, one per context.
 #[derive(Debug, Clone)]
 pub struct FixtureBackend {
@@ -263,9 +283,52 @@ pub struct FixtureBackend {
     /// How many times the History recorder read the objects (Wave 37): each read is the next
     /// scripted snapshot, the last one repeating.
     snapshot_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Scripted Path reads (Wave 38), by `ns/kind/name|source`.
+    path_script: std::sync::Arc<
+        std::sync::Mutex<std::collections::BTreeMap<String, crate::path::PathInputs>>,
+    >,
+    /// Scripted service-proxy answers (Wave 38), by `ns/name:port`.
+    proxy_script: std::sync::Arc<
+        std::sync::Mutex<std::collections::BTreeMap<String, QueryResult<crate::live::ProxyAnswer>>>,
+    >,
+    /// How many service-proxy calls were made: opening the tab must make none.
+    proxy_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl FixtureBackend {
+    /// Scripts what the Path tab reads for `subject` and the sender `source` (Wave 38). Fictional:
+    /// nothing is read from anywhere.
+    pub fn script_path(
+        &self,
+        subject: &ObjectRef,
+        source: Option<&str>,
+        inputs: crate::path::PathInputs,
+    ) {
+        self.path_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(path_key(subject, source), inputs);
+    }
+
+    /// Scripts the answer of the service proxy for `service` and `port`.
+    pub fn script_proxy(
+        &self,
+        service: &ObjectRef,
+        port: &str,
+        answer: QueryResult<crate::live::ProxyAnswer>,
+    ) {
+        self.proxy_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(proxy_key(service, port), answer);
+    }
+
+    /// How many times the service proxy was called.
+    #[must_use]
+    pub fn proxy_calls(&self) -> usize {
+        self.proxy_calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// Scripts the answer of the External URL Test button for this backend and its clones; `None`
     /// goes back to `Unsupported`. Fictional: nothing is sent anywhere.
     pub fn script_external_test(&self, result: Option<kubecortex_core::ExternalTest>) {
@@ -306,6 +369,9 @@ impl FixtureBackend {
             ops: ops::OpState::default(),
             external_test: std::sync::Arc::default(),
             snapshot_calls: std::sync::Arc::default(),
+            path_script: std::sync::Arc::default(),
+            proxy_script: std::sync::Arc::default(),
+            proxy_calls: std::sync::Arc::default(),
         }
     }
 
@@ -738,13 +804,23 @@ impl ClusterBackend for FixtureBackend {
     ) -> BoxFuture {
         let namespace = scope_namespace(&scope);
         let target = target(&context, namespace.clone(), kind.as_str());
+        let paths = self.path_script.clone();
         match self.scenario(&context) {
             Some(scenario) => match scenario.kinds.get(&kind) {
                 Some(steps) => run(
                     scenario.script(steps, namespace.as_ref()),
                     target,
                     sink,
-                    move |rows| io_wave4::rows_of(rows, namespace.as_ref()),
+                    move |rows| {
+                        let paths = paths
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        path_counts::with_path_counts(
+                            kind,
+                            &paths,
+                            io_wave4::rows_of(rows, namespace.as_ref()),
+                        )
+                    },
                 ),
                 None => no_script(kind.as_str(), sink),
             },
@@ -969,6 +1045,51 @@ impl ClusterBackend for FixtureBackend {
         _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::PodController>>> {
         let result = problems::answer(self.scenario(context), |p| p.controllers.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn path_inputs(
+        &self,
+        subject: &ObjectRef,
+        source: Option<String>,
+    ) -> BoxFuture<QueryResult<crate::path::PathInputs>> {
+        let found = self
+            .path_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&path_key(subject, source.as_deref()))
+            .cloned();
+        let result = match found {
+            Some(inputs) => QueryResult::Value(kubecortex_core::Snapshot {
+                value: inputs,
+                freshness: kubecortex_core::Freshness::Snapshot {
+                    at: std::time::UNIX_EPOCH,
+                },
+                scope: kubecortex_core::ResultScope::Complete,
+            }),
+            None => QueryResult::Unsupported {
+                reason: "this fixture has no path for that object".to_owned(),
+            },
+        };
+        Box::pin(async move { result })
+    }
+
+    fn service_proxy(
+        &self,
+        service: &ObjectRef,
+        port: String,
+    ) -> BoxFuture<QueryResult<crate::live::ProxyAnswer>> {
+        self.proxy_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = self
+            .proxy_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&proxy_key(service, &port))
+            .cloned()
+            .unwrap_or(QueryResult::Unsupported {
+                reason: "this fixture has no proxy answer for that Service".to_owned(),
+            });
         Box::pin(async move { result })
     }
 

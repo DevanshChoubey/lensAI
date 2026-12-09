@@ -127,13 +127,34 @@ fn workload_result(
     total: bool,
     w: (u64, u64, u64, u64),
 ) -> Vec<Value> {
-    if !matches!(
+    let namespace = owners.workload.namespace.as_deref().unwrap_or_default();
+    if matches!(
+        query,
+        MetricQuery::TrafficRequests
+            | MetricQuery::TrafficErrors
+            | MetricQuery::LatencyP50
+            | MetricQuery::LatencyP95
+            | MetricQuery::CpuThrottled
+    ) {
+        // A ratio or a quantile is not a sum of its pods': the total has its own series.
+        if total {
+            return owners
+                .owners
+                .iter()
+                .find_map(|o| prom.traffic_totals.get(&(namespace.to_owned(), o.clone())))
+                .map_or_else(Vec::new, |all| {
+                    object_result(Some(all), query, None, w)
+                        .into_iter()
+                        .filter(|s| s["values"].as_array().is_some_and(|v| !v.is_empty()))
+                        .collect()
+                });
+        }
+    } else if !matches!(
         query,
         MetricQuery::CpuUsage | MetricQuery::MemoryWorkingSet | MetricQuery::Restarts
     ) {
         return Vec::new();
     }
-    let namespace = owners.workload.namespace.as_deref().unwrap_or_default();
     let per_pod: Vec<(&str, BTreeMap<u64, i64>)> = owned_pods(prom, owners)
         .into_iter()
         .map(|pod| (pod, pod_sum(prom, namespace, pod, query, w)))

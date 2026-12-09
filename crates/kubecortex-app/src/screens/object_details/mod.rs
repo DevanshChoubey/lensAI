@@ -11,6 +11,8 @@ mod tests;
 mod tests_layout;
 #[cfg(test)]
 mod tests_more;
+#[cfg(test)]
+mod tests_path;
 
 use super::pill::PillTone;
 use crate::shell::{ClockZone, ContentCtx};

@@ -29,6 +29,7 @@ mod forward;
 mod helm;
 mod kube_backend;
 mod kubeconfig;
+mod live;
 mod lock;
 mod logs;
 mod mcp;
@@ -37,6 +38,7 @@ mod metrics;
 mod node_shell;
 #[macro_use]
 mod ops;
+pub mod path;
 mod pods_usage;
 mod production;
 mod reads;
@@ -59,11 +61,12 @@ pub use ai_cli::{
 pub use api::{
     ATTENTION_AFTER, AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, AiCliRequest,
     Api, ApiError, DeliveryPlan, DeliveryPrepareError, ExternalSaveError, Fetched, KindSource,
-    MAX_IN_FLIGHT, MappedWatch, McpPlan, McpPlanKind, McpReview, McpRevoked, McpToolInfo,
-    NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources,
-    POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemReads, ProblemSources,
-    ProposalReview, TAB_QUERIES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS, WORKLOAD_CHARTS, Watch,
-    event_warnings, no_pod_owner_reason, nodes_not_ready, pods_not_ready, update_due,
+    LiveTarget, MAX_IN_FLIGHT, MappedWatch, McpPlan, McpPlanKind, McpReview, McpRevoked,
+    McpToolInfo, NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory,
+    OverviewSources, POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemReads,
+    ProblemSources, ProposalReview, TAB_QUERIES, TRAFFIC_TILES, Ticket, TicketPoll,
+    UPDATE_INTERVAL_SECS, WORKLOAD_CHARTS, Watch, event_warnings, no_pod_owner_reason,
+    nodes_not_ready, pods_not_ready, update_due,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
@@ -85,6 +88,9 @@ pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
 pub use kube_backend::KubeBackend;
 pub use kubeconfig::kubeconfig_paths;
 pub use kubecortex_capability::audit::AuditSink;
+#[cfg(feature = "fixtures")]
+pub use live::ScriptedProbe;
+pub use live::{LiveProbe, NetProbe, ProxyAnswer, proxy_outcome, status_words};
 pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};

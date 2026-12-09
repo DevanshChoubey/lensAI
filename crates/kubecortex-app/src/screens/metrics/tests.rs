@@ -146,6 +146,22 @@ pub(super) fn open_metrics(h: &mut H, screen: &str, row: &str) {
 /// has drawn it (on a loaded machine the tab can take more than the steps `open_metrics` runs).
 pub(super) fn pick(h: &mut H, label: &str) {
     wait_until(h, label, |h| h.query_by_label(label).is_some());
+    // The picker sits below the Traffic section on a workload (Wave 38), whose answer changes the
+    // height above it: click once the button has stopped moving, or the click can land beside it.
+    let mut last = h.get_by_label(label).rect();
+    let mut still = 0;
+    let started = std::time::Instant::now();
+    while still < 20 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let now = h.get_by_label(label).rect();
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "{label} kept moving"
+        );
+    }
     h.get_by_label(label).click();
     h.run_steps(2);
 }
