@@ -11,7 +11,9 @@
 //! - A click on an object is left in [`State`] for the app, as on the Events screen.
 
 mod banner;
+mod causes;
 mod list;
+pub(crate) use causes::Mode;
 pub(super) use list::{RowAction, kind_label, row_action, severity_tone, status_word};
 #[cfg(test)]
 mod tests;
@@ -21,12 +23,16 @@ use super::states::{self, Body};
 use super::{Feeds, Request, context_name};
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
+use kubecortex_api::sre::ProblemsView;
+use kubecortex_core::QueryResult;
 
 /// What the Problems screen remembers between frames.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct State {
     /// The object the user clicked, for the app to open ([`super::Request::Open`]).
     pub(super) open: Option<Target>,
+    /// Whether rows that share a cause are grouped.
+    pub(super) mode: Mode,
 }
 
 /// What the Problems list is worked out from: the four watches `ProblemSources` takes. Releases,
@@ -49,6 +55,10 @@ pub(crate) fn show(
     let theme = ctx.theme;
     let theme = &theme;
     let context = context_name(ctx).to_owned();
+    if let Some(QueryResult::Value(snapshot)) = feeds.problems_view {
+        by_cause(ui, ctx, state, &snapshot.value, snapshot.scope.missing());
+        return;
+    }
     match states::classify(feeds.problems) {
         Body::Connecting => {
             states::loading(ui, theme, ("problems", &context), &list::COLUMNS, None);
@@ -79,4 +89,51 @@ pub(crate) fn show(
             }
         }
     }
+}
+
+/// The view of Wave 37: the toggle, the one compact line for what could not be checked, then the
+/// rows. An empty list is an all-clear only when every check ran and every read was whole.
+fn by_cause(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    state: &mut State,
+    view: &ProblemsView,
+    missing: Option<Vec<String>>,
+) {
+    let theme = ctx.theme;
+    let p = theme.palette;
+    ui.label(
+        RichText::new(
+            "Everything in this cluster that is failing or stuck, worst first. \
+             Each row says why the backend flagged it.",
+        )
+        .color(p.ink_3),
+    );
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(format!(
+                "{} problems. Checks run: {} of {}.",
+                view.count(),
+                view.ran.0,
+                view.ran.1
+            ))
+            .color(p.ink_2),
+        );
+        ui.add_space(12.0);
+        ui.selectable_value(&mut state.mode, Mode::ByCause, "By cause");
+        ui.selectable_value(&mut state.mode, Mode::OneEach, "One row each");
+    });
+    ui.add_space(8.0);
+    let missing = missing.unwrap_or_default();
+    causes::unchecked_line(ui, ctx, view, &missing);
+    if view.causes.is_empty() {
+        if view.unchecked.is_empty() && missing.is_empty() {
+            banner::all_clear(ui, &theme, true);
+        } else {
+            banner::none_found_but_incomplete(ui, &theme);
+        }
+        return;
+    }
+    causes::show(ui, ctx, view, state.mode, &mut state.open);
 }

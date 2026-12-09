@@ -484,7 +484,9 @@ pub(crate) fn section_of(
         "Secrets are checked by name only; their contents are not read.".to_owned(),
     ));
     let (gist, tone) = gist_of(refs, found);
-    let open = tone.is_some();
+    // Open when something is missing; "could not check" is said by the gist and the note, and
+    // is not a finding that earns the room.
+    let open = tone == Some(Tone::Bad);
     DetailsSection {
         title: "References".to_owned(),
         gist,

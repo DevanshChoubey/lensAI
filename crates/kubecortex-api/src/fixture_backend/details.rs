@@ -646,6 +646,14 @@ pub(super) fn object_details(
 /// Whether the scenario holds an object of `kind` in `namespace`, or `None` when it has no rows of
 /// that kind to say (an unscripted kind is unknown, never missing: rule A1).
 fn holds(scenario: &Scenario, kind: ReferenceKind, namespace: &str, name: &str) -> Option<bool> {
+    if scenario
+        .problems
+        .present
+        .iter()
+        .any(|(k, ns, n)| *k == kind && ns == namespace && n == name)
+    {
+        return Some(true);
+    }
     let wanted = match kind {
         ReferenceKind::Secret => {
             let found = rows(&scenario.secrets).0;

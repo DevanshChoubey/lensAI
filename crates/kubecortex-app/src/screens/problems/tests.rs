@@ -293,3 +293,107 @@ fn through_the_app_the_engines_problems_are_listed_and_there_is_no_all_clear() {
         .expect("a failing problem");
     assert!(h.query_by_label("No problems in this cluster").is_none());
 }
+
+// Wave 37: the grouped view. provenance: derived from design/mock/NOTES.md "Feature gaps" (the
+// Problems rows: "N problems on node ...", a toggle between "By cause" and "One row each", one
+// compact line for checks that could not run). The view is built by hand here; the grouping rules
+// are pinned where they are made (`kubecortex_api::sre::view`).
+mod by_cause {
+    use super::*;
+    use kubecortex_api::sre::{Cause, Member, ProblemsView, Shared, Unchecked};
+    use kubecortex_core::sre::{DetectorKind, GroupKind, WhatChanged};
+
+    fn view(causes: Vec<Cause>, unchecked: Vec<Unchecked>) -> ProblemsView {
+        ProblemsView {
+            legacy: three(),
+            found: Vec::new(),
+            causes,
+            ran: (14, 15),
+            unchecked,
+        }
+    }
+
+    fn not_recorded() -> WhatChanged {
+        WhatChanged::NotRecorded {
+            reason: "nothing records changes yet".to_owned(),
+        }
+    }
+
+    fn grouped() -> Vec<Cause> {
+        vec![
+            Cause {
+                shared: Some(Shared {
+                    kind: GroupKind::Node,
+                    subject: "node-a".to_owned(),
+                }),
+                members: vec![Member::Problem(0), Member::Problem(1)],
+                changes: not_recorded(),
+            },
+            Cause {
+                shared: None,
+                members: vec![Member::Problem(2)],
+                changes: not_recorded(),
+            },
+        ]
+    }
+
+    fn drawn(view: ProblemsView) -> H {
+        let mut h = rig(Which::Problems, Vec::new(), Some(live(three())));
+        h.state_mut().problem_view = Some(live(view));
+        h.run_steps(4);
+        h
+    }
+
+    #[test]
+    fn rows_that_share_a_cause_sit_under_one_heading_and_the_count_is_the_views() {
+        let h = drawn(view(grouped(), Vec::new()));
+        // The shared cause is a line of its own: its kind, its subject and how many rows share it.
+        h.get_by_label("Same node");
+        h.get_by_label("2 problems share this");
+        h.get_by_label("3 problems. Checks run: 14 of 15.");
+        h.get_by_label("By cause");
+        h.get_by_label("One row each");
+        // A row that shares nothing has no heading of its own.
+        assert_eq!(h.get_all_by_label("Same node").count(), 1);
+        // No change source was read: said once, never as "nothing changed".
+        assert_eq!(
+            h.get_all_by_label_contains("What changed before each problem: not recorded")
+                .count(),
+            1
+        );
+        assert!(!has(&h, "nothing in the window"));
+    }
+
+    #[test]
+    fn one_row_each_drops_the_headings_and_keeps_every_row() {
+        let mut h = drawn(view(grouped(), Vec::new()));
+        h.get_by_label("One row each").click();
+        h.run_steps(4);
+        assert!(!has(&h, "Same node"));
+        h.get_by_label("Node/node-a");
+        h.get_by_label("Pod/gw-1");
+        h.get_by_label("Deployment/gw");
+    }
+
+    #[test]
+    fn checks_that_could_not_run_are_one_compact_line_and_an_empty_list_is_not_an_all_clear() {
+        let unchecked = vec![Unchecked {
+            detector: DetectorKind::KubeletSkew,
+            why: vec!["not read yet".to_owned()],
+            ran: false,
+        }];
+        let h = drawn(view(Vec::new(), unchecked));
+        h.get_by_label_contains("1 check could not run (14 of 15 ran)");
+        h.get_by_label("No problems found in what could be read");
+        assert!(!has(&h, "nothing in them is failing or stuck"));
+    }
+
+    #[test]
+    fn with_every_check_run_an_empty_view_is_the_all_clear() {
+        let mut v = view(Vec::new(), Vec::new());
+        v.legacy.clear();
+        v.ran = (15, 15);
+        let h = drawn(v);
+        h.get_by_label("No problems in this cluster");
+    }
+}

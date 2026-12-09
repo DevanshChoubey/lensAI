@@ -15,6 +15,9 @@ use std::time::{Duration, SystemTime};
 /// What a context answers to the Problems reads. `None` is unsupported ("not scripted").
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProblemsScenario {
+    /// Objects that exist in the cluster but that no demo list shows, as `(kind, namespace,
+    /// name)`: what a pane's References section finds when a workload points at them.
+    pub present: Vec<(ReferenceKind, String, String)>,
     /// Each pod's controlling workload.
     pub controllers: Option<Vec<PodController>>,
     /// References and whether their targets exist.
@@ -167,7 +170,36 @@ fn missing(from: ObjectRef, kind: ReferenceKind, ns: &str, name: &str) -> Refere
 pub(super) fn staging_eu() -> ProblemsScenario {
     use ResourceKind::{Deployment, Ingress, PersistentVolumeClaim, Service};
     let dash = || of(Ingress, Some("monitoring"), "dashboards");
+    // The database Secrets the demo's workloads read their password from (the Secrets list
+    // shows only the ones the mock lists).
+    let secrets = [
+        ("checkout", "checkout-api-db"),
+        ("checkout", "cart-worker-db"),
+        ("ingress", "edge-proxy-db"),
+        ("ledger-sync", "ledger-sync-api-db"),
+        ("monitoring", "metrics-relay-db"),
+    ];
     ProblemsScenario {
+        present: secrets
+            .iter()
+            .map(|(ns, name)| (ReferenceKind::Secret, (*ns).to_owned(), (*name).to_owned()))
+            .chain(
+                [
+                    "checkout",
+                    "ingress",
+                    "ledger-sync",
+                    "monitoring",
+                    "payments",
+                ]
+                .map(|ns| {
+                    (
+                        ReferenceKind::ConfigMap,
+                        ns.to_owned(),
+                        "gateway-config".to_owned(),
+                    )
+                }),
+            )
+            .collect(),
         controllers: Some(controllers()),
         references: Some(vec![
             missing(

@@ -1,10 +1,31 @@
 //! The problems list and the sidebar's badge, kept apart so `app.rs` stays under its size limit.
 
 use super::Running;
-use kubecortex_api::ProblemSources;
-use kubecortex_core::{Freshness, Problem, QueryResult, ResultScope};
+use kubecortex_api::sre::ProblemsView;
+use kubecortex_api::{ProblemReads, ProblemSources, Ticket, TicketPoll};
+use kubecortex_core::{
+    ContextId, Freshness, NamespaceScope, Problem, QueryResult, ReadScope, ResultScope,
+};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// How often the one-shot reads behind the detectors are made again.
+const READ_EVERY: Duration = Duration::from_secs(30);
+
+/// The view and the inputs it was worked out from (watch generation, time step, reads).
+pub(super) type ViewCache = ((u64, u64, u64), Option<QueryResult<ProblemsView>>);
+
+/// The Problems screen's grouped content (Wave 37): the one-shot reads, when they were made, and
+/// the view worked out from them and the watches.
+#[derive(Default)]
+pub(super) struct ViewState {
+    context: Option<ContextId>,
+    ticket: Option<Ticket<ProblemReads>>,
+    read: Option<(ProblemReads, SystemTime)>,
+    /// Bumped when a read arrives, so the view is worked out again.
+    generation: u64,
+    pub(super) view: Option<ViewCache>,
+}
 
 /// The problems and what they were worked out from.
 pub(super) type ProblemsCache = ((u64, u64), Option<QueryResult<Vec<Problem>>>);
@@ -59,21 +80,39 @@ impl Running {
             }
             self.problems = Some((key, result));
         }
-        let count = self
-            .problems
+        self.step_view(&context, &sources_key(self.problems.as_ref()));
+        let grouped = self
+            .problem_view
+            .view
             .as_ref()
-            .and_then(|(_, result)| result.as_ref())
+            .and_then(|(_, v)| v.as_ref())
             .and_then(|result| match result {
                 QueryResult::Value(snapshot)
                     if snapshot.scope == ResultScope::Complete
                         && snapshot.freshness == Freshness::Live =>
                 {
-                    Some(snapshot.value.len())
+                    Some(snapshot.value.count())
                 }
                 QueryResult::Value(_) | QueryResult::Unsupported { .. } | QueryResult::Error(_) => {
                     None
                 }
             });
+        let count = grouped.or_else(|| {
+            self.problems
+                .as_ref()
+                .and_then(|(_, result)| result.as_ref())
+                .and_then(|result| match result {
+                    QueryResult::Value(snapshot)
+                        if snapshot.scope == ResultScope::Complete
+                            && snapshot.freshness == Freshness::Live =>
+                    {
+                        Some(snapshot.value.len())
+                    }
+                    QueryResult::Value(_)
+                    | QueryResult::Unsupported { .. }
+                    | QueryResult::Error(_) => None,
+                })
+        });
         self.shell.set_problem_count(count);
         // A context is open and the engine has not answered yet: the badge is a shimmer pill.
         let answered = self
@@ -82,4 +121,62 @@ impl Running {
             .is_some_and(|(_, result)| result.is_some());
         self.shell.set_problems_reading(!answered);
     }
+
+    /// Reads what the detectors need beyond the watches (every 30 s, and when the context
+    /// changes) and works the grouped view out again when something it depends on changed.
+    fn step_view(&mut self, context: &ContextId, key: &(u64, u64)) {
+        let now = self.clock.now();
+        let state = &mut self.problem_view;
+        if state.context.as_ref() != Some(context) {
+            *state = ViewState {
+                context: Some(context.clone()),
+                ..ViewState::default()
+            };
+        }
+        if let Some(ticket) = &mut state.ticket {
+            match ticket.poll() {
+                TicketPoll::Pending => {}
+                TicketPoll::Ready(reads) => {
+                    state.ticket = None;
+                    state.read = Some((reads, now));
+                    state.generation += 1;
+                }
+                TicketPoll::Lost => state.ticket = None,
+            }
+        }
+        let due = state
+            .read
+            .as_ref()
+            .is_none_or(|(_, at)| now.duration_since(*at).is_ok_and(|d| d >= READ_EVERY));
+        if state.ticket.is_none() && due {
+            state.ticket = Some(self.api.problem_reads(
+                context,
+                // Several namespaces are read as the whole cluster: the reads are one-shot lists
+                // and a row about another namespace is never counted (the watches stay scoped).
+                &match &self.scope {
+                    NamespaceScope::One(ns) => ReadScope::One(ns.clone()),
+                    NamespaceScope::All | NamespaceScope::Several(_) => ReadScope::All,
+                },
+            ));
+        }
+        let want = (key.0, key.1, state.generation);
+        if state.view.as_ref().map(|(k, _)| *k) == Some(want) {
+            return;
+        }
+        let Some((reads, _)) = &state.read else {
+            return;
+        };
+        let sources = ProblemSources {
+            pods: self.pods.as_ref().map(|w| (w, &self.scope)),
+            deployments: self.deployments.as_ref().map(|w| (w, &self.scope)),
+            nodes: self.nodes.as_ref(),
+            events: self.events.as_ref(),
+        };
+        let view = self.api.problems_view(context, &sources, reads);
+        self.problem_view.view = Some((want, view));
+    }
+}
+
+fn sources_key(problems: Option<&ProblemsCache>) -> (u64, u64) {
+    problems.map_or((0, 0), |(k, _)| *k)
 }

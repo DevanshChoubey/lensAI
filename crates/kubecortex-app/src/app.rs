@@ -107,6 +107,8 @@ struct Running {
     /// (the watches' generations and the time in 5 s steps). Worked out again only when they
     /// change: a pod becomes a problem by waiting, not only by a new watch event.
     problems: Option<ProblemsCache>,
+    /// The Problems screen's grouped content and its reads (Wave 37).
+    problem_view: problems::ViewState,
     /// The command palette (`Ctrl+K`).
     palette: Palette,
     /// Whether the keyboard map (`?`) is open.
@@ -191,6 +193,7 @@ impl App {
                     events: None,
                     events_started: None,
                     problems: None,
+                    problem_view: problems::ViewState::default(),
                     palette: Palette::new(),
                     keymap_open: false,
                     palette_keys: Vec::new(),
@@ -389,6 +392,11 @@ impl Running {
                 .and_then(|(_, p)| p.as_ref())
                 .or(kept_problems.as_ref().map(|(result, _)| &**result)),
             problems_again: kept_problems.as_ref().map(|(_, at)| *at),
+            problems_view: self
+                .problem_view
+                .view
+                .as_ref()
+                .and_then(|(_, v)| v.as_ref()),
             kind: w4.kind,
             kind_detail: w4.kind_detail,
             secrets: w4.secrets,
