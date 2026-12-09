@@ -195,6 +195,7 @@ impl ConfirmDialog {
                 (Stage::Form, Some(scale::ScaleField::new(replicas)))
             }
             Action::DeletePod
+            | Action::EvictPod
             | Action::RestartDeployment
             | Action::CordonNode
             | Action::UncordonNode

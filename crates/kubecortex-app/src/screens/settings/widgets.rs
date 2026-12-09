@@ -9,9 +9,6 @@ use egui::{
 };
 use kubecortex_core::SettingValue;
 
-/// Why a control of a pane that is not built is off (the mock's own words).
-pub(super) const LATER: &str = "It is built in a later wave.";
-
 /// The mock's body line height (`13px * 1.45`) and small line height (`12px * 1.45`).
 pub(crate) const BODY_LINE: f32 = 18.8;
 /// See [`BODY_LINE`].

@@ -11,8 +11,8 @@
 //!   [`HelmRequest`] for the app, which opens the confirmation through the shared gate (rule
 //!   A4); the Values tab only draws the [`HelmValuesView`] it is handed for the frame.
 //! - Left out, not faked: the mock's "pods failing" badge (no pod status in the release read;
-//!   `docs/interface-requests.md`), "Copy the refusal", Install chart and Upgrade (disabled with
-//!   the mock's hover text), and the Toolbox link (the screen is not built).
+//!   `docs/interface-requests.md`) and "Copy the refusal". Install chart, Upgrade and the Toolbox
+//!   link are not drawn at all (rule F7: nothing plans or builds them).
 
 mod code;
 mod detail;
@@ -42,14 +42,6 @@ pub(crate) use words::Banner;
 
 /// How often the list is read again (the mock's "every 30 seconds"). The app's timer uses it.
 pub(crate) const RELEASES_EVERY: Duration = Duration::from_secs(30);
-
-/// The mock's hover text on Install chart.
-pub(crate) const INSTALL_HOVER: &str =
-    "Install needs chart repositories and the network. It is built in a later wave.";
-
-/// The mock's hover text on Upgrade.
-pub(crate) const UPGRADE_HOVER: &str =
-    "Upgrade needs chart repositories and the network. It is built in a later wave.";
 
 /// What the app read for the selected release, for the frame. Each part is `None` until it
 /// answers, and belongs to `release` only: the screen checks that before drawing any of it.
@@ -234,7 +226,7 @@ pub(crate) fn show(
     }
 }
 
-/// The freshness line, then the sentence about the snapshot with Refresh and Install chart.
+/// The freshness line, then the sentence about the snapshot with Refresh.
 fn top(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
@@ -275,8 +267,6 @@ fn top(
             .color(p.ink_3),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_enabled(false, Button::new("Install chart"))
-                .on_disabled_hover_text(INSTALL_HOVER);
             if ui
                 .add(Button::new(format!(
                     "{} Refresh",

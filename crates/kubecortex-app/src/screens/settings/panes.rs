@@ -1,16 +1,14 @@
 //! The built panes: Appearance, Clusters, Agent access, Security, Updates
 //! (the mock's `SET_PANES`).
 
-use super::widgets::{self, Item, LATER, Swatch, Tone, muted, row};
+use super::widgets::{self, Swatch, Tone, muted, row};
 use super::{Action, Change, SettingsView};
 use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
-use crate::theme::Theme;
 use crate::tick::tick;
 use egui::{Color32, RichText, Ui};
 use kubecortex_core::{
-    ActionRisk, Density, LockState, ReduceMotion, TextSize, Theme as ThemeChoice, WatchReconnect,
-    WatchReconnectEffect,
+    ActionRisk, Density, LockState, ReduceMotion, TextSize, Theme as ThemeChoice,
 };
 
 fn swatch_for(choice: ThemeChoice) -> Swatch {
@@ -20,7 +18,6 @@ fn swatch_for(choice: ThemeChoice) -> Swatch {
         ThemeChoice::Light => Swatch::Solid(white),
         ThemeChoice::Dark => Swatch::Solid(night),
         ThemeChoice::System => Swatch::Split(white, night),
-        ThemeChoice::HighContrast => Swatch::Solid(Color32::BLACK),
     }
 }
 
@@ -36,14 +33,10 @@ pub(super) fn appearance(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for choice in <ThemeChoice as kubecortex_core::SettingValue>::ALL {
-                    let off = match choice {
-                        ThemeChoice::HighContrast => Some(LATER),
-                        ThemeChoice::System | ThemeChoice::Light | ThemeChoice::Dark => None,
-                    };
                     let label = kubecortex_core::SettingValue::label(*choice);
                     let on = s.theme == *choice;
                     let response =
-                        widgets::swatch_button(ui, theme, label, swatch_for(*choice), on, off);
+                        widgets::swatch_button(ui, theme, label, swatch_for(*choice), on, None);
                     if response.clicked() && !on {
                         actions.push(Action::Set(Change::Theme(*choice)));
                     }
@@ -144,34 +137,6 @@ fn reduce_motion_hint(choice: ReduceMotion, system: Option<bool>) -> String {
     }
 }
 
-pub(super) fn clusters(ui: &mut Ui, view: &SettingsView<'_>) {
-    let s = view.settings;
-    let theme = view.theme;
-    row(
-        ui,
-        theme,
-        "Watch reconnect",
-        "After this long a dropped watch turns the view stale.",
-        |ui| match &view.applied.watch_reconnect {
-            WatchReconnectEffect::Unsupported { reason } => {
-                let why = format!("Not available. {}", capitalised(reason));
-                let _ = widgets::seg::<WatchReconnect>(
-                    ui,
-                    theme,
-                    Some(s.watch_reconnect),
-                    &[],
-                    Some(why.as_str()),
-                );
-                muted(ui, theme, &why);
-            }
-            WatchReconnectEffect::Applied(applied) => {
-                let off = "The engine applies a delay but this build cannot change it yet.";
-                let _ = widgets::seg::<WatchReconnect>(ui, theme, Some(*applied), &[], Some(off));
-            }
-        },
-    );
-}
-
 pub(super) fn agent(ui: &mut Ui, view: &SettingsView<'_>) {
     let p = &view.theme.palette;
     let all = kubecortex_api::capabilities();
@@ -232,19 +197,13 @@ pub(super) fn security(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<A
         "Secret values",
         "Hidden until revealed; never sent to an AI tool.",
         |ui| {
-            let items = [
-                Item {
-                    label: "Reveal one key at a time",
-                    pressed: true,
-                    off: None,
-                },
-                Item {
-                    label: "Reveal all keys",
-                    pressed: false,
-                    off: Some(LATER),
-                },
-            ];
-            let _ = widgets::seg_items(ui, theme, &items, None);
+            // The rule in words (F7: "Reveal all keys" is not offered, so there is no control to
+            // grey out). `REVEAL_LIFETIME` is `kubecortex_api`'s 60 s.
+            muted(
+                ui,
+                theme,
+                "One key at a time, for 60 seconds, after you confirm.",
+            );
         },
     );
     row(
@@ -283,38 +242,4 @@ pub(super) fn security(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<A
             }
         },
     );
-}
-
-pub(super) fn updates(ui: &mut Ui, view: &SettingsView<'_>) {
-    let theme: &Theme = view.theme;
-    row(
-        ui,
-        theme,
-        "Check for updates",
-        "Only when you turn this on. Nothing else leaves your machine.",
-        |ui| {
-            let items = [
-                Item {
-                    label: "Off",
-                    pressed: true,
-                    off: None,
-                },
-                Item {
-                    label: "Weekly",
-                    pressed: false,
-                    off: Some("Nothing is checked over the network by default."),
-                },
-            ];
-            let _ = widgets::seg_items(ui, theme, &items, None);
-        },
-    );
-}
-
-/// The engine's reason with a capital, so it reads as a sentence. Only the first letter changes.
-fn capitalised(reason: &str) -> String {
-    let mut chars = reason.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect::<String>() + ".",
-        None => String::new(),
-    }
 }

@@ -259,17 +259,34 @@ fn see(h: &Harness<'static, Probe>, text: &str) {
     assert!(has(h, text), "no label contains {text:?}");
 }
 
-/// Lets the script run to its end before the view's first frame, so what the first pull sees (and
-/// how many lines the ring dropped by then) does not depend on timing.
-fn settle(h: &Harness<'static, Probe>) {
+/// [`probe`] for a script that ends: the view is built, the script is let run to its end, and only
+/// then the harness is built, so its first frame reads everything in one pull and what the view
+/// shows does not depend on timing. (The harness draws a frame while it is built; a script that
+/// is still running then gives a partial first read.)
+pub(super) fn probe_ended(
+    backend: impl ClusterBackend,
+    capacity: usize,
+    containers: &[&str],
+) -> Harness<'static, Probe> {
+    let api = Api::new(Arc::new(backend), Arc::new(Fixed), Arc::new(|| {})).expect("a runtime");
+    let first = containers.first().map(|c| (*c).to_owned());
+    let view = LogsView::with_capacity(&api, &pod(), first, capacity);
     let deadline = Instant::now() + Duration::from_secs(10);
     while matches!(
-        h.state().view.stream_state(),
+        view.live_stream_state(),
         StreamState::Connecting | StreamState::Open
     ) {
         assert!(Instant::now() < deadline, "the script did not end");
         std::thread::sleep(Duration::from_millis(5));
     }
+    Harness::builder().with_size(SIZE).build_ui_state(
+        |ui, probe: &mut Probe| probe.show(ui),
+        Probe {
+            api,
+            view,
+            containers: containers.iter().map(|c| (*c).to_owned()).collect(),
+        },
+    )
 }
 
 fn type_filter(h: &mut Harness<'static, Probe>, text: &str) {
@@ -326,8 +343,7 @@ fn a_line_that_looks_like_markup_or_an_escape_is_shown_as_text() {
 fn a_burst_that_overflows_the_ring_shows_a_marker_with_the_exact_count() {
     // 30 lines into a ring (and a view) of 10: lines 1..=20 leave before the view reads, so
     // `lines_after(0)` reports 20 dropped and the 10 newest (21..=30) are held.
-    let mut h = probe(backend(with_end(vec![LogStep::Burst(30)])), 10, &[]);
-    settle(&h);
+    let mut h = probe_ended(backend(with_end(vec![LogStep::Burst(30)])), 10, &[]);
     wait_for(&mut h, "the newest line", |h| has(h, "burst line 30 of 30"));
     h.get_by_label(
         "20 lines dropped here: the stream outran the view. Pause, or narrow the filter, to keep every line.",
@@ -342,9 +358,26 @@ fn a_burst_that_overflows_the_ring_shows_a_marker_with_the_exact_count() {
 }
 
 #[test]
+fn a_script_that_is_still_running_at_the_first_frame_is_waited_for() {
+    // Why `a_burst_that_overflows_the_ring_...` failed once on macOS CI: the harness draws a first
+    // frame while it is built, and a slow start of the stream's thread puts that frame in the
+    // middle of the script. The old wait (`settle`) watched the view's last-seen state, which
+    // only a frame changes, so it never saw the end. Here the 100 ms wait puts the first frame mid-script on
+    // any machine. derived: 10 + 20 scripted lines into a ring of 10 leave lines 21..=30 and
+    // drop 20 (30 lines minus the ring's 10), however many reads it took.
+    let script = with_end(vec![
+        LogStep::Burst(10),
+        LogStep::Wait(Duration::from_millis(100)),
+        LogStep::Burst(20),
+    ]);
+    let mut h = probe_ended(backend(script), 10, &[]);
+    wait_for(&mut h, "the newest line", |h| has(h, "burst line 20 of 20"));
+    assert!(matches!(h.state().view.stream_state(), StreamState::Ended));
+}
+
+#[test]
 fn a_filter_never_hides_the_marker() {
-    let mut h = probe(backend(with_end(vec![LogStep::Burst(20)])), 8, &[]);
-    settle(&h);
+    let mut h = probe_ended(backend(with_end(vec![LogStep::Burst(20)])), 8, &[]);
     wait_for(&mut h, "the lines", |h| has(h, "burst line 20 of 20"));
     type_filter(&mut h, "line 20 ");
     // 12 lines dropped; of the 8 held (13..=20) only "burst line 20 of 20" contains "line 20 ".
@@ -356,12 +389,11 @@ fn a_filter_never_hides_the_marker() {
 #[test]
 fn twenty_thousand_lines_lay_out_only_the_rows_in_view() {
     // Rule D10. The ring holds all 20,000; the window shows about 15 rows of 21 px.
-    let mut h = probe(
+    let mut h = probe_ended(
         backend(with_end(vec![LogStep::Burst(20_000)])),
         kubecortex_api::DEFAULT_LOG_CAPACITY,
         &[],
     );
-    settle(&h);
     wait_for(&mut h, "the lines", |h| has(h, "burst line 20000 of 20000"));
     see(&h, "20,000 lines");
     let laid_out = h.query_all_by_label_contains("burst line").count();
@@ -374,8 +406,7 @@ fn twenty_thousand_lines_lay_out_only_the_rows_in_view() {
 
 #[test]
 fn following_pins_the_list_to_the_newest_line() {
-    let mut h = probe(backend(with_end(vec![LogStep::Burst(300)])), 1000, &[]);
-    settle(&h);
+    let mut h = probe_ended(backend(with_end(vec![LogStep::Burst(300)])), 1000, &[]);
     wait_for(&mut h, "the lines", |h| has(h, "burst line 300 of 300"));
     h.run_steps(3);
     h.get_by_label("burst line 300 of 300");
@@ -402,8 +433,7 @@ fn lines_arriving_while_following_do_not_pause_the_view() {
 
 #[test]
 fn scrolling_up_stops_following() {
-    let mut h = probe(backend(with_end(vec![LogStep::Burst(300)])), 1000, &[]);
-    settle(&h);
+    let mut h = probe_ended(backend(with_end(vec![LogStep::Burst(300)])), 1000, &[]);
     wait_for(&mut h, "the lines", |h| has(h, "burst line 300 of 300"));
     h.run_steps(3);
     h.get_by_label("burst line 300 of 300").scroll_up();
@@ -539,12 +569,16 @@ fn copy_visible_copies_the_lines_shown_after_the_filters() {
 }
 
 #[test]
-fn export_is_dimmed_and_says_when_it_arrives() {
+fn no_export_control_is_drawn() {
+    // derived: rule F7 (a control the app cannot perform is not shown) and design/mock/NOTES.md
+    // F7 ("any other greyed-out later control built or removed"); nothing writes the lines to a
+    // file, so Export is not drawn. Copy visible stays. Replaces
+    // `export_is_dimmed_and_says_when_it_arrives`.
     let mut h = checkout_probe();
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
-    h.get_by_label("Export").hover();
-    h.run_steps(8);
-    h.get_by_label("Export arrives later");
+    assert!(h.query_by_label("Export").is_none());
+    assert!(!has(&h, "Export arrives later"));
+    h.get_by_label("Copy visible");
 }
 
 #[test]
@@ -743,12 +777,12 @@ fn dropping_the_view_drops_the_stream() {
 // the four controls sit in the toolbar block, which is two rows (about 70 points) from the filter
 // box's top to the bottom of the controls, and all of it is above the first log line.
 #[test]
-fn follow_previous_instance_and_export_are_part_of_the_toolbar() {
+fn follow_and_previous_instance_are_part_of_the_toolbar() {
     let mut h = checkout_probe();
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
     let top = h.get_by_role(egui::accesskit::Role::TextInput).rect().top();
     let first_line = h.get_by_label_contains("GET /api/cart/41823").rect().top();
-    for label in ["Follow", "Paused", "Previous instance", "Export"] {
+    for label in ["Follow", "Paused", "Previous instance"] {
         let rect = h.get_by_label(label).rect();
         assert!(rect.top() >= top - 1.0, "{label} is above the filter box");
         assert!(

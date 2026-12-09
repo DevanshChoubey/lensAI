@@ -1,15 +1,11 @@
 //! The Wave 6 wiring driven through the whole app over the demo fixtures: the two sidebar
 //! entries, `H` and `T`, the palette, and the placeholder bodies.
 //! provenance: derived from docs/plans/wave-6.md ("kubecortex-app wiring") and the mock
-//! (`design/mock/index.html`: the Go-to keys `["H","Helm"]` and `["T","Topology"]`, and the hover
-//! text of Install chart and Upgrade in `SCREENS.helm`).
+//! (`design/mock/index.html`: the Go-to keys `["H","Helm"]` and `["T","Topology"]`).
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
 use super::*;
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT, Queryable},
-};
+use egui_kittest::{Harness, kittest::Queryable};
 use kubecortex_api::FixtureBackend;
 
 type H = Harness<'static, App>;
@@ -98,31 +94,18 @@ fn the_helm_screen_reads_the_release_list() {
 }
 
 #[test]
-fn install_and_upgrade_are_drawn_disabled() {
-    // provenance: the mock's SCREENS.helm draws Install chart and Upgrade disabled with the hover
-    // text in `screens::helm::{INSTALL_HOVER, UPGRADE_HOVER}` (checked against the mock's text).
+fn the_helm_screen_draws_no_install_chart_or_upgrade() {
+    // derived: design/mock/NOTES.md "F7: no greyed-out "later" placeholders (2026-12-09)":
+    // "Removed: Helm Upgrade and Install chart and their forms". Opened through the whole app:
+    // the list and a release's side pane draw neither control.
     let mut h = staging();
     h.key_press(egui::Key::H);
     wait_until(&mut h, "the Helm releases screen", on_helm);
-    // Upgrade is in the release's side pane, which a click on its row opens; its label leads with
-    // an icon.
     wait_until(&mut h, "the releases", |h| shown(h, "edge-proxy"));
+    assert!(!shown(&h, "Install chart"));
     h.get_by_label("edge-proxy").click();
-    wait_until(&mut h, "the Upgrade button", |h| shown(h, "Upgrade"));
-    for title in ["Install chart", "Upgrade"] {
-        let node = h
-            .query_all_by_label_contains(title)
-            .next()
-            .expect("the button");
-        assert!(node.accesskit_node().is_disabled(), "{title} is enabled");
-    }
-    assert_eq!(
-        crate::screens::Screens::helm_hover_texts(),
-        [
-            "Install needs chart repositories and the network. It is built in a later wave.",
-            "Upgrade needs chart repositories and the network. It is built in a later wave.",
-        ]
-    );
+    wait_until(&mut h, "the pane's buttons", |h| shown(h, "Uninstall"));
+    assert!(!shown(&h, "Install chart") && !shown(&h, "Upgrade"));
 }
 
 #[test]

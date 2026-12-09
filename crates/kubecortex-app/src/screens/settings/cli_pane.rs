@@ -2,7 +2,7 @@
 //! command-line AI tools, Detect installed (a `PATH` check only), and the add and edit form.
 
 use super::ai::{AiAction, AiData, command_of, command_text};
-use super::widgets::{self, LATER, Tone, muted, row};
+use super::widgets::{self, Tone, muted, row};
 use super::{SettingsScreen, SettingsView};
 use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
@@ -145,6 +145,13 @@ pub(super) fn show(
     info_rows(ui, theme);
 }
 
+/// The hint under the empty state's buttons (the mock's `.ho-h`).
+const DETECT_HINT: &str =
+    "Detect looks for the programs your commands name, so it needs a command first.";
+/// What pressing Detect with no tools says (the mock's `clidetectnone` toast).
+const DETECT_NEEDS_A_TOOL: &str =
+    "Add a CLI tool first: Detect looks for the programs your commands name.";
+
 /// The empty state (cli-04): no tools yet, Add a CLI tool.
 fn empty(ui: &mut Ui, theme: &Theme, screen: &mut SettingsScreen) {
     let p = &theme.palette;
@@ -164,17 +171,26 @@ fn empty(ui: &mut Ui, theme: &Theme, screen: &mut SettingsScreen) {
                     .color(p.ink_3),
                 );
                 ui.add_space(10.0);
-                let off = "Detect looks for the programs your commands name. Add a command first.";
                 let add = format!("{}  Add a CLI tool", egui_phosphor::regular::PLUS);
                 let detect = format!("{}  Detect installed", egui_phosphor::regular::MAGNIFYING_GLASS);
                 let pressed = widgets::centred_buttons(
                     ui,
                     theme,
-                    &[(&add, Tone::Primary, None), (&detect, Tone::Plain, Some(off))],
+                    &[(&add, Tone::Primary, None), (&detect, Tone::Plain, None)],
                 );
-                if pressed == Some(0) {
-                    screen.cli_form = Some(CliForm::new_tool());
+                match pressed {
+                    Some(0) => screen.cli_form = Some(CliForm::new_tool()),
+                    // Detect is not greyed (rule F7): it answers (the mock's `clidetectnone`).
+                    Some(1) => screen.cli_detect_asked = true,
+                    Some(_) | None => {}
                 }
+                ui.add_space(6.0);
+                let (words, color) = if screen.cli_detect_asked {
+                    (DETECT_NEEDS_A_TOOL, p.ink)
+                } else {
+                    (DETECT_HINT, p.ink_3)
+                };
+                ui.label(RichText::new(words).size(12.0).color(color));
             });
         });
 }
@@ -231,12 +247,16 @@ fn list(
                             command: command_text(tool),
                         });
                     }
-                    // Remove asks for confirmation in the mock; that dialog is not drawn yet.
-                    widgets::button(ui, theme, "Remove", None, Tone::Danger, Some(LATER));
+                    if widgets::button(ui, theme, "Remove", None, Tone::Danger, None).clicked() {
+                        screen.cli_remove = Some(i);
+                    }
                 });
                 ui.end_row();
             }
         });
+    if let Some(i) = screen.cli_remove {
+        ask_remove(ui, theme, screen, data.cli_tools.get(i), (i, actions));
+    }
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         let add = format!("{}  Add a CLI tool", egui_phosphor::regular::PLUS);
@@ -249,6 +269,39 @@ fn list(
         );
         if widgets::button(ui, theme, &detect, None, Tone::Plain, None).clicked() {
             actions.push(AiAction::CliDetect);
+        }
+    });
+}
+
+/// "Remove X from the list?": Remove asks first (the mock's `cliremove`: "Remove asks for
+/// confirmation, then it leaves the list. Nothing is uninstalled"), in one line under the table.
+fn ask_remove(
+    ui: &mut Ui,
+    theme: &Theme,
+    screen: &mut SettingsScreen,
+    tool: Option<&AiCliTool>,
+    (index, actions): (usize, &mut Vec<AiAction>),
+) {
+    let Some(tool) = tool else {
+        // The list changed under the question.
+        screen.cli_remove = None;
+        return;
+    };
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(format!(
+                "Remove {} from the list? Nothing is uninstalled.",
+                tool.name
+            ))
+            .color(theme.palette.ink),
+        );
+        if widgets::button(ui, theme, "Remove", None, Tone::Danger, None).clicked() {
+            actions.push(AiAction::CliRemove(index));
+            screen.cli_remove = None;
+        }
+        if widgets::button(ui, theme, "Cancel", None, Tone::Plain, None).clicked() {
+            screen.cli_remove = None;
         }
     });
 }

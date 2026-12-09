@@ -14,6 +14,7 @@ mod esync;
 mod actions;
 mod ai_cli;
 mod api;
+pub mod applog;
 mod apply;
 mod external;
 #[macro_use]
@@ -44,7 +45,9 @@ pub mod sre;
 mod terminal;
 #[cfg(all(test, unix))]
 mod test_program;
+mod toolbox;
 mod topology;
+mod web;
 mod workload_logs;
 
 pub use actions::{ActionPlan, Confirmation};
@@ -58,8 +61,8 @@ pub use api::{
     MAX_IN_FLIGHT, MappedWatch, McpPlan, McpPlanKind, McpReview, McpRevoked, McpToolInfo,
     NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources,
     POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemSources,
-    ProposalReview, TAB_QUERIES, Ticket, TicketPoll, WORKLOAD_CHARTS, Watch, event_warnings,
-    no_pod_owner_reason, nodes_not_ready, pods_not_ready,
+    ProposalReview, TAB_QUERIES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS, WORKLOAD_CHARTS, Watch,
+    event_warnings, no_pod_owner_reason, nodes_not_ready, pods_not_ready, update_due,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
@@ -124,7 +127,16 @@ pub use terminal::{
 };
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
+pub use toolbox::{
+    Found, InstallError, Installed, PluginRow, SearchPaths, SystemToolbox, Tool, ToolRow,
+    ToolboxError, ToolboxHost, ToolboxReport,
+};
 pub use topology::{build_graph, layout, topology_view};
+pub use web::git_host::{
+    GITHUB_API, GitHostError, MemoryTokenStore, OsTokenStore, TokenStore, TokenStoreError,
+};
+pub use web::updates::{RELEASE_FEED_URL, RELEASES_PAGE, UpdateFailure, UpdateOutcome};
+pub use web::{HttpClient, WebAnswer, WebClient, WebError};
 
 pub use pods_usage::{NoUsage, PodsUsage};
 pub use workload_logs::{

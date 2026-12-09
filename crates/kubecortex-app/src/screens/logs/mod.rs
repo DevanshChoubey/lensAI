@@ -183,9 +183,15 @@ impl LogsView {
     }
 
     #[cfg(test)]
-    /// Where the stream is in its life.
+    /// Where the stream was in its life at the last frame.
     pub(super) fn stream_state(&self) -> StreamState {
         self.state.clone()
+    }
+
+    #[cfg(test)]
+    /// Where the stream is in its life now, whatever frames were drawn.
+    pub(super) fn live_stream_state(&self) -> StreamState {
+        self.stream.lines().state()
     }
 
     /// Stops the stream and starts another for `container` and `previous`. What was held belongs
@@ -319,8 +325,6 @@ impl LogsView {
                 state_pill(ui, &p, state);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::button(ui, &p, "Export", false, false)
-                    .on_hover_text("Export arrives later");
                 let copy =
                     widgets::button(ui, &p, "Copy visible", false, self.buffer.line_count() > 0)
                         .on_hover_text("Copy the lines shown, after the filters, to the clipboard");

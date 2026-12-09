@@ -33,6 +33,7 @@ mod drain;
 mod drain_plan;
 mod esync;
 mod events;
+mod evict;
 mod forwards;
 mod gateway;
 mod helm;

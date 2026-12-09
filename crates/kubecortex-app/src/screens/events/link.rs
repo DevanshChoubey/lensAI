@@ -25,9 +25,9 @@ pub(crate) enum Target {
 }
 
 impl Target {
-    /// The screen `item`, if it is built; a screen that is not built is not a place to go.
-    fn screen(item: NavItem) -> Option<Self> {
-        item.is_built().then_some(Self::Screen(item))
+    /// The screen `item`.
+    fn screen(item: NavItem) -> Self {
+        Self::Screen(item)
     }
 }
 
@@ -55,15 +55,15 @@ pub(crate) fn for_object(object: &ObjectRef) -> Option<Target> {
     })
 }
 
-/// The list screen of a kind that has no detail of its own, when it is built. Exhaustive over
+/// The list screen of a kind that has no detail of its own. Exhaustive over
 /// [`ResourceKind`] (rule A3): a new kind must say where it goes. A pod opens its detail, not a
 /// screen, and an event has no screen.
 fn screen_of(kind: ResourceKind) -> Option<Target> {
     match kind {
-        ResourceKind::Deployment => Target::screen(NavItem::Deployments),
-        ResourceKind::Node => Target::screen(NavItem::Nodes),
-        ResourceKind::Namespace => Target::screen(NavItem::Namespaces),
-        ResourceKind::Secret => Target::screen(NavItem::Secrets),
+        ResourceKind::Deployment => Some(Target::screen(NavItem::Deployments)),
+        ResourceKind::Node => Some(Target::screen(NavItem::Nodes)),
+        ResourceKind::Namespace => Some(Target::screen(NavItem::Namespaces)),
+        ResourceKind::Secret => Some(Target::screen(NavItem::Secrets)),
         ResourceKind::StatefulSet
         | ResourceKind::DaemonSet
         | ResourceKind::Job
@@ -80,7 +80,7 @@ fn screen_of(kind: ResourceKind) -> Option<Target> {
         | ResourceKind::RoleBinding
         | ResourceKind::ClusterRoleBinding => KindList::of_kind(kind)
             .map(crate::screens::kinds::nav_item)
-            .and_then(Target::screen),
+            .map(Target::screen),
         ResourceKind::Pod | ResourceKind::Event => None,
     }
 }

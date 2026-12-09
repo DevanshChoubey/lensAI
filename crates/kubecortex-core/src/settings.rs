@@ -46,8 +46,6 @@ setting! {
         Light => ("light", "Light"),
         /// Dark.
         Dark => ("dark", "Dark"),
-        /// High contrast.
-        HighContrast => ("high_contrast", "High contrast"),
     }
 }
 
@@ -131,6 +129,27 @@ setting! {
         /// 60 seconds.
         Secs60 => ("60s", "60 s"),
     }
+}
+
+setting! {
+    /// Whether the app asks its release feed about a newer version (Wave 36, rule F7). Off until
+    /// the user turns it on: nothing leaves the machine for it before that (rule D6).
+    UpdateCheck {
+        /// Nothing is checked.
+        Off => ("off", "Off"),
+        /// Once a week, and when the user turns it on.
+        Weekly => ("weekly", "Weekly"),
+    }
+}
+
+/// The Git host the user connected in Settings > Git hosts (GitHub first): who, and when. The
+/// token itself is in the OS keychain only and never in a setting (rule D7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitHostLink {
+    /// The login the host named when the token was checked.
+    pub login: String,
+    /// When the token was checked and kept, in seconds since 1970 (UTC).
+    pub connected_at: i64,
 }
 
 setting! {
@@ -272,6 +291,20 @@ pub struct Settings {
     /// the user added them. Empty until the user adds one; KubeCortex AI never adds or installs a tool.
     #[serde(default)]
     pub ai_cli_tools: Vec<crate::AiCliTool>,
+    /// Whether the app checks its release feed (Wave 36). Off by default.
+    #[serde(default = "default_update_check")]
+    pub update_check: UpdateCheck,
+    /// When the release feed was last asked, in seconds since 1970 (UTC), so Weekly asks once a
+    /// week and not at every start.
+    #[serde(default)]
+    pub update_last_checked: Option<i64>,
+    /// The connected Git host, if any (Wave 36).
+    #[serde(default)]
+    pub git_host: Option<GitHostLink>,
+}
+
+fn default_update_check() -> UpdateCheck {
+    UpdateCheck::Off
 }
 
 /// The widths a column of the Pods list can be dragged to, in points.
@@ -298,6 +331,9 @@ impl Default for Settings {
             metrics_sources: BTreeMap::new(),
             pods_columns: BTreeMap::new(),
             ai_cli_tools: Vec::new(),
+            update_check: UpdateCheck::Off,
+            update_last_checked: None,
+            git_host: None,
         }
     }
 }

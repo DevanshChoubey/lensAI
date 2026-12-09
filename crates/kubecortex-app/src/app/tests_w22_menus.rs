@@ -315,13 +315,9 @@ fn the_hand_shows_over_what_acts_and_nowhere_else() {
         };
         assert_eq!(cursor(&mut h, pos), CursorIcon::PointingHand, "{acts}");
     }
-    // Changed in Wave 28 (was the rail's "Home"), and again after the PR 56 review (derived:
-    // owner, 2026-12-06, PR 56 review: the Home link is not drawn until its screen exists): the
-    // off control is now the sidebar's Toolbox, whose screen is not built either.
-    h.get_by_label("Toolbox").scroll_to_me();
-    h.run_steps(3);
-    let off = at(&h, "Toolbox");
-    assert_eq!(cursor(&mut h, off), CursorIcon::Default, "Toolbox is off");
+    // Changed in Wave 28 (was the rail's "Home"), after the PR 56 review (the Home link is not
+    // drawn until its screen exists), and in Wave 36 (rule F7): the sidebar's dimmed Toolbox was
+    // the last off control here and is no longer drawn, so only plain text is checked.
     let text = at(&h, "Status: staging-eu");
     assert_eq!(cursor(&mut h, text), CursorIcon::Default, "plain text");
     let tab = h.get_by_label("Pods tab").rect();

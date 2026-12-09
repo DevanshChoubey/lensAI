@@ -346,6 +346,61 @@ fn go_is_disabled(h: &H) -> bool {
     h.get_by_label("Delete pod").accesskit_node().is_disabled()
 }
 
+/// Presses Evict on the selected pod (in the pane, or in its More menu when the pane is narrow)
+/// and waits for a plan.
+fn press_evict(h: &mut H) {
+    if h.query_by_label("Evict\u{2026}").is_none() {
+        h.get_by_label("More").click();
+        h.run_steps(3);
+    }
+    h.get_by_label("Evict\u{2026}").click();
+    wait(h, "the dialog", |h| has(h, "Evict pod?"));
+    wait(h, "the plan", |h| !has(h, "Preparing..."));
+}
+
+#[test]
+fn evict_opens_a_dialog_naming_the_target_the_effect_and_what_the_dry_run_said() {
+    // provenance: derived from design/mock/index.html `CONFIRMS.evict` (verb "Evict pod", effect
+    // "Eviction respects PodDisruptionBudgets. If a budget blocks it, nothing happens and you see
+    // why.") and rule A4; the dry-run summary is the fixture backend's, shown verbatim (C5).
+    let spy = Spy::new(&ActionBehavior::Accept);
+    let mut h = select_pod(&spy, egui::Key::Num1);
+    press_evict(&mut h);
+    h.get_by_label("Evict pod?");
+    h.get_by_label_contains("Evicts pod api-1 in web on lab through the eviction API.");
+    h.get_by_label_contains("PodDisruptionBudget can refuse it; then nothing happens");
+    h.get_by_label_contains("the eviction of pod api-1 would be allowed");
+    assert!(!h.get_by_label("Evict pod").accesskit_node().is_disabled());
+    assert_eq!(spy.prepared(), vec![Action::EvictPod]);
+    assert_eq!(spy.executes(), 0, "opening the dialog evicts nothing");
+}
+
+#[test]
+fn a_refused_eviction_dry_run_shows_the_servers_reason_and_cannot_be_confirmed() {
+    // derived: the mock's words ("If a budget blocks it, nothing happens and you see why") and
+    // rule A4: a rejected dry run disables the button and shows the server's own reason.
+    let reason = "Cannot evict pod as it would violate the pod's disruption budget.";
+    let spy = Spy::new(&ActionBehavior::Reject(
+        QueryErrorKind::Refused,
+        reason.to_owned(),
+    ));
+    let mut h = select_pod(&spy, egui::Key::Num1);
+    press_evict(&mut h);
+    h.get_by_label_contains(reason);
+    assert!(h.get_by_label("Evict pod").accesskit_node().is_disabled());
+    assert_eq!(spy.executes(), 0);
+}
+
+#[test]
+fn confirming_an_eviction_runs_it_once_and_toasts_the_result() {
+    let spy = Spy::new(&ActionBehavior::Accept);
+    let mut h = select_pod(&spy, egui::Key::Num1);
+    press_evict(&mut h);
+    h.get_by_label("Evict pod").click();
+    wait(&mut h, "the toast", |h| has(h, "pod api-1 was evicted"));
+    assert_eq!(spy.executed(), vec![Action::EvictPod]);
+}
+
 #[test]
 fn delete_on_a_selected_pod_opens_a_dialog_naming_the_target_and_the_effect() {
     let spy = Spy::new(&ActionBehavior::Accept);

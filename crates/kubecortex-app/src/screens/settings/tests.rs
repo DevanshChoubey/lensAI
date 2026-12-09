@@ -23,7 +23,6 @@ pub(super) fn data() -> SettingsData {
         settings: Settings::default(),
         issues: Vec::new(),
         lock: LockState::Unlocked,
-        applied: Settings::default().applied(),
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
         note: None,
         metrics: Vec::new(),
@@ -86,21 +85,28 @@ fn text_size_and_density_are_live_choices_that_send_the_change() {
 }
 
 #[test]
-fn watch_reconnect_is_disabled_because_the_engine_cannot_apply_it() {
-    // provenance: observed: design/mock/index.html SET_PANES.clusters (the buttons are disabled
-    // with the reason); docs/interface-requests.md row "Text size, density and watch reconnect".
+fn the_clusters_pane_has_no_watch_reconnect() {
+    // derived: design/mock/NOTES.md "F7: no greyed-out "later" placeholders (2026-12-09)":
+    // "Removed: ... Settings Watch reconnect (said "Not available")". Replaces
+    // `watch_reconnect_is_disabled_because_the_engine_cannot_apply_it` and
+    // `watch_reconnect_shows_the_engines_reason_and_is_disabled`.
     let h = open(Pane::Clusters, data());
+    assert!(!shown(&h, "Watch reconnect"));
     for label in ["5 s", "15 s", "60 s"] {
-        assert!(disabled(&h, label), "{label}");
+        assert!(!shown(&h, label), "{label}");
     }
+    assert!(!shown(&h, "Not available"));
 }
 
 #[test]
-fn high_contrast_is_disabled_with_the_later_wave_reason() {
-    // provenance: observed: design/mock/index.html SET_PANES.appearance, High contrast button.
+fn appearance_offers_system_light_and_dark_and_no_high_contrast() {
+    // derived: design/mock/NOTES.md F7: "Removed: ... Appearance High contrast ("later wave")".
+    // Replaces `high_contrast_is_disabled_with_the_later_wave_reason`.
     let h = open(Pane::Appearance, data());
-    assert!(disabled(&h, "High contrast"));
-    assert!(!disabled(&h, "Light") && !disabled(&h, "System"));
+    assert!(!shown(&h, "High contrast"));
+    for label in ["System", "Light", "Dark"] {
+        assert!(!disabled(&h, label), "{label}");
+    }
 }
 
 #[test]
@@ -142,7 +148,7 @@ pub(super) fn ai_off() -> ai::AiData {
 }
 
 #[test]
-fn a_pane_that_is_not_built_shows_the_mocks_words_with_disabled_controls() {
+fn a_pane_that_is_not_built_shows_the_mocks_words_and_no_controls() {
     // provenance: observed: design/mock/index.html SET_PANES.backup, .workspaces. The MCP server
     // pane is built from Wave 26 (mock state mcp-01): off until the user starts it, Start live,
     // and still none of the mock's fictional clients drawn.
@@ -160,8 +166,12 @@ fn a_pane_that_is_not_built_shows_the_mocks_words_with_disabled_controls() {
         !shown(&h, "terminal-agent"),
         "the mock's fictional clients are not drawn"
     );
+    // Wave 36 (rule F7): the greyed Export to file and Import from file are not drawn; the pane
+    // keeps the mock's sentence and the "Not built yet" notice.
     let h = open(Pane::Backup, data());
-    assert!(disabled(&h, "Export to file") && disabled(&h, "Import from file"));
+    assert!(!shown(&h, "Export to file") && !shown(&h, "Import from file"));
+    assert!(shown(&h, "Back up settings"));
+    assert!(shown(&h, "It is built in a later wave."));
     let h = open(Pane::Workspaces, data());
     assert!(shown(&h, "A workspace remembers open tabs"));
     assert!(!shown(&h, "Payments on-call"));
@@ -180,8 +190,14 @@ fn security_without_a_system_sign_in_disables_the_lock_rows() {
     for label in ["Never", "15 min", "1 h"] {
         assert!(disabled(&h, label), "{label}");
     }
-    assert!(disabled(&h, "Reveal all keys"));
-    assert!(!disabled(&h, "Reveal one key at a time"));
+    // Changed in Wave 36 (derived: design/mock/index.html SET_PANES.security, "One key at a time,
+    // for 60 seconds, after you confirm.", and NOTES F7: "Reveal all keys" is removed and replaced
+    // by the rule in words; `kubecortex_api::REVEAL_LIFETIME` is 60 s).
+    assert!(!shown(&h, "Reveal all keys"));
+    assert!(shown(
+        &h,
+        "One key at a time, for 60 seconds, after you confirm."
+    ));
 }
 
 #[test]
@@ -249,22 +265,6 @@ fn the_lock_phrases_follow_the_mock() {
         "Locked with Ctrl+L."
     );
     let _ = SignInAttempt::None;
-}
-
-#[test]
-fn watch_reconnect_shows_the_engines_reason_and_is_disabled() {
-    // provenance: observed: coordinator note for C7 (2026-11-29): the engine marks watch
-    // reconnect Unsupported with a reason; the pane shows that reason and draws the buttons off.
-    let d = data();
-    let reason = match &d.applied.watch_reconnect {
-        kubecortex_core::WatchReconnectEffect::Unsupported { reason } => reason.clone(),
-        kubecortex_core::WatchReconnectEffect::Applied(_) => panic!("expected Unsupported"),
-    };
-    let h = open(Pane::Clusters, d);
-    for label in ["5 s", "15 s", "60 s"] {
-        assert!(disabled(&h, label), "{label}");
-    }
-    assert!(shown(&h, &reason[..20]));
 }
 
 #[test]

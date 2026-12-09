@@ -274,10 +274,12 @@ fn only_the_built_screens_are_enabled_in_the_sidebar() {
             "{built}"
         );
     }
-    for not_built in ["Toolbox", "App log"] {
+    // Changed in Wave 36 (rule F7; owner, 2026-12-09: "build before merging"): Toolbox and App
+    // log were dimmed because they had no screen; both are built and enabled now.
+    for built in ["Toolbox", "App log"] {
         assert!(
-            h.get_by_label(not_built).accesskit_node().is_disabled(),
-            "{not_built}"
+            !h.get_by_label(built).accesskit_node().is_disabled(),
+            "{built}"
         );
     }
 }

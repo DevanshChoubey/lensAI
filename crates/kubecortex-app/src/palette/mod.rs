@@ -365,17 +365,15 @@ fn entries(source: &Source<'_>) -> Vec<Entry> {
         .iter()
         .flat_map(|(_, items)| items.iter().copied())
     {
-        if item.is_built() {
-            out.push(Entry {
-                choice: Choice::Screen(item),
-                rank: Rank::Screen,
-                icon: item.icon(),
-                label: item.title().to_owned(),
-                kind: "Screen".to_owned(),
-                text: item.search_words(),
-                unavailable: None,
-            });
-        }
+        out.push(Entry {
+            choice: Choice::Screen(item),
+            rank: Rank::Screen,
+            icon: item.icon(),
+            label: item.title().to_owned(),
+            kind: "Screen".to_owned(),
+            text: item.search_words(),
+            unavailable: None,
+        });
     }
     for pod in source.pods {
         out.push(Entry {
