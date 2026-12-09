@@ -14,13 +14,16 @@ use kubecortex_api::{Api, Ticket, TicketPoll};
 use kubecortex_core::{McpIndicator, TriagePreset};
 use std::time::{Duration, SystemTime};
 
+/// A Test's answer, or `Err(())` when the run was lost.
+type TestAnswer = Result<Result<TestReport, TriageError>, ()>;
+
 /// What the app keeps for the pane between frames.
 #[derive(Default)]
 pub(in crate::app) struct SreSettingsJobs {
     /// The Test run going on.
     test: Option<Ticket<Result<TestReport, TriageError>>>,
     /// The last Test's answer, and when it came; `Err(())` when the run was lost.
-    result: Option<(SystemTime, Result<Result<TestReport, TriageError>, ()>)>,
+    result: Option<(SystemTime, TestAnswer)>,
     /// Why turning the agent on did not start the MCP server.
     note: Option<String>,
 }

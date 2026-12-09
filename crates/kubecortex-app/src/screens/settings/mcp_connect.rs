@@ -76,7 +76,7 @@ fn picker(ui: &mut Ui, theme: &Theme, tool: &mut ConnectTool) {
 }
 
 /// The client registered under the tool's key, if any.
-fn client_of<'a>(data: &'a AiData, tool: ConnectTool) -> Option<&'a McpClientRow> {
+fn client_of(data: &AiData, tool: ConnectTool) -> Option<&McpClientRow> {
     data.clients.iter().find(|c| c.name == tool.key())
 }
 

@@ -87,9 +87,15 @@ fn triage_now_and_explain_are_saved_to_the_agents_folder() {
     settings.sre_triage.custom_command =
         vec!["/bin/sh".to_owned(), script.to_string_lossy().into_owned()];
     let store = Arc::new(SettingsStore::in_memory(settings));
+    // Its own run folder base: services made by `from_process` share the system temp folder and
+    // number their run folders from 1 each, so two in one process can collide.
+    let scratch = dir.path().join("scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    let service = crate::sre::TriageService::new(Vec::new(), None, scratch);
     let (api, _spy) = api_over_fixture(FixtureBackend::demo());
     let api = api
         .with_settings(Arc::clone(&store))
+        .with_sre_triage(Arc::new(service))
         .with_sre_dir(&store_dir);
     let mut i = issue();
     i.triage = None;

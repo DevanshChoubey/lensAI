@@ -114,3 +114,7 @@ mod tests;
 #[cfg(test)]
 #[path = "tests_w34_issue.rs"]
 mod tests_issue;
+
+#[cfg(test)]
+#[path = "tests_w34_settings.rs"]
+mod tests_settings;
