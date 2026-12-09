@@ -65,6 +65,22 @@ fn open_over(backend: FixtureBackend, screen: &str) -> H {
     h
 }
 
+/// Clicks once the widget has stopped moving: a pane that is still sliding in would take the
+/// click somewhere else.
+fn click_settled(h: &mut H, label: &str) {
+    let last = std::cell::Cell::new(None);
+    wait_until(h, label, |h| {
+        let at = h
+            .query_all_by_label(label)
+            .next()
+            .and_then(|n| n.accesskit_node().raw_bounds());
+        let settled = at.is_some() && at == last.get();
+        last.set(at);
+        settled
+    });
+    click(h, label);
+}
+
 fn click(h: &mut H, label: &str) {
     h.get_all_by_label(label)
         .next()
@@ -142,7 +158,7 @@ fn the_helm_hooks_tab_names_the_running_hook() {
     });
     click(&mut h, "ledger-sync");
     wait_until(&mut h, "the pane", |h| has_label(h, "Hooks tab"));
-    click(&mut h, "Hooks tab");
+    click_settled(&mut h, "Hooks tab");
     wait_until(&mut h, "the hooks", |h| {
         has_label(h, "Hook ledger-migrate (Job) is running.")
     });
@@ -234,7 +250,7 @@ fn a_hook_that_never_ran_has_no_start_time_and_names_the_hook_that_failed_first(
     });
     click(&mut h, "ledger-sync");
     wait_until(&mut h, "the pane", |h| has_label(h, "Hooks (1 failed) tab"));
-    click(&mut h, "Hooks (1 failed) tab");
+    click_settled(&mut h, "Hooks (1 failed) tab");
     wait_until(&mut h, "the failed hook", |h| {
         has_label(h, "Hook ledger-migrate (Job) failed.")
     });
