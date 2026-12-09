@@ -386,3 +386,67 @@ fn explain_answers_are_capped_and_the_badge_counts_open_needs_attention() {
         "dismissed issues are not counted"
     );
 }
+
+/// derived (docs/plans/wave-35.md, Design): a push is recorded only for an issue in the outbox; a
+/// new attempt replaces the last outcome; among a session's results a written line is kept over a
+/// later failure and a failure over a queued hand-over.
+#[test]
+fn push_outcomes_follow_the_outbox_and_keep_the_one_that_says_most() {
+    use kubecortex_core::sre::ChannelPush as P;
+    let mut book = IssueBook::default();
+    book.apply_run(
+        &run(
+            "staging-eu",
+            0,
+            vec![finding(
+                "staging-eu",
+                D::CrashLoop,
+                pod("staging-eu", "a"),
+                0,
+            )],
+        ),
+        &th(),
+    );
+    let issue = id("staging-eu", "a");
+    assert!(matches!(
+        book.begin_push(&issue, P::Queued),
+        Err(BookError::NotSent { .. })
+    ));
+    book.send(&issue, at(1)).unwrap();
+    assert_eq!(book.get(&issue).unwrap().sent.as_ref().unwrap().push, None);
+    book.begin_push(&issue, P::Queued).unwrap();
+    let failed = P::Failed {
+        reason: "closed".to_owned(),
+    };
+    book.record_push(&issue, failed.clone()).unwrap();
+    assert_eq!(
+        book.get(&issue).unwrap().sent.as_ref().unwrap().push,
+        Some(failed)
+    );
+    let written = P::Written {
+        client: "editor".to_owned(),
+        at: at(2),
+    };
+    book.record_push(&issue, written.clone()).unwrap();
+    book.record_push(
+        &issue,
+        P::Failed {
+            reason: "again".to_owned(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        book.get(&issue).unwrap().sent.as_ref().unwrap().push,
+        Some(written)
+    );
+    // A new attempt starts over.
+    book.begin_push(&issue, P::NoSession).unwrap();
+    assert_eq!(
+        book.get(&issue).unwrap().sent.as_ref().unwrap().push,
+        Some(P::NoSession)
+    );
+    assert!(matches!(
+        book.record_push(&id("staging-eu", "zz"), P::Queued),
+        Err(BookError::NotFound { .. })
+    ));
+}

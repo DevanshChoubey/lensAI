@@ -39,13 +39,14 @@ const MASKED: [&str; 8] = [
 ];
 
 /// What must never appear because the brief does not read the field it is in.
-const UNREAD: [&str; 6] = [
+const UNREAD: [&str; 7] = [
     "CANARY-KEY-9",
     "CANARY-SUBJECT-10",
     "CANARY-ID-11",
     "CANARY-CLIENT-12",
     "CANARY-SUBJ-17",
     "CANARY-PRIOR-14",
+    "CANARY-PUSH-18",
 ];
 
 fn hostile_text() -> String {
@@ -116,6 +117,10 @@ pub(crate) fn issue() -> Issue {
             picked_up: Some(PickedUp {
                 client: "CANARY-CLIENT-12".to_owned(),
                 at: at(80),
+            }),
+            push: Some(kubecortex_core::sre::ChannelPush::Written {
+                client: "CANARY-PUSH-18".to_owned(),
+                at: at(85),
             }),
         }),
         changes: WhatChanged::Recorded(vec![ChangeEvent {

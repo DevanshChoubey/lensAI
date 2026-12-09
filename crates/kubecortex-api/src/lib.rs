@@ -89,6 +89,9 @@ pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticat
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
 pub use logs::{DEFAULT_LOG_CAPACITY, LogRead, LogRequest, LogSink, LogStream};
 pub use mcp::bridge as mcp_bridge;
+pub use mcp::transport::{
+    Platform as McpPlatform, Transport as McpTransport, TransportUnsupported,
+};
 pub use mcp::{MCP_NAME_MAX, McpError, McpToken, TokenError, check_mcp_client_name};
 pub use merge_patch::{CONTROLLER_NOTE, MergePatchPlan, MergePatchRequest};
 pub use metrics::{

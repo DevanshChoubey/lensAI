@@ -387,7 +387,14 @@ mod tests {
         .unwrap();
         store.save_book(&book).unwrap();
         let (_s, loaded) = SreStore::open(dir.path()).unwrap();
-        assert_eq!(loaded.book.get(&id), book.get(&id));
+        // derived (Wave 35, `SentMark::push`): a push outcome describes this run's connections
+        // and is never saved, so it comes back as `None`; everything else survives as written.
+        let mut expected = book.get(&id).cloned();
+        if let Some(sent) = expected.as_mut().and_then(|i| i.sent.as_mut()) {
+            assert!(sent.push.is_some(), "the fixture carries a push outcome");
+            sent.push = None;
+        }
+        assert_eq!(loaded.book.get(&id).cloned(), expected);
     }
 
     /// derived (rule A1): an unreadable file is reported and survives every later write; a newer

@@ -11,8 +11,8 @@ use super::group::{Group, Links, group_findings, object_text};
 use super::thresholds::Thresholds;
 use kubecortex_core::ContextId;
 use kubecortex_core::sre::{
-    DetectorKind, ExplainAnswer, Finding, FindingKey, Issue, IssueId, IssueState, MuteRule,
-    MuteScope, PickedUp, SentMark, SnoozeFor, Triage, TriageVerdict, WhatChanged,
+    ChannelPush, DetectorKind, ExplainAnswer, Finding, FindingKey, Issue, IssueId, IssueState,
+    MuteRule, MuteScope, PickedUp, SentMark, SnoozeFor, Triage, TriageVerdict, WhatChanged,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
@@ -311,7 +311,45 @@ impl IssueBook {
         self.open_issue(id)?.sent = Some(SentMark {
             at: now,
             picked_up: None,
+            push: None,
         });
+        Ok(())
+    }
+
+    fn sent_mark(&mut self, id: &IssueId) -> Result<&mut SentMark, BookError> {
+        let issue = self.issues.get_mut(id).ok_or_else(|| BookError::NotFound {
+            id: id.as_str().to_owned(),
+        })?;
+        issue.sent.as_mut().ok_or_else(|| BookError::NotSent {
+            id: id.as_str().to_owned(),
+        })
+    }
+
+    /// Starts a push attempt: `outcome` replaces whatever the last attempt said (Wave 35).
+    ///
+    /// # Errors
+    ///
+    /// [`BookError::NotFound`] or [`BookError::NotSent`].
+    pub fn begin_push(&mut self, id: &IssueId, outcome: ChannelPush) -> Result<(), BookError> {
+        self.sent_mark(id)?.push = Some(outcome);
+        Ok(())
+    }
+
+    /// Records what a session saw of a push attempt. Among several sessions a written line is
+    /// kept over a failure, and a failure over a queued hand-over ([`ChannelPush::rank`]).
+    ///
+    /// # Errors
+    ///
+    /// [`BookError::NotFound`] or [`BookError::NotSent`].
+    pub fn record_push(&mut self, id: &IssueId, outcome: ChannelPush) -> Result<(), BookError> {
+        let mark = self.sent_mark(id)?;
+        let keep = mark
+            .push
+            .as_ref()
+            .is_some_and(|now| now.rank() > outcome.rank());
+        if !keep {
+            mark.push = Some(outcome);
+        }
         Ok(())
     }
 
