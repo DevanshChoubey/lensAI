@@ -103,10 +103,16 @@ fn an_ingress_with_everything_in_place_reaches_ready_pods() {
     i.start = ingress(&["10.4.0.50"]);
     let r = work_out(&i);
     let titles: Vec<&str> = r.hops.iter().map(|h| h.title.as_str()).collect();
-    assert_eq!(titles, ["Rule", "Address", "Service", "Ready pods", "Network policy"]);
+    assert_eq!(
+        titles,
+        ["Rule", "Address", "Service", "Ready pods", "Network policy"]
+    );
     assert!(r.hops.iter().all(|h| h.state == HopState::Passes));
     assert_eq!(r.verdict(), PathVerdict::Reaches);
-    assert_eq!(r.hops.get(3).map(|h| h.text.as_str()), Some("3 of 3 endpoints ready"));
+    assert_eq!(
+        r.hops.get(3).map(|h| h.text.as_str()),
+        Some("3 of 3 endpoints ready")
+    );
 }
 
 #[test]
@@ -166,7 +172,10 @@ fn no_ready_endpoints_is_broken_and_the_policy_hop_is_not_checked() {
         states(&inputs(&[false, false, false])),
         [HopState::Passes, HopState::Broken, HopState::NotChecked]
     );
-    assert_eq!(r.hops.get(1).map(|h| h.text.as_str()), Some("0 of 3 endpoints ready"));
+    assert_eq!(
+        r.hops.get(1).map(|h| h.text.as_str()),
+        Some("0 of 3 endpoints ready")
+    );
 }
 
 #[test]
@@ -218,7 +227,9 @@ fn a_named_target_port_is_written_with_the_number_the_endpoints_resolve_it_to() 
     let r = work_out(&inputs(&[true]));
     assert_eq!(
         r.hops.first().map(|h| h.text.as_str()),
-        Some("gateway exists. Port 80 goes to targetPort http, which the endpoints resolve to 8080")
+        Some(
+            "gateway exists. Port 80 goes to targetPort http, which the endpoints resolve to 8080"
+        )
     );
 }
 
@@ -250,7 +261,10 @@ fn an_unread_service_is_unknown_with_the_reason_never_missing() {
 fn unread_endpoint_slices_are_unknown_not_zero_ready() {
     let mut i = inputs(&[true]);
     i.slices = Read::Unread("forbidden".to_owned());
-    assert_eq!(work_out(&i).hops.get(1).map(|h| h.state), Some(HopState::Unknown));
+    assert_eq!(
+        work_out(&i).hops.get(1).map(|h| h.state),
+        Some(HopState::Unknown)
+    );
 }
 
 #[test]
@@ -305,5 +319,8 @@ fn an_ingress_resource_backend_is_unknown_not_followed() {
         backend: Some(IngressBackend::Resource("StorageBucket".to_owned())),
         ..f
     });
-    assert_eq!(work_out(&i).hops.first().map(|h| h.state), Some(HopState::Unknown));
+    assert_eq!(
+        work_out(&i).hops.first().map(|h| h.state),
+        Some(HopState::Unknown)
+    );
 }

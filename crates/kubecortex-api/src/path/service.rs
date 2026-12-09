@@ -47,7 +47,8 @@ pub(super) fn hops(
         Read::Value(Some(s)) => s,
     };
     if let ServiceKind::ExternalName(target) = &service.kind {
-        let text = "The path leaves the cluster here: an ExternalName Service has no pods".to_owned();
+        let text =
+            "The path leaves the cluster here: an ExternalName Service has no pods".to_owned();
         return vec![
             hop(
                 "Service",
@@ -78,7 +79,11 @@ pub(super) fn hops(
                 format!(
                     "Service {name} has no port {} (it has {})",
                     w.describe(),
-                    if have.is_empty() { "none".to_owned() } else { have.join(", ") }
+                    if have.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        have.join(", ")
+                    }
                 ),
             ),
             not_checked("Ready pods"),
@@ -89,11 +94,13 @@ pub(super) fn hops(
         Read::Value(s) => Some(s.as_slice()),
         Read::Unread(_) => None,
     };
-    let resolved: Vec<(&ServicePort, Option<i32>)> = chosen
-        .iter()
-        .map(|p| (*p, resolve(p, slices)))
-        .collect();
-    let mut out = vec![hop("Service", HopState::Passes, service_text(service, &resolved))];
+    let resolved: Vec<(&ServicePort, Option<i32>)> =
+        chosen.iter().map(|p| (*p, resolve(p, slices))).collect();
+    let mut out = vec![hop(
+        "Service",
+        HopState::Passes,
+        service_text(service, &resolved),
+    )];
     let (ready, pods_hop) = ready_pods(input, service, slices);
     let broken = pods_hop.state == HopState::Broken;
     out.push(pods_hop);
@@ -113,10 +120,12 @@ fn not_checked(title: &str) -> PathHop {
 /// numeric `targetPort`.
 fn resolve(port: &ServicePort, slices: Option<&[SliceFacts]>) -> Option<i32> {
     let from_slices = slices.and_then(|all| {
-        all.iter().flat_map(|s| s.ports.iter()).find_map(|(name, number)| {
-            let same = name.as_deref().unwrap_or("") == port.name.as_deref().unwrap_or("");
-            same.then_some(*number).flatten()
-        })
+        all.iter()
+            .flat_map(|s| s.ports.iter())
+            .find_map(|(name, number)| {
+                let same = name.as_deref().unwrap_or("") == port.name.as_deref().unwrap_or("");
+                same.then_some(*number).flatten()
+            })
     });
     from_slices.or(match &port.target {
         PortRef::Number(n) => Some(*n),
@@ -130,7 +139,10 @@ fn service_text(service: &ServiceFacts, resolved: &[(&ServicePort, Option<i32>)]
         .map(|(p, number)| match (&p.target, number) {
             (PortRef::Number(n), _) => format!("Port {} goes to targetPort {n}", p.port),
             (PortRef::Name(t), Some(n)) => {
-                format!("Port {} goes to targetPort {t}, which the endpoints resolve to {n}", p.port)
+                format!(
+                    "Port {} goes to targetPort {t}, which the endpoints resolve to {n}",
+                    p.port
+                )
             }
             (PortRef::Name(t), None) => format!(
                 "Port {} goes to targetPort {t}, which no endpoint resolves yet",
@@ -189,7 +201,8 @@ fn ready_pods(
     let named: Vec<String> = ready.iter().flatten().cloned().collect();
     if total == 0 {
         let why = if service.selector.is_empty() {
-            "the Service has no selector, so its endpoints are made by hand and there are none".to_owned()
+            "the Service has no selector, so its endpoints are made by hand and there are none"
+                .to_owned()
         } else {
             let sel = service
                 .selector
@@ -198,12 +211,24 @@ fn ready_pods(
                 .collect::<Vec<_>>()
                 .join(",");
             match &input.pods {
-                Read::Value(p) if p.is_empty() => format!("no pod in the namespace carries the labels {sel}"),
-                Read::Value(p) => format!("{} pods carry the labels {sel}, but none has an endpoint yet", p.len()),
+                Read::Value(p) if p.is_empty() => {
+                    format!("no pod in the namespace carries the labels {sel}")
+                }
+                Read::Value(p) => format!(
+                    "{} pods carry the labels {sel}, but none has an endpoint yet",
+                    p.len()
+                ),
                 Read::Unread(_) => format!("the selector is {sel}"),
             }
         };
-        return (ready, hop("Ready pods", HopState::Broken, format!("No endpoints: {why}")));
+        return (
+            ready,
+            hop(
+                "Ready pods",
+                HopState::Broken,
+                format!("No endpoints: {why}"),
+            ),
+        );
     }
     let r = ready.len();
     let (state, text) = if r == 0 {
@@ -218,7 +243,10 @@ fn ready_pods(
             ),
         )
     } else {
-        (HopState::Passes, format!("{total} of {total} endpoints ready"))
+        (
+            HopState::Passes,
+            format!("{total} of {total} endpoints ready"),
+        )
     };
     (ready, hop("Ready pods", state, text))
 }

@@ -57,8 +57,14 @@ fn policy_hop_of(i: &PathInputs) -> kubecortex_core::PathHop {
 fn no_policy_selecting_the_pods_passes_with_nothing_filtered() {
     let h = policy_hop_of(&inputs(&[true, true]));
     assert_eq!(h.state, HopState::Passes);
-    assert_eq!(h.text, "No policy selects these pods, so nothing is filtered");
-    assert!(h.note.is_some_and(|n| n.contains("network plugin enforces")));
+    assert_eq!(
+        h.text,
+        "No policy selects these pods, so nothing is filtered"
+    );
+    assert!(
+        h.note
+            .is_some_and(|n| n.contains("network plugin enforces"))
+    );
 }
 
 #[test]
@@ -70,7 +76,10 @@ fn a_rule_that_names_the_sender_and_the_pod_port_allows_it() {
     i.sender = from_checkout();
     let h = policy_hop_of(&i);
     assert_eq!(h.state, HopState::Passes);
-    assert!(h.text.ends_with("Allowed for pods app=checkout-api in checkout"));
+    assert!(
+        h.text
+            .ends_with("Allowed for pods app=checkout-api in checkout")
+    );
 }
 
 #[test]
@@ -94,7 +103,10 @@ fn another_sender_is_dropped_when_no_rule_names_it() {
     });
     let h = policy_hop_of(&i);
     assert_eq!(h.state, HopState::Broken);
-    assert!(h.text.contains("No rule allows pods app=edge-proxy in ingress"));
+    assert!(
+        h.text
+            .contains("No rule allows pods app=edge-proxy in ingress")
+    );
     // derived: hops are From (0), Service (1), Ready pods (2), Network policy (3).
     assert_eq!(work_out(&i).verdict(), PathVerdict::BrokenAt(3));
 }
@@ -105,7 +117,10 @@ fn isolated_pods_with_no_chosen_sender_are_unknown_and_list_the_rules() {
     i.policies = Read::Value(vec![deny_all(), allow_checkout(tcp(8080))]);
     let h = policy_hop_of(&i);
     assert_eq!(h.state, HopState::Unknown);
-    assert!(h.text.contains("allow-checkout, payments-default-deny select these pods"));
+    assert!(
+        h.text
+            .contains("allow-checkout, payments-default-deny select these pods")
+    );
     assert!(h.text.contains("allows nothing in"));
 }
 
@@ -128,7 +143,10 @@ fn an_unknown_sender_is_unknown_with_its_reason() {
     i.sender = Sender::Unknown("which pods carry Gateway traffic is not known".to_owned());
     let h = policy_hop_of(&i);
     assert_eq!(h.state, HopState::Unknown);
-    assert!(h.text.contains("which pods carry Gateway traffic is not known"));
+    assert!(
+        h.text
+            .contains("which pods carry Gateway traffic is not known")
+    );
 }
 
 #[test]
@@ -293,7 +311,7 @@ fn selectors_follow_the_api_rules() {
     assert!(expr(Op::In, &["x", "y"]).matches(&l));
     assert!(!expr(Op::In, &["y"]).matches(&l));
     assert!(expr(Op::NotIn, &["y"]).matches(&l));
-    assert!(expr(Op::NotIn, &["x"]).matches(&labels(&[])) );
+    assert!(expr(Op::NotIn, &["x"]).matches(&labels(&[])));
     assert!(expr(Op::Exists, &[]).matches(&l));
     assert!(expr(Op::DoesNotExist, &[]).matches(&labels(&[("app", "a")])));
     assert!(!Selector::labels(&[("app", "b")]).matches(&l));

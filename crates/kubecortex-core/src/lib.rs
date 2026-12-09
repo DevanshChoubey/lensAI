@@ -119,10 +119,6 @@ pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
-pub use path::{
-    HopState, LiveCheck, LiveOutcome, LiveReport, LiveRefusal, LiveRow, LiveState, LiveVia,
-    PathHop, PathReport, PathSource, PathVerdict,
-};
 pub use object_details::{
     ContainerSpec, CustomRef, DetailsFact, DetailsPart, DetailsPod, DetailsPods, DetailsSection,
     DetailsTarget, DetailsValue, ObjectDetails, ResourceShare, ShareUnit, pod_status_is_failing,
@@ -136,6 +132,10 @@ pub use operators::{
 };
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
+};
+pub use path::{
+    HopState, LiveCheck, LiveOutcome, LiveRefusal, LiveReport, LiveRow, LiveState, LiveVia,
+    PathHop, PathReport, PathSource, PathVerdict,
 };
 pub use pod_detail::{
     ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,

@@ -311,6 +311,31 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-9 (Wave 38): the facts the Path tab works a path out from for a Service or an Ingress:
+    /// the Service, its EndpointSlices and pods, the namespace's NetworkPolicies, the policy kinds
+    /// served that the app does not read, the Ingress, and the pods of the chosen `source` (a key
+    /// from the sources the last read offered). Each fact is a value or the reason it was not read.
+    /// Sends nothing to any pod or host. Default: `Unsupported`.
+    fn path_inputs(
+        &self,
+        _subject: &ObjectRef,
+        _source: Option<String>,
+    ) -> BoxFuture<QueryResult<crate::path::PathInputs>> {
+        not_wired()
+    }
+
+    /// IR-10 (Wave 38): one GET of `/` through the API server's service proxy to `service` and
+    /// `port` (a number or a port name), for the Path tab's live check, run only when the user
+    /// presses its button. A `Status` object from the API server is an error (403 is `Forbidden`);
+    /// what the Service answers, any status, is a value. No pod is created. Default: `Unsupported`.
+    fn service_proxy(
+        &self,
+        _service: &ObjectRef,
+        _port: String,
+    ) -> BoxFuture<QueryResult<crate::live::ProxyAnswer>> {
+        not_wired()
+    }
+
     /// IR-6 (Wave 37): every object with `metadata.deletionTimestamp` set and its finalizer names,
     /// for the stuck-deleting detector. Default: `Unsupported`.
     fn deleting(

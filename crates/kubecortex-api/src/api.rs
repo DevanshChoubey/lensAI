@@ -65,6 +65,7 @@ pub struct Api {
     sre_triage: Arc<crate::sre::TriageService>,
     /// The update check and the Git host token (Wave 36).
     web: web_hosts::WebState,
+    live: Arc<dyn crate::live::LiveProbe>,
     /// The machine the Toolbox reads and installs on (Wave 36).
     toolbox: Arc<dyn crate::toolbox::ToolboxHost>,
     /// The app's own log (Wave 36); the process-wide one, a private one in tests.
@@ -110,6 +111,7 @@ impl Api {
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
             web: web_hosts::WebState::real(),
+            live: Arc::new(crate::live::NetProbe::new(crate::OfflineGate::new())),
             toolbox: Arc::new(crate::toolbox::SystemToolbox),
             app_log: crate::applog::global(),
         })
@@ -329,11 +331,13 @@ pub use mcp::{McpPlan, McpPlanKind, McpReview, McpToolInfo};
 pub use mcp_clients::McpRevoked;
 #[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
+pub use path::LiveTarget;
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
 mod esync;
 mod history;
+mod path;
 mod problems_view;
 pub use problems_view::ProblemReads;
 mod forwards;
@@ -427,6 +431,8 @@ mod tests_net;
 mod tests_ops;
 #[cfg(test)]
 mod tests_overview;
+#[cfg(test)]
+mod tests_path;
 #[cfg(test)]
 mod tests_production;
 #[cfg(test)]

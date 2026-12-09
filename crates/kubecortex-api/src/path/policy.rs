@@ -336,7 +336,10 @@ fn verdict_for(
     let allowed = results.iter().filter(|t| **t == Tri::Allowed).count();
     let unknown = results.iter().filter(|t| **t == Tri::Unknown).count();
     let total = results.len();
-    let sentence = format!("{who} select these pods and filter ingress: {}", rules.join("; "));
+    let sentence = format!(
+        "{who} select these pods and filter ingress: {}",
+        rules.join("; ")
+    );
     if unknown > 0 {
         return (
             HopState::Unknown,

@@ -1,8 +1,7 @@
 //! The first hops: the Ingress rule and address, the Gateway and route, or the named sender.
 
 use super::facts::{
-    IngressBackend, IngressFacts, PathInputs, Peer, PolicyFacts, PortRef, RouteFacts, Sender,
-    Start,
+    IngressBackend, IngressFacts, PathInputs, Peer, PolicyFacts, PortRef, RouteFacts, Sender, Start,
 };
 use super::selector::{Labels, Selector};
 use kubecortex_core::{HopState, PathHop, PathSource};
@@ -48,7 +47,11 @@ fn ingress(i: &IngressFacts, partial: &mut Vec<String>) -> Vec<PathHop> {
     }
     let rule = match &i.backend {
         Some(IngressBackend::Service { name, port }) => {
-            let host = if i.host.is_empty() { "any host" } else { &i.host };
+            let host = if i.host.is_empty() {
+                "any host"
+            } else {
+                &i.host
+            };
             hop(
                 "Rule",
                 HopState::Passes,
@@ -62,7 +65,9 @@ fn ingress(i: &IngressFacts, partial: &mut Vec<String>) -> Vec<PathHop> {
         Some(IngressBackend::Resource(kind)) => hop(
             "Rule",
             HopState::Unknown,
-            format!("Not known: the backend is a {kind} resource, not a Service, and KubeCortex AI does not follow it"),
+            format!(
+                "Not known: the backend is a {kind} resource, not a Service, and KubeCortex AI does not follow it"
+            ),
         ),
         None => hop(
             "Rule",
@@ -80,7 +85,10 @@ fn ingress(i: &IngressFacts, partial: &mut Vec<String>) -> Vec<PathHop> {
         hop(
             "Address",
             HopState::Passes,
-            format!("{}, written by the ingress controller", i.address.join(", ")),
+            format!(
+                "{}, written by the ingress controller",
+                i.address.join(", ")
+            ),
         )
     };
     vec![rule, address]
@@ -108,13 +116,19 @@ fn route(r: &RouteFacts) -> Vec<PathHop> {
         hop(
             "Route",
             HopState::Unknown,
-            format!("Not known: {} lacks an Accepted or ResolvedRefs condition", r.route),
+            format!(
+                "Not known: {} lacks an Accepted or ResolvedRefs condition",
+                r.route
+            ),
         )
     } else if accepted && resolved {
         hop(
             "Route",
             HopState::Passes,
-            format!("{}: Accepted and ResolvedRefs are True. {}", r.route, r.rule),
+            format!(
+                "{}: Accepted and ResolvedRefs are True. {}",
+                r.route, r.rule
+            ),
         )
     } else {
         let bad: Vec<&str> = [(accepted, "Accepted"), (resolved, "ResolvedRefs")]
