@@ -62,16 +62,9 @@ pub(in crate::kube_backend) fn object_details(
         let related = related(&client, &of, &object).await;
         let (mut details, missing) = build(&of, &object, &related);
         // References come after the object's own facts (Wave 37).
-        let mut at = usize::from(!details.sections.is_empty());
+        let at = usize::from(!details.sections.is_empty());
         if let Some(refs) = references::pane_section(&client, &of, &object).await {
             details.sections.insert(at, refs);
-            at += 1;
-        }
-        // Then what the cluster keeps of its past.
-        if let Some(past) = super::history::pane_section(&client, &of, &object).await {
-            details
-                .sections
-                .insert(at.min(details.sections.len()), past);
         }
         let scope = if missing.is_empty() {
             ResultScope::Complete

@@ -5,7 +5,6 @@
 //! "Feature gaps"); the fixture never supplies a finding, only what a detector reads.
 
 use super::{Scenario, fixture_epoch};
-use crate::kube_backend::details::history::Reads;
 use kubecortex_core::sre::{
     BudgetState, DeletingObject, OperatorCondition, OperatorKind, PodController, Presence,
     ReferenceCheck, ReferenceKind, ServiceLoadBalancer, VolumePhase, VolumeState,
@@ -16,8 +15,8 @@ use std::time::{Duration, SystemTime};
 /// What a context answers to the Problems reads. `None` is unsupported ("not scripted").
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProblemsScenario {
-    /// What the cluster keeps of an object's past, for its pane's History section.
-    pub(crate) history: Vec<(ObjectRef, Reads)>,
+    /// What the History recorder reads, one list per read; the last repeats.
+    pub snapshots: Vec<Vec<(ObjectRef, serde_json::Value)>>,
     /// Objects that exist in the cluster but that no demo list shows, as `(kind, namespace,
     /// name)`: what a pane's References section finds when a workload points at them.
     pub present: Vec<(ReferenceKind, String, String)>,
@@ -217,7 +216,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
     use ResourceKind::{Deployment, Ingress, PersistentVolumeClaim, Service};
     let dash = || of(Ingress, Some("monitoring"), "dashboards");
     ProblemsScenario {
-        history: history(),
+        snapshots: snapshots(),
         present: present(),
         controllers: Some(controllers()),
         references: Some(vec![
@@ -284,109 +283,73 @@ pub(super) fn answer<T: Clone>(
     }
 }
 
-fn replica_set(rev: &str, at: SystemTime, image: &str) -> serde_json::Value {
-    let secs = at
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    serde_json::json!({"metadata": {"creationTimestamp": stamp(secs),
-        "annotations": {"deployment.kubernetes.io/revision": rev}},
-        "spec": {"template": {"spec": {"containers": [{"name": "api", "image": image}]}}}})
-}
-
-fn event(reason: &str, message: &str, at: SystemTime) -> serde_json::Value {
-    let secs = at
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    serde_json::json!({"reason": reason, "message": message, "lastTimestamp": stamp(secs),
-        "metadata": {}})
-}
-
-/// `secs` after the epoch as an RFC 3339 time, by integer arithmetic.
-fn stamp(secs: u64) -> String {
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = i64::try_from(days).unwrap_or(0) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
+fn deployment(
+    ns: &str,
+    name: &str,
+    image: &str,
+    generation: i64,
+    manager_time: &str,
+) -> (ObjectRef, serde_json::Value) {
+    (
+        of(ResourceKind::Deployment, Some(ns), name),
+        serde_json::json!({
+            "metadata": {"managedFields": [
+                {"manager": "helm", "operation": "Update", "time": manager_time,
+                 "fieldsV1": {"f:spec": {"f:template": {"f:spec": {"f:containers":
+                    {"k:{\"name\":\"api\"}": {"f:image": {}}}}}}}},
+                {"manager": "kube-controller-manager", "operation": "Update",
+                 "subresource": "status", "time": manager_time,
+                 "fieldsV1": {"f:status": {"f:observedGeneration": {}}}}]},
+            "spec": {"template": {"spec": {"containers": [{"name": "api", "image": image}]}}},
+            "status": {"observedGeneration": generation}
+        }),
     )
 }
 
-/// The demo's History: checkout-api has two revisions and events, the payments gateway a
-/// rollout that stalled, cart-worker's events cannot be read, edge-proxy has none returned.
-fn history() -> Vec<(ObjectRef, Reads)> {
-    let dep = |ns: &str, name: &str| of(ResourceKind::Deployment, Some(ns), name);
-    vec![
-        (
-            dep("checkout", "checkout-api"),
-            Reads {
-                revisions: Ok(Some(vec![
-                    replica_set("3", ago(9 * DAY), "registry.example.com/checkout-api:1.8.0"),
-                    replica_set(
-                        "4",
-                        ago(3 * HOUR),
-                        "registry.example.com/checkout-api:1.9.0",
-                    ),
-                ])),
-                events: Ok(vec![
-                    event(
-                        "ScalingReplicaSet",
-                        "Scaled up replica set checkout-api-7d9f8c6b5 to 2",
-                        ago(3 * HOUR),
-                    ),
-                    event(
-                        "ScalingReplicaSet",
-                        "Scaled down replica set checkout-api-6b7c8d9f4 to 0",
-                        ago(2 * HOUR),
-                    ),
-                ]),
-            },
+/// Two reads of the demo's Deployments: the second shows checkout-api caught up to a new
+/// generation and the payments gateway on a new image, with a Warning event about it.
+fn snapshots() -> Vec<Vec<(ObjectRef, serde_json::Value)>> {
+    let first = vec![
+        deployment(
+            "checkout",
+            "checkout-api",
+            "registry.example.com/checkout-api:4.12.0",
+            11,
+            "2026-12-09T13:02:00Z",
         ),
-        (
-            dep("payments", "payments-gateway"),
-            Reads {
-                revisions: Ok(Some(vec![
-                    replica_set(
-                        "7",
-                        ago(12 * DAY),
-                        "registry.example.com/payments-gateway:2.4.1",
-                    ),
-                    replica_set(
-                        "8",
-                        ago(52 * MIN),
-                        "registry.example.com/payments-gateway:2.5.0",
-                    ),
-                ])),
-                events: Ok(vec![event(
-                    "ProgressDeadlineExceeded",
-                    "Deployment does not have minimum availability",
-                    ago(20 * MIN),
-                )]),
-            },
+        deployment(
+            "payments",
+            "payments-gateway",
+            "registry.example.com/payments-gateway:6.4.2",
+            14,
+            "2026-12-09T13:02:00Z",
         ),
-        (
-            dep("checkout", "cart-worker"),
-            Reads {
-                revisions: Ok(Some(Vec::new())),
-                events: Err("Forbidden: events is forbidden for this user".to_owned()),
-            },
+    ];
+    let mut second = vec![
+        deployment(
+            "checkout",
+            "checkout-api",
+            "registry.example.com/checkout-api:4.12.0",
+            12,
+            "2026-12-09T13:40:05Z",
         ),
-        (
-            dep("ingress", "edge-proxy"),
-            Reads {
-                revisions: Ok(Some(Vec::new())),
-                events: Ok(Vec::new()),
-            },
+        deployment(
+            "payments",
+            "payments-gateway",
+            "registry.example.com/payments-gateway:7.0.0",
+            15,
+            "2026-12-09T13:14:00Z",
         ),
-    ]
+    ];
+    second.push((
+        of(ResourceKind::Event, Some("payments"), "payments-gateway.1"),
+        serde_json::json!({
+            "metadata": {"uid": "ev-1", "name": "payments-gateway.1"},
+            "involvedObject": {"kind": "Deployment", "namespace": "payments", "name": "payments-gateway"},
+            "reason": "ProgressDeadlineExceeded",
+            "message": "ReplicaSet has timed out progressing.",
+            "lastTimestamp": "2026-12-09T13:55:00Z"
+        }),
+    ));
+    vec![first, second]
 }

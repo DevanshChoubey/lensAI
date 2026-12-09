@@ -174,7 +174,12 @@ impl Api {
         inputs.volumes = reads.volumes.clone();
         inputs.budgets = reads.budgets.clone();
         inputs.operator_conditions = reads.operator_conditions.clone();
-        inputs.changes = reads.changes.clone();
+        // What the app saw change while it was open; before the recorder has started there is
+        // nothing recorded, and the reads say why.
+        inputs.changes = match self.recorded_changes(context) {
+            Some(changes) => Input::read(changes, kubecortex_core::Freshness::Live),
+            None => reads.changes.clone(),
+        };
         let links = links_of(context, &inputs.pods, &reads.controllers);
         let problems: Vec<Problem> = snapshot.value;
         let view = build_view(&inputs, problems, &links, &Thresholds::default());

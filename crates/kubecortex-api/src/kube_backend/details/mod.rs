@@ -6,7 +6,6 @@
 
 mod containers;
 pub(crate) mod custom;
-pub(crate) mod history;
 mod kinds;
 mod pod_spec;
 mod pods;

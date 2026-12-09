@@ -274,34 +274,3 @@ fn a_node_whose_pods_are_read_in_part_says_so_and_gives_a_lower_bound() {
     assert!(!shown(&h, "cores, 12%"));
     see(&mut h, "Not read: namespace payments (forbidden).");
 }
-
-// Wave 37, History. provenance: derived from design/mock/NOTES.md "Feature gaps" (History: only
-// what the cluster returns; "not recorded" is not "nothing happened"). The demo's checkout-api has
-// two ReplicaSet revisions and events; cart-worker's events are refused; edge-proxy returned none.
-#[test]
-fn a_deployments_history_lists_what_the_cluster_keeps_and_says_what_it_could_not_read() {
-    let mut h = staging(WindowButtons::Right, TALL);
-    open(&mut h, "Deployments", "checkout-api");
-    heading(&h, "History").expect("the section").click();
-    see(&mut h, "Revision 4");
-    h.get_by_label("Revision 3");
-    // Two events share the reason; both are listed.
-    assert_eq!(h.get_all_by_label("ScalingReplicaSet").count(), 2);
-}
-
-#[test]
-fn a_history_whose_events_were_refused_is_not_an_empty_history() {
-    let mut h = staging(WindowButtons::Right, TALL);
-    open(&mut h, "Deployments", "cart-worker");
-    heading(&h, "History").expect("the section").click();
-    see(&mut h, "Events could not be read");
-    assert!(!shown(&h, "returned no revisions"));
-}
-
-#[test]
-fn a_history_that_came_back_empty_says_what_the_cluster_keeps() {
-    let mut h = staging(WindowButtons::Right, TALL);
-    open(&mut h, "Deployments", "edge-proxy");
-    heading(&h, "History").expect("the section").click();
-    see(&mut h, "not the same as nothing having happened");
-}

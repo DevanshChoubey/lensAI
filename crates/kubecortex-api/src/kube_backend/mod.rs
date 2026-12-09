@@ -57,6 +57,7 @@ mod reads;
 pub(crate) mod references;
 mod replace;
 mod secrets;
+mod snapshots;
 mod status_patch;
 mod terminal_exec;
 #[cfg(test)]
@@ -657,6 +658,14 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
         references::cluster_references(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn object_snapshots(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        snapshots::object_snapshots(Arc::clone(&self.cache), context.clone(), scope)
     }
 
     fn deleting(

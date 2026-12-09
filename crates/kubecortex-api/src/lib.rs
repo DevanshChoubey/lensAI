@@ -16,6 +16,7 @@ mod ai_cli;
 mod api;
 pub mod applog;
 mod apply;
+pub mod changes_log;
 mod external;
 #[macro_use]
 mod backend_delivery;

@@ -254,6 +254,17 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// metrics server answers `Unsupported { reason: "no metrics server" }`, never zero usage.
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>>;
 
+    /// Wave 37, the History recorder: the full objects of the recorded kinds (`spec`, `status`,
+    /// `managedFields`; never Secrets) and the context's Warning events, as one list. Partial
+    /// when a kind could not be listed, naming it. The default is `Unsupported`.
+    fn object_snapshots(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        not_wired()
+    }
+
     /// Reads the API server's version, for example `v1.34.2`.
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>>;
 

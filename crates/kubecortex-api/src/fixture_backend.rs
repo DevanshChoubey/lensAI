@@ -260,6 +260,9 @@ pub struct FixtureBackend {
     ops: ops::OpState,
     /// What the External URL Test button answers (Wave 36): scripted, `None` is "not wired".
     external_test: std::sync::Arc<std::sync::Mutex<Option<kubecortex_core::ExternalTest>>>,
+    /// How many times the History recorder read the objects (Wave 37): each read is the next
+    /// scripted snapshot, the last one repeating.
+    snapshot_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl FixtureBackend {
@@ -302,6 +305,7 @@ impl FixtureBackend {
             delivery,
             ops: ops::OpState::default(),
             external_test: std::sync::Arc::default(),
+            snapshot_calls: std::sync::Arc::default(),
         }
     }
 
@@ -894,6 +898,33 @@ impl ClusterBackend for FixtureBackend {
         let result = match self.scenario(context) {
             Some(scenario) => io_wave4::node_metrics(scenario),
             None => QueryResult::Error(unknown_context_error(target(context, None, "NodeMetrics"))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn object_snapshots(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        let step = self
+            .snapshot_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = match self
+            .scenario(context)
+            .map(|s| &s.problems.snapshots)
+            .and_then(|all| all.get(step).or_else(|| all.last()))
+        {
+            Some(list) => QueryResult::Value(kubecortex_core::Snapshot {
+                value: list.clone(),
+                freshness: kubecortex_core::Freshness::Snapshot {
+                    at: fixture_epoch(),
+                },
+                scope: kubecortex_core::ResultScope::Complete,
+            }),
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
         };
         Box::pin(async move { result })
     }
