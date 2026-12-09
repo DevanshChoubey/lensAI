@@ -369,6 +369,12 @@ fn on_a_protected_context_there_is_no_bulk_sync() {
          asks for its name typed."
     ));
     // Single-application sync stays (rule A11: an Argo CD sync applies only what Git holds).
+    // The list draws its rows before the other reads finish ("Still reading ..." lines come and
+    // go above it), and a click lands where the row was in the last frame, so wait for the
+    // layout to stop moving before clicking.
+    wait_until(&mut h, "the other reads to finish", |h| {
+        !shown(h, "Still reading")
+    });
     h.get_all_by_label("catalog")
         .next_back()
         .expect("the row")

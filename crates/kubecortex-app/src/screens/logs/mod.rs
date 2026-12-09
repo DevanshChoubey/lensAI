@@ -183,9 +183,15 @@ impl LogsView {
     }
 
     #[cfg(test)]
-    /// Where the stream is in its life.
+    /// Where the stream was in its life at the last frame.
     pub(super) fn stream_state(&self) -> StreamState {
         self.state.clone()
+    }
+
+    #[cfg(test)]
+    /// Where the stream is in its life now, whatever frames were drawn.
+    pub(super) fn live_stream_state(&self) -> StreamState {
+        self.stream.lines().state()
     }
 
     /// Stops the stream and starts another for `container` and `previous`. What was held belongs
