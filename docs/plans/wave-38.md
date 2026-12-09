@@ -23,14 +23,16 @@
 
 ## Calls made (each is an owner question at the end)
 
-- **A second closed list, `TrafficQuery`, next to `MetricQuery`** (core). The five Traffic tiles are
-  instant queries that give a ratio or a latency, not charts; putting them in `MetricQuery` would add six
-  variants to every exhaustive match in the chart code for nothing. `TrafficQuery` has `wire`, `from_wire`,
-  `ALL`, `unit`, `series` and one `PromQL` table (`metrics::traffic`), the same shape and the same rule: no
-  free-form PromQL, labels escaped, an empty owner list refused. Request series are Istio's standard
-  metrics (`istio_requests_total`, `istio_request_duration_milliseconds_bucket`, reported by the destination
-  proxy); the mock's "mesh" names are placeholders. Other meshes and controllers are `Unsupported` with the
-  reason "no `istio_requests_total` series", never guessed; adding a family is a new variant.
+- **Traffic uses the closed `MetricQuery` list.** Five variants are added (`TrafficRequests`, `TrafficErrors`,
+  `LatencyP50`, `LatencyP95`, `CpuThrottled`), all workload-only (a pod target is refused by name), with units
+  `MilliPerSecond`, `PartsPerMillion`, `Milliseconds` and shown forms `PerSecond`, `Percent`, `Latency`. The
+  PromQL stays in the one table in `metrics::queries`; no free-form query. They are asked as range queries
+  and the newest sample is the figure, so the existing source, cache, probe-refusal and External URL path are
+  reused and no new backend method is needed. The traffic series are **not** in `TAB_QUERIES`: the section runs
+  its own probe, so a cluster without a mesh is not reported as missing an exporter. Request series are
+  Istio's standard metrics (`istio_requests_total`, `istio_request_duration_milliseconds_bucket`, reported by
+  the destination proxy); the mock's "mesh" names are placeholders. Other meshes are `Unsupported` with the
+  reason "Istio proxy not scraped: istio_requests_total has no series", never guessed.
 - **Request series are attributed by pod label and `kube_pod_owner`**, like the other workload queries. A
   scrape that leaves out the `pod` label gives no series for the workload and the tile says so.
 - **The source of a Service path is named, never guessed.** The policy hop is a prediction from NetworkPolicy
@@ -41,8 +43,8 @@
   lists what selects the pods and what is allowed, and is Unknown for the verdict unless nothing selects
   the pods (then it Passes).
 - **Policy kinds we do not read are Unknown, not Passes.** If the cluster serves a policy kind other than
-  `networking.k8s.io` NetworkPolicy (a closed list of API groups: `cilium.io`, `crd.projectcalico.org`,
-  `projectcalico.org`, `policy.networking.k8s.io`, `networking.gke.io`), the policy hop is `Unsupported`
+  `networking.k8s.io` NetworkPolicy (a closed list of seven kinds: `cilium.io` (two), `crd.projectcalico.org` (two),
+  `policy.networking.k8s.io` (two) and `security.istio.io` AuthorizationPolicy), the policy hop is `Unsupported`
   naming the kind and group and what the NetworkPolicies alone would do. The mock's "4 policies also select
   these pods" needs reading those kinds; we say "may select" and do not count them.
 - **Live checks.** DNS and TCP use the standard library through tokio (`lookup_host`, `TcpStream`); TLS and
@@ -108,9 +110,9 @@ set. Pods table hidden when the request series are Unsupported.
 
 ## Backend and Api calls
 
-`kubecortex-core`: `path.rs` (types: `PathHop`, `HopState`, `PathVerdict`, `PathReport`, `PathStartKind`,
-`PathSource`, `LiveCheckVia`, `LiveCheckRow`, `LiveCheckReport`); `traffic.rs` (`TrafficQuery`, `TrafficTile`,
-`TrafficReport`, `PodTraffic`, `OddReason`).
+`kubecortex-core`: `path.rs` (`PathHop`, `HopState`, `PathVerdict`, `PathReport`, `PathCall`, `PathSource`,
+`LiveVia`, `LiveCheck`, `LiveRow`, `LiveReport`); `traffic.rs` (`TileState`, `TrafficTile`, `TrafficPod`,
+`TrafficReport`, `OddPod`, `odd_pod_out`).
 
 `kubecortex-api`:
 - `path` module: pure `work_out(inputs) -> PathReport`; `PathInputs` is plain data (service facts, slices,
@@ -118,12 +120,12 @@ set. Pods table hidden when the request series are Unsupported.
 - `ClusterBackend::path_inputs(object, source)` (default `Unsupported`, rule C8, filed in
   `docs/interface-requests.md` as IR-9) reads the objects: Service, EndpointSlices, pods by selector,
   NetworkPolicies of the namespace, served policy groups, the Ingress (and IngressClass name), the
-  LoadBalancer Services for an address. `ClusterBackend::live_check(...)` (IR-10): DNS/TCP/TLS/HTTP from
-  this computer, or the service proxy GET. `Api::path(object, source) -> Ticket<PathReport>`,
+  LoadBalancer Services for an address. `ClusterBackend::service_proxy(...)` (IR-10): one GET of `/` through the API server's `services/proxy`;
+  the checks from this computer are the `LiveProbe` seam in `kubecortex-api` (`NetProbe`). `Api::path(object, source) -> Ticket<PathReport>`,
   `Api::live_check(object, via) -> Ticket<LiveCheckReport>`.
-- `metrics::traffic`: `traffic_promql(query, target)`; `ClusterBackend::prometheus_instant` (IR-11) one
-  instant query through `Reach` (so External URL, in-cluster and port-forward all work, Offline included);
-  `Api::workload_traffic(workload) -> Option<Ticket<TrafficReport>>`; `traffic::odd_pod_out`.
+- `metrics::queries::traffic_query` (the PromQL); `Api::workload_traffic(workload) ->
+  Option<Ticket<QueryResult<TrafficReport>>>` (own probe, five totals and four per-pod asks);
+  `kubecortex_core::odd_pod_out` (pure).
 - `FixtureBackend`: scripted path inputs per Service/Ingress and a `traffic` map on `PromScenario`; live
   checks are fake (a table of scripted outcomes keyed by host/service). No socket is opened by any test or
   example.
@@ -139,8 +141,9 @@ set. Pods table hidden when the request series are Unsupported.
 | CpuThrottled | `sum(rate(container_cpu_cfs_throttled_periods_total{namespace="NS",container!="",container!="POD"}[Ws]) J) / sum(rate(container_cpu_cfs_periods_total{...same}[Ws]) J)` | `sum by (pod)` both sides |
 
 Values are read by `parse_sample_scaled`: rates as thousandths per second, shares as parts per million,
-latency as milliseconds, all rounded up as Wave 16 does; a NaN (no requests, so no share) is "No requests in
-the window", not zero.
+latency as milliseconds, all rounded up as Wave 16 does. Ratios divide by `(all > 0)` so a pod with no requests
+has no series, not a NaN; the 5xx numerator is `(bad or 0 * all)` so no 5xx series reads as 0. The error-share
+query is therefore `(BAD or 0 * ALL) / (ALL > 0)`.
 
 ## Odd pod out (derived P, product choice; the arithmetic is written in each test)
 
@@ -186,8 +189,8 @@ under the tiles names the figures: "p95 is N times the other pods', and P% of it
 |---|---|
 | 0 | This plan |
 | 1 | Core types, hop engine and policy prediction (headless, pure) |
-| 2 | Traffic: `TrafficQuery`, PromQL, odd pod out, number formats (headless, pure) |
-| 3 | Backend: reads, `prometheus_instant`, live checks, fixture backend, Api tickets |
+| 2 | Traffic: `MetricQuery` variants, PromQL, odd pod out, number formats (headless, pure) |
+| 3 | Backend: reads, service proxy, live probe, fixture backend, Api tickets |
 | 4 | Screens: Path tab, Traffic section |
 | 5 | Renders: `examples/w38_path.rs`, `mock_*.png` pairs, fixes |
 
@@ -196,3 +199,47 @@ under the tiles names the figures: "p95 is N times the other pods', and P% of it
 `crates/kubecortex-app/examples/w38_path.rs` renders to `/tmp/claude-1000/s/868911555718/scratchpad/w38/`
 over `FixtureBackend`; mock states are shot with headless Chrome from the NOTES deep links as `mock_*.png`.
 Pairs and remaining differences are recorded under "As built" when the wave ends.
+
+## As built (2026-12-10)
+
+Built: the Path tab (`screens/path_tab.rs`, `ObjectTab::Path` for Services and Ingresses), the hop engine and
+NetworkPolicy prediction (`kubecortex-api/src/path/`), the reads (`kube_backend/path_reads.rs`, `path_parse.rs`),
+the service-proxy GET (`kubecortex-kube/src/service_proxy.rs`), the live probe seam (`live.rs`: `NetProbe` from
+this computer with DNS, TCP, a reqwest HTTPS GET; `ScriptedProbe` for tests), `Api::path`, `Api::live_check`,
+the Traffic section (`screens/metrics/traffic.rs`), `Api::workload_traffic`, five `MetricQuery` variants, the
+pure `odd_pod_out`, demo fixtures (`path::fixtures`, `PromScenario::{with_traffic, without_mesh,
+without_pod_traffic}`), and `examples/w38_path.rs`. `Services` gained `live_probe` (tests and renders put a
+scripted probe there). Opening a tab reads objects only; the live checks run on a button press.
+
+Cut line: nothing from the mock is cut except the items under "Differences from the mock" below.
+
+### Renders compared (rule F6)
+
+`/tmp/claude-1000/s/868911555718/scratchpad/w38/`, `<state>.png` (app) beside `mock_<state>.png` (mock, 1600x1000
+headless Chrome from `#screen=...&gpath=...` links): gpath-degraded, gpath-nopods, gpath-unsup, gpsrc-checkout,
+gpsrc-ingress, gpsrc-route, gprobe-notrun, gprobe-ran, gprobe-proxy403, gvia-pc, gvia-proxy, gred-values,
+gred-partial, gred-nomesh, gred-noprom.
+
+### Differences from the mock
+
+- The mock draws "Service" Broken after a Broken "Address" (dashboards); the engine marks hops after the first
+  Broken one Not checked, as the brief says.
+- Certificate subject, issuer and expiry are not shown in the TLS row (needs a direct TLS client and X.509
+  parser dependency, not added).
+- The proxy GET is `/`, not `/healthz`; the 403 detail is one inline line, not a side pane link.
+- "N policies of kind X also select these pods" is "may select", uncounted. Ingress-controller and Gateway
+  pods are not resolved, so a path from an Ingress or route has an Unknown "From" sender where the mock
+  draws a concrete pod group.
+- The mock draws the source choice as a segmented control; the app draws wrapped buttons with the labels the
+  policies and routes give ("From pods app=checkout-api in checkout"). Hop numbers are tinted circles but the
+  mock's connecting line between hops is not drawn.
+- Wording the fixtures cannot know is plain ("1 of 3 endpoints ready: payments-gateway-1", no "crash-looping",
+  no ClusterIP, no "3 ready"). The mock's hop text is data of its own.
+- Traffic tiles carry no tone colour (the mock paints 640 ms and 31% warn or bad): the wave defines no
+  threshold for a tile, and the app does not invent one. The odd pod out has a rule.
+- The odd line states figures against the other pods' median ("p95 is 1.9 s against 118 ms on the other
+  pods") rather than "16 times", which would be a rounded claim. No "(limit 1 CPU)": limits are not read.
+- With no request series (`nomesh`) the table and odd line are not drawn, as in the mock, though per-pod
+  throttling exists.
+- The source line does not name the transport ("via the API server proxy") and does not set metric names in
+  monospace.

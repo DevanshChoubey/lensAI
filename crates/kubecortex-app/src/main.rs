@@ -209,6 +209,7 @@ fn demo_services() -> Services {
         audit: None,
         toolbox: None,
         app_log: None,
+        live_probe: None,
     }
 }
 

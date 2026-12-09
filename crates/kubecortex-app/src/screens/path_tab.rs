@@ -428,6 +428,29 @@ fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
     ui.separator();
 }
 
+const CHECK_W: f32 = 70.0;
+const RESULT_W: f32 = 110.0;
+const TOOK_W: f32 = 80.0;
+
+/// The width of the Detail column in a table `avail` wide.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn detail_width(avail: f32) -> f32 {
+    (avail - CHECK_W - RESULT_W - TOOK_W - 40.0).max(160.0)
+}
+
+/// A cell of fixed width, so the columns line up.
+fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            add(ui);
+        },
+    );
+}
+
 fn live_result(
     ui: &mut Ui,
     (theme, zone): (&Theme, ClockZone),
@@ -480,34 +503,47 @@ fn live_result(
                 theme,
                 format!("Ran {from} at {}. {scope}", format_hms(report.at, zone)),
             );
-            egui::Grid::new("live-rows")
-                .num_columns(4)
-                .striped(true)
-                .show(ui, |ui| {
-                    for h in ["Check", "Result", "Detail", "Took"] {
-                        ui.label(
-                            RichText::new(h)
-                                .font(theme::semibold_font(12.0))
-                                .color(p.ink_3),
-                        );
-                    }
-                    ui.end_row();
-                    for r in rows {
+            let detail_w = detail_width(ui.available_width());
+            let head = |ui: &mut Ui, w: f32, text: &str| {
+                cell(ui, w, |ui| {
+                    ui.label(
+                        RichText::new(text)
+                            .font(theme::semibold_font(12.0))
+                            .color(p.ink_3),
+                    );
+                });
+            };
+            ui.horizontal(|ui| {
+                head(ui, CHECK_W, "Check");
+                head(ui, RESULT_W, "Result");
+                head(ui, detail_w, "Detail");
+                head(ui, TOOK_W, "Took");
+            });
+            ui.separator();
+            for r in rows {
+                ui.horizontal_top(|ui| {
+                    cell(ui, CHECK_W, |ui| {
                         ui.label(r.check.label());
+                    });
+                    cell(ui, RESULT_W, |ui| {
                         pill(ui, &p, live_tone(r.state), r.state.label());
+                    });
+                    cell(ui, detail_w, |ui| {
                         ui.add(
                             egui::Label::new(
                                 RichText::new(sanitize_log_text(r.detail.clone())).color(p.ink_2),
                             )
                             .wrap(),
                         );
+                    });
+                    cell(ui, TOOK_W, |ui| {
                         ui.label(
                             r.took_millis
                                 .map_or_else(|| "\u{2014}".to_owned(), |m| format!("{m} ms")),
                         );
-                        ui.end_row();
-                    }
+                    });
                 });
+            }
         }
     }
 }

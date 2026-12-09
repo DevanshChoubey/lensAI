@@ -167,31 +167,37 @@ fn tiles(ui: &mut Ui, theme: &Theme, all: &[TrafficTile]) {
     };
     let merged = both_latency_unsupported(all);
     let width = tile_width(ui.available_width());
+    // The tiles to draw: p50 and p95 are one when both are unsupported.
+    let drawn: Vec<&TrafficTile> = all
+        .iter()
+        .filter(|t| !(merged && t.query == MetricQuery::LatencyP95))
+        .collect();
     ui.spacing_mut().item_spacing = egui::vec2(TILE_GAP, TILE_GAP);
-    ui.horizontal_wrapped(|ui| {
-        for t in all {
-            if merged && t.query == MetricQuery::LatencyP50 {
-                let p = theme.palette;
-                framed(ui, theme, width, |ui| {
-                    ui.label(
-                        RichText::new("Latency p50 and p95")
-                            .size(12.0)
-                            .color(p.ink_3),
-                    );
-                    pill(ui, &p, PillTone::Warn, "Unsupported");
-                    muted(
-                        ui,
-                        theme,
-                        "No request series for these pods. This is not zero.",
-                    );
-                });
-            } else if merged && t.query == MetricQuery::LatencyP95 {
-                // Drawn with p50.
-            } else {
-                tile(ui, theme, width, t);
+    // Four to a row, as the mock draws them.
+    for row in drawn.chunks(4) {
+        ui.horizontal_top(|ui| {
+            for t in row {
+                if merged && t.query == MetricQuery::LatencyP50 {
+                    let p = theme.palette;
+                    framed(ui, theme, width, |ui| {
+                        ui.label(
+                            RichText::new("Latency p50 and p95")
+                                .size(12.0)
+                                .color(p.ink_3),
+                        );
+                        pill(ui, &p, PillTone::Warn, "Unsupported");
+                        muted(
+                            ui,
+                            theme,
+                            "No request series for these pods. This is not zero.",
+                        );
+                    });
+                } else {
+                    tile(ui, theme, width, t);
+                }
             }
-        }
-    });
+        });
+    }
 }
 
 fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> String {
@@ -401,7 +407,13 @@ impl TrafficSection {
                     let report = &found.value;
                     tiles(ui, theme, &report.tiles);
                     ui.add_space(6.0);
-                    if let Some(odd) = &report.odd {
+                    // As the mock draws it: with no request series there is no table to compare, and
+                    // no odd pod out (the throttling tile still shows).
+                    let requests_unsupported = report.tiles.iter().any(|t| {
+                        t.query == MetricQuery::TrafficRequests
+                            && matches!(t.state, TileState::Unsupported(_))
+                    });
+                    if let Some(odd) = report.odd.as_ref().filter(|_| !requests_unsupported) {
                         ui.label(
                             RichText::new(odd_line(odd, &report.pods)).color(theme.palette.warn),
                         );
@@ -432,7 +444,7 @@ impl TrafficSection {
                         );
                     }
                     // With no sample for any pod there is no table: nothing to compare.
-                    if !report.pods.is_empty() {
+                    if !report.pods.is_empty() && !requests_unsupported {
                         ui.add_space(4.0);
                         table(ui, theme, report);
                     }
