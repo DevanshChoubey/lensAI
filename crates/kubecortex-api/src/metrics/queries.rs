@@ -452,9 +452,10 @@ fn workload_query(
 }
 
 /// The Traffic section's queries (Wave 38), over the workload's pods joined to `kube_pod_owner`
-/// like the others. Provenance `pending`: Istio's standard metric names and labels
-/// (`reporter="destination"`, `response_code`, `le`) are from its documentation, not yet from a
-/// recording. A ratio divides by `(... > 0)` so a pod with no requests has no share, not a NaN; the
+/// like the others. Provenance: the metric and label names `istio_requests_total`,
+/// `istio_request_duration_milliseconds`, `reporter`, `response_code` and the cAdvisor throttling
+/// counters are `observed` in their projects' documentation (URLs and date in
+/// `tests_queries.rs`); the `_bucket` series and `le` label are `pending` until a recording. A ratio divides by `(... > 0)` so a pod with no requests has no share, not a NaN; the
 /// 5xx numerator falls back to `0 * all` so no 5xx series reads as 0, not as missing.
 fn traffic_query(
     query: MetricQuery,

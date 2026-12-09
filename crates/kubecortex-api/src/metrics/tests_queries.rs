@@ -574,10 +574,30 @@ fn node_exporter_without_a_node_label_is_told_apart_from_not_scraped() {
 
 #[test]
 fn traffic_queries_are_the_derived_ratios_and_quantiles_over_the_owner_join() {
-    // Derived by hand from Istio's standard metrics (reporter="destination", response_code,
-    // le) and the owner join of decision 21; window 300 s. provenance: `pending` for the metric
-    // names until recorded from a real mesh. Errors: 5xx numerator (or 0 * all when no 5xx series)
-    // over (all > 0), so a pod with no requests has no share.
+    // provenance: observed, read 2026-12-10, for the metric and label names, derived for the
+    // PromQL built from them.
+    // - https://istio.io/latest/docs/reference/config/metrics/ : `istio_requests_total` is a
+    //   COUNTER "incremented for every request handled by an Istio proxy"; the label
+    //   `response_code` is the response code of the request and is present on HTTP metrics;
+    //   `reporter` is `destination` when the report comes from a server Istio proxy;
+    //   `istio_request_duration_milliseconds` is a DISTRIBUTION (the Envoy histogram). That page
+    //   does not spell out the `_bucket` series or the `le` label: they are the Prometheus
+    //   histogram exposition convention, so `_bucket` and `le` stay `pending` until a recording.
+    // - https://github.com/google/cadvisor/blob/master/docs/storage/prometheus.md :
+    //   `container_cpu_cfs_periods_total` is a counter, "Number of elapsed enforcement period
+    //   intervals"; `container_cpu_cfs_throttled_periods_total` is a counter, "Number of throttled
+    //   period intervals".
+    // Derivations, window 300 s, `join` = the owner join of decision 21:
+    // - requests per second = sum(rate(istio_requests_total{reporter="destination"}[300s])),
+    //   a per-second rate of a counter, over the workload's pods;
+    // - 5xx share = rate of the series with response_code matching 5xx divided by the rate of
+    //   all, so a pod with no requests (denominator 0, filtered by `> 0`) has no share, and a pod
+    //   with requests but no 5xx series reads 0 through `or 0 * all`;
+    // - p50, p95 = histogram_quantile(q, sum by (le) (rate(..._bucket[300s]))), the standard
+    //   quantile of a Prometheus histogram's bucket rates;
+    // - throttling share = rate(throttled periods) / rate(elapsed periods): the fraction of
+    //   enforcement periods in which the container was throttled, both counters from the cAdvisor
+    //   definitions above, filtered `> 0` for a container with no periods.
     let owners = checkout_owners(&["checkout-api-7d9f8c6b5"]);
     let join = r#"* on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_owner{namespace="shop",owner_kind="ReplicaSet",owner_name=~"^(checkout-api-7d9f8c6b5)$"})"#;
     let mesh = r#"{reporter="destination",namespace="shop"}"#;

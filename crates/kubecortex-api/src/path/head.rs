@@ -177,7 +177,7 @@ fn route(r: &RouteFacts) -> Vec<PathHop> {
 /// in the policy's own namespace, or in a namespace named by `kubernetes.io/metadata.name`.
 #[must_use]
 pub fn peer_sources(policies: &[PolicyFacts], namespace: &str) -> Vec<PathSource> {
-    let mut found: Vec<(String, String)> = Vec::new();
+    let mut found: Vec<(String, String, String)> = Vec::new();
     for policy in policies.iter().filter(|p| p.ingress) {
         for rule in &policy.rules {
             for peer in &rule.from {
@@ -191,18 +191,36 @@ pub fn peer_sources(policies: &[PolicyFacts], namespace: &str) -> Vec<PathSource
                     continue;
                 }
                 let key = peer_key(&ns, &selector.match_labels);
-                let label = format!("From pods {} in {ns}", selector.describe());
-                if !found.iter().any(|(k, _)| *k == key) {
-                    found.push((key, label));
+                if !found.iter().any(|(k, _, _)| *k == key) {
+                    found.push((key, pod_group(selector), ns));
                 }
             }
         }
     }
     found.sort();
+    // One short button each: the namespace is named only where two groups would read the same.
+    let same = |name: &str| found.iter().filter(|(_, n, _)| n == name).count() > 1;
     found
-        .into_iter()
-        .map(|(key, label)| PathSource { label, key })
+        .iter()
+        .map(|(key, name, ns)| PathSource {
+            label: if same(name) {
+                format!("From {name} pods in {ns}")
+            } else {
+                format!("From {name} pods")
+            },
+            key: key.clone(),
+        })
         .collect()
+}
+
+/// How a pod group reads on a button: `checkout-api` for `app=checkout-api` (or the standard
+/// `app.kubernetes.io/name`), else the selector as words.
+fn pod_group(selector: &Selector) -> String {
+    let mut labels = selector.match_labels.iter();
+    match (labels.next(), labels.next()) {
+        (Some((k, v)), None) if k == "app" || k == "app.kubernetes.io/name" => v.clone(),
+        _ => selector.describe(),
+    }
 }
 
 fn named_namespace(selector: &Selector) -> Option<String> {

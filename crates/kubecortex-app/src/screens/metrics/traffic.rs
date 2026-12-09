@@ -200,7 +200,8 @@ fn tiles(ui: &mut Ui, theme: &Theme, all: &[TrafficTile]) {
     }
 }
 
-fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> String {
+/// The odd line as its bold lead (the pod) and the rest.
+fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> (String, String) {
     let me = pods.iter().find(|p| p.pod == odd.pod);
     let parts: Vec<String> = odd
         .figures
@@ -222,7 +223,10 @@ fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> String {
             })
         })
         .collect();
-    format!("{} stands out: {}.", short(&odd.pod), parts.join("; "))
+    (
+        short(&odd.pod).to_owned(),
+        format!(" stands out: {}.", parts.join("; ")),
+    )
 }
 
 /// A cell of fixed width, its content at the right for figures.
@@ -274,18 +278,33 @@ fn table(ui: &mut Ui, theme: &Theme, report: &TrafficReport) {
     });
     ui.separator();
     for row in &report.pods {
-        ui.horizontal(|ui| {
-            fixed(ui, POD_COL, false, |ui| {
-                ui.label(RichText::new(&row.pod).color(p.ink));
-                if odd == Some(row.pod.as_str()) {
-                    pill(ui, &p, PillTone::Warn, "Odd one out");
-                }
+        let is_odd = odd == Some(row.pod.as_str());
+        // The odd pod's row is tinted warm, its name bold (the mock's `.odd` row).
+        egui::Frame::new()
+            .fill(if is_odd {
+                p.warn_soft
+            } else {
+                egui::Color32::TRANSPARENT
+            })
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    fixed(ui, POD_COL, false, |ui| {
+                        let name = RichText::new(&row.pod);
+                        ui.label(if is_odd {
+                            name.font(theme::semibold_font(13.0)).color(p.ink)
+                        } else {
+                            name.color(p.ink)
+                        });
+                        if is_odd {
+                            pill(ui, &p, PillTone::Warn, "Odd one out");
+                        }
+                    });
+                    cell(ui, theme, MetricQuery::TrafficRequests, row.requests);
+                    cell(ui, theme, MetricQuery::TrafficErrors, row.errors);
+                    cell(ui, theme, MetricQuery::LatencyP95, row.p95);
+                    cell(ui, theme, MetricQuery::CpuThrottled, row.throttled);
+                });
             });
-            cell(ui, theme, MetricQuery::TrafficRequests, row.requests);
-            cell(ui, theme, MetricQuery::TrafficErrors, row.errors);
-            cell(ui, theme, MetricQuery::LatencyP95, row.p95);
-            cell(ui, theme, MetricQuery::CpuThrottled, row.throttled);
-        });
     }
     for pod in &report.silent {
         ui.horizontal(|ui| {
@@ -382,7 +401,26 @@ fn report_view(ui: &mut Ui, theme: &Theme, zone: ClockZone, report: &TrafficRepo
         t.query == MetricQuery::TrafficRequests && matches!(t.state, TileState::Unsupported(_))
     });
     if let Some(odd) = report.odd.as_ref().filter(|_| !requests_unsupported) {
-        ui.label(RichText::new(odd_line(odd, &report.pods)).color(theme.palette.warn));
+        let (lead, rest) = odd_line(odd, &report.pods);
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &lead,
+            0.0,
+            egui::TextFormat::simple(theme::semibold_font(13.0), theme.palette.warn),
+        );
+        job.append(
+            &rest,
+            0.0,
+            egui::TextFormat::simple(egui::FontId::proportional(13.0), theme.palette.warn),
+        );
+        ui.horizontal_top(|ui| {
+            ui.label(
+                RichText::new(egui_phosphor::regular::WARNING)
+                    .size(16.0)
+                    .color(theme.palette.warn),
+            );
+            ui.add(egui::Label::new(job).wrap());
+        });
     }
     if !report.pods.is_empty() && !report.silent.is_empty() {
         let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();

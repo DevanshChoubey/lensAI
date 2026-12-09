@@ -5,6 +5,7 @@
 //! (rule C5). Opening the tab reads objects and sends nothing; a failed read is one compact line.
 
 use crate::screens::pill::{PillTone, pill};
+use crate::screens::settings::widgets;
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Theme};
 use egui::{RichText, Ui};
@@ -272,28 +273,37 @@ fn hops_section(
     report: &PathReport,
     reread: &mut bool,
 ) -> Option<String> {
-    let p = theme.palette;
     let mut picked = None;
     if !report.sources.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Start from").color(p.ink_3));
-            for s in &report.sources {
-                let on = report.source.as_ref().map(|c| &c.key) == Some(&s.key);
-                if ui
-                    .selectable_label(on, sanitize_log_text(s.label.clone()))
-                    .clicked()
-                    && !on
-                {
-                    picked = Some(s.key.clone());
-                }
-            }
-        });
-        ui.add_space(6.0);
+        let labels: Vec<String> = report
+            .sources
+            .iter()
+            .map(|s| sanitize_log_text(s.label.clone()))
+            .collect();
+        let chosen = report.source.as_ref().map(|c| &c.key);
+        let items: Vec<widgets::Item<'_>> = report
+            .sources
+            .iter()
+            .zip(&labels)
+            .map(|(s, label)| widgets::Item {
+                label,
+                pressed: chosen == Some(&s.key),
+                off: None,
+            })
+            .collect();
+        if let Some(i) = widgets::seg_items(ui, theme, &items, None)
+            && let Some(s) = report.sources.get(i)
+            && chosen != Some(&s.key)
+        {
+            picked = Some(s.key.clone());
+        }
+        ui.add_space(8.0);
     }
     verdict_line(ui, theme, report);
     ui.add_space(6.0);
+    let count = report.hops.len();
     for (i, hop) in report.hops.iter().enumerate() {
-        hop_row(ui, theme, i, hop);
+        hop_row(ui, theme, i, hop, i + 1 == count);
     }
     if !report.partial.is_empty() {
         muted(
@@ -379,7 +389,7 @@ fn verdict_line(ui: &mut Ui, theme: &Theme, report: &PathReport) {
 }
 
 /// The hop's number in a circle tinted by its state.
-fn number_badge(ui: &mut Ui, theme: &Theme, number: usize, state: HopState) {
+fn number_badge(ui: &mut Ui, theme: &Theme, number: usize, state: HopState) -> egui::Rect {
     let (ink, soft) = tone(state).colors(&theme.palette);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
     ui.painter().circle_filled(rect.center(), 11.0, soft);
@@ -390,6 +400,7 @@ fn number_badge(ui: &mut Ui, theme: &Theme, number: usize, state: HopState) {
         theme::semibold_font(12.0),
         ink,
     );
+    rect
 }
 
 /// The width of a hop's text in a row `avail` wide: room is left for the chip on the right.
@@ -398,10 +409,11 @@ fn text_width(avail: f32) -> f32 {
     (avail - 150.0).max(120.0)
 }
 
-fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
+fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop, last: bool) {
     let p = theme.palette;
-    ui.horizontal_top(|ui| {
-        number_badge(ui, theme, index + 1, hop.state);
+    let mut badge = egui::Rect::NOTHING;
+    let row = ui.horizontal_top(|ui| {
+        badge = number_badge(ui, theme, index + 1, hop.state);
         ui.vertical(|ui| {
             ui.set_max_width(text_width(ui.available_width()));
             ui.label(
@@ -425,7 +437,20 @@ fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
             pill(ui, &p, tone(hop.state), hop.state.label());
         });
     });
-    ui.separator();
+    ui.add_space(8.0);
+    if !last {
+        connector(ui, theme, badge, row.response.rect);
+    }
+}
+
+/// The thin line from one hop's number down to the next one's (the mock's `.ghop::after`).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn connector(ui: &Ui, theme: &Theme, badge: egui::Rect, row: egui::Rect) {
+    let x = badge.center().x;
+    let from = egui::pos2(x, badge.bottom() + 3.0);
+    let to = egui::pos2(x, row.bottom() + 6.0);
+    ui.painter()
+        .line_segment([from, to], egui::Stroke::new(2.0, theme.palette.line));
 }
 
 const CHECK_W: f32 = 70.0;

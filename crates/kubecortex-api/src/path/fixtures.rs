@@ -184,7 +184,7 @@ pub fn payments_gateway(context: &str, state: GatewayState, from: GatewayFrom) -
     }
 }
 
-/// The Ingress `shop`: a rule to `edge-proxy`, an address, two ready pods, no policy.
+/// The Ingress `shop`: a rule to `edge-proxy`, an address, one ready pod (the demo has one), no policy.
 #[must_use]
 pub fn shop_ingress(context: &str) -> PathInputs {
     PathInputs {
@@ -201,8 +201,8 @@ pub fn shop_ingress(context: &str) -> PathInputs {
         }),
         service_name: "edge-proxy".to_owned(),
         service: Read::Value(Some(service("edge-proxy", "ingress", "edge-proxy"))),
-        slices: Read::Value(vec![slice("edge-proxy", &[true, true], 8080)]),
-        pods: Read::Value(pods("edge-proxy", 2, 8080)),
+        slices: Read::Value(vec![slice("edge-proxy", &[true], 8080)]),
+        pods: Read::Value(pods("edge-proxy", 1, 8080)),
         policies: Read::Value(Vec::new()),
         other_policy_kinds: Read::Value(Vec::new()),
         sender: Sender::Unknown("which pods are the ingress controller is not known".to_owned()),

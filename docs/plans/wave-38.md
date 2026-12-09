@@ -243,3 +243,30 @@ gred-partial, gred-nomesh, gred-noprom.
   throttling exists.
 - The source line does not name the transport ("via the API server proxy") and does not set metric names in
   monospace.
+
+### Review changes (2026-12-10)
+
+- The Services list's Endpoints column and the Path tab's "Ready pods" hop now read the same endpoints.
+  The demo list had a typed "0 of 2" while the scripted path said "1 of 3" and the demo pods say 1 of 3;
+  the fixture list now takes the count from the scripted path facts when there are some, the typed
+  demo values follow the demo pods, and `the_services_list_and_the_ready_pods_hop_count_the_same_endpoints`
+  checks both in each state. The real list and the hop already shared one rule (ready unless
+  `ready` is false, every entry one endpoint).
+- The source choice is one segmented row with short labels ("From checkout-api pods", "From Ingress
+  shop", "From HTTPRoute web"); the namespace is added only where two groups would read the same.
+- Hop numbers are joined by the thin connector line; the odd pod's table row is tinted, its name bold,
+  and the odd line starts with the warning icon.
+- Provenance moved from `pending` to `observed` (read 2026-12-10) for the Istio metric and label names,
+  the cAdvisor throttling counters, `NetworkPolicy` (`networking.k8s.io/v1`), `AdminNetworkPolicy`,
+  `BaselineAdminNetworkPolicy`, `AuthorizationPolicy` (`security.istio.io/v1`) and the Cilium kind
+  names. The PromQL derivations are written in `tests_queries.rs`. Still `pending`: the `_bucket`
+  series and `le` label, the `cilium.io` group string, Calico's `crd.projectcalico.org` group, every
+  plural resource name. Found while checking: the Network Policy API project now lists
+  `ClusterNetworkPolicy` as the successor of the two admin kinds; it is not in the closed list yet.
+
+### Owner questions kept open
+
+- The proxy GET stays `/`: the app does not assume a Service has `/healthz`. Any status the Service
+  answers is a result; the page says which path was called.
+- Traffic tiles stay untoned: the wave defines no threshold, and the app does not invent one. The only
+  highlighted thing is the odd pod, whose rule is derived and tested.

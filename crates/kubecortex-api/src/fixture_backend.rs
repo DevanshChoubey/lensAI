@@ -61,6 +61,7 @@ mod problems;
 mod scaling;
 mod helpers;
 mod net_data;
+mod path_counts;
 mod row_helpers;
 mod topology_fixtures;
 mod wave5;
@@ -803,13 +804,23 @@ impl ClusterBackend for FixtureBackend {
     ) -> BoxFuture {
         let namespace = scope_namespace(&scope);
         let target = target(&context, namespace.clone(), kind.as_str());
+        let paths = self.path_script.clone();
         match self.scenario(&context) {
             Some(scenario) => match scenario.kinds.get(&kind) {
                 Some(steps) => run(
                     scenario.script(steps, namespace.as_ref()),
                     target,
                     sink,
-                    move |rows| io_wave4::rows_of(rows, namespace.as_ref()),
+                    move |rows| {
+                        let paths = paths
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        path_counts::with_path_counts(
+                            kind,
+                            &paths,
+                            io_wave4::rows_of(rows, namespace.as_ref()),
+                        )
+                    },
                 ),
                 None => no_script(kind.as_str(), sink),
             },

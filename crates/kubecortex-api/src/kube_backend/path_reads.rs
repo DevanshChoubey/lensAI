@@ -25,8 +25,17 @@ use kubecortex_kube::kube::{Api, Client};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-/// The policy kinds the app does not read, as a closed list of `(group, plural, kind)`. The group
-/// and plural names are `pending` provenance (each project's CRD reference, not yet read).
+/// The policy kinds the app does not read, as a closed list of `(group, plural, kind)`.
+/// Provenance, read 2026-12-10:
+/// - `observed`: `AdminNetworkPolicy` and `BaselineAdminNetworkPolicy` in group
+///   `policy.networking.k8s.io` (network-policy-api.sigs.k8s.io lists both, with version `v1alpha1`
+///   in its link anchors, and now lists `ClusterNetworkPolicy` as their successor, which is not in
+///   this list); `AuthorizationPolicy` in `security.istio.io/v1`
+///   (istio.io/latest/docs/reference/config/security/authorization-policy/); the kind names
+///   `CiliumNetworkPolicy` and `CiliumClusterwideNetworkPolicy` (docs.cilium.io policy pages).
+/// - `pending`: the `cilium.io` group string (the pages read name the kinds, not the group); Calico's
+///   `crd.projectcalico.org` group (docs.tigera.io shows `projectcalico.org/v3` for the API, not the
+///   CRD group the Kubernetes datastore stores them in); every plural resource name.
 const OTHER_POLICY_KINDS: [(&str, &str, &str); 7] = [
     ("cilium.io", "ciliumnetworkpolicies", "CiliumNetworkPolicy"),
     (

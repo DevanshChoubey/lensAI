@@ -285,7 +285,7 @@ fn senders_are_offered_only_where_a_policy_names_a_pod_group_by_labels() {
     assert_eq!(sources.len(), 1);
     assert_eq!(
         sources.first().map(|s| s.label.as_str()),
-        Some("From pods app=checkout-api in checkout")
+        Some("From checkout-api pods")
     );
     let key = sources.first().map_or_else(String::new, |s| s.key.clone());
     assert_eq!(
