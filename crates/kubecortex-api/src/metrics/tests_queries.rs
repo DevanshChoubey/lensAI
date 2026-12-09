@@ -199,7 +199,19 @@ fn every_query_reads_exactly_its_required_metric() {
     for query in MetricQuery::ALL {
         let required = required_series(query);
         assert_eq!(required.exporter, query.exporter(), "{query:?}");
+        // The Traffic queries (Wave 38) are read for workloads only.
+        let workload_only = matches!(
+            query,
+            MetricQuery::TrafficRequests
+                | MetricQuery::TrafficErrors
+                | MetricQuery::LatencyP50
+                | MetricQuery::LatencyP95
+                | MetricQuery::CpuThrottled
+        );
         let target = match query.scope() {
+            kubecortex_core::MetricScope::Pod if workload_only => {
+                MetricTarget::WorkloadTotal(checkout_owners(&["checkout-api-7d9f8c6b5"]))
+            }
             kubecortex_core::MetricScope::Pod => pod("web-0"),
             kubecortex_core::MetricScope::Node => MetricTarget::Node("node-a1".into()),
             kubecortex_core::MetricScope::Pvc => MetricTarget::Pvc(object(
