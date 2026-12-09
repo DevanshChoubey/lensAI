@@ -26,8 +26,8 @@ mod tests_handoff;
 #[cfg(test)]
 mod tests_group;
 
-pub use book::{IssueBook, RunReport};
+pub use book::{BookError, IssueBook, Run, RunReport};
 pub use detect::{Coverage, Detection, Outcome, detect_all};
-pub use group::{Links, group_findings};
+pub use group::{Group, Links, group_findings};
 pub use inputs::Inputs;
 pub use thresholds::Thresholds;
