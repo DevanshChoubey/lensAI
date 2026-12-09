@@ -366,7 +366,8 @@ impl Session {
             "prompts/get" => issues::prompt_get(&self.deps, self.client, params),
             "resources/list" => Ok(issues::resources_list(&self.deps)),
             "resources/templates/list" => Ok(issues::resource_templates()),
-            _ => issues::resource_read(&self.deps, self.client, params),
+            "resources/read" => issues::resource_read(&self.deps, self.client, params),
+            _ => Err((METHOD_NOT_FOUND, "Method not found".to_owned())),
         };
         match result {
             Ok(value) => {

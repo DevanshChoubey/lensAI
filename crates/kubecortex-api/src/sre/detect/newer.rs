@@ -98,10 +98,18 @@ fn volume_lost(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         Err(reason) => return sink.unsupported(D::VolumeLost, reason),
     };
     for v in volumes {
-        let lost = match (v.object.kind, &v.phase) {
-            (ResourceKind::PersistentVolume, VolumePhase::Failed) => Some("Failed"),
-            (ResourceKind::PersistentVolumeClaim, VolumePhase::Lost) => Some("Lost"),
-            _ => None,
+        let lost = match &v.phase {
+            VolumePhase::Failed => {
+                (v.object.kind == ResourceKind::PersistentVolume).then_some("Failed")
+            }
+            VolumePhase::Lost => {
+                (v.object.kind == ResourceKind::PersistentVolumeClaim).then_some("Lost")
+            }
+            VolumePhase::Pending
+            | VolumePhase::Available
+            | VolumePhase::Bound
+            | VolumePhase::Released
+            | VolumePhase::Other(_) => None,
         };
         if let Some(phase) = lost {
             sink.findings.push(
