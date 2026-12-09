@@ -369,8 +369,9 @@ mod by_cause {
         h.get_by_label_contains("3 problems in 2 causes, worst first.");
         h.get_by_label("By cause");
         h.get_by_label("One row each");
-        // A row that shares nothing has no heading of its own.
+        // A row that shares nothing is its own cause, with a heading naming its object.
         assert_eq!(h.get_all_by_label("Node node-a").count(), 1);
+        h.get_by_label("Deployment payments/gw");
         // No change source was read: said once, never as "nothing changed".
         assert_eq!(
             h.get_all_by_label_contains("What changed before each problem: not recorded")
@@ -411,6 +412,36 @@ mod by_cause {
         v.ran = (15, 15);
         let h = drawn(v);
         h.get_by_label("No problems in this cluster");
+    }
+
+    /// derived (rule: never a wrong number; owner fix 2026-12-09): every row sits under a heading
+    /// that counts it, so each heading's "N problem(s)" equals the rows drawn under it.
+    #[test]
+    fn every_heading_counts_exactly_the_rows_under_it() {
+        let h = drawn(view(grouped(), Vec::new()));
+        let mut heads: Vec<(f32, usize)> = h
+            .query_all_by_label_contains(" problem")
+            .filter_map(|n| {
+                use egui_kittest::kittest::NodeT as _;
+                let node = n.accesskit_node();
+                let label = node.label().or_else(|| node.value())?;
+                let count = label.split(' ').next()?.parse::<usize>().ok()?;
+                (label.contains("problem") && !label.contains(" in "))
+                    .then_some((n.rect().min.y, count))
+            })
+            .collect();
+        heads.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut rows = Vec::new();
+        for object in ["Node/node-a", "Pod/gw-1", "Deployment/gw"] {
+            rows.push(h.get_by_label(object).rect().min.y);
+        }
+        assert_eq!(heads.len(), 2, "one heading per cause: {heads:?}");
+        for (i, (y, count)) in heads.iter().enumerate() {
+            let next = heads.get(i + 1).map_or(f32::MAX, |n| n.0);
+            let under = rows.iter().filter(|r| **r > *y && **r < next).count();
+            assert_eq!(under, *count, "heading at {y}");
+        }
+        assert_eq!(rows.iter().filter(|r| **r < heads[0].0).count(), 0);
     }
 
     fn settle(h: &mut H) {

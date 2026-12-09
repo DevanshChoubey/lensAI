@@ -160,8 +160,26 @@ fn heading(
     open: &mut Option<Target>,
 ) {
     let p = ctx.theme.palette;
-    let Some(shared) = &cause.shared else {
-        return;
+    // A problem that groups with nothing is its own cause: a heading naming its object, so every
+    // row sits under a heading that counts it.
+    let (name, by) = match &cause.shared {
+        Some(shared) => (
+            title(view, cause, shared),
+            format!(" \u{b7} grouped by {}", grouped_by(shared.kind)),
+        ),
+        None => (
+            cause
+                .members
+                .first()
+                .and_then(|m| view.object(*m))
+                .map_or_else(String::new, |o| {
+                    sanitize_log_text(match &o.namespace {
+                        Some(ns) => format!("{} {ns}/{}", o.kind, o.name),
+                        None => format!("{} {}", o.kind, o.name),
+                    })
+                }),
+            String::new(),
+        ),
     };
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
@@ -171,20 +189,19 @@ fn heading(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.label(
-                    RichText::new(title(view, cause, shared))
+                    RichText::new(name)
                         .font(crate::theme::semibold_font(13.0))
                         .color(p.ink),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "{} {} \u{b7} grouped by {}",
+                        "{} {}{by}",
                         cause.members.len(),
                         if cause.members.len() == 1 {
                             "problem"
                         } else {
                             "problems"
                         },
-                        grouped_by(shared.kind)
                     ))
                     .color(p.ink_3),
                 );
@@ -328,10 +345,8 @@ pub(super) fn show(
                 }
                 Mode::ByCause => {
                     for cause in &view.causes {
-                        if cause.shared.is_some() {
-                            let new = cause.members.iter().any(|m| is_new(view, *m, looked));
-                            heading(ui, ctx, view, (cause, new), open);
-                        }
+                        let new = cause.members.iter().any(|m| is_new(view, *m, looked));
+                        heading(ui, ctx, view, (cause, new), open);
                         for m in &cause.members {
                             row(ui, ctx, view, (*m, is_new(view, *m, looked)), open);
                         }
