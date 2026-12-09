@@ -237,10 +237,10 @@ impl Api {
 
     /// What a detection pass found, from the collector: the findings go through the book's
     /// lifecycle and the pass's coverage is kept for the status line.
-    pub fn sre_record_pass(&self, run: Run, detection: &Detection) -> RunReport {
+    pub fn sre_record_pass(&self, run: &Run, detection: &Detection) -> RunReport {
         let context = run.context.clone();
         let at = run.now;
-        let report = locked(&self.mcp.core.issues).apply_run(&run, &Thresholds::default());
+        let report = locked(&self.mcp.core.issues).apply_run(run, &Thresholds::default());
         locked(&self.sre_agent.passes).insert(
             context,
             Pass {

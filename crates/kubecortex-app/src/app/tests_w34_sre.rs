@@ -421,7 +421,7 @@ fn a_recorded_pass_gives_coverage_and_why_not_lists_the_gaps() {
             changes: WhatChanged::NothingInWindow,
         };
         api.sre_record_pass(
-            run,
+            &run,
             &Detection {
                 findings: Vec::new(),
                 coverage,

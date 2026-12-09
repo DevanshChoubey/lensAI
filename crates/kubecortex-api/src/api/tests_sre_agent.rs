@@ -168,7 +168,7 @@ fn coverage_exists_only_for_a_recorded_pass_and_names_each_gap() {
         changes: WhatChanged::NothingInWindow,
     };
     api.sre_record_pass(
-        run,
+        &run,
         &Detection {
             findings: vec![],
             coverage,
