@@ -5,6 +5,7 @@
 
 mod finding;
 mod input;
+mod issue;
 #[cfg(test)]
 mod tests;
 
@@ -12,4 +13,13 @@ pub use finding::{
     DetectorKind, Finding, FindingFilter, FindingKey, FindingState, Reading, ReadingUnit,
     ReadingValue, Severity, TwinFindings,
 };
-pub use input::{CertificateStatus, PodController, PodUsage, WorkloadConfig};
+pub use input::{
+    BudgetState, CertificateStatus, ChangeEvent, ChangeSource, DeletingObject, EventRate, Input,
+    OomSighting, OperatorCondition, OperatorKind, PodController, PodUsage, Presence,
+    ReferenceCheck, ReferenceKind, RestartBaseline, ServiceLoadBalancer, SupportEntry,
+    VolumePhase, VolumeState, WorkloadConfig,
+};
+pub use issue::{
+    GroupKind, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp, SentMark, SnoozeFor,
+    WhatChanged,
+};

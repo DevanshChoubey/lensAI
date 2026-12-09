@@ -40,6 +40,7 @@ mod production;
 mod reads;
 mod reveal;
 mod settings;
+pub mod sre;
 mod terminal;
 #[cfg(all(test, unix))]
 mod test_program;
