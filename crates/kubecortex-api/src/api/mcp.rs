@@ -11,12 +11,18 @@ use crate::actions::{ActionPlan, Confirmation};
 use crate::apply::ApplyPlan;
 use crate::helm::HelmPlan;
 #[cfg(any(unix, test))]
+use crate::mcp::channel::PushJob;
+#[cfg(any(unix, test))]
 use crate::mcp::state::Deps;
 use crate::mcp::state::{Core, locked};
+use crate::mcp::transport::{
+    Platform as McpPlatform, Transport as McpTransport, TransportUnsupported,
+};
 use crate::mcp::{McpError, McpToken, server};
 use crate::reads::failure;
 #[cfg(any(unix, test))]
 use crate::reads::{LiveReads, ReadDeps, ReadSource};
+use kubecortex_core::sre::{ChannelPush, IssueId};
 use kubecortex_core::{
     ActionOutcome, ApplyOutcome, ContextId, HelmOutcome, McpActivity, McpChange, McpClientId,
     McpClientRow, McpIndicator, McpOutcome, McpProposal, McpProposalState, Origin, ProposalId,
@@ -197,6 +203,118 @@ impl Api {
     /// resources serve. The engine writes through this; nothing else holds the book.
     pub fn with_sre_issues<R>(&self, f: impl FnOnce(&mut crate::sre::IssueBook) -> R) -> R {
         f(&mut locked(&self.mcp.core.issues))
+    }
+
+    /// Which transport the MCP server uses on this platform, or why it has none (rule A1). The
+    /// settings screen shows the reason where the server cannot be started.
+    ///
+    /// # Errors
+    ///
+    /// [`TransportUnsupported`] on a platform without Unix sockets.
+    pub fn mcp_transport() -> Result<McpTransport, TransportUnsupported> {
+        crate::mcp::transport::support(McpPlatform::this())
+    }
+
+    /// Turns Claude Code channel push on or off for `client` (default off). It declares the
+    /// channel capability to sessions that start afterwards, so a session already open has to
+    /// reconnect; the outbox says so. Claude Code also has to be started with a channel flag
+    /// (research preview), which the app cannot see.
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::UnknownClient`].
+    pub fn mcp_set_channel_push(&self, client: McpClientId, on: bool) -> Result<(), McpError> {
+        let known = self.mcp.core.set_channel_push(client, on);
+        (self.repaint)();
+        if known {
+            Ok(())
+        } else {
+            Err(McpError::UnknownClient)
+        }
+    }
+
+    /// Whether channel push is on for `client`.
+    pub fn mcp_channel_push(&self, client: McpClientId) -> bool {
+        self.mcp.core.channel_push(client)
+    }
+
+    /// Pushes a sent issue into the Claude Code sessions of the clients that have push on, as a
+    /// `notifications/claude/channel` event holding the masked handoff. Records the outcome on the
+    /// issue's sent mark and returns it. `Queued` means handed to a session: the session then
+    /// records `Written` or `Failed` from its own write. Claude Code does not acknowledge
+    /// events, so no outcome says "delivered"; only a pickup does (rule A1).
+    #[cfg(any(unix, test))]
+    pub fn mcp_push_issue(&self, id: &IssueId) -> ChannelPush {
+        let core = &self.mcp.core;
+        let early = |outcome: ChannelPush| {
+            let _recorded = locked(&core.issues).begin_push(id, outcome.clone());
+            (self.repaint)();
+            outcome
+        };
+        let withheld = |reason: &str| ChannelPush::Withheld {
+            reason: reason.to_owned(),
+        };
+        let context = {
+            let book = locked(&core.issues);
+            match book.get(id) {
+                None => return withheld("there is no such issue"),
+                Some(issue) if issue.sent.is_none() => {
+                    return withheld("the issue is not in the outbox");
+                }
+                Some(issue) => issue.context.clone(),
+            }
+        };
+        if !core.is_exposed(&context) {
+            return early(withheld(
+                "the issue's context is not exposed to MCP clients",
+            ));
+        }
+        if self.gate.is_locked() {
+            return early(withheld("the app is locked"));
+        }
+        let (on, targets) = core.push_targets();
+        if !on {
+            return early(ChannelPush::Off {
+                reason: "no MCP client has channel push turned on".to_owned(),
+            });
+        }
+        if targets.connected == 0 {
+            return early(ChannelPush::NoSession);
+        }
+        if targets.senders.is_empty() {
+            return early(ChannelPush::Off {
+                reason: "the open sessions started before push was turned on; reconnect them"
+                    .to_owned(),
+            });
+        }
+        let _queued = locked(&core.issues).begin_push(id, ChannelPush::Queued);
+        let mut handed = 0_usize;
+        for sender in &targets.senders {
+            if sender.try_send(PushJob { id: id.clone() }).is_ok() {
+                handed = handed.saturating_add(1);
+            }
+        }
+        (self.repaint)();
+        if handed == 0 {
+            return early(ChannelPush::Failed {
+                reason: "no session could take it: its push queue is full or it just closed"
+                    .to_owned(),
+            });
+        }
+        ChannelPush::Queued
+    }
+
+    /// Pushing is not available where the server cannot run: `Unsupported` with the reason.
+    #[cfg(not(any(unix, test)))]
+    pub fn mcp_push_issue(&self, _id: &IssueId) -> ChannelPush {
+        match Self::mcp_transport() {
+            Err(e) => ChannelPush::Unsupported {
+                reason: e.reason.to_owned(),
+            },
+            Ok(McpTransport::UnixSocket) => ChannelPush::Unsupported {
+                reason: "this build has no MCP server to push from".to_owned(),
+            },
+        }
     }
 
     /// The exposed contexts, sorted.

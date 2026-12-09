@@ -41,8 +41,7 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
 
 - Whether a server may send `notifications/claude/channel` before the client's `notifications/initialized`
   (we send only after `initialize` has been answered; the MCP lifecycle rule is recalled, not re-read).
-- How Claude Code escapes `meta` attribute values. We send only values made of unreserved characters
-  (percent-encoded ids, fixed words).
+- How Claude Code escapes `meta` attribute values. We send one fixed word (the severity).
 - Claude Code's `clientInfo.name`. Nothing documents it, so the app does not infer channel support from it.
 - The `content` size limit.
 - Whether the v2 runtime's `MCP_PROTOCOL_NEGOTIATION` changes anything for a socket bridge: we never offer
@@ -95,12 +94,13 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
   | `Failed { reason }` | the write or hand-over failed |
 
   There is no `Delivered` and no "not supported by the client": the protocol cannot tell (difference 2).
-  Precedence on several sessions: `Written` is kept over `Failed` over `Queued`.
+  Precedence on several sessions (`ChannelPush::rank`): `Written`, then `Failed`, then a refusal, then `Queued`
+  (which says only that a session was asked, so whatever the session saw replaces it).
 - The session task re-checks at emit time (issue still sent, context still exposed, app unlocked, client's switch
   still on, session initialized), builds the notification from `handoff_text` (masked, Wave 32) plus an
   `Issue id:` line through the same masking, and writes an activity line (tool `notifications/claude/channel`).
-- Event shape: `params.content` = the masked handoff and the id line; `params.meta` = `issue_id` (percent-encoded),
-  `severity` (fixed word). Identifier keys only.
+- Event shape: `params.content` = the masked handoff and the id line; `params.meta` = `severity` (a fixed word)
+  only: meta is not masked and its attribute escaping is undocumented, so no names go there.
 - `SentMark.push: ChannelPush` with `#[serde(skip)]`: the state is about this run's connections; a restart shows
   "not pushed this run" (`None`), never an old claim.
 
@@ -123,3 +123,18 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
   meta keys, no acknowledgement, opt-in flags, the 2026-07-28 rule. URLs above.
 - **derived (rules)**: A1 (no claim the protocol does not confirm), D7 (tokens, masked text), D6.
 - **pending**: initialized-before-notify rule, meta escaping, `content` size limit, `clientInfo.name`.
+
+## As built (2026-12-09)
+
+All five tasks. Differences from the plan above:
+
+- The pipe-ACL reason is `unsafe fn` in tokio (checked); the token reason is `random_bytes` (checked).
+- `Api::mcp_transport()` and `McpPlatform`, `McpTransport`, `TransportUnsupported` are exported; no UI reads
+  them yet (mock first). `McpError::Unsupported` and `BridgeError::Unsupported` keep their shape (the app and the
+  Windows tests match on them) and now print the transport's reason.
+- Not built: a Settings toggle for `mcp_set_channel_push`, a "Send to AI" call to `mcp_push_issue` (both UI, mock
+  first); pushing a backlog when a session connects later (owner question); a reply tool; permission relay.
+- The Windows build could not be checked here (no msvc or mingw toolchain: `ring` and `lib.exe`); the gating was
+  reasoned through and CI is the check.
+- Emit-time checks are tested by handing a job straight to the session after changing the app's state; the write
+  failure path (`Failed`) has no deterministic test (a closed in-memory pipe ends the session before a job is read).

@@ -30,8 +30,9 @@ pub enum BridgeError {
     /// The socket or a stream failed.
     #[error("the bridge stopped: {0}")]
     Io(String),
-    /// This platform has no Unix sockets.
-    #[error("the bridge needs Unix sockets, which this platform does not have yet")]
+    /// This platform has no Unix sockets, and no other transport is built
+    /// ([`crate::Api::mcp_transport`] says why).
+    #[error("{}", super::transport::UNSUPPORTED_SUMMARY)]
     Unsupported,
 }
 
@@ -214,5 +215,45 @@ mod tests {
         assert_eq!(line.matches('\n').count(), 1);
         let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
         assert_eq!(v["lens_mcp_hello"], 1);
+    }
+
+    /// derived (channels reference, read 2026-12-09: Claude Code spawns the channel server over
+    /// stdio, so the bridge is what Claude Code talks to): a line the app writes without being
+    /// asked, such as a `notifications/claude/channel` event, reaches the client's stdout
+    /// unchanged and in order, and the hello is the first thing the app reads.
+    #[cfg(unix)]
+    #[test]
+    fn a_line_the_app_sends_unasked_reaches_stdout_unchanged() {
+        use std::io::{BufRead as _, Write as _};
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("lens-bridge-push-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("s");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let event =
+            r#"{"jsonrpc":"2.0","method":"notifications/claude/channel","params":{"content":"x"}}"#;
+        let app = std::thread::spawn(move || {
+            let (mut stream, _addr) = listener.accept().unwrap();
+            let mut hello = String::new();
+            std::io::BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut hello)
+                .unwrap();
+            writeln!(stream, "{event}").unwrap();
+            writeln!(stream, "{event}").unwrap();
+            hello
+        });
+        let args = BridgeArgs {
+            socket,
+            token_file: None,
+        };
+        let mut out = Vec::new();
+        run(&args, "t0k", std::io::empty(), &mut out).unwrap();
+        let hello = app.join().unwrap();
+        assert_eq!(hello, hello_line("t0k"));
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("{event}\n{event}\n")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
