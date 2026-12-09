@@ -46,6 +46,7 @@ fn home(buttons: WindowButtons) -> H {
     let services = Services {
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         authenticator: Some(Arc::new(FixtureAuthenticator::new([FixtureSignIn::Accept]))),
+        ..Services::default()
     };
     let app = App::with_services(
         Arc::new(FixtureBackend::demo()),

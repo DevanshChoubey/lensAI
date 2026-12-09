@@ -77,6 +77,7 @@ pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
 pub use kube_backend::KubeBackend;
 pub use kubeconfig::kubeconfig_paths;
+pub use kubecortex_capability::audit::AuditSink;
 pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
@@ -111,7 +112,7 @@ pub use reads::{KeyNames, LogView, ReadArgs, ReadLog, ReadResult, ReadTool, rend
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{
     APP_ID_DIR_NAME, CONFIG_DIR_NAME, DirMigration, DirOutcome, LEGACY_CONFIG_DIR_NAME,
-    SettingsError, SettingsStore, migrate_dir, migrate_renamed_dirs, settings_path,
+    SettingsError, SettingsStore, migrate_dir, migrate_renamed_dirs, open_audit_log, settings_path,
 };
 pub use terminal::{
     DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecError, ExecRequest, LocalEnv, LocalTerminalConfig,

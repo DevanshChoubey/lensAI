@@ -17,8 +17,6 @@ kubecortex-api = { path = "crates/kubecortex-api" }
 # and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from kubecortex-api only (C2).
 kubecortex-registry = { path = "crates/kubecortex-registry" }
 kubecortex-kube = { path = "crates/kubecortex-kube" }
-# The agent event types.
-kubecortex-agent-cli = { path = "crates/kubecortex-agent-cli" }
 # Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
 # error and not reqwest's panic (reqwest's `rustls-no-provider`). Same 0.23 line as in the lock.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

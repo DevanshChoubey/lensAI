@@ -277,6 +277,7 @@ fn an_idle_lock_names_the_idle_time_from_the_setting() {
     let (mut h, clock) = build(Services {
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         authenticator: Some(Arc::new(FixtureAuthenticator::new([]))),
+        ..Services::default()
     });
     h.run_steps(2);
     clock.advance(60 * 60);
@@ -336,6 +337,7 @@ fn never_turns_the_idle_lock_off() {
     let (mut h, clock) = build(Services {
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         authenticator: Some(Arc::new(FixtureAuthenticator::new([]))),
+        ..Services::default()
     });
     h.run_steps(2);
     clock.advance(24 * 60 * 60);

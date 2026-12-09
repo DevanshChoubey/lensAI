@@ -8,6 +8,7 @@ use crate::production::{
     self, ChangeKind, GitSource, LinkedRepo, LinkedRepoError, ProductionDraft, ProductionFlagError,
     ProductionVerdict, find_source,
 };
+use kubecortex_capability::audit::{AuditRecord, OUTCOME_OK, Source as AuditSource};
 use kubecortex_core::{
     ContextId, McpChange, ObjectMarks, ObjectRef, PullRequestDraft, QueryError, QueryResult,
     Target, TrackingKnowledge,
@@ -188,9 +189,20 @@ impl Api {
             store.clear_protected(context.as_str())?;
         }
         self.gate.set_protected(context, false);
-        // Wave 31 removed the twin's activity list, which held this record. It is a log line
-        // until the SRE agent's own record exists (rule A11 names the typed name; the context
-        // name is not a secret).
+        // The durable record rule A11 asks for. Bookkeeping fails open (a lost line never
+        // blocks the change the user typed the name for), and the context name is no secret.
+        self.w7.audit.record(AuditRecord {
+            source: AuditSource::Ui,
+            tool: "production flag turned off".to_owned(),
+            args: serde_json::json!({"by": "user, typed context name"}),
+            app: None,
+            cluster: Some(context.as_str().to_owned()),
+            resource: None,
+            decision: "approved",
+            outcome: OUTCOME_OK,
+            error: None,
+            result_bytes: None,
+        });
         tracing::info!(%context, "production turned off with the typed name (A11)");
         (self.repaint)();
         Ok(())

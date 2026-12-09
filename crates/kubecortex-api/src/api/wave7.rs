@@ -9,7 +9,9 @@ use crate::actions::ActionPlan;
 use crate::helm::HelmPlan;
 use crate::lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 use crate::settings::SettingsStore;
+use kubecortex_capability::audit::{AuditSink, NoopAudit};
 use kubecortex_core::{AppliedSettings, ContextId, LockState, LockWhy, Settings, SignInAttempt};
+#[cfg(any(unix, test))]
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -43,6 +45,9 @@ pub(crate) struct Wave7 {
     lock: Arc<Mutex<LockState>>,
     authenticator: Arc<dyn Authenticator>,
     settings: Arc<SettingsStore>,
+    /// The durable record of the few changes the app makes to its own protections (rule A11).
+    pub(super) audit: Arc<dyn AuditSink>,
+    #[cfg(any(unix, test))]
     proposal_ids: Arc<AtomicU64>,
 }
 
@@ -52,6 +57,8 @@ impl Wave7 {
             lock: Arc::new(Mutex::new(LockState::Unavailable)),
             authenticator: Arc::new(UnavailableAuthenticator),
             settings: Arc::new(SettingsStore::in_memory(Settings::default())),
+            audit: Arc::new(NoopAudit),
+            #[cfg(any(unix, test))]
             proposal_ids: Arc::new(AtomicU64::new(1)),
         }
     }
@@ -102,6 +109,14 @@ impl Api {
         };
         *locked(&self.w7.lock) = state;
         self.w7.authenticator = authenticator;
+        self
+    }
+
+    /// Uses `audit` for the durable record of turning production off (rule A11). Without this
+    /// nothing is recorded.
+    #[must_use]
+    pub fn with_audit(mut self, audit: Arc<dyn AuditSink>) -> Self {
+        self.w7.audit = audit;
         self
     }
 

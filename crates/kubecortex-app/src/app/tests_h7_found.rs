@@ -23,6 +23,7 @@ fn locking_closes_an_open_confirmation_dialog() {
     let services = Services {
         settings: None,
         authenticator: Some(Arc::new(FixtureAuthenticator::new([FixtureSignIn::Accept]))),
+        ..Services::default()
     };
     let app = App::with_services(
         Arc::new(FixtureBackend::demo()),

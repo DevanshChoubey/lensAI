@@ -270,11 +270,17 @@ fn out(
     freshness: Freshness,
     scope: ResultScope,
 ) -> ReadOutput {
+    // Only the MCP server (Unix) reads the label, the freshness and the scope.
+    #[cfg(not(any(unix, test)))]
+    let _ = (&label, &freshness, &scope);
     ReadOutput {
         result,
         target,
+        #[cfg(any(unix, test))]
         label,
+        #[cfg(any(unix, test))]
         freshness,
+        #[cfg(any(unix, test))]
         scope,
         revision: None,
     }

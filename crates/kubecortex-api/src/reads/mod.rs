@@ -22,6 +22,7 @@ pub(crate) use live::{LiveReads, ReadDeps, failure};
 pub use log::ReadLog;
 #[cfg(any(unix, test))]
 pub(crate) use mask::MASK;
+#[cfg(any(unix, test))]
 pub(crate) use mask::mask_lines;
 // Used only by the MCP session's reads, which run over the Unix socket (and in tests).
 #[cfg(any(unix, test))]
@@ -32,14 +33,20 @@ pub use tools::{ReadArgs, ReadTool};
 pub use view::{KeyNames, LogView, ReadResult, render};
 
 use crate::backend::BoxFuture;
-use kubecortex_core::{ContextId, Freshness, ResultScope, SourceTarget};
+use kubecortex_core::{ContextId, SourceTarget};
+#[cfg(any(unix, test))]
+use kubecortex_core::{Freshness, ResultScope};
 
 /// One read's result with what the citation needs.
 pub(crate) struct ReadOutput {
     pub result: ReadResult,
     pub target: SourceTarget,
+    // The three below are read only by the MCP server, which runs over the Unix socket.
+    #[cfg(any(unix, test))]
     pub label: String,
+    #[cfg(any(unix, test))]
     pub freshness: Freshness,
+    #[cfg(any(unix, test))]
     pub scope: ResultScope,
     /// For a Helm release: the revision it was at, so a rollback can be bound to it.
     pub revision: Option<i64>,

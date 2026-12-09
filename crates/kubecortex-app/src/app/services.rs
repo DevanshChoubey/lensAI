@@ -10,12 +10,18 @@ pub struct Services {
     pub settings: Option<Arc<kubecortex_api::SettingsStore>>,
     /// The system sign-in the lock asks for. Without one the lock is disabled.
     pub authenticator: Option<Arc<dyn kubecortex_api::Authenticator>>,
+    /// Where the record of turning production off is kept (rule A11). Without one nothing is
+    /// recorded.
+    pub audit: Option<Arc<dyn kubecortex_api::AuditSink>>,
 }
 
 impl Services {
     pub(super) fn apply(self, mut api: kubecortex_api::Api) -> kubecortex_api::Api {
         if let Some(settings) = self.settings {
             api = api.with_settings(settings);
+        }
+        if let Some(audit) = self.audit {
+            api = api.with_audit(audit);
         }
         if let Some(authenticator) = self.authenticator {
             api = api.with_authenticator(authenticator);

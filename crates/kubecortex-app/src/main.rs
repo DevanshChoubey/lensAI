@@ -165,15 +165,16 @@ fn services(demo: bool) -> Services {
     if demo {
         return demo_services();
     }
-    let settings = dirs::config_dir().map(|dir| {
-        // `settings_path` copies the file from the pre-rename `lens-oss/` directory once, so the
-        // protected (production) flags it holds are kept (rule A11).
-        Arc::new(kubecortex_api::SettingsStore::open(
-            &kubecortex_api::settings_path(&dir),
-        ))
-    });
+    // `settings_path` copies the file from the pre-rename `lens-oss/` directory once, so the
+    // protected (production) flags it holds are kept (rule A11). The audit log sits beside it.
+    let file = dirs::config_dir().map(|dir| kubecortex_api::settings_path(&dir));
+    let settings = file
+        .as_deref()
+        .map(|file| Arc::new(kubecortex_api::SettingsStore::open(file)));
+    let audit = file.as_deref().map(kubecortex_api::open_audit_log);
     Services {
         settings,
+        audit,
         ..Services::default()
     }
 }
@@ -191,6 +192,7 @@ fn demo_services() -> Services {
             FixtureSignIn::Cancel,
             FixtureSignIn::Accept,
         ]))),
+        audit: None,
     }
 }
 

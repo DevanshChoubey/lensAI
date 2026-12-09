@@ -121,6 +121,7 @@ fn services(auth: Option<Vec<FixtureSignIn>>) -> Services {
         authenticator: auth.map(|script| {
             Arc::new(FixtureAuthenticator::new(script)) as Arc<dyn kubecortex_api::Authenticator>
         }),
+        audit: None,
     }
 }
 

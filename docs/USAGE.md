@@ -305,7 +305,7 @@ request. This is rule A11 in [docs/engineering-rules.md](engineering-rules.md).
   copying files to or from a pod, debug containers, pod and node shell, a local terminal, and the AI CLI
   handoff. Reads, such as logs and port forwarding, still work.
 - There is no override in the app.
-- To turn the mark off, type the context name. The change is recorded in the audit log.
+- To turn the mark off, type the context name. The change is recorded in the audit log (`audit.jsonl`, next to `settings.toml`). The Audit pane in Settings does not show it yet.
 
 ## The assistant (removed)
 
