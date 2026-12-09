@@ -28,7 +28,9 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_) => {}
+            | Screen::Ops(_)
+            | Screen::Toolbox
+            | Screen::AppLog => {}
         }
     }
 
@@ -49,7 +51,9 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_) => None,
+            | Screen::Ops(_)
+            | Screen::Toolbox
+            | Screen::AppLog => None,
         }
     }
 
@@ -70,7 +74,9 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_) => {}
+            | Screen::Ops(_)
+            | Screen::Toolbox
+            | Screen::AppLog => {}
         }
     }
 }

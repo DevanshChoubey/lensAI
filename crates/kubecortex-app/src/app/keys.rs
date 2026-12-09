@@ -133,7 +133,9 @@ impl Running {
             | Screen::Overview
             | Screen::PortForwards
             | Screen::Terminals
-            | Screen::Topology => None,
+            | Screen::Topology
+            | Screen::Toolbox
+            | Screen::AppLog => None,
         }
     }
 

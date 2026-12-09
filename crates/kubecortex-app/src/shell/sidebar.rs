@@ -96,6 +96,10 @@ pub enum NavItem {
     Topology,
     /// Tools > Terminals.
     Terminals,
+    /// Tools > Toolbox.
+    Toolbox,
+    /// Tools > App log.
+    AppLog,
 }
 
 impl NavItem {
@@ -151,6 +155,8 @@ impl NavItem {
             Self::CustomResources => "Custom resources",
             Self::Topology => "Topology",
             Self::Terminals => "Terminals",
+            Self::Toolbox => "Toolbox",
+            Self::AppLog => "App log",
         }
     }
 
@@ -193,6 +199,8 @@ impl NavItem {
             Self::CustomResources => icons::BRACKETS_CURLY,
             Self::Topology => icons::GRAPH,
             Self::Terminals => icons::TERMINAL_WINDOW,
+            Self::Toolbox => icons::TOOLBOX,
+            Self::AppLog => icons::SCROLL,
         }
     }
 
@@ -235,6 +243,8 @@ impl NavItem {
             Self::Karpenter => Screen::Ops(OpsScreen::Karpenter),
             Self::SecretSync => Screen::Ops(OpsScreen::SecretSync),
             Self::Topology => Screen::Topology,
+            Self::Toolbox => Screen::Toolbox,
+            Self::AppLog => Screen::AppLog,
         }
     }
 }
@@ -272,6 +282,10 @@ pub enum Screen {
     Topology,
     /// Delivery, Scaling and Secret sync (Waves 10 and 11).
     Ops(OpsScreen),
+    /// Tools > Toolbox (Wave 36): the command-line tools and the auth plugins.
+    Toolbox,
+    /// Tools > App log (Wave 36): the app's own log.
+    AppLog,
 }
 
 /// The sidebar's groups in the mock's order.
@@ -347,7 +361,15 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
         ],
     ),
     ("Custom resources", &[NavItem::CustomResources]),
-    ("Tools", &[NavItem::Topology, NavItem::Terminals]),
+    (
+        "Tools",
+        &[
+            NavItem::Topology,
+            NavItem::Terminals,
+            NavItem::Toolbox,
+            NavItem::AppLog,
+        ],
+    ),
 ];
 
 /// The host (and port) of an API server URL, for the header card. Drops the scheme, any
@@ -657,8 +679,8 @@ mod tests {
     // scalers, Vertical recommendations, Karpenter) between Config and Storage, and a Delivery
     // group (Delivery home, Argo CD applications, Flux resources, Rollouts) between Packages and
     // Custom resources, all built. The list grew by exactly those nine, and the mock's NAV by them
-    // to 38 entries. Wave 36 (rule F7) stops drawing Toolbox and App log, which have no screen:
-    // the sidebar lists 36.
+    // to 38 entries. Wave 36 (rule F7) first stopped drawing Toolbox and App log, which had no
+    // screen, then built both (owner, 2026-12-09: "build before merging"): the sidebar lists 38.
     #[test]
     fn the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
@@ -707,11 +729,8 @@ mod tests {
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
-        // Changed in Wave 36 (rule F7; derived: the mock's 38 entries minus Toolbox and App log,
-        // which have no screen and are not drawn dimmed any more): 36.
-        assert_eq!(
-            total, 36,
-            "the mock's NAV has 38 entries, two of them not drawn"
-        );
+        // derived: design/mock/index.html NAV has 38 entries (counted by hand); Wave 36 builds
+        // Toolbox and App log, so all 38 are drawn and each opens a screen.
+        assert_eq!(total, 38, "the mock's NAV has 38 entries");
     }
 }

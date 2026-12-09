@@ -144,10 +144,11 @@ pub fn default_kubeconfig_path() -> PathBuf {
         .unwrap_or_default()
 }
 
-/// Blocking HTTP GET for Toolbox tool downloads. Called only from inside
+/// Blocking HTTP GET for Toolbox tool downloads (public: the desktop Toolbox screen installs
+/// through `kubecortex-api`, which passes this as the fetcher). Called only from inside
 /// `spawn_blocking` (the install capabilities), so blocking here is fine. A
 /// non-2xx or transport error maps to the retryable `Download` variant.
-fn http_get(url: &str) -> Result<Vec<u8>, kubecortex_kube::toolbox_install::InstallError> {
+pub fn http_get(url: &str) -> Result<Vec<u8>, kubecortex_kube::toolbox_install::InstallError> {
     use kubecortex_kube::toolbox_install::{
         ambient_github_token, github_api_wants_auth, InstallError,
     };

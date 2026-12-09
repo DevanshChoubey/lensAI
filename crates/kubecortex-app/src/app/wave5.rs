@@ -179,7 +179,9 @@ impl Running {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_) => false,
+            | Screen::Ops(_)
+            | Screen::Toolbox
+            | Screen::AppLog => false,
         }
     }
 

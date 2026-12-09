@@ -191,7 +191,9 @@ impl Running {
                 | Screen::PortForwards
                 | Screen::Terminals
                 | Screen::Helm
-                | Screen::Topology,
+                | Screen::Topology
+                | Screen::Toolbox
+                | Screen::AppLog,
                 _,
             ) => HintOn::Home,
         }

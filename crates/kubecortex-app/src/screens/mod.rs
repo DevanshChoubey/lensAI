@@ -322,7 +322,9 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_) => None,
+            | Screen::Ops(_)
+            | Screen::Toolbox
+            | Screen::AppLog => None,
         }
     }
 
@@ -345,7 +347,9 @@ impl Screens {
             | crate::shell::Screen::Overview
             | crate::shell::Screen::PortForwards
             | crate::shell::Screen::Terminals
-            | crate::shell::Screen::Topology => {}
+            | crate::shell::Screen::Topology
+            | crate::shell::Screen::Toolbox
+            | crate::shell::Screen::AppLog => {}
         }
     }
 
