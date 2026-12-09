@@ -243,10 +243,15 @@ fn without_helm_the_buttons_are_off_and_check_again_turns_them_on() {
 }
 
 #[test]
-fn install_and_upgrade_stay_disabled() {
+fn no_install_chart_upgrade_or_toolbox_control_is_drawn() {
+    // derived: design/mock/NOTES.md "F7: no greyed-out "later" placeholders (2026-12-09)":
+    // "Removed: Helm Upgrade and Install chart and their forms". Nothing plans or builds them, so
+    // the screen draws no control for them, greyed or not (rule F7); the same for the Toolbox
+    // link on the no-`helm` notice, which has no screen behind it.
     let r = selected(&HelmScenario::mock(), false);
-    assert!(r.disabled("Install chart"));
-    assert!(r.disabled_like("Upgrade"));
+    assert!(!r.shown("Install chart"));
+    assert!(!r.shown("Upgrade"));
+    assert!(!r.shown("Toolbox"));
 }
 
 #[test]

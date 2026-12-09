@@ -159,6 +159,20 @@ impl Running {
                     .err()
                     .map(|e| e.to_string());
             }
+            AiAction::CliRemove(index) => {
+                let mut tools = self.api.ai_cli_tools();
+                self.ai.cli_note = if index < tools.len() {
+                    tools.remove(index);
+                    // What was found was for the old commands.
+                    self.ai.detection = None;
+                    self.api
+                        .set_ai_cli_tools(tools)
+                        .err()
+                        .map(|e| e.to_string())
+                } else {
+                    Some("That tool is no longer in the list; nothing was changed.".to_owned())
+                };
+            }
             AiAction::CliDetect => self.ai.detect = Some(self.api.ai_cli_detect()),
         }
     }

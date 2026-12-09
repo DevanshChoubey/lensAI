@@ -61,7 +61,7 @@ const PICK_BELOW: &str = "Use a Service found by Auto: confirm it in the card be
 
 /// Why a choose button is off when nothing was found.
 const NOTHING_TO_CHOOSE: &str =
-    "No Service was found to choose from. Typing a Service and port is a later step.";
+    "No Service was found to choose from. Use an External URL to point at a Prometheus elsewhere.";
 
 /// Why Check is off while one runs.
 const CHECKING: &str = "A check is running.";

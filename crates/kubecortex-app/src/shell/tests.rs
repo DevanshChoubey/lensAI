@@ -274,11 +274,11 @@ fn only_the_built_screens_are_enabled_in_the_sidebar() {
             "{built}"
         );
     }
+    // Changed in Wave 36 (derived: design/mock/NOTES.md "F7: no greyed-out "later" placeholders
+    // (2026-12-09)", and rule F7: a control the app cannot perform is not shown): Toolbox and App
+    // log have no screen, so the sidebar no longer draws them dimmed; it does not draw them.
     for not_built in ["Toolbox", "App log"] {
-        assert!(
-            h.get_by_label(not_built).accesskit_node().is_disabled(),
-            "{not_built}"
-        );
+        assert!(h.query_by_label(not_built).is_none(), "{not_built}");
     }
 }
 

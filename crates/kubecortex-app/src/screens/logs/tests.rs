@@ -569,12 +569,16 @@ fn copy_visible_copies_the_lines_shown_after_the_filters() {
 }
 
 #[test]
-fn export_is_dimmed_and_says_when_it_arrives() {
+fn no_export_control_is_drawn() {
+    // derived: rule F7 (a control the app cannot perform is not shown) and design/mock/NOTES.md
+    // F7 ("any other greyed-out later control built or removed"); nothing writes the lines to a
+    // file, so Export is not drawn. Copy visible stays. Replaces
+    // `export_is_dimmed_and_says_when_it_arrives`.
     let mut h = checkout_probe();
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
-    h.get_by_label("Export").hover();
-    h.run_steps(8);
-    h.get_by_label("Export arrives later");
+    assert!(h.query_by_label("Export").is_none());
+    assert!(!has(&h, "Export arrives later"));
+    h.get_by_label("Copy visible");
 }
 
 #[test]
@@ -773,12 +777,12 @@ fn dropping_the_view_drops_the_stream() {
 // the four controls sit in the toolbar block, which is two rows (about 70 points) from the filter
 // box's top to the bottom of the controls, and all of it is above the first log line.
 #[test]
-fn follow_previous_instance_and_export_are_part_of_the_toolbar() {
+fn follow_and_previous_instance_are_part_of_the_toolbar() {
     let mut h = checkout_probe();
     wait_for(&mut h, "the lines", |h| has(h, "queued order 7731"));
     let top = h.get_by_role(egui::accesskit::Role::TextInput).rect().top();
     let first_line = h.get_by_label_contains("GET /api/cart/41823").rect().top();
-    for label in ["Follow", "Paused", "Previous instance", "Export"] {
+    for label in ["Follow", "Paused", "Previous instance"] {
         let rect = h.get_by_label(label).rect();
         assert!(rect.top() >= top - 1.0, "{label} is above the filter box");
         assert!(

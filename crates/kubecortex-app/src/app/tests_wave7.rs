@@ -156,11 +156,12 @@ fn the_security_pane_disables_the_lock_where_there_is_no_system_sign_in() {
     assert!(shown(&h, "No system sign-in is available"));
     let lock = h.get_by_label_contains("Lock (Ctrl+L)");
     assert!(lock.accesskit_node().is_disabled());
-    assert!(
-        h.get_by_label("Reveal all keys")
-            .accesskit_node()
-            .is_disabled()
-    );
+    // Wave 36 (rule F7): "Reveal all keys" is not offered; the rule is in words instead.
+    assert!(h.query_by_label("Reveal all keys").is_none());
+    assert!(shown(
+        &h,
+        "One key at a time, for 60 seconds, after you confirm."
+    ));
 }
 
 #[test]

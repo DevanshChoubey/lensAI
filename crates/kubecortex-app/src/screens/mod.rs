@@ -322,8 +322,7 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => None,
+            | Screen::Ops(_) => None,
         }
     }
 
@@ -346,8 +345,7 @@ impl Screens {
             | crate::shell::Screen::Overview
             | crate::shell::Screen::PortForwards
             | crate::shell::Screen::Terminals
-            | crate::shell::Screen::Topology
-            | crate::shell::Screen::NotBuilt => {}
+            | crate::shell::Screen::Topology => {}
         }
     }
 
@@ -604,12 +602,6 @@ impl Screens {
     /// Whether a dialog of the screen on show is open, so the keys of the screens behind it wait.
     pub(crate) fn modal_open(&self, screen: crate::shell::Screen) -> bool {
         matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open()
-    }
-
-    /// The mock's hover texts of the disabled Install chart and Upgrade buttons, for the tests.
-    #[cfg(test)]
-    pub(crate) fn helm_hover_texts() -> [&'static str; 2] {
-        [helm::INSTALL_HOVER, helm::UPGRADE_HOVER]
     }
 
     /// The release and revision the Helm releases screen is showing, which a revealed values text

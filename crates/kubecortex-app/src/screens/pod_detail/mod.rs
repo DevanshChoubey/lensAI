@@ -39,9 +39,6 @@ use kubecortex_core::{
 };
 use std::time::SystemTime;
 
-/// Why a button that is not built yet is dimmed.
-const NOT_BUILT: &str = "Not built yet";
-
 /// What the screen needs from the app each frame.
 #[derive(Debug, Clone, Copy)]
 pub struct DetailView<'a> {
@@ -498,14 +495,14 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI and Delete are real; Evict is in the
-    /// mock and not wired, so it is dimmed. Shell, Ask in AI CLI and Delete are off on a
+    /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI and Delete are real; Evict is not
+    /// drawn (rule F7: it has no change kind in the API). Shell, Ask in AI CLI and Delete are off on a
     /// production context with the A11 reason (rule A11; the UI decides nothing itself).
     ///
     /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds,
-    /// under "Changes the cluster, asks first", Evict and Delete. In
-    /// the expanded pane all of them show, Evict and Delete at the right behind a divider. On a
-    /// protected context nothing in More would act, so there is no More menu and no Evict or
+    /// under "Changes the cluster, asks first", Delete. In
+    /// the expanded pane all of them show, Delete at the right behind a divider. On a
+    /// protected context nothing in More would act, so there is no More menu and no
     /// Delete: a note under the buttons says why.
     fn actions(
         &mut self,
@@ -598,7 +595,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The expanded pane's last buttons: at the right edge, behind a divider, Evict and Delete.
+    /// The expanded pane's last button: at the right edge, behind a divider, Delete.
     fn expanded_actions(
         &self,
         ui: &mut Ui,
@@ -608,11 +605,10 @@ impl PodDetailScreen {
     ) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            // Right to left: Delete is the right-most, then Evict, then the divider.
+            // Right to left: Delete is the right-most, then the divider.
             if Self::delete_button(ui, p, delete_off) {
                 events.push(PodDetailEvent::Delete(self.target.clone()));
             }
-            evict_button(ui, p, reading);
             let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
             ui.painter()
                 .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, p.line));
@@ -711,7 +707,6 @@ impl PodDetailScreen {
                         .color(p.ink_3),
                 );
                 self.tool_row(ui, p, Job::Debug);
-                menu_row(ui, p, EJECT, EVICT_LABEL, true, Some(NOT_BUILT));
                 if menu_row(ui, p, theme::icons::TRASH, DELETE_LABEL, true, delete_off).clicked() {
                     events.push(PodDetailEvent::Delete(self.target.clone()));
                 }
@@ -979,21 +974,9 @@ fn action(
     }
 }
 
-/// The label of the Evict button and menu row: it asks first, so it ends in an ellipsis.
-const EVICT_LABEL: &str = "Evict\u{2026}";
 /// The label of the Delete button and menu row.
 const DELETE_LABEL: &str = "Delete\u{2026}";
-use egui_phosphor::regular::{DOTS_THREE, EJECT};
-
-/// The Evict button: its own icon (eject). Evict has no change kind in the API yet, so it is
-/// dimmed with the reason.
-fn evict_button(ui: &mut Ui, p: &theme::Palette, reading: bool) {
-    action(ui, p, EJECT, EVICT_LABEL, None, true, false).on_hover_text(if reading {
-        AVAILABLE_ONCE_READ
-    } else {
-        NOT_BUILT
-    });
-}
+use egui_phosphor::regular::DOTS_THREE;
 
 /// The More button: dots and a caret. Opens the menu of the actions that do not fit the narrow pane.
 fn more_button(ui: &mut Ui, p: &theme::Palette, enabled: bool) -> Response {

@@ -28,8 +28,7 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => {}
+            | Screen::Ops(_) => {}
         }
     }
 
@@ -50,8 +49,7 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => None,
+            | Screen::Ops(_) => None,
         }
     }
 
@@ -72,8 +70,7 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => {}
+            | Screen::Ops(_) => {}
         }
     }
 }

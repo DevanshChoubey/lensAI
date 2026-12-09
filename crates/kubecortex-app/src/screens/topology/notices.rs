@@ -80,7 +80,7 @@ pub(super) fn capped(ui: &mut Ui, theme: &Theme, cap: &CapNotice, out: &mut Vec<
                 }
                 if cap.hidden_not_ready > 0 {
                     ui.add_space(6.0);
-                    if button(ui, theme, "Problems") && NavItem::Problems.is_built() {
+                    if button(ui, theme, "Problems") {
                         out.push(Request::Open(Target::Screen(NavItem::Problems)));
                     }
                 }
@@ -168,7 +168,7 @@ pub(super) fn no_workloads(
             }
         });
         right.with_layout(Layout::left_to_right(Align::Min), |ui| {
-            if button(ui, theme, "Deployments") && NavItem::Deployments.is_built() {
+            if button(ui, theme, "Deployments") {
                 out.push(Request::Open(Target::Screen(NavItem::Deployments)));
             }
         });

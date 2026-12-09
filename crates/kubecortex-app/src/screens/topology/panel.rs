@@ -286,7 +286,7 @@ fn links(ui: &mut Ui, p: &Palette, out: &mut Vec<Request>) {
     if events.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if NavItem::Events.is_built() && menu::screen_link(&events, NavItem::Events) {
+    if menu::screen_link(&events, NavItem::Events) {
         out.push(Request::Open(Target::Screen(NavItem::Events)));
     }
     ui.label(RichText::new("and Logs.").color(p.ink));

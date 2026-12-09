@@ -325,8 +325,6 @@ impl LogsView {
                 state_pill(ui, &p, state);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::button(ui, &p, "Export", false, false)
-                    .on_hover_text("Export arrives later");
                 let copy =
                     widgets::button(ui, &p, "Copy visible", false, self.buffer.line_count() > 0)
                         .on_hover_text("Copy the lines shown, after the filters, to the clipboard");

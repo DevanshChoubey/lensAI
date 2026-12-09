@@ -8,13 +8,13 @@
 
 use super::notices::{Kind, notice};
 use super::tabs;
-use super::{HelmDetailFeed, HelmRequest, Tab, UPGRADE_HOVER};
+use super::{HelmDetailFeed, HelmRequest, Tab};
 use crate::app::HelmValuesView;
 use crate::screens::Request;
 use crate::shell::ContentCtx;
 use crate::theme::{self, Theme};
 use egui::{Button, CornerRadius, Frame, Margin, RichText, Sense, Stroke, Ui, vec2};
-use egui_phosphor::regular::{ARROW_U_UP_LEFT, CLOUD_ARROW_DOWN, TRASH};
+use egui_phosphor::regular::{ARROW_U_UP_LEFT, TRASH};
 use kubecortex_core::{
     HelmBlock, HelmButton, QueryError, QueryResult, ReleaseDetail, ReleaseRef, ReleaseRow,
     age_since, release_secret_name,
@@ -185,13 +185,6 @@ fn actions(ui: &mut Ui, theme: &Theme, inputs: &Inputs<'_>, out: &mut Vec<Reques
     let uninstall_off = gate(inputs, HelmButton::Uninstall);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        action(
-            ui,
-            theme,
-            format!("{CLOUD_ARROW_DOWN} Upgrade"),
-            false,
-            Some(UPGRADE_HOVER),
-        );
         if action(ui, theme, label, true, rollback_off.as_deref())
             && let Some(to) = previous
         {
@@ -266,8 +259,6 @@ fn notices(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec
                             if ui.add(Button::new("Check again")).clicked() {
                                 out.push(Request::Helm(HelmRequest::CheckAgain));
                             }
-                            ui.add_enabled(false, Button::new("Toolbox"))
-                                .on_disabled_hover_text("The Toolbox is built in a later wave.");
                         });
                     },
                 );

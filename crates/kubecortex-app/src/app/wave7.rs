@@ -270,7 +270,6 @@ impl Running {
             settings: store.settings(),
             issues: store.issues(),
             lock: self.w7.lock.0,
-            applied: self.api.applied_settings(),
             contexts,
             note: self.w7.note.clone(),
             metrics,
@@ -433,8 +432,6 @@ impl Running {
             ThemeChoice::System => ctx.set_theme(egui::ThemePreference::System),
             ThemeChoice::Light => ctx.set_theme(egui::Theme::Light),
             ThemeChoice::Dark => ctx.set_theme(egui::Theme::Dark),
-            // Not built: the button is disabled, and a file that holds it changes nothing.
-            ThemeChoice::HighContrast => {}
         }
     }
 

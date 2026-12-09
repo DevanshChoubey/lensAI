@@ -216,8 +216,7 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::Terminals
         | Screen::Helm
         | Screen::Topology
-        | Screen::Ops(_)
-        | Screen::NotBuilt => Vec::new(),
+        | Screen::Ops(_) => Vec::new(),
     }
 }
 
@@ -314,8 +313,7 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => {}
+            | Screen::Ops(_) => {}
         }
     }
 
@@ -344,8 +342,7 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => None,
+            | Screen::Ops(_) => None,
         };
         Latest {
             kind,
@@ -378,8 +375,7 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => None,
+            | Screen::Ops(_) => None,
         };
         Wave4Feeds {
             kind,
@@ -448,8 +444,7 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
-            | Screen::Ops(_)
-            | Screen::NotBuilt => None,
+            | Screen::Ops(_) => None,
         };
         let keep = match (&self.custom, &wanted) {
             (Some((open, o)), Some(crd)) => {

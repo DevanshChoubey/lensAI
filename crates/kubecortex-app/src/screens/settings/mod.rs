@@ -34,8 +34,8 @@ use crate::theme::{self, Theme};
 pub(crate) use context_pane::ContextMetrics;
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use kubecortex_core::{
-    AppliedSettings, ContextId, Density, LockAfter, LockState, MetricsSource, PrometheusCandidate,
-    ReduceMotion, Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
+    ContextId, Density, LockAfter, LockState, MetricsSource, PrometheusCandidate, ReduceMotion,
+    Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -205,8 +205,6 @@ pub(crate) struct SettingsData {
     pub issues: Vec<SettingsIssue>,
     /// The lock.
     pub lock: LockState,
-    /// The display and watch settings as the engine applies them.
-    pub applied: AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: Vec<String>,
     /// The last answer of a failed save, in words.
@@ -227,7 +225,6 @@ impl SettingsData {
             settings: &self.settings,
             issues: &self.issues,
             lock: self.lock,
-            applied: &self.applied,
             contexts: &self.contexts,
             note: self.note.as_deref(),
             metrics: &self.metrics,
@@ -247,8 +244,6 @@ pub(crate) struct SettingsView<'a> {
     pub issues: &'a [SettingsIssue],
     /// The lock.
     pub lock: LockState,
-    /// The display and watch settings as the engine applies them.
-    pub applied: &'a AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: &'a [String],
     /// The last answer of a failed save, in words.
@@ -278,6 +273,12 @@ pub(crate) struct SettingsScreen {
     mcp_propose_tools: bool,
     /// The CLI tools pane's add or edit form, while open.
     cli_form: Option<cli_pane::CliForm>,
+    /// The protected context the MCP Contexts tab asks about exposing, while the question is open.
+    mcp_expose_ask: Option<ContextId>,
+    /// The tool the CLI tools pane asks about removing, by index, while the question is open.
+    cli_remove: Option<usize>,
+    /// Whether Detect was pressed with no tools to look for (it then says so).
+    cli_detect_asked: bool,
     /// The MCP server pane's "Add a client" form, while open: the name typed so far.
     mcp_add: Option<mcp_tokens::AddForm>,
     /// The client whose token the Revoke dialog asks about, while it is open.
@@ -303,6 +304,9 @@ impl SettingsScreen {
             mcp_tab: ai::McpTab::Server,
             mcp_propose_tools: false,
             cli_form: None,
+            mcp_expose_ask: None,
+            cli_remove: None,
+            cli_detect_asked: false,
             mcp_add: None,
             mcp_revoke: None,
             external: context_external::Forms::default(),
@@ -430,7 +434,6 @@ impl SettingsScreen {
             Pane::Appearance => panes::appearance(ui, view, actions),
             Pane::Clusters => {
                 production::show(self, ui, view, actions);
-                panes::clusters(ui, view);
             }
             Pane::Context => context_pane::show(self, ui, view, actions),
             Pane::Agent => panes::agent(ui, view),

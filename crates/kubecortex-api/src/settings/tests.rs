@@ -245,8 +245,8 @@ fn the_file_never_holds_a_key_field() {
 fn in_memory_settings_change_without_a_file() {
     // provenance: derived: `in_memory` is the fixture store, it writes nothing.
     let store = SettingsStore::in_memory(Settings::default());
-    store.update(|s| s.theme = Theme::HighContrast).unwrap();
-    assert_eq!(store.settings().theme, Theme::HighContrast);
+    store.update(|s| s.theme = Theme::Dark).unwrap();
+    assert_eq!(store.settings().theme, Theme::Dark);
 }
 
 #[test]

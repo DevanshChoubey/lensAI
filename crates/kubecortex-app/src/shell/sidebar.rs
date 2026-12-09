@@ -4,8 +4,8 @@
 //!
 //! Namespaces, Pods and (Wave 3) Deployments, Nodes, Events and Problems are real, and from Wave 4
 //! so are Overview, the fourteen generic lists, Secrets and Custom resources (the last three are
-//! placeholders until their tasks land). The rest are drawn disabled with a "Not built yet"
-//! tooltip. The only count is the Problems badge, and it
+//! placeholders until their tasks land). Every entry opens a screen: an entry with no screen is not
+//! drawn (rule F7). The only count is the Problems badge, and it
 //! is whatever `Api::problems` returned; the sidebar never counts anything itself (rule C5).
 
 use super::ContextView;
@@ -20,9 +20,6 @@ use egui::{
 };
 use kubecortex_core::KindList;
 use std::collections::{BTreeMap, BTreeSet};
-
-/// Tooltip on everything drawn from the mock that a later wave builds.
-pub const NOT_BUILT: &str = "Not built yet";
 
 /// One entry of the sidebar's kind navigation (the mock's `NAV`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -99,10 +96,6 @@ pub enum NavItem {
     Topology,
     /// Tools > Terminals.
     Terminals,
-    /// Tools > Toolbox.
-    Toolbox,
-    /// Tools > App log.
-    AppLog,
 }
 
 impl NavItem {
@@ -158,8 +151,6 @@ impl NavItem {
             Self::CustomResources => "Custom resources",
             Self::Topology => "Topology",
             Self::Terminals => "Terminals",
-            Self::Toolbox => "Toolbox",
-            Self::AppLog => "App log",
         }
     }
 
@@ -202,8 +193,6 @@ impl NavItem {
             Self::CustomResources => icons::BRACKETS_CURLY,
             Self::Topology => icons::GRAPH,
             Self::Terminals => icons::TERMINAL_WINDOW,
-            Self::Toolbox => icons::TOOLBOX,
-            Self::AppLog => icons::SCROLL,
         }
     }
 
@@ -246,17 +235,7 @@ impl NavItem {
             Self::Karpenter => Screen::Ops(OpsScreen::Karpenter),
             Self::SecretSync => Screen::Ops(OpsScreen::SecretSync),
             Self::Topology => Screen::Topology,
-            Self::Toolbox | Self::AppLog => Screen::NotBuilt,
         }
-    }
-
-    /// Whether a screen exists for it in this build: Namespaces and Pods (Wave 1), Deployments,
-    /// Nodes, Events and Problems (Wave 3), and from Wave 4 Overview, the fourteen generic lists,
-    /// Secrets and Custom resources (the last three are placeholders until their tasks land), and
-    /// from Wave 5 Port forwards and Terminals, and from Wave 6 Helm releases and Topology
-    /// (placeholders until their tasks land).
-    pub fn is_built(self) -> bool {
-        !matches!(self.screen(), Screen::NotBuilt)
     }
 }
 
@@ -293,8 +272,6 @@ pub enum Screen {
     Topology,
     /// Delivery, Scaling and Secret sync (Waves 10 and 11).
     Ops(OpsScreen),
-    /// Drawn in the sidebar, no screen yet.
-    NotBuilt,
 }
 
 /// The sidebar's groups in the mock's order.
@@ -370,15 +347,7 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
         ],
     ),
     ("Custom resources", &[NavItem::CustomResources]),
-    (
-        "Tools",
-        &[
-            NavItem::Topology,
-            NavItem::Terminals,
-            NavItem::Toolbox,
-            NavItem::AppLog,
-        ],
-    ),
+    ("Tools", &[NavItem::Topology, NavItem::Terminals]),
 ];
 
 /// The host (and port) of an API server URL, for the header card. Drops the scheme, any
@@ -688,13 +657,13 @@ mod tests {
     // scalers, Vertical recommendations, Karpenter) between Config and Storage, and a Delivery
     // group (Delivery home, Argo CD applications, Flux resources, Rollouts) between Packages and
     // Custom resources, all built. The list grew by exactly those nine, and the mock's NAV by them
-    // to 38 entries.
+    // to 38 entries. Wave 36 (rule F7) stops drawing Toolbox and App log, which have no screen:
+    // the sidebar lists 36.
     #[test]
     fn the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().copied())
-            .filter(|i| i.is_built())
             .collect();
         assert_eq!(
             built,
@@ -738,6 +707,11 @@ mod tests {
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
-        assert_eq!(total, 38, "the mock's NAV has 38 entries");
+        // Changed in Wave 36 (rule F7; derived: the mock's 38 entries minus Toolbox and App log,
+        // which have no screen and are not drawn dimmed any more): 36.
+        assert_eq!(
+            total, 36,
+            "the mock's NAV has 38 entries, two of them not drawn"
+        );
     }
 }

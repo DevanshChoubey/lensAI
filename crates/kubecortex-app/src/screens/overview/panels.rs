@@ -180,7 +180,7 @@ pub(super) fn by_kind(
 
 fn kind_row(ui: &mut Ui, theme: &Theme, cols: &[Col], count: &KindCount, out: &mut Vec<Request>) {
     let p = &theme.palette;
-    let item = nav_of(count.kind).filter(|item| item.is_built());
+    let item = nav_of(count.kind);
     let title = item.map_or_else(|| count.kind.to_string(), |item| item.title().to_owned());
     let sense = if item.is_some() {
         Sense::click()

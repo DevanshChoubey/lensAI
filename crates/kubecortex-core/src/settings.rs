@@ -46,8 +46,6 @@ setting! {
         Light => ("light", "Light"),
         /// Dark.
         Dark => ("dark", "Dark"),
-        /// High contrast.
-        HighContrast => ("high_contrast", "High contrast"),
     }
 }
 
