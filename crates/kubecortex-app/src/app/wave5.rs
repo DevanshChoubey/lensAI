@@ -181,7 +181,9 @@ impl Running {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => false,
+            | Screen::AppLog
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => false,
         }
     }
 

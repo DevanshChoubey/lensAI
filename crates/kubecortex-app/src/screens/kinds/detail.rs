@@ -83,6 +83,7 @@ pub(super) fn show(
                         (ObjectTab::Metrics, Some(draw)) => pane_body(ui, spacing, draw),
                         (ObjectTab::Overview, _) | (ObjectTab::Metrics, None) => {
                             body(ui, ctx, (read, api), &mut event);
+                            workload_checks(ui, ctx, api, (list, key));
                         }
                         (ObjectTab::Path, _) => {
                             if let Some(of) = key.object() {
@@ -273,6 +274,41 @@ fn body(
         ),
         Some(QueryResult::Error(error)) => failed(ui, theme, context, error),
     }
+}
+
+/// A StatefulSet's or DaemonSet's Best practice section (Wave 39), from the report the Best
+/// practice screen counts.
+fn workload_checks(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    api: &kubecortex_api::Api,
+    (list, key): (KindList, &RowKey),
+) {
+    let kind = if list == KindList::StatefulSets {
+        kubecortex_core::CheckedKind::StatefulSet
+    } else if list == KindList::DaemonSets {
+        kubecortex_core::CheckedKind::DaemonSet
+    } else {
+        return;
+    };
+    let Some(of) = key.object() else {
+        return;
+    };
+    let Some(namespace) = of.namespace else {
+        return;
+    };
+    section(ui, &ctx.theme, |ui| {
+        crate::screens::best_practice::section(
+            ui,
+            ctx,
+            api,
+            &kubecortex_core::WorkloadId {
+                kind,
+                namespace,
+                name: of.name,
+            },
+        );
+    });
 }
 
 fn card(ui: &mut Ui, theme: &Theme, tone: CardTone, title: &str, line: &str) {

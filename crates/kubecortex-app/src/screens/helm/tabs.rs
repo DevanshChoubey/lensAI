@@ -35,18 +35,24 @@ const HISTORY_NOTE: &str =
 const NOTE_HEIGHT: f32 = 64.0;
 const NOTE_HEIGHT_SHORT: f32 = 34.0;
 
-const TABS: [Tab; 5] = [
+const TABS: [Tab; 6] = [
     Tab::Values,
     Tab::Diff,
     Tab::History,
     Tab::Notes,
     Tab::Details,
+    Tab::Hooks,
 ];
 
 /// `.subtabs`: the five tabs, the selected one underlined. The Values tab carries a lock until
 /// the values are shown; the Diff tab names its two revisions.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(super) fn bar(ui: &mut Ui, theme: &Theme, inputs: &Inputs<'_>, tab: &mut Tab) {
+pub(super) fn bar(
+    ui: &mut Ui,
+    theme: &Theme,
+    inputs: &Inputs<'_>,
+    (tab, failed): (&mut Tab, Option<usize>),
+) {
     let p = theme.palette;
     let previous = match detail_of(inputs) {
         Loaded::Ready(d) => d.previous_revision(),
@@ -70,6 +76,10 @@ pub(super) fn bar(ui: &mut Ui, theme: &Theme, inputs: &Inputs<'_>, tab: &mut Tab
                 Tab::History => "History".to_owned(),
                 Tab::Notes => "Notes".to_owned(),
                 Tab::Details => "Details".to_owned(),
+                Tab::Hooks => match failed {
+                    Some(n) if n > 0 => format!("Hooks ({n} failed)"),
+                    Some(_) | None => "Hooks".to_owned(),
+                },
             };
             let selected = this == *tab;
             let galley = ui.painter().layout_no_wrap(
@@ -125,7 +135,7 @@ pub(super) fn body(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     inputs: &Inputs<'_>,
-    tab: Tab,
+    (tab, hooks): (Tab, &super::hooks_tab::HooksTab),
     out: &mut Vec<Request>,
 ) {
     match tab {
@@ -134,6 +144,7 @@ pub(super) fn body(
         Tab::History => history(ui, ctx, inputs, out),
         Tab::Notes => notes(ui, ctx, inputs),
         Tab::Details => details(ui, ctx, inputs),
+        Tab::Hooks => hooks.show(ui, &ctx.theme, ctx.view.zone),
     }
 }
 

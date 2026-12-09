@@ -193,7 +193,9 @@ impl Running {
                 | Screen::Helm
                 | Screen::Topology
                 | Screen::Toolbox
-                | Screen::AppLog,
+                | Screen::AppLog
+                | Screen::UpgradeCheck
+                | Screen::BestPractice,
                 _,
             ) => HintOn::Home,
         }

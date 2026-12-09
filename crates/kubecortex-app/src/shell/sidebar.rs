@@ -34,6 +34,10 @@ pub enum NavItem {
     Events,
     /// Cluster > Problems.
     Problems,
+    /// Cluster > Upgrade check (Wave 39).
+    UpgradeCheck,
+    /// Cluster > Best practice (Wave 39).
+    BestPractice,
     /// Workloads > Pods.
     Pods,
     /// Workloads > Deployments.
@@ -123,6 +127,8 @@ impl NavItem {
             Self::Namespaces => "Namespaces",
             Self::Events => "Events",
             Self::Problems => "Problems",
+            Self::UpgradeCheck => "Upgrade check",
+            Self::BestPractice => "Best practice",
             Self::Pods => "Pods",
             Self::Deployments => "Deployments",
             Self::StatefulSets => "StatefulSets",
@@ -168,6 +174,8 @@ impl NavItem {
             Self::Namespaces => icons::FOLDERS,
             Self::Events => icons::BELL,
             Self::Problems => icons::WARNING,
+            Self::UpgradeCheck => egui_phosphor::regular::ARROW_CIRCLE_UP,
+            Self::BestPractice => egui_phosphor::regular::LIST_CHECKS,
             Self::Pods => icons::CUBE,
             Self::Deployments => icons::STACK,
             Self::StatefulSets => icons::STACK_SIMPLE,
@@ -214,6 +222,8 @@ impl NavItem {
             Self::Nodes => Screen::Nodes,
             Self::Events => Screen::Events,
             Self::Problems => Screen::Problems,
+            Self::UpgradeCheck => Screen::UpgradeCheck,
+            Self::BestPractice => Screen::BestPractice,
             Self::StatefulSets => Screen::Kind(KindList::StatefulSets),
             Self::DaemonSets => Screen::Kind(KindList::DaemonSets),
             Self::Jobs => Screen::Kind(KindList::Jobs),
@@ -264,6 +274,10 @@ pub enum Screen {
     Events,
     /// What is failing or stuck, worked out by the engine.
     Problems,
+    /// Cluster > Upgrade check (Wave 39).
+    UpgradeCheck,
+    /// Cluster > Best practice (Wave 39).
+    BestPractice,
     /// The cluster overview (a placeholder until its task lands).
     Overview,
     /// One of the fourteen generic lists, from `StatefulSets` to Roles.
@@ -298,6 +312,8 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
             NavItem::Namespaces,
             NavItem::Events,
             NavItem::Problems,
+            NavItem::UpgradeCheck,
+            NavItem::BestPractice,
         ],
     ),
     (

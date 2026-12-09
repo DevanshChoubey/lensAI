@@ -30,7 +30,9 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => {}
+            | Screen::AppLog
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => {}
         }
     }
 
@@ -53,7 +55,9 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => None,
+            | Screen::AppLog
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => None,
         }
     }
 
@@ -76,7 +80,9 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => {}
+            | Screen::AppLog
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => {}
         }
     }
 }
