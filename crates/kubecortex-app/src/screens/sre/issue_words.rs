@@ -34,10 +34,10 @@ pub(crate) const NO_VALUES: &str =
     "Values of env vars, Secrets and ConfigMaps are never shown here or sent.";
 
 /// What "What the AI tool gets" says above the brief.
-pub(crate) const BRIEF_LEAD: &str = "The masked brief, built from the facts on this page: the \
-    title, verdict and reason, the evidence and readings, What changed before and the Explain \
-    more answers so far. Never Secret values, ConfigMap values, env var values, Helm values or \
-    tokens.";
+pub(crate) const BRIEF_LEAD: &str = "The masked brief a triage command is given, built from \
+    the facts on this page: the title, severity, state, context and namespace, when it was first \
+    and last seen, the evidence with its readings, and What changed before. Never Secret values, \
+    ConfigMap values, env var values, Helm values or tokens.";
 
 /// The issue's own words under Summary: how many findings, what they share, when it was first seen.
 pub(crate) fn summary(issue: &Issue, now: SystemTime, zone: ClockZone) -> String {

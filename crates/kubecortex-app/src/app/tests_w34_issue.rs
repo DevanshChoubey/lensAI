@@ -163,13 +163,28 @@ fn toast_of(h: &H) -> String {
     }
 }
 
-/// No text on screen says "delivered", in any case.
-fn never_delivered(h: &H) {
-    for node in h.query_all_by_label_contains("") {
-        let label = node.accesskit_node().label().unwrap_or_default();
+/// Every text on screen: each node's label, or its value (egui puts a label's words there).
+fn texts(h: &H) -> Vec<String> {
+    h.query_all_by_label_contains("")
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            node.label().or_else(|| node.value())
+        })
+        .collect()
+}
+
+/// No text on screen says "delivered", in any case; `present` must be among the texts read, so
+/// the scan is known to see the sentences.
+fn never_delivered(h: &H, present: &str) {
+    let all = texts(h);
+    assert!(
+        all.iter().any(|t| t.contains(present)),
+        "the scan sees {present:?}"
+    );
+    for text in all {
         assert!(
-            !label.to_lowercase().contains("delivered"),
-            "the screen says {label}"
+            !text.to_lowercase().contains("delivered"),
+            "the screen says {text}"
         );
     }
 }
@@ -395,7 +410,7 @@ fn sent_says_waiting_then_picked_up_and_each_push_outcome_in_words() {
         assert!(h.query_by_label("In the outbox").is_some());
         assert!(h.query_by_label("Picked up").is_none());
         assert!(shown(h, "Send again"));
-        never_delivered(h);
+        never_delivered(h, words);
     }
     let mut i = alpha();
     i.sent = Some(SentMark {
@@ -416,7 +431,7 @@ fn sent_says_waiting_then_picked_up_and_each_push_outcome_in_words() {
     });
     assert!(h.query_by_label("Picked up").is_some());
     assert!(h.query_by_label("In the outbox").is_none());
-    never_delivered(h);
+    never_delivered(h, "picked up by the client \"laptop-claude\"");
 }
 
 // derived: mock `sresend` (Send to AI starts the MCP server when it is off: "MCP server started.
@@ -443,6 +458,13 @@ fn send_to_ai_starts_the_mcp_server_when_it_is_off() {
         kubecortex_core::McpIndicator::Listening { .. }
     ));
     assert!(running(h).ai.mcp_started_by_agent.is_some());
+    let socket = running(h).api.mcp_socket();
+    let temp = w.dir.bin().parent().unwrap().to_owned();
+    assert!(
+        socket.starts_with(&temp),
+        "{} is in the temp dir",
+        socket.display()
+    );
     assert!(book_issue(h, "alpha").sent.is_some());
     assert_eq!(
         toast(h),
@@ -451,11 +473,9 @@ fn send_to_ai_starts_the_mcp_server_when_it_is_off() {
     assert!(shown(h, "Send again"));
     // Sending again with the server up starts nothing; the flag stays the agent's.
     h.get_by_label("Send again").click();
-    frames(h, 3);
-    assert_eq!(
-        toast(h),
-        "Sent: the issue is in the outbox for your AI tool"
-    );
+    wait_until(h, "sent again", |h| {
+        toast_of(h) == "Sent: the issue is in the outbox for your AI tool"
+    });
     // Stop clears it.
     let now = running(h).clock.now();
     running(h).stop_mcp(now);

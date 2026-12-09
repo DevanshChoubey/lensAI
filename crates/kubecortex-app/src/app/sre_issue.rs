@@ -237,7 +237,16 @@ fn triage_ended(result: Result<TriageReport, TriageError>, zone: crate::shell::C
             ),
         }),
         Err(TriageError::Cancelled) => stopped(),
-        Err(e) => Ended::Note(Note {
+        Err(
+            e @ (TriageError::Command(_)
+            | TriageError::NotFound { .. }
+            | TriageError::NotOpen { .. }
+            | TriageError::EmptyQuestion
+            | TriageError::QuestionTooLong { .. }
+            | TriageError::AutomaticOff
+            | TriageError::NoAnswer
+            | TriageError::Run(_)),
+        ) => Ended::Note(Note {
             ask: false,
             text: format!("Triage now did not run: {e}."),
         }),
@@ -249,7 +258,16 @@ fn ask_ended(result: Result<ExplainAnswer, TriageError>) -> Ended {
         // The answer is kept on the issue, which the pane reads.
         Ok(_) => Ended::Quiet,
         Err(TriageError::Cancelled) => stopped(),
-        Err(e) => Ended::Note(Note {
+        Err(
+            e @ (TriageError::Command(_)
+            | TriageError::NotFound { .. }
+            | TriageError::NotOpen { .. }
+            | TriageError::EmptyQuestion
+            | TriageError::QuestionTooLong { .. }
+            | TriageError::AutomaticOff
+            | TriageError::NoAnswer
+            | TriageError::Run(_)),
+        ) => Ended::Note(Note {
             ask: true,
             text: format!("Ask did not run: {e}."),
         }),

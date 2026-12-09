@@ -99,6 +99,10 @@ pub(crate) fn issue_body(
     let mut pressed = Vec::new();
     head(ui, cx, issue);
     let extra = extra.filter(|e| e.id == issue.id);
+    if extra.is_none() {
+        // The app reads this issue's extras next frame: ask for it, so they appear unprompted.
+        ui.ctx().request_repaint();
+    }
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(20, 4))
         .show(ui, |ui| {

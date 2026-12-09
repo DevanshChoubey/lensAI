@@ -109,3 +109,26 @@ fn stop_ends_the_run_and_keeps_nothing() {
     assert_eq!(book_issue(h, "echo").explain.len(), 0);
     assert!(shown(h, "Triage now"), "offered again");
 }
+
+// derived: docs/plans/wave-34.md (typed errors as one compact line, never a banner): Claude Code
+// is the setting but no `claude` is on the fixed PATH, so the engine refuses before running
+// anything, in its own words.
+#[test]
+fn triage_now_with_no_program_says_why_in_one_line() {
+    let mut w = world("w34i-noprog", TriagePreset::ClaudeCode, None, false);
+    let h = &mut w.h;
+    open(h, "echo");
+    wait_until(h, "Triage now", |h| has_label(h, "Triage now"));
+    h.get_by_label("Triage now").click();
+    wait_until(h, "the line", |h| {
+        has_label(
+            h,
+            "Triage now did not run: claude was not found on PATH; install it yourself, the app \
+             never downloads one.",
+        )
+    });
+    assert!(
+        book_issue(h, "echo").triage.is_none(),
+        "nothing ran, nothing kept"
+    );
+}
