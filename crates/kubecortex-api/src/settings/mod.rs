@@ -11,6 +11,7 @@ mod metrics_source;
 mod migrate;
 mod pods_columns;
 mod rename_dirs;
+mod web;
 
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, open_audit_log, settings_path};
 pub use rename_dirs::{
@@ -308,12 +309,15 @@ fn parse(text: &str) -> State {
         "security",
         metrics_source::TABLE,
         pods_columns::TABLE,
+        web::UPDATES,
+        web::GIT_HOSTS,
     ] {
         if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
             unknown(&mut issues, table, "", found);
         }
     }
     let d = Settings::default();
+    let (update_check, update_last_checked) = web::read_updates(&doc, &mut issues);
     let settings = Settings {
         theme: read_enum(&doc, "appearance", "theme", d.theme, &mut issues),
         text_size: read_enum(&doc, "appearance", "text_size", d.text_size, &mut issues),
@@ -352,6 +356,9 @@ fn parse(text: &str) -> State {
         metrics_sources: metrics_source::read(&doc, &mut issues),
         pods_columns: pods_columns::read(&doc, &mut issues),
         ai_cli_tools: ai_cli_tools::read(&doc, &mut issues),
+        update_check,
+        update_last_checked,
+        git_host: web::read_git_host(&doc, &mut issues),
     };
     State {
         settings,
@@ -585,6 +592,7 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
     metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)?;
     pods_columns::write(doc, &old.pods_columns, &new.pods_columns)?;
     ai_cli_tools::write(doc, &old.ai_cli_tools, &new.ai_cli_tools);
+    web::write(doc, old, new)?;
     Ok(())
 }
 

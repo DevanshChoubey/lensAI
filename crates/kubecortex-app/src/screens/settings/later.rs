@@ -50,6 +50,7 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
         | Pane::Cli
         | Pane::Agent
         | Pane::Security
-        | Pane::Updates => {}
+        | Pane::Updates
+        | Pane::GitHosts => {}
     }
 }

@@ -59,6 +59,8 @@ pub struct Api {
     metrics_cache: Arc<metrics_cache::RangeCache>,
     /// The keychain items of External URLs (Wave 36); the OS keychain, a map in tests.
     secret_items: Arc<dyn crate::external::secrets::Items>,
+    /// The update check and the Git host token (Wave 36).
+    web: web_hosts::WebState,
 }
 
 impl Api {
@@ -97,6 +99,7 @@ impl Api {
             metrics_sources: metrics::MetricsSources::default(),
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
+            web: web_hosts::WebState::real(),
         })
     }
 
@@ -340,6 +343,7 @@ mod metrics;
 mod metrics_cache;
 mod metrics_external;
 mod metrics_objects;
+mod web_hosts;
 pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
 pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
 pub use metrics_external::ExternalSaveError;
@@ -347,6 +351,7 @@ pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
 };
+pub use web_hosts::{UPDATE_INTERVAL_SECS, update_due};
 mod nav_counts;
 mod ops;
 mod overview;

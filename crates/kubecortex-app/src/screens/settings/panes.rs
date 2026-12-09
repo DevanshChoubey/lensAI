@@ -1,11 +1,10 @@
 //! The built panes: Appearance, Clusters, Agent access, Security, Updates
 //! (the mock's `SET_PANES`).
 
-use super::widgets::{self, Item, Swatch, Tone, muted, row};
+use super::widgets::{self, Swatch, Tone, muted, row};
 use super::{Action, Change, SettingsView};
 use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
-use crate::theme::Theme;
 use crate::tick::tick;
 use egui::{Color32, RichText, Ui};
 use kubecortex_core::{
@@ -241,31 +240,6 @@ pub(super) fn security(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<A
             if let Some(v) = widgets::seg(ui, theme, current, &[], off) {
                 actions.push(Action::Set(Change::LockAfter(v)));
             }
-        },
-    );
-}
-
-pub(super) fn updates(ui: &mut Ui, view: &SettingsView<'_>) {
-    let theme: &Theme = view.theme;
-    row(
-        ui,
-        theme,
-        "Check for updates",
-        "Only when you turn this on. Nothing else leaves your machine.",
-        |ui| {
-            let items = [
-                Item {
-                    label: "Off",
-                    pressed: true,
-                    off: None,
-                },
-                Item {
-                    label: "Weekly",
-                    pressed: false,
-                    off: Some("Nothing is checked over the network by default."),
-                },
-            ];
-            let _ = widgets::seg_items(ui, theme, &items, None);
         },
     );
 }

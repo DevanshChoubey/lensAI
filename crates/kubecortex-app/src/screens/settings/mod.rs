@@ -15,6 +15,7 @@ mod mcp_tabs;
 mod mcp_tokens;
 mod panes;
 mod production;
+mod web_panes;
 pub(crate) mod widgets;
 
 pub(crate) use context_external::TestState;
@@ -27,6 +28,8 @@ mod tests_context;
 mod tests_external;
 #[cfg(test)]
 mod tests_w19;
+#[cfg(test)]
+mod tests_web;
 
 use super::notice::{NoticeTone, notice};
 use crate::shell::ClockZone;
@@ -44,6 +47,7 @@ pub(crate) enum Pane {
     Appearance,
     Clusters,
     Context,
+    GitHosts,
     Mcp,
     Cli,
     Agent,
@@ -57,10 +61,11 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Clusters,
         Self::Context,
+        Self::GitHosts,
         Self::Mcp,
         Self::Cli,
         Self::Agent,
@@ -78,6 +83,7 @@ impl Pane {
             Self::Appearance => "Appearance",
             Self::Clusters => "Clusters",
             Self::Context => "This context",
+            Self::GitHosts => "Git hosts",
             Self::Mcp => "MCP server",
             Self::Cli => "CLI tools",
             Self::Agent => "Agent access",
@@ -97,6 +103,7 @@ impl Pane {
             Self::Appearance => ph::CIRCLE_HALF,
             Self::Clusters => ph::HARD_DRIVES,
             Self::Context => ph::SLIDERS_HORIZONTAL,
+            Self::GitHosts => ph::GIT_PULL_REQUEST,
             Self::Mcp => ph::PLUGS_CONNECTED,
             Self::Cli => ph::TERMINAL,
             Self::Agent => ph::SPARKLE,
@@ -115,6 +122,7 @@ impl Pane {
             Self::Appearance
             | Self::Clusters
             | Self::Context
+            | Self::GitHosts
             | Self::Mcp
             | Self::Cli
             | Self::Agent
@@ -148,6 +156,12 @@ pub(crate) enum Action {
     Set(Change),
     /// Lock now.
     Lock,
+    /// Off or Weekly, chosen in Updates (a standing choice: rule F6). Weekly asks the feed now.
+    UpdateChoose(kubecortex_core::UpdateCheck),
+    /// Connect on Git hosts: the token as typed.
+    GitHostConnect(kubecortex_api::ExternalSecret),
+    /// Remove on Git hosts.
+    GitHostRemove,
     /// Turn production off for `context`, with the text the user typed as its name (rule A11).
     /// The API compares it with the name and records the change.
     TurnOffProduction {
@@ -285,12 +299,19 @@ pub(crate) struct SettingsScreen {
     mcp_revoke: Option<kubecortex_core::McpClientId>,
     /// The External URL forms of Settings > Context, by context (Wave 36).
     external: context_external::Forms,
+    /// The Updates and Git hosts forms (Wave 36).
+    web: web_panes::WebForms,
 }
 
 impl SettingsScreen {
     /// The External URL forms: the app puts a Test answer or a keychain answer into them.
     pub(crate) fn external(&mut self) -> &mut context_external::Forms {
         &mut self.external
+    }
+
+    /// The Updates and Git hosts forms: the app puts the answers into them.
+    pub(crate) fn web(&mut self) -> &mut web_panes::WebForms {
+        &mut self.web
     }
 
     /// A screen on `pane`.
@@ -310,6 +331,7 @@ impl SettingsScreen {
             mcp_add: None,
             mcp_revoke: None,
             external: context_external::Forms::default(),
+            web: web_panes::WebForms::default(),
         }
     }
 
@@ -396,6 +418,7 @@ impl SettingsScreen {
                         Pane::Appearance
                         | Pane::Clusters
                         | Pane::Context
+                        | Pane::GitHosts
                         | Pane::Cli
                         | Pane::Agent
                         | Pane::Collections
@@ -438,7 +461,8 @@ impl SettingsScreen {
             Pane::Context => context_pane::show(self, ui, view, actions),
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),
-            Pane::Updates => panes::updates(ui, view),
+            Pane::Updates => web_panes::updates(ui, view, &self.web, actions),
+            Pane::GitHosts => web_panes::git_hosts(ui, view, &mut self.web, actions),
             Pane::Mcp => {
                 let mut asked = Vec::new();
                 mcp_pane::show(self, ui, view, &mut asked);

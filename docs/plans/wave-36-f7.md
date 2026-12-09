@@ -33,6 +33,24 @@ mock drew a greyed control the app never had).
 | MCP server > Contexts: tick on a protected context (greyed, "later wave") | built: ticking asks first, in the row, then exposes (mock: "Ticking it asks you to confirm") |
 | Pod detail Shell/Forward/Logs etc. off while reading, protected, web mode; Helm Roll back / Uninstall; Flux Reconcile on a suspended object; Argo/Flux A11 buttons; bulk actions with nothing ticked; forwards Copy/Open without a URL; Use selected; Lock when no system sign-in; token Copy | kept: all state-dependent, all say why |
 
+## Removals beyond the mock's F7 list (flag for the owner)
+
+For each: the greyed text the app showed before, and whether the mock draws it as a working feature.
+The mock's convention (NOTES "Limitations of the mock") is that buttons other than navigation,
+confirmations, dialogs and toggles do nothing, so a drawn button is not proof of a plan.
+
+| Removed | The app showed (greyed) | The mock draws it as |
+|---|---|---|
+| Backup > Export to file, Import from file | both off, hover "It is built in a later wave." | two buttons that do nothing (`SET_PANES.backup`). Working-looking, not a dialog |
+| Logs > Export | off, hover "Export arrives later" | an `Export` button next to Previous instance (index.html:1477), no behaviour |
+| Pod > Evict (button and More-menu row) | off, "Not built yet" | a working feature: `data-confirm="evict"` and `CONFIRMS.evict` (a full confirmation with a dry run and "Eviction respects PodDisruptionBudgets"). **Flag: a working-looking mock feature** |
+| Sidebar Toolbox | row dimmed, "Not built yet" | a full screen, `SCREENS.toolbox` (index.html:1730). **Flag** |
+| Sidebar App log | row dimmed, "Not built yet" | a full screen, `SCREENS.applog` (index.html:1741). **Flag** |
+| Helm "Toolbox" button on the no-`helm` notice | link to the unbuilt screen | a `Toolbox` button (index.html:1578), goes to the Toolbox screen. Follows the screen |
+
+If the owner wants Evict, Toolbox or App log, they are built features of their own (Evict needs the
+eviction subresource and its PodDisruptionBudget dry run under rule A4).
+
 ## Open pull request: what is wired
 
 - Wired: `Api::draft_pull_request` (a typed `PullRequestDraft` plus the Git source: Argo CD or Flux
@@ -77,26 +95,72 @@ mock drew a greyed control the app never had).
    waits on the stream's own state, then builds the harness, so the first frame reads the whole script
    in one pull. The five burst tests use it. No assertion changed.
 
-## Settings keys kept
+## Settings keys
 
-`appearance.theme = "high-contrast"` and `clusters.watch_reconnect` still parse and write back
-unchanged (a settings file from an earlier build keeps working); only the controls are gone. A user who
-had chosen high contrast keeps what they chose until they pick another theme; the app draws it as it
-did (`app/wave7.rs` maps it to the same palette as before).
+`clusters.watch_reconnect` still parses and writes back unchanged (an older file keeps working); only
+the control is gone. `Theme::HighContrast` is removed with its control: a file that says
+`theme = "high-contrast"` now reads as an unknown value, so Settings shows its one-line "set to ...,
+which this build does not know" notice and the default theme is used, the file left as it is
+(`settings/mod.rs` `read_enum`). New keys: `[updates] check` ("off" default, "weekly") and
+`last_checked`; `[git_hosts.github] login`, `connected_at`. The token is in no setting.
 
 ## Network code for Updates and Git hosts (rule E4: tests use a loopback server only)
 
-- Updates: `GET <feed>` with the app's client (no redirects, 10 s, body cap, offline gate). The feed
-  URL is a constant, `RELEASE_FEED_URL`; an owner decision is open (see report). The reply is parsed as
-  GitHub release JSON (`tag_name`, `html_url`, `draft`, `prerelease`); anything else is a typed error,
-  never "up to date". Weekly means: at launch, if the last check is older than seven days; the time is
-  kept in `[updates] last_checked` in `settings.toml`. Nothing is sent while Off or while Offline.
-- Git hosts: `GET https://api.github.com/user` with `Authorization: Bearer <token>`; the base URL is
-  injectable. The token is stored only after GitHub answers 200 with a login; 401/403 is "GitHub
-  refused the token". The login and the time are kept in `settings.toml` (`[git_hosts.github]`), the
-  token only in the keychain (`kubecortex-ai-git-host` service). Remove deletes the keychain item
-  first, then the setting.
+`kubecortex-api/src/web/` holds one GET helper (`HttpClient`: no redirects, 10 s, 4 MiB body cap, the
+Offline gate checked first, the `reqwest` client built per request so the app's TLS provider is
+installed), the `WebClient` trait (the injection point), `updates.rs` and `git_host.rs`. No new
+dependency.
+
+- Updates: `GET RELEASE_FEED_URL` (one documented constant; the repository will be renamed later).
+  The request carries no version, no identifier and no body. The reply is read as GitHub release JSON
+  (`tag_name`, `html_url`, `draft`, `prerelease`); a draft, a missing tag, a non-version tag, a status
+  other than 200 or a transport error is a typed `UpdateFailure`, never "up to date". Versions compare
+  by semver 2.0.0 precedence. A link not on this repository's releases page becomes the releases page.
+  Weekly asks when the user turns it on and then at start-up when `last_checked` is older than seven
+  days or missing (`update_due`); a failed check does not retry until the next start. The time is
+  kept in `[updates] last_checked`. Nothing is sent while Off.
+- Git hosts: `GET <api>/user` with `Authorization: Bearer <token>` (marked sensitive; no redirects, so
+  the token goes only to the host asked). The token is kept only after GitHub answers 200 with a
+  login; 401/403 is "GitHub refused the token". The token goes to the OS keychain (service
+  `kubecortex-ai-git-host`, `OsTokenStore`), the login and time to `[git_hosts.github]`. Remove deletes
+  the keychain item first, then the setting; if the keychain cannot delete, the link stays. Errors
+  scrub the token from transport text.
+- `Api::with_web` / `Api::set_web` replace the client, token store, feed and GitHub base: the
+  injection point for tests and headless renders (loopback server, in-memory keychain).
+- The Offline gate is wired but never on: no app-level Offline switch exists yet (owner: follow-up,
+  out of scope here).
+
+## Mock differences kept (see the render comparison in the report)
+
+- The mock's Git hosts pane has a "Branch prefix" row (`lens/`) and a "Repositories a pull request may
+  target" row. The app draws neither: no code uses a branch prefix and the linked-repositories list
+  is not in Settings. The mock's `lens/` must read `kubecortex/` (mock fix, not made in this PR).
+- The mock's intro sentence about Copy patch / Create branch / Open pull request is replaced by one
+  line saying opening a pull request from a production change is not in this build.
+- The mock says "Connected as you"; the app shows the login GitHub named.
 
 ## Removed tests ledger
 
-Filled in as tests go (see the end of this file once the removals land).
+Every test that went, with the test that replaces it. Each removed test asserted that a control we
+removed is drawn greyed with a reason; the replacement asserts it is not drawn. No assertion about a
+control that still exists was removed or loosened.
+
+| Removed test | File | Why | Replaced by |
+|---|---|---|---|
+| `high_contrast_is_disabled_with_the_later_wave_reason` | `screens/settings/tests.rs` | pinned the greyed High contrast | `appearance_offers_system_light_and_dark_and_no_high_contrast` |
+| `watch_reconnect_is_disabled_because_the_engine_cannot_apply_it` | `screens/settings/tests.rs` | pinned the greyed Watch reconnect | `the_clusters_pane_has_no_watch_reconnect` |
+| `watch_reconnect_shows_the_engines_reason_and_is_disabled` | `screens/settings/tests.rs` | same control, second wording | same test |
+| `a_pane_that_is_not_built_shows_the_mocks_words_with_disabled_controls` | `screens/settings/tests.rs` | pinned greyed Backup buttons and the "later wave" reasons | `a_pane_that_is_not_built_shows_the_mocks_words_and_no_controls` |
+| `install_and_upgrade_stay_disabled` | `screens/helm/tests.rs` | pinned greyed Install chart and Upgrade | `no_install_chart_upgrade_or_toolbox_control_is_drawn` |
+| `install_and_upgrade_are_drawn_disabled` | `app/tests_wave6.rs` | same, through the app | `the_helm_screen_draws_no_install_chart_or_upgrade` |
+| `export_is_dimmed_and_says_when_it_arrives` | `screens/logs/tests.rs` | pinned greyed Export | `no_export_control_is_drawn` |
+| `follow_previous_instance_and_export_are_part_of_the_toolbar` | `screens/logs/tests.rs` | named Export | `follow_and_previous_instance_are_part_of_the_toolbar` |
+| `a_protected_context_has_no_more_menu_no_evict_or_delete_and_a_note_says_why` | `screens/pod_detail/tests_w19.rs` | named Evict | `a_protected_context_has_no_more_menu_no_delete_and_a_note_says_why` |
+| `the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behind_a_divider` | `screens/pod_detail/tests_w19.rs` | named Evict | `the_expanded_pane_shows_every_action_with_delete_at_the_right_behind_a_divider` |
+
+Edited (expectation changed, same intent, in the F7 commit with the NOTES provenance in a comment):
+`shell::sidebar::tests::the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order`
+(36 entries, not 38: Toolbox and App log are not drawn), `shell/tests.rs`, `app/tests_w22_menus.rs`,
+`app/tests_w26.rs`, `app/tests_wave7.rs`, `pod_detail/tests.rs`, `kubecortex-api/src/settings/tests.rs`
+(High contrast replaced by Dark in a round-trip), and the CLI and MCP pane tests that pinned the greyed
+Detect, Remove and expose tick (now built, tested in `app/tests_w36_f7.rs`).

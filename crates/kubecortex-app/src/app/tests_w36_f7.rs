@@ -1,6 +1,6 @@
 //! Wave 36, the F7 sweep driven through the whole app over the demo fixtures (rule E4): CLI tools
 //! Detect with no tools and Remove, the MCP Contexts tick on a protected context, and KEDA Pause
-//! on a ScaledObject that is not the fixture's own.
+//! on a `ScaledObject` that is not the fixture's own.
 //!
 //! provenance: derived from `design/mock/NOTES.md` "F7: no greyed-out "later" placeholders
 //! (2026-12-09)" and the mock's `cliPane` (`clidetectnone`: "Add a CLI tool first: Detect looks
@@ -72,7 +72,7 @@ fn remove_asks_first_cancel_keeps_the_tool_and_remove_drops_it() {
         .expect("the question's button");
     confirm.click();
     h.run_steps(4);
-    assert!(running(&mut h).api.ai_cli_tools().is_empty());
+    assert_eq!(running(&mut h).api.ai_cli_tools().len(), 0);
     assert!(shown(&h, "No CLI tools yet"));
 }
 
@@ -144,4 +144,72 @@ fn the_pause_dialog_names_the_object_that_was_picked() {
     );
     assert!(shown(&h, "search-indexer"));
     assert!(!shown(&h, "orders-worker"), "no other object is named");
+}
+
+/// A loopback HTTP server that answers each connection with `reply` and counts them (rule E4:
+/// no real endpoint). Returns its base URL and the request count.
+fn loopback(reply: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let base = format!("http://{}", listener.local_addr().expect("an address"));
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = std::sync::Arc::clone(&hits);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buf = [0_u8; 2048];
+            let _read = stream.read(&mut buf);
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _sent = stream.write_all(reply.as_bytes());
+        }
+    });
+    (base, hits)
+}
+
+fn point_web_at(h: &mut H, base: &str) {
+    rustls::crypto::ring::default_provider()
+        .install_default()
+        .ok();
+    running(h).api.set_web(
+        std::sync::Arc::new(kubecortex_api::HttpClient::new(
+            kubecortex_api::OfflineGate::new(),
+            false,
+        )),
+        std::sync::Arc::new(kubecortex_api::MemoryTokenStore::default()),
+        format!("{base}/releases/latest"),
+        base.to_owned(),
+    );
+}
+
+#[test]
+fn weekly_asks_the_feed_once_when_turned_on_and_off_asks_nothing() {
+    // provenance: derived from rule F6/D6 and the mock: Off sends nothing; turning Weekly on is
+    // the explicit action that asks, once. The reply is a release newer than any 0.x build.
+    let (base, hits) = loopback(
+        "HTTP/1.1 200 OK\r\nContent-Length: 38\r\nConnection: close\r\n\r\n{\"tag_name\":\"v999.0.0\",\"html_url\":\"x\"}",
+    );
+    let dir = Dir::new("f7-weekly");
+    let mut h = build(&dir, false);
+    point_web_at(&mut h, &base);
+    running(&mut h).open_settings();
+    running(&mut h)
+        .w7
+        .settings
+        .as_mut()
+        .expect("settings are open")
+        .set_pane(crate::screens::settings::Pane::Updates);
+    h.run_steps(5);
+    assert_eq!(
+        hits.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "Off asks nothing"
+    );
+    press(&mut h, "Weekly");
+    wait_until(&mut h, "the feed's answer", |h| {
+        shown(h, "v999.0.0 is available.")
+    });
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let saved = running(&mut h).api.settings_store().settings();
+    assert_eq!(saved.update_check, kubecortex_core::UpdateCheck::Weekly);
+    assert!(saved.update_last_checked.is_some());
 }

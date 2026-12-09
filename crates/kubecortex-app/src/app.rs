@@ -45,6 +45,7 @@ mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
+mod web_hosts;
 pub use services::Services;
 
 use overlays::toggle_theme;
