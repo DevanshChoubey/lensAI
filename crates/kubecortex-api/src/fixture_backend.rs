@@ -55,6 +55,7 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 mod net;
 #[macro_use]
 mod ops;
+mod problems;
 #[macro_use]
 mod scaling;
 mod helpers;
@@ -77,6 +78,7 @@ pub use metrics_demo::{
 };
 pub use net::NetScenario;
 pub use ops::{FileScript, OpScenario, Received};
+use problems::ProblemsScenario;
 pub(crate) use row_helpers::{namespace, pod};
 pub use scaling::{ScalingScenario, mock_inputs as mock_scaling_inputs};
 pub use wave5::{ApplyBehavior, ExecScript};
@@ -239,6 +241,8 @@ pub struct Scenario {
     pub ops: OpScenario,
     /// Namespaces whose watches are refused, drop or stay silent (Wave 23).
     pub namespace_faults: BTreeMap<String, NamespaceFault>,
+    /// What the Problems reads answer (Wave 37).
+    pub problems: ProblemsScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -891,6 +895,69 @@ impl ClusterBackend for FixtureBackend {
             Some(scenario) => io_wave4::node_metrics(scenario),
             None => QueryResult::Error(unknown_context_error(target(context, None, "NodeMetrics"))),
         };
+        Box::pin(async move { result })
+    }
+
+    fn pod_controllers(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::PodController>>> {
+        let result = problems::answer(self.scenario(context), |p| p.controllers.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn references(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        let result = problems::answer(self.scenario(context), |p| p.references.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn deleting(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::DeletingObject>>> {
+        let result = problems::answer(self.scenario(context), |p| p.deleting.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn load_balancers(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ServiceLoadBalancer>>> {
+        let result = problems::answer(self.scenario(context), |p| p.load_balancers.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn volumes(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::VolumeState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.volumes.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn budgets(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.budgets.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn operator_conditions(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::OperatorCondition>>> {
+        let result = problems::answer(self.scenario(context), |p| p.operator_conditions.as_ref());
         Box::pin(async move { result })
     }
 

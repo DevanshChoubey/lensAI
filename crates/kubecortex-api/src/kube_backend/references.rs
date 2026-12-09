@@ -499,7 +499,7 @@ pub(crate) fn section_of(
 // ---------------------------------------------------------------------------------------------
 
 /// Every object of a typed kind, to the last page.
-async fn pages<K>(api: Api<K>) -> Result<Vec<K>, CallError>
+pub(super) async fn pages<K>(api: Api<K>) -> Result<Vec<K>, CallError>
 where
     K: Resource + Clone + serde::de::DeserializeOwned + Debug,
 {
@@ -539,7 +539,7 @@ where
     }
 }
 
-fn api_of<K>(client: &Client, scope: &ReadScope) -> Api<K>
+pub(super) fn api_of<K>(client: &Client, scope: &ReadScope) -> Api<K>
 where
     K: Resource<DynamicType = (), Scope = NamespaceResourceScope>,
 {
@@ -635,7 +635,7 @@ async fn read_targets(client: &Client, scope: &ReadScope) -> Targets {
     }
 }
 
-fn failure(error: &CallError, kind: &str, scope: &ReadScope) -> String {
+pub(super) fn failure(error: &CallError, kind: &str, scope: &ReadScope) -> String {
     let target = Target {
         context: ContextId(String::new()),
         namespace: match scope {

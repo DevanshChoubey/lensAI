@@ -300,6 +300,56 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-6 (Wave 37): every object with `metadata.deletionTimestamp` set and its finalizer names,
+    /// for the stuck-deleting detector. Default: `Unsupported`.
+    fn deleting(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::DeletingObject>>> {
+        not_wired()
+    }
+
+    /// IR-7 (Wave 37): `LoadBalancer` Services and whether `status.loadBalancer.ingress` holds an
+    /// address. Default: `Unsupported`.
+    fn load_balancers(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ServiceLoadBalancer>>> {
+        not_wired()
+    }
+
+    /// IR-7 (Wave 37): `PersistentVolume` and `PersistentVolumeClaim` phases. Default:
+    /// `Unsupported`.
+    fn volumes(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::VolumeState>>> {
+        not_wired()
+    }
+
+    /// IR-8 (Wave 37): `PodDisruptionBudget` `disruptionsAllowed` and when it became zero.
+    /// Default: `Unsupported`.
+    fn budgets(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
+        not_wired()
+    }
+
+    /// IR-8 (Wave 37): false `Ready`-style conditions on operator custom resources. Default:
+    /// `Unsupported`.
+    fn operator_conditions(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::OperatorCondition>>> {
+        not_wired()
+    }
+
     /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
     /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
     /// Default: `Unsupported`.

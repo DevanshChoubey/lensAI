@@ -327,6 +327,8 @@ mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
 mod esync;
+mod problems_view;
+pub use problems_view::ProblemReads;
 mod forwards;
 mod helm;
 mod net;
