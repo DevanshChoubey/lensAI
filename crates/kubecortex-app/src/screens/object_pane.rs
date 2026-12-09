@@ -31,6 +31,7 @@ impl Screens {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => {}
         }
@@ -56,6 +57,7 @@ impl Screens {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => None,
         }
@@ -81,6 +83,7 @@ impl Screens {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => {}
         }

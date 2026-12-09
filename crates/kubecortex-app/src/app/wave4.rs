@@ -219,6 +219,7 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::Ops(_)
         | Screen::Toolbox
         | Screen::AppLog
+        | Screen::SreAgent
         | Screen::UpgradeCheck
         | Screen::BestPractice => Vec::new(),
     }
@@ -320,6 +321,7 @@ impl Wave4 {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => {}
         }
@@ -353,6 +355,7 @@ impl Wave4 {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => None,
         };
@@ -390,6 +393,7 @@ impl Wave4 {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => None,
         };
@@ -463,6 +467,7 @@ impl Wave4 {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => None,
         };

@@ -46,6 +46,7 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
         Pane::Appearance
         | Pane::Clusters
         | Pane::Context
+        | Pane::SreAgent
         | Pane::Mcp
         | Pane::Cli
         | Pane::Agent

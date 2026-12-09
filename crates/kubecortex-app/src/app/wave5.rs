@@ -9,6 +9,11 @@
 //!
 //! Step 0 gives the screens placeholder bodies; the real screens read these same handles.
 
+// The SRE agent's wiring is stepped from `begin_frame` below; it lives in `app/sre.rs`, declared
+// here because `app.rs` is at the file size limit.
+#[path = "sre.rs"]
+mod sre;
+
 use super::Running;
 use super::terminals::Leftover;
 use crate::dock::{CleanupNote, Dock, Picker, SessionRow};
@@ -30,6 +35,11 @@ pub(super) struct Wave5 {
     pub(super) picker: Option<Picker>,
     /// The node-shell pods an earlier session left in the open context.
     pub(super) leftover: Leftover,
+    /// The SRE agent issue pane's run and notes (kept across context switches: the agent is
+    /// cross-context).
+    pub(super) sre: sre::issue::SreJobs,
+    /// Settings > SRE agent's Test run and notes.
+    pub(super) sre_settings: sre::settings::SreSettingsJobs,
 }
 
 impl Wave5 {
@@ -152,6 +162,7 @@ impl Running {
         self.bulk_delete_step();
         self.keys(ui);
         self.follow_tab();
+        self.sre_step(ui.ctx());
         (self.w5.dock.rows(), self.w5.dock.notes().to_vec())
     }
 
@@ -182,6 +193,7 @@ impl Running {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
+            | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice => false,
         }

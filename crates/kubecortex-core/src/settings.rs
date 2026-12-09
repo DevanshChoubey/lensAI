@@ -270,6 +270,30 @@ setting! {
     }
 }
 
+impl TriagePreset {
+    /// What the command can see when it runs, in plain words (owner decision 2026-12-09: triage
+    /// commands run with the user's `HOME`, so the CLI's own sign-in works; Settings > SRE agent
+    /// says this per preset).
+    #[must_use]
+    pub fn sees(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => {
+                "Runs with every tool off. It reads the masked brief and nothing else."
+            }
+            Self::Codex => {
+                "Its read-only sandbox can still read files in your home folder, including ~/.kube/config. It runs in an empty working folder."
+            }
+            Self::Gemini => {
+                "Runs with your home folder as its home. This app cannot turn its tools off; the empty working folder and the cleared environment are the containment, and it can still read files in your home folder, including ~/.kube/config."
+            }
+            Self::Ollama => "A local model has no tools. The brief stays on this machine.",
+            Self::Custom => {
+                "Whatever that command does. It runs with your home folder, an empty working folder and the masked brief on stdin, and it can read what your account can read, including ~/.kube/config."
+            }
+        }
+    }
+}
+
 /// The triage command's settings (`[sre_triage]` in `settings.toml`). Which command is chosen and
 /// how it is run; whether triage runs by itself is the agent's own standing choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

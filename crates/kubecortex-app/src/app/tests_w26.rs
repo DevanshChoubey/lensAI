@@ -86,7 +86,7 @@ current-context: staging-eu
 
 /// The dock's terminal settings over `dir`: runtime dir `dir/run`, the fictional kubeconfig and
 /// `PATH` set to `dir/bin` only.
-fn local_in(dir: &Path) -> LocalTerminalConfig {
+pub(super) fn local_in(dir: &Path) -> LocalTerminalConfig {
     let kube = dir.join("fixture.kube");
     std::fs::write(&kube, KUBECONFIG).unwrap();
     LocalTerminalConfig {

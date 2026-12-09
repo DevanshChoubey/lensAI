@@ -179,16 +179,72 @@ fn home_and_the_sre_twin_are_hidden_until_their_screens_exist() {
 // Wave 31 (plan Task 4): the SRE twin is removed, so the sidebar has no "Twin" item and the W key
 // reaches no shell event. derived: docs/plans/2026-12-09-sre-agent-design.md section 7 ("Twin
 // screens ... removed") and the mock's sidebar, which has no twin link.
+//
+// Wave 34 split this test: it also asserted that no "SRE agent" item is drawn, which held while
+// that screen did not exist. The requirement changed (the SRE agent screen exists, and the mock
+// draws its link under Go to), so that one label moved to
+// `the_sre_agent_link_sits_under_go_to_in_both_layouts_with_or_without_a_context` below, which
+// asserts the opposite with its own provenance. The twin labels stay asserted absent here. W is
+// the app's key (keymap `Scope::SreGo`), never the shell's, so the shell still raises no event for
+// it; that the app opens the SRE agent on W is asserted in `app/tests_w34_sre.rs`.
 #[test]
 fn sidebar_has_no_twin_item() {
     let mut h = harness(Rig::new());
-    for label in ["Twin", "SRE twin", "SRE agent"] {
+    for label in ["Twin", "SRE twin"] {
         assert!(h.query_by_label(label).is_none(), "{label} is drawn");
     }
     assert!(h.query_by_label_contains("Twin").is_none());
     h.key_press(egui::Key::W);
     h.run_steps(2);
     assert!(h.state().events.is_empty(), "{:?}", h.state().events);
+}
+
+// derived: mock NOTES nav table + docs/plans/wave-34.md: "SRE agent" sits under Go to in the
+// sidebar with the count of issues that need attention, and an amber dot when the agent is paused
+// or triage cannot run, in both layouts; it is not a cluster link, so it is drawn with no context
+// open too. The mock's `renderNav` override inserts it right after `.nav-find` (Go to), before the
+// first group. The count's words are what the app hands in (`NavCount`), here a scripted one.
+#[test]
+fn the_sre_agent_link_sits_under_go_to_in_both_layouts_with_or_without_a_context() {
+    let count = chrome::NavCount {
+        total: None,
+        bad: 3,
+        total_of: String::new(),
+        bad_of: "issues need attention".to_owned(),
+        warn: Some("paused by you at 08:00:00".to_owned()),
+    };
+    let frame = chrome::Frame {
+        settings_open: false,
+        counts: vec![(NavItem::SreAgent, count)],
+    };
+    let mut h = harness(Rig {
+        frame: frame.clone(),
+        ..Rig::new()
+    });
+    let go = rect(&h, "Go to");
+    let sre = rect(&h, "SRE agent");
+    let overview = rect(&h, "Overview");
+    assert!(go.bottom() <= sre.top(), "{go:?} then {sre:?}");
+    assert!(sre.bottom() <= overview.top(), "{sre:?} then {overview:?}");
+    h.get_by_label("3 issues need attention; paused by you at 08:00:00");
+    h.get_by_label("SRE agent").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().events,
+        vec![ShellEvent::NavSelected(NavItem::SreAgent)]
+    );
+    h.state_mut().shell.tab_key(TabKey::ToggleSidebar, 0.0);
+    h.run();
+    assert!(h.state().shell.sidebar_icons());
+    let icon = rect(&h, "SRE agent");
+    assert!(icon.right() <= 60.0, "{icon:?} is not in the icon column");
+    let h = harness(Rig {
+        frame,
+        ..no_context(Platform::Linux)
+    });
+    let go = rect(&h, "Go to");
+    let sre = rect(&h, "SRE agent");
+    assert!(go.bottom() <= sre.top(), "{go:?} then {sre:?}");
 }
 
 // derived: Wave 28 mock (`.nav-foot`): Settings (gear and label) at the left and Theme (icon only)

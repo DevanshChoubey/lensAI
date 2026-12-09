@@ -46,7 +46,10 @@ impl Running {
             crate::shell::mcp_indicator::status(ui, &theme, &mcp);
         };
         let on = self.hint_context();
-        if on == HintOn::Pods {
+        if self.shell.current().screen() == Screen::SreAgent {
+            let chips = keys::sre_chips(self.screens.sre_expanded());
+            crate::keymap::view::chip_bar(ui, &theme, &chips, right);
+        } else if on == HintOn::Pods {
             let chips = keys::pod_chips(self.pods_hint_state());
             crate::keymap::view::chip_bar(ui, &theme, &chips, right);
         } else {
@@ -76,6 +79,7 @@ impl Running {
                         bad,
                         total_of: of.to_owned(),
                         bad_of,
+                        warn: None,
                     },
                 ));
             }
@@ -111,6 +115,8 @@ impl Running {
             "events",
             events_bad,
         );
+        // The SRE agent's entry, under Go to: the engine's count and amber reason (Wave 34).
+        counts.push((NavItem::SreAgent, self.sre_nav_count()));
         chrome::Frame {
             settings_open: self.w7.settings.is_some(),
             counts,
@@ -194,6 +200,8 @@ impl Running {
                 | Screen::Topology
                 | Screen::Toolbox
                 | Screen::AppLog
+                // Its bar is drawn from its own chips (`keys::sre_chips`).
+                | Screen::SreAgent
                 | Screen::UpgradeCheck
                 | Screen::BestPractice,
                 _,

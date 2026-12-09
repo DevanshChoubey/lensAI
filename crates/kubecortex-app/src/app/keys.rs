@@ -31,7 +31,7 @@ impl Running {
             return;
         }
         self.tab_keys(ui);
-        let mut scopes = vec![Scope::Anywhere, Scope::Go];
+        let mut scopes = self.go_scopes();
         let editing = self.w5.edit.is_some();
         if self.editable_list_shown() {
             scopes.push(Scope::EditYaml);
@@ -126,6 +126,7 @@ impl Running {
             | Screen::CustomResources
             | Screen::Helm
             | Screen::Ops(_) => Some(Scope::Kinds),
+            Screen::SreAgent => Some(Scope::Sre),
             Screen::Pods
             | Screen::Namespaces
             | Screen::Events
@@ -139,6 +140,27 @@ impl Running {
             | Screen::UpgradeCheck
             | Screen::BestPractice => None,
         }
+    }
+
+    /// The scopes every frame takes: anywhere, the Go keys, and `W` for the SRE agent.
+    fn go_scopes(&self) -> Vec<Scope> {
+        let mut scopes = vec![Scope::Anywhere, Scope::Go];
+        // `W` wraps the lines wherever logs are on screen (the logs take it themselves).
+        if !self.logs_on_screen() {
+            scopes.push(Scope::SreGo);
+        }
+        scopes
+    }
+
+    /// Whether logs are on screen: a workload's logs page, or a pod detail on its Logs tab. `W`
+    /// wraps their lines there, so it does not open the SRE agent.
+    fn logs_on_screen(&self) -> bool {
+        self.w24.has_page()
+            || (self.shell.current().screen() == Screen::Pods
+                && self
+                    .detail
+                    .as_ref()
+                    .is_some_and(|d| d.tab() == crate::screens::DetailTab::Logs))
     }
 
     /// The keys while the terminal has the keyboard: every key is the program's but the one that

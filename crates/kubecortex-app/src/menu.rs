@@ -182,6 +182,8 @@ pub(crate) enum Ask {
     Do(Job, ObjectRef),
     /// Delete an object of a custom kind.
     DeleteCustom(GatedPatchTarget),
+    /// Open the SRE agent's issue as its page ("Open issue" on a Problems row).
+    OpenIssue(kubecortex_core::sre::IssueId),
     /// "Ask in your AI CLI" about this object; `problem` when asked from a Problems row.
     AiCli {
         /// The object.

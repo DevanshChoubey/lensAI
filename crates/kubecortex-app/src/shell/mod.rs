@@ -47,6 +47,7 @@ pub use bar::sheet;
 pub(crate) use bar::{SHEET_BOTTOM, SHEET_RIGHT, round_corners};
 pub use content_ctx::ContentCtx;
 pub use fit::{CONTEXT_CHIP_CHARS, mid_fit, mid_label};
+pub(crate) use freshness::paint_line as paint_tide_line;
 pub use freshness::{
     FreshnessOpts, FreshnessText, LineAction, LineKind, SLOW_CONNECT, freshness_line,
     freshness_text, line_action, take_refresh_request,
@@ -413,6 +414,7 @@ impl Shell {
                     bad: n,
                     total_of: String::new(),
                     bad_of: "problems".to_owned(),
+                    warn: None,
                 },
             );
         }
