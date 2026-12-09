@@ -65,6 +65,10 @@ pub(crate) enum McpTool {
     Propose(ProposeTool),
     /// Where a proposal stands.
     Status,
+    /// The SRE agent's issues: the outbox first, then open issues (Wave 32).
+    Issues,
+    /// One SRE agent issue by id (Wave 32).
+    Issue,
 }
 
 impl MoreRead {
@@ -400,6 +404,8 @@ impl McpTool {
         out.extend(MoreRead::ALL.iter().copied().map(Self::More));
         out.extend(ProposeTool::ALL.iter().copied().map(Self::Propose));
         out.push(Self::Status);
+        out.push(Self::Issues);
+        out.push(Self::Issue);
         out
     }
 
@@ -411,6 +417,8 @@ impl McpTool {
             Self::More(t) => t.name(),
             Self::Propose(t) => t.name(),
             Self::Status => "proposal_status",
+            Self::Issues => "kubecortex_issues",
+            Self::Issue => "kubecortex_issue",
         }
     }
 
@@ -433,18 +441,30 @@ impl McpTool {
                              confirmed (with the result), declined, expired or pull_request_draft (a \
                              production context: never run here)."
                 .to_owned(),
+            Self::Issues => "List the issues the SRE agent found on the contexts the user \
+                             exposed: ones the user sent to you first, then open ones. Read only."
+                .to_owned(),
+            Self::Issue => "Read one SRE agent issue by id: its evidence, what changed before and \
+                            the handoff text. Reading a sent issue tells the app you picked it up. \
+                            Read only: it changes nothing on a cluster."
+                .to_owned(),
         }
     }
 
     fn schema(self) -> Value {
         match self {
-            Self::Contexts => object_schema(&[], &[], false),
+            Self::Contexts | Self::Issues => object_schema(&[], &[], false),
             Self::Read(_) => object_schema(&[namespace(), name()], &[], true),
             Self::More(t) => t.schema(),
             Self::Propose(t) => t.schema(),
             Self::Status => object_schema(
                 &[("proposal", json!({"type": "integer", "minimum": 1}))],
                 &["proposal"],
+                false,
+            ),
+            Self::Issue => object_schema(
+                &[("id", json!({"type": "string", "maxLength": 400}))],
+                &["id"],
                 false,
             ),
         }
@@ -462,7 +482,12 @@ impl McpTool {
     /// request in the app, so it is not marked read-only.
     pub(crate) fn read_only(self) -> bool {
         match self {
-            Self::Contexts | Self::Read(_) | Self::More(_) | Self::Status => true,
+            Self::Contexts
+            | Self::Read(_)
+            | Self::More(_)
+            | Self::Status
+            | Self::Issues
+            | Self::Issue => true,
             Self::Propose(_) => false,
         }
     }
@@ -512,7 +537,10 @@ mod tests {
             assert_eq!(listing["inputSchema"]["type"], "object", "{}", tool.name());
             let required = listing["inputSchema"]["required"].as_array().unwrap();
             let needs = required.iter().any(|r| r == "context");
-            let cluster = !matches!(tool, McpTool::Contexts | McpTool::Status);
+            let cluster = !matches!(
+                tool,
+                McpTool::Contexts | McpTool::Status | McpTool::Issues | McpTool::Issue
+            );
             assert_eq!(needs, cluster, "{}", tool.name());
         }
     }
