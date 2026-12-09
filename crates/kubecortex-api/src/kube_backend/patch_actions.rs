@@ -56,7 +56,7 @@ impl Change {
             Action::RestartDeployment => restart_stamp(now).map(Self::Restart),
             Action::CordonNode => Ok(Self::Unschedulable(true)),
             Action::UncordonNode => Ok(Self::Unschedulable(false)),
-            Action::DeletePod | Action::DrainNode => {
+            Action::DeletePod | Action::EvictPod | Action::DrainNode => {
                 Err(format!("{} is not a single patch", action.verb()))
             }
         }

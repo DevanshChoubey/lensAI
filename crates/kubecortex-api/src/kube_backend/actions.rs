@@ -130,6 +130,7 @@ pub(super) fn prepare(
     let target = target.clone();
     match action {
         Action::DeletePod => delete_prepare(cache, target),
+        Action::EvictPod => super::evict::prepare(cache, target),
         Action::ScaleDeployment { .. }
         | Action::RestartDeployment
         | Action::CordonNode
@@ -192,6 +193,7 @@ pub(super) fn execute(
     let resource_version = resource_version.to_owned();
     match action {
         Action::DeletePod => delete_execute(cache, target, resource_version),
+        Action::EvictPod => super::evict::execute(cache, target, resource_version),
         Action::ScaleDeployment { .. }
         | Action::RestartDeployment
         | Action::CordonNode

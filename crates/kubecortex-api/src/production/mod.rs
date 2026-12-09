@@ -68,6 +68,8 @@ pub enum ChangeKind {
     RolloutRetry,
     /// Delete one pod.
     DeletePod,
+    /// Evict one pod through the Eviction API (Wave 36).
+    Evict,
     /// Set a Deployment's replica count.
     Scale,
     /// Rolling restart of a Deployment.
@@ -162,6 +164,7 @@ impl ChangeKind {
             | Self::RolloutResume
             | Self::RolloutRetry
             | Self::DeletePod
+            | Self::Evict
             | Self::Restart
             | Self::Cordon
             | Self::Uncordon
@@ -204,6 +207,7 @@ impl ChangeKind {
             Self::RolloutResume => "a Rollout resume",
             Self::RolloutRetry => "a Rollout retry",
             Self::DeletePod => "a pod delete",
+            Self::Evict => "a pod eviction",
             Self::Scale => "a scale",
             Self::Restart => "a restart",
             Self::Cordon => "a cordon",
@@ -234,6 +238,7 @@ impl ChangeKind {
     pub fn of_action(action: Action) -> Self {
         match action {
             Action::DeletePod => Self::DeletePod,
+            Action::EvictPod => Self::Evict,
             Action::ScaleDeployment { .. } => Self::Scale,
             Action::RestartDeployment => Self::Restart,
             Action::CordonNode => Self::Cordon,

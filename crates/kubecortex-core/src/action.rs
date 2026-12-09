@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub enum Action {
     /// Delete one pod.
     DeletePod,
+    /// Evict one pod through the Eviction API, which a `PodDisruptionBudget` can refuse (Wave 36).
+    EvictPod,
     /// Set a deployment's replica count.
     ScaleDeployment {
         /// The new `spec.replicas`. The API takes an `int32`, so values above `i32::MAX` are
@@ -34,9 +36,10 @@ impl Action {
     /// rule lists it); scaling to any other count is a write.
     pub fn risk(self) -> ActionRisk {
         match self {
-            Self::DeletePod | Self::DrainNode | Self::ScaleDeployment { replicas: 0 } => {
-                ActionRisk::Destructive
-            }
+            Self::DeletePod
+            | Self::EvictPod
+            | Self::DrainNode
+            | Self::ScaleDeployment { replicas: 0 } => ActionRisk::Destructive,
             Self::ScaleDeployment { replicas: _ }
             | Self::RestartDeployment
             | Self::CordonNode
@@ -48,6 +51,7 @@ impl Action {
     pub fn verb(self) -> &'static str {
         match self {
             Self::DeletePod => "Delete",
+            Self::EvictPod => "Evict",
             Self::ScaleDeployment { .. } => "Scale",
             Self::RestartDeployment => "Restart",
             Self::CordonNode => "Cordon",
@@ -59,7 +63,7 @@ impl Action {
     /// The kind of object the action is aimed at.
     pub fn target_kind(self) -> ResourceKind {
         match self {
-            Self::DeletePod => ResourceKind::Pod,
+            Self::DeletePod | Self::EvictPod => ResourceKind::Pod,
             Self::ScaleDeployment { .. } | Self::RestartDeployment => ResourceKind::Deployment,
             Self::CordonNode | Self::UncordonNode | Self::DrainNode => ResourceKind::Node,
         }
@@ -75,6 +79,7 @@ impl Action {
     pub fn supports_dry_run(self) -> bool {
         match self {
             Self::DeletePod
+            | Self::EvictPod
             | Self::ScaleDeployment { .. }
             | Self::RestartDeployment
             | Self::CordonNode
@@ -108,6 +113,11 @@ impl Action {
                     format!("Deletes pod {place}. Its controller, if any, creates a replacement.")
                 }
             },
+            Self::EvictPod => format!(
+                "Evicts pod {place} through the eviction API. A PodDisruptionBudget can refuse \
+                 it; then nothing happens and you see why. Its controller, if any, creates a \
+                 replacement."
+            ),
             Self::ScaleDeployment { replicas: 0 } => format!(
                 "Scales deployment {place} to 0 replicas. All its pods are deleted and nothing \
                  serves until it is scaled up again."
@@ -379,5 +389,24 @@ mod tests {
             Action::DeletePod.effect(&target(None)),
             "Deletes pod api-1 on staging-eu. Its controller, if any, creates a replacement."
         );
+    }
+
+    #[test]
+    fn an_eviction_is_destructive_asks_first_and_names_the_budget() {
+        // provenance: derived from design/mock/index.html `CONFIRMS.evict` ("Eviction respects
+        // PodDisruptionBudgets. If a budget blocks it, nothing happens and you see why.") and the
+        // mock's capability list (`propose.evict`, "Destructive"); the Eviction API creates an
+        // `Eviction` on `pods/<name>/eviction` (https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/,
+        // read 2026-12-09), and the dry run is `dryRun=All`.
+        assert_eq!(Action::EvictPod.risk(), ActionRisk::Destructive);
+        assert!(Action::EvictPod.risk().needs_confirmation());
+        assert_eq!(Action::EvictPod.verb(), "Evict");
+        assert_eq!(Action::EvictPod.target_kind(), ResourceKind::Pod);
+        assert!(Action::EvictPod.supports_dry_run());
+        let effect = Action::EvictPod.effect(&target(Some("shop")));
+        assert!(
+            effect.starts_with("Evicts pod api-1 in shop on staging-eu through the eviction API.")
+        );
+        assert!(effect.contains("PodDisruptionBudget can refuse it; then nothing happens"));
     }
 }

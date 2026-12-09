@@ -198,6 +198,9 @@ fn dry_run_summary(
         (Action::DeletePod, _) => {
             format!("dry run: pod {name} would be deleted; nothing was changed")
         }
+        (Action::EvictPod, _) => {
+            format!("dry run: the eviction of pod {name} would be allowed; nothing was changed")
+        }
         (Action::ScaleDeployment { replicas }, Found::Deployment(d)) => format!(
             "dry run: deployment {name} would scale from {} to {replicas} replicas; nothing was \
              changed",
@@ -280,6 +283,10 @@ pub(super) fn execute(
                 "pod {} changed after it was shown; nothing was deleted",
                 target.name
             ),
+            Action::EvictPod => format!(
+                "pod {} changed after it was shown; nothing was evicted",
+                target.name
+            ),
             Action::ScaleDeployment { .. }
             | Action::RestartDeployment
             | Action::CordonNode
@@ -311,6 +318,7 @@ fn done(scenario: &Scenario, action: Action, target: &ObjectRef) -> ActionOutcom
     let name = &target.name;
     let summary = match action {
         Action::DeletePod => format!("pod {name} was deleted"),
+        Action::EvictPod => format!("pod {name} was evicted"),
         Action::ScaleDeployment { replicas } => {
             format!("deployment {name} was scaled to {replicas} replicas")
         }
