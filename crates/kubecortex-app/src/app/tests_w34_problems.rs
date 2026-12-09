@@ -203,3 +203,26 @@ fn with_the_agent_off_no_row_offers_an_issue() {
     wait_until(&mut h, "the button gone", |h| !has_label(h, "Open issue"));
     assert!(has_label(&h, &row_label(&cited)), "the row is still drawn");
 }
+
+// derived: docs/plans/wave-34.md ("Show N hidden as noise": a Noise issue is kept, only hidden in
+// the list): an open issue judged Noise still has a page, so its row's button opens it.
+#[test]
+fn an_open_issue_judged_noise_still_opens_from_its_row() {
+    let dir = Dir::new("w34-problems-noise");
+    let mut h = on_problems(&dir);
+    let objects = single_row_objects(&mut h);
+    let cited = objects.first().expect("a row").clone();
+    let noise = crate::screens::sre::fixture::judged(
+        citing("echo", &cited, IssueState::Open),
+        kubecortex_core::sre::TriageVerdict::Noise,
+    );
+    put(&mut h, vec![noise]);
+    wait_until(&mut h, "the button", |h| has_label(h, "Open issue"));
+    h.get_by_label("Open issue").click();
+    wait_until(&mut h, "the issue page", |h| has_label(h, "Summary"));
+    assert!(running(&mut h).screens.sre_expanded(), "shown as the page");
+    assert_eq!(
+        running(&mut h).screens.sre_open_issue(),
+        Some(IssueId::new(&cited.context, GroupKind::Owner, "echo"))
+    );
+}
