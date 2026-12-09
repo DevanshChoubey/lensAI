@@ -39,12 +39,18 @@ no cluster writes. The CLI is the user's; the app only reads its printed answer.
 - **"Worsened"** (design): severity rose, a detector kind not seen at the last triage joined, or the finding
   count at least doubled, compared with the basis stored at the last triage attempt (an attempt, so a failing
   command does not retry forever; Triage now always works).
-- **Env**: allowlist only (base variables, plus per preset the vendor's own sign-in variables, plus names the
-  user lists for a Custom command). Names that look like kubeconfig, MCP or cloud credentials are refused even
-  when listed. Table in `command.rs`; the vendor variables are `pending` (not read from vendor docs here).
+- **Env**: allowlist only: base variables, plus per preset a minimal list of the vendor's own sign-in
+  variables. No user-listed names (a list the user extends would need a denylist on top; not in the design).
+  `HOME` (or `USERPROFILE`) must pass so a signed-in CLI finds its login, which leaves `~/.kube/config` and
+  the user's own MCP config reachable by a tool that ignores the env: containment is the empty cwd, the
+  cleared env and the stdin-only brief, not a sandbox (deviation, owner question). Vendor variables are
+  `pending`.
 - **Presets' flags** live in one table (`command::PRESETS`) with a provenance per row. None is `observed`: no
   real CLI is run in this wave, so every flag is `pending` a check against that tool's `--help` on a dated
   release. The design fixes the intent (tools off for Claude Code, read-only for Codex).
+- **Wave 34 surface**: a closed `TriageStatus` (`On | Off | NotSet | LimitReached | Failed`) with last triage
+  time and command name, preset availability (on PATH; Custom always), the masked brief preview, and an
+  automatic entry point that reads the "triage automatically" choice itself and answers a typed `Off`.
 - **Failure text**: a failed run's reason has the command's own first stderr line, masked and cut to 160
   characters, and a fixed phrase when it looks like a rate or usage limit (phrases `pending`).
 - **Cancel**: per job; cancelling kills the child (kill on drop) and leaves the issue as it was.
