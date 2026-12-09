@@ -1,5 +1,10 @@
 //! Restart, OomKill and ProbeFailing.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::{Cx, Draft, Sink, count, object, rows, seconds, since, text};
 use crate::sre::inputs::Inputs;
 use kubecortex_core::ResourceKind;
@@ -27,9 +32,10 @@ fn restart(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         let days = baseline.map_or(0, |b| b.days_covered);
         let needed = cx.th.baseline_days;
         let (within, said) = match baseline {
-            Some(b) if b.days_covered >= needed => {
-                (p.restarts <= b.normal_max, format!("normal up to {}", b.normal_max))
-            }
+            Some(b) if b.days_covered >= needed => (
+                p.restarts <= b.normal_max,
+                format!("normal up to {}", b.normal_max),
+            ),
             Some(_) | None => (false, format!("baseline: {days} of {needed} days")),
         };
         if !within {
@@ -52,7 +58,9 @@ fn oom(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
     let mut by_container: BTreeMap<(&kubecortex_core::ObjectRef, &str), u64> = BTreeMap::new();
     for s in sightings {
         if since(cx.now, s.at) <= cx.th.oom_window {
-            *by_container.entry((&s.pod, s.container.as_str())).or_default() += 1;
+            *by_container
+                .entry((&s.pod, s.container.as_str()))
+                .or_default() += 1;
         }
     }
     for ((pod, container), kills) in by_container {
@@ -82,7 +90,10 @@ fn probes(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         .filter(|e| e.reason == "Unhealthy" && e.involved.0 == "Pod")
     {
         let (Some(first), Some(last)) = (e.first_seen, e.last_seen) else {
-            unchecked.push(format!("{}/{}: Unhealthy events carry no times", e.namespace, e.involved.1));
+            unchecked.push(format!(
+                "{}/{}: Unhealthy events carry no times",
+                e.namespace, e.involved.1
+            ));
             continue;
         };
         if since(cx.now, last) > cx.th.probe_window {

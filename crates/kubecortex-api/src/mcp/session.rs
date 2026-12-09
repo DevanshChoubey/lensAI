@@ -321,7 +321,10 @@ impl Session {
                 Some(jsonrpc::ok(&id, &json!({"tools": tools})))
             }
             "tools/call" => self.tools_call(id, params, in_batch).await,
-            "prompts/list" | "prompts/get" | "resources/list" | "resources/read"
+            "prompts/list"
+            | "prompts/get"
+            | "resources/list"
+            | "resources/read"
             | "resources/templates/list" => Some(self.sre_surface(&id, method, params.as_ref())),
             _ => Some(jsonrpc::error(&id, METHOD_NOT_FOUND, "Method not found")),
         }
@@ -340,7 +343,11 @@ impl Session {
             note(McpCallResult::Refused {
                 reason: "the app is locked".to_owned(),
             });
-            return jsonrpc::error(id, INVALID_REQUEST, "the app is locked; nothing is read while it is");
+            return jsonrpc::error(
+                id,
+                INVALID_REQUEST,
+                "the app is locked; nothing is read while it is",
+            );
         }
         if !self.deps.core.admit(self.client, now) {
             note(McpCallResult::RateLimited);

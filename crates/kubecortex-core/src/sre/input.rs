@@ -83,7 +83,7 @@ impl<T> Input<T> {
     }
 }
 
-/// The kinds a reference can point at (design section 1, BrokenReference). Closed.
+/// The kinds a reference can point at (design section 1, `BrokenReference`). Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ReferenceKind {
     /// A `ConfigMap`.

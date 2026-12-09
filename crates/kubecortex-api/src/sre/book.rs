@@ -9,11 +9,11 @@
 
 use super::group::{Group, Links, group_findings, object_text};
 use super::thresholds::Thresholds;
-use kubecortex_core::sre::{
-    DetectorKind, Finding, FindingKey, Issue, IssueId, IssueState,
-    MuteRule, MuteScope, PickedUp, SentMark, SnoozeFor, WhatChanged,
-};
 use kubecortex_core::ContextId;
+use kubecortex_core::sre::{
+    DetectorKind, Finding, FindingKey, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp,
+    SentMark, SnoozeFor, WhatChanged,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
@@ -80,7 +80,12 @@ pub struct IssueBook {
 fn title(group: &Group) -> String {
     match group.findings.as_slice() {
         [only] => format!("{} on {}", only.detector.label(), object_text(&only.object)),
-        many => format!("{} findings {}: {}", many.len(), group.kind.why(), group.subject),
+        many => format!(
+            "{} findings {}: {}",
+            many.len(),
+            group.kind.why(),
+            group.subject
+        ),
     }
 }
 
@@ -168,8 +173,11 @@ impl IssueBook {
         let mut findings = group.findings.clone();
         if !was_cleared {
             // The same finding keeps the time it was first seen.
-            let before: BTreeMap<&FindingKey, SystemTime> =
-                issue.findings.iter().map(|f| (&f.key, f.first_seen)).collect();
+            let before: BTreeMap<&FindingKey, SystemTime> = issue
+                .findings
+                .iter()
+                .map(|f| (&f.key, f.first_seen))
+                .collect();
             for f in &mut findings {
                 if let Some(first) = before.get(&f.key) {
                     f.first_seen = f.first_seen.min(*first);
@@ -177,13 +185,25 @@ impl IssueBook {
             }
         }
         issue.first_seen = if was_cleared {
-            findings.iter().map(|f| f.first_seen).min().unwrap_or(run.now)
+            findings
+                .iter()
+                .map(|f| f.first_seen)
+                .min()
+                .unwrap_or(run.now)
         } else {
-            issue
-                .first_seen
-                .min(findings.iter().map(|f| f.first_seen).min().unwrap_or(run.now))
+            issue.first_seen.min(
+                findings
+                    .iter()
+                    .map(|f| f.first_seen)
+                    .min()
+                    .unwrap_or(run.now),
+            )
         };
-        issue.severity = findings.iter().map(|f| f.severity).max().unwrap_or(issue.severity);
+        issue.severity = findings
+            .iter()
+            .map(|f| f.severity)
+            .max()
+            .unwrap_or(issue.severity);
         issue.namespace = shared_namespace(&findings);
         issue.title = title(&Group {
             findings: findings.clone(),
@@ -247,7 +267,11 @@ impl IssueBook {
         if matches!(issue.state, IssueState::Cleared { .. }) {
             return;
         }
-        if issue.findings.iter().any(|f| run.not_run.contains(&f.detector)) {
+        if issue
+            .findings
+            .iter()
+            .any(|f| run.not_run.contains(&f.detector))
+        {
             return;
         }
         let since = *issue.absent_since.get_or_insert(run.now);
@@ -344,7 +368,12 @@ impl IssueBook {
     /// # Errors
     ///
     /// [`BookError::NotFound`] or [`BookError::NotOpen`].
-    pub fn snooze(&mut self, id: &IssueId, how_long: SnoozeFor, now: SystemTime) -> Result<(), BookError> {
+    pub fn snooze(
+        &mut self,
+        id: &IssueId,
+        how_long: SnoozeFor,
+        now: SystemTime,
+    ) -> Result<(), BookError> {
         self.open_issue(id)?.state = IssueState::Snoozed {
             until: now + how_long.duration(),
         };
@@ -374,7 +403,10 @@ impl IssueBook {
     #[cfg(test)]
     pub(crate) fn dismiss_for_test(&mut self, id: &IssueId, now: SystemTime) {
         if let Some(i) = self.issues.get_mut(id) {
-            i.state = IssueState::Dismissed { at: now, reason: None };
+            i.state = IssueState::Dismissed {
+                at: now,
+                reason: None,
+            };
         }
     }
 
@@ -400,4 +432,3 @@ fn shared_namespace(findings: &[Finding]) -> Option<String> {
         .then_some(first)
         .flatten()
 }
-

@@ -19,11 +19,11 @@ mod tests_pins;
 mod tests_reads;
 
 pub(crate) use live::{LiveReads, ReadDeps, failure};
-pub(crate) use mask::mask_text;
 pub use log::ReadLog;
 #[cfg(any(unix, test))]
 pub(crate) use mask::MASK;
 pub(crate) use mask::mask_lines;
+pub(crate) use mask::mask_text;
 // Used only by the MCP session's reads, which run over the Unix socket (and in tests).
 #[cfg(any(unix, test))]
 pub(crate) use live::{UNSUPPORTED, first_result};

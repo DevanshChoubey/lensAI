@@ -277,11 +277,21 @@ mod tests {
                 triage: true
             }
         );
-        let no_triage = AgentState { triage: false, ..on.clone() };
+        let no_triage = AgentState {
+            triage: false,
+            ..on.clone()
+        };
         assert!(!resume_plan(&no_triage).triage);
-        let off = AgentState { running: false, ..on };
+        let off = AgentState {
+            running: false,
+            ..on
+        };
         assert_eq!(resume_plan(&off), Resume::default());
-        let empty = AgentState { running: true, watched: vec![], triage: true };
+        let empty = AgentState {
+            running: true,
+            watched: vec![],
+            triage: true,
+        };
         assert_eq!(resume_plan(&empty), Resume::default());
         assert_eq!(resume_plan(&AgentState::default()), Resume::default());
     }
@@ -292,10 +302,18 @@ mod tests {
     fn saved_state_is_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let (store, loaded) = SreStore::open(dir.path()).unwrap();
-        assert!(loaded.problems.is_empty());
+        assert_eq!(loaded.problems.len(), 0);
         let mut book = IssueBook::default();
-        book.mute(ctx("c"), DetectorKind::CrashLoop, MuteScope::Namespace("payments".to_owned()));
-        let state = AgentState { running: true, watched: vec![ctx("c")], triage: false };
+        book.mute(
+            ctx("c"),
+            DetectorKind::CrashLoop,
+            MuteScope::Namespace("payments".to_owned()),
+        );
+        let state = AgentState {
+            running: true,
+            watched: vec![ctx("c")],
+            triage: false,
+        };
         store.save_book(&book).unwrap();
         store.save_agent(&state).unwrap();
         let (_again, loaded) = SreStore::open(dir.path()).unwrap();
@@ -317,10 +335,23 @@ mod tests {
         let (store, loaded) = SreStore::open(dir.path()).unwrap();
         assert_eq!(loaded.problems.len(), 2);
         assert!(!loaded.agent.running);
-        assert!(matches!(store.save_book(&IssueBook::default()), Err(StoreError::Blocked { .. })));
-        assert!(matches!(store.save_agent(&AgentState::default()), Err(StoreError::Blocked { .. })));
-        assert_eq!(std::fs::read_to_string(dir.path().join(ISSUES)).unwrap(), "{not json");
-        assert!(std::fs::read_to_string(dir.path().join(AGENT)).unwrap().contains("99"));
+        assert!(matches!(
+            store.save_book(&IssueBook::default()),
+            Err(StoreError::Blocked { .. })
+        ));
+        assert!(matches!(
+            store.save_agent(&AgentState::default()),
+            Err(StoreError::Blocked { .. })
+        ));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(ISSUES)).unwrap(),
+            "{not json"
+        );
+        assert!(
+            std::fs::read_to_string(dir.path().join(AGENT))
+                .unwrap()
+                .contains("99")
+        );
     }
 
     /// derived (D7, ported twin test): the files are 0600 and no temp file is left.
@@ -333,13 +364,21 @@ mod tests {
         store.save_book(&IssueBook::default()).unwrap();
         store.save_agent(&AgentState::default()).unwrap();
         for f in [ISSUES, AGENT] {
-            let mode = std::fs::metadata(dir.path().join(f)).unwrap().permissions().mode();
+            let mode = std::fs::metadata(dir.path().join(f))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o600, "{f}");
         }
         let names: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+        assert!(
+            names.iter().all(|n| std::path::Path::new(n)
+                .extension()
+                .is_none_or(|e| e != "tmp")),
+            "{names:?}"
+        );
     }
 }

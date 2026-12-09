@@ -1,11 +1,16 @@
-//! KubeletSkew. K rule read 2026-12-09 at https://kubernetes.io/releases/version-skew-policy/:
+//! KubeletSkew. K rule read 2026-12-09 at <https://kubernetes.io/releases/version-skew-policy/>:
 //! "kubelet must not be newer than kube-apiserver"; "may be up to three minor versions older
 //! (kubelet < 1.25 may only be up to two minor versions older)". The page's own example: with
 //! the API server at 1.37, supported kubelets are 1.37, 1.36, 1.35 and 1.34 (derived).
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
+use super::skew::parse_minor;
 use super::testkit::{blank, read};
 use super::{Outcome, detect_all};
-use super::skew::parse_minor;
 use crate::sre::Thresholds;
 use kubecortex_core::sre::{DetectorKind as D, Input};
 use kubecortex_core::{NodeReady, NodeRow};
@@ -44,7 +49,11 @@ fn the_pages_example_decides_which_kubelets_are_in_skew() {
         node("n-138", Some("v1.38.0")),
     ]);
     let d = detect_all(&i, &Thresholds::default());
-    let mut bad: Vec<&str> = d.of(D::KubeletSkew).iter().map(|f| f.object.name.as_str()).collect();
+    let mut bad: Vec<&str> = d
+        .of(D::KubeletSkew)
+        .iter()
+        .map(|f| f.object.name.as_str())
+        .collect();
     bad.sort_unstable();
     assert_eq!(bad, ["n-133", "n-138"]);
 }
@@ -55,9 +64,16 @@ fn the_pages_example_decides_which_kubelets_are_in_skew() {
 fn a_kubelet_below_1_25_may_be_only_two_minors_behind() {
     let mut i = blank();
     i.server_version = read(vec!["v1.26.0".to_owned()]);
-    i.nodes = read(vec![node("old", Some("v1.23.0")), node("ok", Some("v1.24.0"))]);
+    i.nodes = read(vec![
+        node("old", Some("v1.23.0")),
+        node("ok", Some("v1.24.0")),
+    ]);
     let d = detect_all(&i, &Thresholds::default());
-    let bad: Vec<&str> = d.of(D::KubeletSkew).iter().map(|f| f.object.name.as_str()).collect();
+    let bad: Vec<&str> = d
+        .of(D::KubeletSkew)
+        .iter()
+        .map(|f| f.object.name.as_str())
+        .collect();
     assert_eq!(bad, ["old"]);
 }
 
@@ -69,7 +85,7 @@ fn an_unreported_or_unreadable_version_is_not_checked() {
     i.server_version = read(vec!["v1.35.2".to_owned()]);
     i.nodes = read(vec![node("a", None), node("b", Some("banana"))]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(d.of(D::KubeletSkew).is_empty());
+    assert_eq!(d.of(D::KubeletSkew).len(), 0);
     match d.outcome(D::KubeletSkew) {
         Some(Outcome::Ran { unchecked }) => assert_eq!(unchecked.len(), 2),
         other => panic!("{other:?}"),

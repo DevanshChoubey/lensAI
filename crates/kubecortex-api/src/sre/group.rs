@@ -79,10 +79,33 @@ fn is_node_finding(f: &Finding) -> bool {
 }
 
 fn reading_text<'a>(f: &'a Finding, what: &str) -> Option<&'a str> {
-    f.readings.iter().find(|r| r.what == what).and_then(|r| match &r.value {
-        ReadingValue::Text(t) => Some(t.as_str()),
-        ReadingValue::Int(_) | ReadingValue::Time(_) => None,
-    })
+    f.readings
+        .iter()
+        .find(|r| r.what == what)
+        .and_then(|r| match &r.value {
+            ReadingValue::Text(t) => Some(t.as_str()),
+            ReadingValue::Int(_) | ReadingValue::Time(_) => None,
+        })
+}
+
+type Keyed<'a> = Vec<(&'a Finding, (GroupKind, String))>;
+
+/// A workload's own finding joins the pods it controls when they share one issue.
+fn join_workloads(keyed: &mut Keyed<'_>, links: &Links) {
+    let mut pod_groups: BTreeMap<&ObjectRef, BTreeSet<(GroupKind, String)>> = BTreeMap::new();
+    for (f, key) in keyed.iter() {
+        if let Some(owner) = links.owner_of.get(&f.object) {
+            pod_groups.entry(owner).or_default().insert(key.clone());
+        }
+    }
+    for (f, key) in keyed.iter_mut() {
+        if let Some(groups) = pod_groups.get(&f.object)
+            && groups.len() == 1
+            && let Some(only) = groups.iter().next()
+        {
+            *key = only.clone();
+        }
+    }
 }
 
 /// Groups `findings` (only `Open` ones are grouped; a `Waiting` or `Cleared` finding is left out).
@@ -99,7 +122,10 @@ pub fn group_findings(findings: &[Finding], links: &Links) -> Vec<Group> {
         .collect();
     // Missing targets per referring object, smallest first (deterministic).
     let mut missing: BTreeMap<&ObjectRef, BTreeSet<&str>> = BTreeMap::new();
-    for f in open.iter().filter(|f| f.detector == DetectorKind::BrokenReference) {
+    for f in open
+        .iter()
+        .filter(|f| f.detector == DetectorKind::BrokenReference)
+    {
         if let Some(target) = reading_text(f, "Missing") {
             missing.entry(&f.object).or_default().insert(target);
         }
@@ -129,33 +155,22 @@ pub fn group_findings(findings: &[Finding], links: &Links) -> Vec<Group> {
             .get(&f.object)
             .map(|o| (GroupKind::Owner, object_text(o)))
     };
-    let mut keyed: Vec<(&Finding, (GroupKind, String))> = open
+    let mut keyed: Keyed<'_> = open
         .iter()
-        .map(|f| (*f, direct(f).unwrap_or_else(|| (GroupKind::Owner, object_text(&f.object)))))
+        .map(|f| {
+            (
+                *f,
+                direct(f).unwrap_or_else(|| (GroupKind::Owner, object_text(&f.object))),
+            )
+        })
         .collect();
-    // A workload's own finding joins the pods it controls when they share one issue.
-    let pod_groups: BTreeMap<&ObjectRef, BTreeSet<(GroupKind, String)>> = {
-        let mut m: BTreeMap<&ObjectRef, BTreeSet<(GroupKind, String)>> = BTreeMap::new();
-        for (f, key) in &keyed {
-            if let Some(owner) = links.owner_of.get(&f.object) {
-                m.entry(owner).or_default().insert(key.clone());
-            }
-        }
-        m
-    };
-    for (f, key) in &mut keyed {
-        let is_workload_with_pods = pod_groups.contains_key(&f.object);
-        if is_workload_with_pods
-            && let Some(groups) = pod_groups.get(&f.object)
-            && groups.len() == 1
-            && let Some(only) = groups.iter().next()
-        {
-            *key = only.clone();
-        }
-    }
+    join_workloads(&mut keyed, links);
     let mut by_key: BTreeMap<(GroupKind, String, &ContextId), Vec<Finding>> = BTreeMap::new();
     for (f, (kind, subject)) in keyed {
-        by_key.entry((kind, subject, &f.context)).or_default().push(f.clone());
+        by_key
+            .entry((kind, subject, &f.context))
+            .or_default()
+            .push(f.clone());
     }
     by_key
         .into_iter()

@@ -1,10 +1,15 @@
 //! HelmReleaseStuck, CertificateExpiry, EventSpike, RiskyConfig, VersionSupport, PvcNearFull.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::skew::parse_minor;
 use super::{Cx, Draft, Sink, count, namespace_anchor, rows, seconds, since, text, time};
 use crate::sre::inputs::Inputs;
-use kubecortex_core::sre::{DetectorKind as D, Severity};
 use kubecortex_core::ReleaseStatus;
+use kubecortex_core::sre::{DetectorKind as D, Severity};
 use std::time::Duration;
 
 pub(super) fn detect(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
@@ -49,7 +54,10 @@ fn helm(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         .reading(count("Revision", u64::try_from(r.revision).unwrap_or(0)));
         if pending {
             let Some(updated) = r.updated else {
-                unchecked.push(format!("{}/{}: no time recorded for how long it is pending", r.namespace, r.name));
+                unchecked.push(format!(
+                    "{}/{}: no time recorded for how long it is pending",
+                    r.namespace, r.name
+                ));
                 continue;
             };
             draft = draft.began(Some(updated));
@@ -83,7 +91,11 @@ fn certificates(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
             continue;
         }
         let high = i64::try_from(cx.th.certificate_high.as_secs()).unwrap_or(i64::MAX);
-        let severity = if left_secs <= high { Severity::High } else { Severity::Medium };
+        let severity = if left_secs <= high {
+            Severity::High
+        } else {
+            Severity::Medium
+        };
         sink.findings.push(
             Draft::open(D::CertificateExpiry, c.certificate.clone(), freshness)
                 .severity(severity)
@@ -114,7 +126,10 @@ fn spike(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         if u64::from(r.warnings_last_hour) > limit && r.warnings_last_hour >= cx.th.spike_floor {
             sink.findings.push(
                 Draft::open(D::EventSpike, r.anchor.clone(), freshness)
-                    .reading(count("Warnings in the last hour", u64::from(r.warnings_last_hour)))
+                    .reading(count(
+                        "Warnings in the last hour",
+                        u64::from(r.warnings_last_hour),
+                    ))
                     .reading(count("Baseline upper bound per hour", u64::from(bound)))
                     .build(cx),
             );
@@ -140,7 +155,10 @@ fn risky(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
             any = true;
         }
         if !c.containers_without_limit.is_empty() {
-            draft = draft.reading(text("Without a limit", &c.containers_without_limit.join(", ")));
+            draft = draft.reading(text(
+                "Without a limit",
+                &c.containers_without_limit.join(", "),
+            ));
             any = true;
         }
         if any {
@@ -154,21 +172,32 @@ fn version(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
     let entries = match rows(&inputs.support_table) {
         Ok(([], _)) => return sink.unsupported(D::VersionSupport, "no support table is shipped"),
         Ok((e, f)) => (e, f),
-        Err(reason) => return sink.unsupported(D::VersionSupport, &format!("support table: {reason}")),
+        Err(reason) => {
+            return sink.unsupported(D::VersionSupport, &format!("support table: {reason}"));
+        }
     };
     let server = match rows(&inputs.server_version) {
         Ok(([v, ..], _)) => v,
-        Ok(([], _)) => return sink.unsupported(D::VersionSupport, "the API server's version was not given"),
-        Err(reason) => return sink.unsupported(D::VersionSupport, &format!("server version: {reason}")),
+        Ok(([], _)) => {
+            return sink.unsupported(D::VersionSupport, "the API server's version was not given");
+        }
+        Err(reason) => {
+            return sink.unsupported(D::VersionSupport, &format!("server version: {reason}"));
+        }
     };
     let Some((major, minor)) = parse_minor(server) else {
-        return sink.unsupported(D::VersionSupport, "the API server's version could not be read");
+        return sink.unsupported(
+            D::VersionSupport,
+            "the API server's version could not be read",
+        );
     };
     let (table, freshness) = entries;
     let Some(entry) = table.iter().find(|e| e.major == major && e.minor == minor) else {
         return sink.ran(
             D::VersionSupport,
-            vec![format!("{major}.{minor}: the table has no entry, so its support is unknown")],
+            vec![format!(
+                "{major}.{minor}: the table has no entry, so its support is unknown"
+            )],
         );
     };
     let left = entry

@@ -2,13 +2,16 @@
 //! 7 days of baseline), `docs/plans/wave-8.md`; expected values are hand arithmetic. The event
 //! reason `Unhealthy` is **pending K** (no documentation URL recorded).
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::testkit::{ago, blank, obj, read};
 use super::{Outcome, detect_all};
 use crate::sre::Thresholds;
 use kubecortex_core::sre::{DetectorKind as D, OomSighting, ReadingValue, RestartBaseline};
-use kubecortex_core::{
-    EventRow, EventType, PodPhase, PodRow, ReadyCount, ResourceKind as K,
-};
+use kubecortex_core::{EventRow, EventType, PodPhase, PodRow, ReadyCount, ResourceKind as K};
 
 fn pod(name: &str, restarts: u32) -> PodRow {
     PodRow {
@@ -31,7 +34,11 @@ fn pod_ref(name: &str) -> kubecortex_core::ObjectRef {
 /// outside the window (so 2 inside + 1 outside = no finding); a second container counts apart.
 #[test]
 fn oom_needs_three_kills_of_one_container_in_two_hours() {
-    let kill = |c: &str, m: u64| OomSighting { pod: pod_ref("api-1"), container: c.to_owned(), at: ago(m) };
+    let kill = |c: &str, m: u64| OomSighting {
+        pod: pod_ref("api-1"),
+        container: c.to_owned(),
+        at: ago(m),
+    };
     let cases: [(Vec<OomSighting>, usize); 4] = [
         (vec![kill("app", 10), kill("app", 50), kill("app", 119)], 1),
         (vec![kill("app", 10), kill("app", 50)], 0),
@@ -41,7 +48,10 @@ fn oom_needs_three_kills_of_one_container_in_two_hours() {
     for (sightings, expected) in cases {
         let mut i = blank();
         i.oom_sightings = read(sightings);
-        assert_eq!(detect_all(&i, &Thresholds::default()).of(D::OomKill).len(), expected);
+        assert_eq!(
+            detect_all(&i, &Thresholds::default()).of(D::OomKill).len(),
+            expected
+        );
     }
 }
 
@@ -50,7 +60,11 @@ fn oom_needs_three_kills_of_one_container_in_two_hours() {
 /// baseline's max (2 <= 2) is no finding; 3 > 2 is; zero restarts never is.
 #[test]
 fn restarts_are_judged_against_a_baseline_only_when_it_has_seven_days() {
-    let baseline = |days, max| RestartBaseline { pod: pod_ref("api-1"), days_covered: days, normal_max: max };
+    let baseline = |days, max| RestartBaseline {
+        pod: pod_ref("api-1"),
+        days_covered: days,
+        normal_max: max,
+    };
     let cases = [
         (2, None, 1, "0 of 7 days"),
         (2, Some(baseline(3, 5)), 1, "3 of 7 days"),
@@ -68,9 +82,13 @@ fn restarts_are_judged_against_a_baseline_only_when_it_has_seven_days() {
         let found = d.of(D::Restart);
         assert_eq!(found.len(), expected, "{restarts}");
         if !said.is_empty() {
-            assert!(found[0].readings.iter().any(
-                |r| matches!(&r.value, ReadingValue::Text(t) if t.contains(said))
-            ), "{said}");
+            assert!(
+                found[0]
+                    .readings
+                    .iter()
+                    .any(|r| matches!(&r.value, ReadingValue::Text(t) if t.contains(said))),
+                "{said}"
+            );
         }
     }
 }
@@ -96,12 +114,17 @@ fn probe_failures_are_counted_in_the_window_and_long_series_are_not_checked() {
     for (count, expected) in [(10, 1), (9, 0)] {
         let mut i = blank();
         i.events = read(vec![unhealthy(count, 9, 1)]);
-        assert_eq!(detect_all(&i, &Thresholds::default()).of(D::ProbeFailing).len(), expected);
+        assert_eq!(
+            detect_all(&i, &Thresholds::default())
+                .of(D::ProbeFailing)
+                .len(),
+            expected
+        );
     }
     let mut i = blank();
     i.events = read(vec![unhealthy(500, 30, 1)]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(d.of(D::ProbeFailing).is_empty());
+    assert_eq!(d.of(D::ProbeFailing).len(), 0);
     match d.outcome(D::ProbeFailing) {
         Some(Outcome::Ran { unchecked }) => assert_eq!(unchecked.len(), 1),
         other => panic!("{other:?}"),

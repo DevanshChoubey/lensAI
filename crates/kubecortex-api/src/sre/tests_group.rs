@@ -4,6 +4,11 @@
 //! object)) and wave-8.md "Grouping" ("two same-named pods in different namespaces never merge",
 //! "never grouped by name similarity", a Deployment finding joins the pods it controls).
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::detect::testkit::{blank, obj};
 use super::group::{Links, group_findings};
 use kubecortex_core::sre::{
@@ -71,7 +76,10 @@ fn pods_on_a_down_node_join_the_node_issue() {
     links.node_of.insert(a, "n1".to_owned());
     links.node_of.insert(b, "n1".to_owned());
     let groups = group_findings(&findings, &links);
-    assert_eq!(kinds(&groups), vec![(GroupKind::Node, 3), (GroupKind::Owner, 1)]);
+    assert_eq!(
+        kinds(&groups),
+        vec![(GroupKind::Node, 3), (GroupKind::Owner, 1)]
+    );
     let node_group = groups.iter().find(|g| g.kind == GroupKind::Node).unwrap();
     assert_eq!(node_group.subject, "n1");
 }
@@ -114,7 +122,11 @@ fn precedence_node_then_missing_reference() {
             (GroupKind::MissingReference, 3),
         ]
     );
-    assert!(groups.iter().any(|g| g.subject == "ConfigMap payments/cfg" && g.findings.len() == 3));
+    assert!(
+        groups
+            .iter()
+            .any(|g| g.subject == "ConfigMap payments/cfg" && g.findings.len() == 3)
+    );
 }
 
 /// Missing reference beats failing dependency beats owner.
@@ -131,8 +143,12 @@ fn precedence_missing_reference_then_dependency_then_owner() {
         find(D::CrashLoop, c.clone()),
     ];
     let mut links = Links::default();
-    links.depends_on.insert(a.clone(), "Service payments/db".to_owned());
-    links.depends_on.insert(b.clone(), "Service payments/db".to_owned());
+    links
+        .depends_on
+        .insert(a.clone(), "Service payments/db".to_owned());
+    links
+        .depends_on
+        .insert(b.clone(), "Service payments/db".to_owned());
     links.owner_of.insert(a, owner.clone());
     links.owner_of.insert(b, owner.clone());
     links.owner_of.insert(c, owner);
@@ -170,7 +186,11 @@ fn owner_groups_join_by_owner_and_never_by_name() {
     let groups = group_findings(&findings, &links);
     assert_eq!(
         kinds(&groups),
-        vec![(GroupKind::Owner, 1), (GroupKind::Owner, 1), (GroupKind::Owner, 3)]
+        vec![
+            (GroupKind::Owner, 1),
+            (GroupKind::Owner, 1),
+            (GroupKind::Owner, 3)
+        ]
     );
 }
 
@@ -179,7 +199,11 @@ fn owner_groups_join_by_owner_and_never_by_name() {
 fn grouping_is_order_independent_and_ids_are_deterministic() {
     let a = pod("payments", "a");
     let b = pod("payments", "b");
-    let findings = vec![broken(&a, "ConfigMap payments/c"), broken(&b, "ConfigMap payments/c"), find(D::CrashLoop, a)];
+    let findings = vec![
+        broken(&a, "ConfigMap payments/c"),
+        broken(&b, "ConfigMap payments/c"),
+        find(D::CrashLoop, a),
+    ];
     let mut reversed = findings.clone();
     reversed.reverse();
     let l = Links::default();
@@ -190,5 +214,16 @@ fn grouping_is_order_independent_and_ids_are_deterministic() {
         one[0].id().as_str(),
         "staging-eu|missing-reference|ConfigMap payments/c"
     );
-    let _ = (BTreeMap::<u8, u8>::new(), Input::<u8>::unsupported("x"), Presence::Found, ReferenceCheck { from: node("n"), to_kind: ReferenceKind::Role, to_name: String::new(), to_namespace: None, presence: Presence::Found });
+    let _ = (
+        BTreeMap::<u8, u8>::new(),
+        Input::<u8>::unsupported("x"),
+        Presence::Found,
+        ReferenceCheck {
+            from: node("n"),
+            to_kind: ReferenceKind::Role,
+            to_name: String::new(),
+            to_namespace: None,
+            presence: Presence::Found,
+        },
+    );
 }

@@ -64,7 +64,7 @@ pub enum DetectorKind {
     VersionSupport,
     /// A volume claim is nearly full. No input exists: `Unsupported` for the whole wave.
     PvcNearFull,
-    /// A pod, route or binding points at a ConfigMap, Secret (by name only), `ServiceAccount`,
+    /// A pod, route or binding points at a `ConfigMap`, Secret (by name only), `ServiceAccount`,
     /// Service, `StorageClass` or Role that does not exist (Wave 32).
     BrokenReference,
     /// An object has had a deletion timestamp for longer than a threshold; its finalizers are
@@ -179,7 +179,9 @@ impl DetectorKind {
     /// takes its findings' maximum.
     pub fn severity(self) -> Severity {
         match self {
-            Self::CrashLoop | Self::RolloutStuck | Self::NodeDown => Severity::High,
+            Self::CrashLoop | Self::RolloutStuck | Self::NodeDown | Self::VolumeLost => {
+                Severity::High
+            }
             Self::ImagePull
             | Self::PendingPod
             | Self::NodePressure
@@ -191,7 +193,6 @@ impl DetectorKind {
             | Self::OperatorConditionFalse
             | Self::AdmissionRefused
             | Self::StuckAfterScheduling => Severity::Medium,
-            Self::VolumeLost => Severity::High,
             Self::Restart
             | Self::OomKill
             | Self::EventSpike
@@ -258,7 +259,10 @@ impl FindingKey {
         object: &ObjectRef,
         subject: &str,
     ) -> Self {
-        Self(format!("{}|{subject}", Self::new(context, detector, object).0))
+        Self(format!(
+            "{}|{subject}",
+            Self::new(context, detector, object).0
+        ))
     }
 
     /// The key as text, for the store.

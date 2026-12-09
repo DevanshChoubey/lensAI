@@ -5,6 +5,11 @@
 //! not reach; see `docs/plans/wave-32.md`). A source that was not read is "not recorded", never
 //! "nothing changed" (rule A1). Subjects match exactly: no guessing from names or namespaces.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::group::Links;
 use super::thresholds::Thresholds;
 use kubecortex_core::ObjectRef;

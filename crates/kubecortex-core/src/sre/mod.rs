@@ -16,8 +16,8 @@ pub use finding::{
 pub use input::{
     BudgetState, CertificateStatus, ChangeEvent, ChangeSource, DeletingObject, EventRate, Input,
     OomSighting, OperatorCondition, OperatorKind, PodController, PodUsage, Presence,
-    ReferenceCheck, ReferenceKind, RestartBaseline, ServiceLoadBalancer, SupportEntry,
-    VolumePhase, VolumeState, WorkloadConfig,
+    ReferenceCheck, ReferenceKind, RestartBaseline, ServiceLoadBalancer, SupportEntry, VolumePhase,
+    VolumeState, WorkloadConfig,
 };
 pub use issue::{
     GroupKind, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp, SentMark, SnoozeFor,

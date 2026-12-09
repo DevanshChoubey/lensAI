@@ -101,3 +101,18 @@ store with a lifecycle, auto-resume state, and a read-only MCP outbox. No UI, no
   `https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/`. Everything else K (PV `Failed`, PVC
   `Lost` (that page's phase section was cut off when fetched), event reasons and message wording for
   admission, `Unhealthy`, `OOMKilled`, PDB `DisruptionAllowed`) is marked `pending` in its test.
+
+## As built (2026-12-09)
+
+Part one (detect, group, changes, store, lifecycle, resume) and part two (MCP outbox) are both in this
+change. Differences from the plan above:
+
+- `Api::with_sre_issues` is the one door to the book the MCP tools read; the live runner that fills it
+  from watches is not built (finding 4). Nothing yet calls `IssueBook::apply_run` outside tests.
+- `Inputs` has no live collector. The six wrapped detectors, Restart, ProbeFailing, HelmReleaseStuck,
+  AdmissionRefused, StuckAfterScheduling and KubeletSkew need only rows the app already reads; the rest
+  wait for IR-1 to IR-8 (`docs/interface-requests.md`) or the engine's own sighting log.
+- Cluster free text is masked where it enters a finding (`detect::text`) and the handoff masks again.
+- The MCP session counts `prompts/*` and `resources/*` against the same lock, call budget and activity
+  log as `tools/call`.
+- Open: per-issue Explain-more answers and the triage verdict are Wave 33; the handoff says "not triaged".

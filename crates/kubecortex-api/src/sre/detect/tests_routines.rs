@@ -3,12 +3,17 @@
 //! spike 3x the baseline and at least 20 an hour. Helm status words are Helm's own (the
 //! `ReleaseStatus` type's strings).
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::testkit::{ago, blank, now, obj, read};
 use super::{Outcome, detect_all};
 use crate::sre::Thresholds;
 use kubecortex_core::sre::{
-    CertificateStatus, DetectorKind as D, EventRate, FindingState, Input, ReadingValue,
-    Severity, SupportEntry, WorkloadConfig,
+    CertificateStatus, DetectorKind as D, EventRate, FindingState, Input, ReadingValue, Severity,
+    SupportEntry, WorkloadConfig,
 };
 use kubecortex_core::{ReleaseRow, ReleaseStatus, ResourceKind as K};
 use std::time::Duration;
@@ -41,14 +46,23 @@ fn helm_releases_are_stuck_when_failed_or_pending_past_ten_minutes() {
     let d = one(release(ReleaseStatus::PendingUpgrade, Some(9)));
     assert_eq!(
         d.of(D::HelmReleaseStuck)[0].state,
-        FindingState::Waiting { opens_incident_at: ago(9) + Duration::from_mins(10) }
+        FindingState::Waiting {
+            opens_incident_at: ago(9) + Duration::from_mins(10)
+        }
     );
     let d = one(release(ReleaseStatus::PendingUpgrade, Some(10)));
     assert_eq!(d.of(D::HelmReleaseStuck)[0].state, FindingState::Open);
-    assert!(one(release(ReleaseStatus::Deployed, Some(500))).of(D::HelmReleaseStuck).is_empty());
+    assert_eq!(
+        one(release(ReleaseStatus::Deployed, Some(500)))
+            .of(D::HelmReleaseStuck)
+            .len(),
+        0
+    );
     let d = one(release(ReleaseStatus::PendingInstall, None));
-    assert!(d.of(D::HelmReleaseStuck).is_empty());
-    assert!(matches!(d.outcome(D::HelmReleaseStuck), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1));
+    assert_eq!(d.of(D::HelmReleaseStuck).len(), 0);
+    assert!(
+        matches!(d.outcome(D::HelmReleaseStuck), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1)
+    );
 }
 
 fn cert(days_from_now: i64) -> CertificateStatus {
@@ -73,17 +87,24 @@ fn certificates_are_findings_within_thirty_days_and_high_within_three() {
         i.certificates = read(vec![c]);
         detect_all(&i, &Thresholds::default())
     };
-    assert!(run(cert(31)).of(D::CertificateExpiry).is_empty());
-    assert_eq!(run(cert(30)).of(D::CertificateExpiry)[0].severity, Severity::Medium);
+    assert_eq!(run(cert(31)).of(D::CertificateExpiry).len(), 0);
+    assert_eq!(
+        run(cert(30)).of(D::CertificateExpiry)[0].severity,
+        Severity::Medium
+    );
     let d = run(cert(3));
     assert_eq!(d.of(D::CertificateExpiry)[0].severity, Severity::High);
     let d = run(cert(-1));
     let f = d.of(D::CertificateExpiry)[0];
     assert_eq!(f.severity, Severity::High);
-    assert!(f.readings.iter().any(|r| r.what == "Days left" && r.value == ReadingValue::Int(-1)));
+    assert!(
+        f.readings
+            .iter()
+            .any(|r| r.what == "Days left" && r.value == ReadingValue::Int(-1))
+    );
     let mut none = cert(5);
     none.not_after = None;
-    assert!(run(none).of(D::CertificateExpiry).is_empty());
+    assert_eq!(run(none).of(D::CertificateExpiry).len(), 0);
 }
 
 /// derived (A1, wave-8.md): cert-manager missing gives `Unsupported`, never an empty list.
@@ -106,7 +127,13 @@ fn event_spikes_need_three_times_the_baseline_and_twenty_an_hour() {
             warnings_last_hour: rate,
             upper_bound_per_hour: Some(bound),
         }]);
-        assert_eq!(detect_all(&i, &Thresholds::default()).of(D::EventSpike).len(), expected, "{rate} {bound}");
+        assert_eq!(
+            detect_all(&i, &Thresholds::default())
+                .of(D::EventSpike)
+                .len(),
+            expected,
+            "{rate} {bound}"
+        );
     }
     let mut i = blank();
     i.event_rates = read(vec![EventRate {
@@ -115,8 +142,10 @@ fn event_spikes_need_three_times_the_baseline_and_twenty_an_hour() {
         upper_bound_per_hour: None,
     }]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(d.of(D::EventSpike).is_empty());
-    assert!(matches!(d.outcome(D::EventSpike), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1));
+    assert_eq!(d.of(D::EventSpike).len(), 0);
+    assert!(
+        matches!(d.outcome(D::EventSpike), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1)
+    );
 }
 
 /// derived (wave-8.md RiskyConfig: one replica, no PDB, container without a limit; info only):
@@ -135,7 +164,7 @@ fn risky_config_lists_each_weakness_and_never_claims_an_unread_one() {
         i.workload_config = read(vec![c]);
         detect_all(&i, &Thresholds::default())
     };
-    assert!(run(cfg(3, Some(true), vec![])).of(D::RiskyConfig).is_empty());
+    assert_eq!(run(cfg(3, Some(true), vec![])).of(D::RiskyConfig).len(), 0);
     let d = run(cfg(1, Some(false), vec!["app"]));
     assert_eq!(d.of(D::RiskyConfig)[0].readings.len(), 3);
     assert_eq!(d.of(D::RiskyConfig)[0].severity, Severity::Info);
@@ -150,23 +179,48 @@ fn risky_config_lists_each_weakness_and_never_claims_an_unread_one() {
 fn version_support_uses_only_a_shipped_table() {
     let mut i = blank();
     i.server_version = read(vec!["v1.34.1".to_owned()]);
-    assert!(matches!(detect_all(&i, &Thresholds::default()).outcome(D::VersionSupport), Some(Outcome::Unsupported { .. })));
+    assert!(matches!(
+        detect_all(&i, &Thresholds::default()).outcome(D::VersionSupport),
+        Some(Outcome::Unsupported { .. })
+    ));
     i.support_table = read(vec![]);
-    assert!(matches!(detect_all(&i, &Thresholds::default()).outcome(D::VersionSupport), Some(Outcome::Unsupported { .. })));
-    let entry = |days: u64| SupportEntry { major: 1, minor: 34, end_of_support: now() + Duration::from_hours(24 * days) };
+    assert!(matches!(
+        detect_all(&i, &Thresholds::default()).outcome(D::VersionSupport),
+        Some(Outcome::Unsupported { .. })
+    ));
+    let entry = |days: u64| SupportEntry {
+        major: 1,
+        minor: 34,
+        end_of_support: now() + Duration::from_hours(24 * days),
+    };
     i.support_table = read(vec![entry(60)]);
-    assert_eq!(detect_all(&i, &Thresholds::default()).of(D::VersionSupport).len(), 1);
+    assert_eq!(
+        detect_all(&i, &Thresholds::default())
+            .of(D::VersionSupport)
+            .len(),
+        1
+    );
     i.support_table = read(vec![entry(91)]);
-    assert!(detect_all(&i, &Thresholds::default()).of(D::VersionSupport).is_empty());
+    assert_eq!(
+        detect_all(&i, &Thresholds::default())
+            .of(D::VersionSupport)
+            .len(),
+        0
+    );
     i.server_version = read(vec!["v1.40.0".to_owned()]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(matches!(d.outcome(D::VersionSupport), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1));
+    assert!(
+        matches!(d.outcome(D::VersionSupport), Some(Outcome::Ran { unchecked }) if unchecked.len() == 1)
+    );
 }
 
 /// derived (wave-8.md, IR-4 declined): PvcNearFull is `Unsupported` for every input.
 #[test]
 fn pvc_near_full_is_always_unsupported() {
     let d = detect_all(&blank(), &Thresholds::default());
-    assert!(matches!(d.outcome(D::PvcNearFull), Some(Outcome::Unsupported { .. })));
+    assert!(matches!(
+        d.outcome(D::PvcNearFull),
+        Some(Outcome::Unsupported { .. })
+    ));
     let _ = Input::<u8>::unsupported("x");
 }

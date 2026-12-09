@@ -453,7 +453,7 @@ impl McpTool {
 
     fn schema(self) -> Value {
         match self {
-            Self::Contexts => object_schema(&[], &[], false),
+            Self::Contexts | Self::Issues => object_schema(&[], &[], false),
             Self::Read(_) => object_schema(&[namespace(), name()], &[], true),
             Self::More(t) => t.schema(),
             Self::Propose(t) => t.schema(),
@@ -462,7 +462,6 @@ impl McpTool {
                 &["proposal"],
                 false,
             ),
-            Self::Issues => object_schema(&[], &[], false),
             Self::Issue => object_schema(
                 &[("id", json!({"type": "string", "maxLength": 400}))],
                 &["id"],

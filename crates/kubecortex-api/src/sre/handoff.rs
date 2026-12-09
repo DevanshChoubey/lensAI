@@ -5,12 +5,16 @@
 //! (D7)"). Cluster free text was masked where it entered a finding, and the final text is masked
 //! again here, failing closed, so a reading built by other code cannot leak through this exit.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::book::IssueBook;
-use kubecortex_core::sre::{
-    Finding, Issue, IssueState, ReadingUnit, ReadingValue, WhatChanged,
-};
+use kubecortex_core::sre::{Finding, Issue, IssueState, ReadingUnit, ReadingValue, WhatChanged};
 use kubecortex_core::{ContextId, Freshness};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The closing line of every handoff (design section 5).
@@ -90,7 +94,11 @@ pub fn handoff_text(issue: &Issue) -> String {
             freshness_word(f.freshness)
         ));
         for r in &f.readings {
-            lines.push(format!("    {}: {}", r.what, reading_text(&r.value, r.unit)));
+            lines.push(format!(
+                "    {}: {}",
+                r.what,
+                reading_text(&r.value, r.unit)
+            ));
         }
     }
     lines.push(String::new());
@@ -121,7 +129,11 @@ pub fn handoff_text(issue: &Issue) -> String {
     let masked = crate::reads::mask_lines(&lines);
     let mut text = masked.lines.join("\n");
     if masked.withheld > 0 {
-        text.push_str(&format!("\n({} line(s) withheld: they looked like credentials.)", masked.withheld));
+        let _written = write!(
+            text,
+            "\n({} line(s) withheld: they looked like credentials.)",
+            masked.withheld
+        );
     }
     text
 }
@@ -184,7 +196,10 @@ pub fn issue_json(issue: &Issue) -> Value {
             "evidence".to_owned(),
             Value::Array(issue.findings.iter().map(finding_json).collect()),
         );
-        map.insert("what_changed_before".to_owned(), changes_json(&issue.changes));
+        map.insert(
+            "what_changed_before".to_owned(),
+            changes_json(&issue.changes),
+        );
         map.insert("sent_mark".to_owned(), sent_json(issue));
         map.insert("handoff".to_owned(), json!(handoff_text(issue)));
     }

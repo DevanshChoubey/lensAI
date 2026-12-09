@@ -2,6 +2,11 @@
 //! `kubecortex_core::find_problems` (rule C5: one place derives what a failing pod, node or
 //! rollout is). This module adds only the hold times of `docs/plans/wave-8.md`.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::{Cx, Draft, Sink, text};
 use crate::sre::inputs::Inputs;
 use kubecortex_core::sre::{DetectorKind as D, Input};
@@ -78,12 +83,7 @@ pub(super) fn detect(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
     outcome(sink, D::RolloutStuck, deployments, &deployments_why);
 }
 
-fn finding(
-    cx: &Cx<'_>,
-    p: &Problem,
-    detector: D,
-    hold: Duration,
-) -> kubecortex_core::sre::Finding {
+fn finding(cx: &Cx<'_>, p: &Problem, detector: D, hold: Duration) -> kubecortex_core::sre::Finding {
     let mut draft = Draft::open(detector, p.object.clone(), p.freshness)
         .subject(subject(&p.kind))
         .began(p.since)

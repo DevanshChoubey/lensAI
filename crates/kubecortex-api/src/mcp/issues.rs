@@ -12,6 +12,7 @@ use crate::sre::handoff::{handoff_text, issue_json, summary_json, visible_issues
 use kubecortex_core::sre::IssueId;
 use kubecortex_core::{McpCallResult, McpClientId};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 
 /// What an empty or short list does not mean (rule A1).
 const COVERAGE_NOTE: &str = "These are the issues the SRE agent found while it ran on the \
@@ -29,24 +30,22 @@ pub(crate) fn encode(id: &str) -> String {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _written = write!(out, "%{b:02X}");
         }
     }
     out
 }
 
 pub(crate) fn decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = text.get(i + 1..i + 3)?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let hi = char::from(bytes.next()?).to_digit(16)?;
+            let lo = char::from(bytes.next()?).to_digit(16)?;
+            out.push(u8::try_from(hi * 16 + lo).ok()?);
         } else {
-            out.push(bytes[i]);
-            i += 1;
+            out.push(b);
         }
     }
     String::from_utf8(out).ok()
@@ -111,11 +110,18 @@ pub(crate) fn one(deps: &Deps, client: McpClientId, arguments: Option<&Value>) -
         return Reply::refused(NOT_FOUND);
     };
     pick_up(deps, client, &issue.id);
-    let fresh = locked(&deps.core.issues).get(&issue.id).cloned().unwrap_or(issue);
+    let fresh = locked(&deps.core.issues)
+        .get(&issue.id)
+        .cloned()
+        .unwrap_or(issue);
     Reply::plain(
         json!({"result": "value", "value": issue_json(&fresh)}),
         McpCallResult::Answered,
     )
+}
+
+fn text_of<'a>(item: &'a Value, key: &str) -> &'a str {
+    item.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
 /// `prompts/list`.
@@ -161,20 +167,28 @@ pub(crate) fn prompt_get(
                 .ok_or_else(|| bad("id is required"))?;
             let issue = visible(deps, id).ok_or_else(|| bad(NOT_FOUND))?;
             pick_up(deps, client, &issue.id);
-            let fresh = locked(&deps.core.issues).get(&issue.id).cloned().unwrap_or(issue);
+            let fresh = locked(&deps.core.issues)
+                .get(&issue.id)
+                .cloned()
+                .unwrap_or(issue);
             Ok(message(handoff_text(&fresh), &fresh.title))
         }
         "issues" => {
             let body = list_body(deps);
             let mut lines = vec!["KubeCortex issues:".to_owned()];
-            for item in body["value"].as_array().into_iter().flatten() {
+            for item in body
+                .get("value")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 lines.push(format!(
                     "- [{}] {} ({}, {}) id: {}",
-                    item["state"].as_str().unwrap_or(""),
-                    item["title"].as_str().unwrap_or(""),
-                    item["severity"].as_str().unwrap_or(""),
-                    item["context"].as_str().unwrap_or(""),
-                    item["id"].as_str().unwrap_or(""),
+                    text_of(item, "state"),
+                    text_of(item, "title"),
+                    text_of(item, "severity"),
+                    text_of(item, "context"),
+                    text_of(item, "id"),
                 ));
             }
             lines.push(COVERAGE_NOTE.to_owned());
@@ -227,7 +241,9 @@ pub(crate) fn resource_read(
         .ok_or_else(|| bad("uri is required"))?;
     if uri == LIST_URI {
         let text = list_body(deps).to_string();
-        return Ok(json!({"contents": [{"uri": uri, "mimeType": "application/json", "text": text}]}));
+        return Ok(
+            json!({"contents": [{"uri": uri, "mimeType": "application/json", "text": text}]}),
+        );
     }
     let id = uri
         .strip_prefix(ISSUE_URI)
@@ -235,7 +251,10 @@ pub(crate) fn resource_read(
         .ok_or_else(|| bad("there is no resource with that uri"))?;
     let issue = visible(deps, &id).ok_or_else(|| bad("there is no resource with that uri"))?;
     pick_up(deps, client, &issue.id);
-    let fresh = locked(&deps.core.issues).get(&issue.id).cloned().unwrap_or(issue);
+    let fresh = locked(&deps.core.issues)
+        .get(&issue.id)
+        .cloned()
+        .unwrap_or(issue);
     Ok(json!({"contents": [{"uri": uri, "mimeType": "text/plain", "text": handoff_text(&fresh)}]}))
 }
 
@@ -247,9 +266,17 @@ mod tests {
     /// the encoded form holds only unreserved characters and `%`.
     #[test]
     fn ids_round_trip_through_a_uri() {
-        for id in ["staging-eu|owner|Pod payments/api-1", "kind-dev|node|nöde", "a"] {
+        for id in [
+            "staging-eu|owner|Pod payments/api-1",
+            "kind-dev|node|nöde",
+            "a",
+        ] {
             let enc = encode(id);
-            assert!(enc.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~%".contains(c)), "{enc}");
+            assert!(
+                enc.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.~%".contains(c)),
+                "{enc}"
+            );
             assert_eq!(decode(&enc).as_deref(), Some(id));
         }
         assert_eq!(decode("%zz"), None);

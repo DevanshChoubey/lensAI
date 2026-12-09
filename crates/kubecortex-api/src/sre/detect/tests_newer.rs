@@ -3,6 +3,11 @@
 //! `docs/plans/wave-32.md`); **K** cases say which Kubernetes fact they rest on and whether it was
 //! read (`derived`, URL and date) or is `pending`. None is copied from the engine's output.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::testkit::{ago, blank, ctx, now, obj, read};
 use super::{Outcome, detect_all};
 use crate::sre::Thresholds;
@@ -11,9 +16,7 @@ use kubecortex_core::sre::{
     OperatorKind, Presence, ReadingValue, ReferenceCheck, ReferenceKind, ServiceLoadBalancer,
     VolumePhase, VolumeState,
 };
-use kubecortex_core::{
-    EventRow, EventType, PodPhase, PodRow, ReadyCount, ResourceKind as K,
-};
+use kubecortex_core::{EventRow, EventType, PodPhase, PodRow, ReadyCount, ResourceKind as K};
 
 fn pod_ref(name: &str) -> kubecortex_core::ObjectRef {
     obj(K::Pod, Some("payments"), name)
@@ -67,14 +70,19 @@ fn two_missing_targets_of_one_pod_are_two_findings() {
         check("a", Presence::Missing),
         check("b", Presence::Missing),
     ]);
-    assert_eq!(detect_all(&i, &Thresholds::default()).of(D::BrokenReference).len(), 2);
+    assert_eq!(
+        detect_all(&i, &Thresholds::default())
+            .of(D::BrokenReference)
+            .len(),
+        2
+    );
 }
 
 /// derived: an input not read is `Unsupported`, not "no broken references".
 #[test]
 fn an_unread_reference_input_is_unsupported() {
     let d = detect_all(&blank(), &Thresholds::default());
-    assert!(d.of(D::BrokenReference).is_empty());
+    assert_eq!(d.of(D::BrokenReference).len(), 0);
     assert!(matches!(
         d.outcome(D::BrokenReference),
         Some(Outcome::Unsupported { .. })
@@ -91,7 +99,7 @@ fn deleting(minutes: u64) -> DeletingObject {
 
 /// derived (P, threshold 10 min): 9 minutes is below it, 10 minutes meets it (>=), 61 minutes is
 /// stuck for 3660 s. K: an object with a deletion timestamp stays while finalizers remain,
-/// https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/ read 2026-12-09.
+/// <https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/> read 2026-12-09.
 #[test]
 fn stuck_deleting_needs_the_threshold_and_names_the_finalizers() {
     for (minutes, expected) in [(9, 0), (10, 1), (61, 1)] {
@@ -104,10 +112,17 @@ fn stuck_deleting_needs_the_threshold_and_names_the_finalizers() {
     i.deleting = read(vec![deleting(61)]);
     let d = detect_all(&i, &Thresholds::default());
     let f = d.of(D::StuckDeleting)[0];
-    assert!(f.readings.iter().any(|r| r.what == "Finalizers"
-        && r.value == ReadingValue::Text("kubernetes".to_owned())));
-    assert!(f.readings.iter().any(|r| r.what == "Deleting for"
-        && r.value == ReadingValue::Int(61 * 60)));
+    assert!(
+        f.readings
+            .iter()
+            .any(|r| r.what == "Finalizers"
+                && r.value == ReadingValue::Text("kubernetes".to_owned()))
+    );
+    assert!(
+        f.readings
+            .iter()
+            .any(|r| r.what == "Deleting for" && r.value == ReadingValue::Int(61 * 60))
+    );
 }
 
 fn lb(minutes: u64, has_address: bool) -> ServiceLoadBalancer {
@@ -125,7 +140,11 @@ fn a_load_balancer_without_an_address_is_a_finding_after_five_minutes() {
         let mut i = blank();
         i.load_balancers = read(vec![lb(minutes, addr)]);
         let d = detect_all(&i, &Thresholds::default());
-        assert_eq!(d.of(D::LoadBalancerNoAddress).len(), expected, "{minutes} {addr}");
+        assert_eq!(
+            d.of(D::LoadBalancerNoAddress).len(),
+            expected,
+            "{minutes} {addr}"
+        );
     }
 }
 
@@ -144,8 +163,16 @@ fn only_a_failed_volume_or_a_lost_claim_is_a_finding() {
         v(K::PersistentVolume, "pv-bound", VolumePhase::Bound),
         v(K::PersistentVolume, "pv-released", VolumePhase::Released),
         v(K::PersistentVolumeClaim, "claim-lost", VolumePhase::Lost),
-        v(K::PersistentVolumeClaim, "claim-pending", VolumePhase::Pending),
-        v(K::PersistentVolumeClaim, "claim-odd", VolumePhase::Other("Weird".to_owned())),
+        v(
+            K::PersistentVolumeClaim,
+            "claim-pending",
+            VolumePhase::Pending,
+        ),
+        v(
+            K::PersistentVolumeClaim,
+            "claim-odd",
+            VolumePhase::Other("Weird".to_owned()),
+        ),
     ]);
     let d = detect_all(&i, &Thresholds::default());
     let names: Vec<&str> = d
@@ -170,12 +197,21 @@ fn budget(allowed: i32, since: Option<u64>) -> BudgetState {
 /// allowed 0 with no recorded time is "not checked" (a missing time is not "long enough").
 #[test]
 fn a_blocking_budget_needs_zero_allowed_for_the_threshold() {
-    let cases = [(0, Some(14), 0), (0, Some(15), 1), (1, Some(300), 0), (0, None, 0)];
+    let cases = [
+        (0, Some(14), 0),
+        (0, Some(15), 1),
+        (1, Some(300), 0),
+        (0, None, 0),
+    ];
     for (allowed, since, expected) in cases {
         let mut i = blank();
         i.budgets = read(vec![budget(allowed, since)]);
         let d = detect_all(&i, &Thresholds::default());
-        assert_eq!(d.of(D::DisruptionBudgetBlocking).len(), expected, "{allowed} {since:?}");
+        assert_eq!(
+            d.of(D::DisruptionBudgetBlocking).len(),
+            expected,
+            "{allowed} {since:?}"
+        );
         if let (0, None) = (allowed, since) {
             match d.outcome(D::DisruptionBudgetBlocking) {
                 Some(Outcome::Ran { unchecked }) => assert_eq!(unchecked.len(), 1),
@@ -273,7 +309,7 @@ fn pod(name: &str, phase: PodPhase, node: Option<&str>, age_min: u64) -> PodRow 
 
 /// derived (P, grace 5 min = `PENDING_GRACE`): Pending on a node for 4 min is not stuck, 5 min
 /// is; Pending with no node is `PendingPod`'s case, not this one; Running is never. K: Pending
-/// covers time scheduled but not yet started, https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+/// covers time scheduled but not yet started, <https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/>
 /// read 2026-12-09. The volume-attach event reading rests on pending K (reason names).
 #[test]
 fn stuck_after_scheduling_is_pending_on_a_node_past_the_grace() {
@@ -297,15 +333,24 @@ fn stuck_after_scheduling_is_pending_on_a_node_past_the_grace() {
         i.pods = read(vec![pod("api-1", phase.clone(), node, age)]);
         i.events = read(vec![attach.clone()]);
         let d = detect_all(&i, &Thresholds::default());
-        assert_eq!(d.of(D::StuckAfterScheduling).len(), expected, "{phase:?} {age}");
+        assert_eq!(
+            d.of(D::StuckAfterScheduling).len(),
+            expected,
+            "{phase:?} {age}"
+        );
     }
     let mut i = blank();
     i.pods = read(vec![pod("api-1", PodPhase::Pending, Some("n1"), 9)]);
     i.events = read(vec![attach]);
     let d = detect_all(&i, &Thresholds::default());
     let f = d.of(D::StuckAfterScheduling)[0];
-    assert!(f.readings.iter().any(|r| r.what == "Node" && r.value == ReadingValue::Text("n1".to_owned())));
-    assert!(f.readings.iter().any(|r| r.what == "Event" && matches!(&r.value, ReadingValue::Text(t) if t.contains("AttachVolume"))));
+    assert!(
+        f.readings
+            .iter()
+            .any(|r| r.what == "Node" && r.value == ReadingValue::Text("n1".to_owned()))
+    );
+    assert!(f.readings.iter().any(|r| r.what == "Event"
+        && matches!(&r.value, ReadingValue::Text(t) if t.contains("AttachVolume"))));
     assert_eq!(f.state, FindingState::Open);
     let _ = (now(), ctx(), Input::<u8>::unsupported("x"));
 }

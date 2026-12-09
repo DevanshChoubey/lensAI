@@ -4,6 +4,11 @@
 //! section 2 ("An issue clears when all its findings clear for a quiet period, and reopens if they
 //! return"). Times are hand-written offsets from a fixed `t0`.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::book::{BookError, IssueBook, Run};
 use super::group::Links;
 use super::thresholds::Thresholds;
@@ -71,7 +76,11 @@ fn th() -> Thresholds {
 }
 
 fn id(context: &str, name: &str) -> IssueId {
-    IssueId::new(&ctx(context), GroupKind::Owner, &format!("Pod payments/{name}"))
+    IssueId::new(
+        &ctx(context),
+        GroupKind::Owner,
+        &format!("Pod payments/{name}"),
+    )
 }
 
 #[test]
@@ -92,14 +101,20 @@ fn a_new_group_opens_an_issue_that_is_new() {
 #[test]
 fn an_issue_clears_after_the_quiet_period_and_not_before() {
     let mut book = IssueBook::default();
-    book.apply_run(&run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]), &th());
+    book.apply_run(
+        &run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]),
+        &th(),
+    );
     book.apply_run(&run("c", 100, vec![]), &th());
     assert_eq!(book.get(&id("c", "a")).unwrap().absent_since, Some(at(100)));
     book.apply_run(&run("c", 399, vec![]), &th());
     assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Open);
     let report = book.apply_run(&run("c", 400, vec![]), &th());
     assert_eq!(report.cleared, vec![id("c", "a")]);
-    assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Cleared { since: at(400) });
+    assert_eq!(
+        book.get(&id("c", "a")).unwrap().state,
+        IssueState::Cleared { since: at(400) }
+    );
 }
 
 /// derived: a blip shorter than the quiet period does not clear and resets the absence.
@@ -121,11 +136,21 @@ fn findings_returning_inside_the_quiet_period_reset_the_absence() {
 #[test]
 fn a_cleared_issue_reopens_when_findings_return() {
     let mut book = IssueBook::default();
-    book.apply_run(&run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]), &th());
+    book.apply_run(
+        &run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]),
+        &th(),
+    );
     book.apply_run(&run("c", 10, vec![]), &th());
     book.apply_run(&run("c", 400, vec![]), &th());
     book.mark_seen(&id("c", "a"), at(500)).unwrap();
-    let report = book.apply_run(&run("c", 900, vec![finding("c", D::CrashLoop, pod("c", "a"), 900)]), &th());
+    let report = book.apply_run(
+        &run(
+            "c",
+            900,
+            vec![finding("c", D::CrashLoop, pod("c", "a"), 900)],
+        ),
+        &th(),
+    );
     assert_eq!(report.reopened, vec![id("c", "a")]);
     let issue = book.get(&id("c", "a")).unwrap();
     assert_eq!(issue.state, IssueState::Open);
@@ -138,11 +163,14 @@ fn a_cleared_issue_reopens_when_findings_return() {
 #[test]
 fn an_unsupported_detector_never_clears_its_issues() {
     let mut book = IssueBook::default();
-    book.apply_run(&run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]), &th());
+    book.apply_run(
+        &run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]),
+        &th(),
+    );
     let mut r = run("c", 10_000, vec![]);
     r.not_run.insert(D::CrashLoop);
     let report = book.apply_run(&r, &th());
-    assert!(report.cleared.is_empty());
+    assert_eq!(report.cleared.len(), 0);
     assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Open);
 }
 
@@ -150,7 +178,14 @@ fn an_unsupported_detector_never_clears_its_issues() {
 #[test]
 fn a_run_touches_only_its_own_context() {
     let mut book = IssueBook::default();
-    book.apply_run(&run("c1", 0, vec![finding("c1", D::CrashLoop, pod("c1", "a"), 0)]), &th());
+    book.apply_run(
+        &run(
+            "c1",
+            0,
+            vec![finding("c1", D::CrashLoop, pod("c1", "a"), 0)],
+        ),
+        &th(),
+    );
     book.apply_run(&run("c2", 10_000, vec![]), &th());
     assert_eq!(book.get(&id("c1", "a")).unwrap().state, IssueState::Open);
     assert_eq!(book.get(&id("c1", "a")).unwrap().absent_since, None);
@@ -161,9 +196,11 @@ fn a_run_touches_only_its_own_context() {
 fn waiting_findings_make_no_issue() {
     let mut book = IssueBook::default();
     let mut f = finding("c", D::PendingPod, pod("c", "a"), 0);
-    f.state = FindingState::Waiting { opens_incident_at: at(900) };
+    f.state = FindingState::Waiting {
+        opens_incident_at: at(900),
+    };
     book.apply_run(&run("c", 10, vec![f]), &th());
-    assert!(book.issues().is_empty());
+    assert_eq!(book.issues().len(), 0);
 }
 
 /// derived (plan): dismissed stays dismissed while findings continue; after the quiet period
@@ -173,12 +210,19 @@ fn dismissed_stays_while_findings_continue_and_is_consumed_by_a_clear() {
     let mut book = IssueBook::default();
     let f = |first| finding("c", D::CrashLoop, pod("c", "a"), first);
     book.apply_run(&run("c", 0, vec![f(0)]), &th());
-    book.dismiss(&id("c", "a"), Some("known".to_owned()), at(5)).unwrap();
+    book.dismiss(&id("c", "a"), Some("known".to_owned()), at(5))
+        .unwrap();
     book.apply_run(&run("c", 100, vec![f(0)]), &th());
-    assert!(matches!(book.get(&id("c", "a")).unwrap().state, IssueState::Dismissed { .. }));
+    assert!(matches!(
+        book.get(&id("c", "a")).unwrap().state,
+        IssueState::Dismissed { .. }
+    ));
     book.apply_run(&run("c", 200, vec![]), &th());
     book.apply_run(&run("c", 500, vec![]), &th());
-    assert!(matches!(book.get(&id("c", "a")).unwrap().state, IssueState::Cleared { .. }));
+    assert!(matches!(
+        book.get(&id("c", "a")).unwrap().state,
+        IssueState::Cleared { .. }
+    ));
     book.apply_run(&run("c", 600, vec![f(600)]), &th());
     assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Open);
 }
@@ -190,12 +234,18 @@ fn a_snooze_ends_at_its_time() {
     let f = || finding("c", D::CrashLoop, pod("c", "a"), 0);
     book.apply_run(&run("c", 0, vec![f()]), &th());
     book.snooze(&id("c", "a"), SnoozeFor::Hour, at(0)).unwrap();
-    assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Snoozed { until: at(3600) });
+    assert_eq!(
+        book.get(&id("c", "a")).unwrap().state,
+        IssueState::Snoozed { until: at(3600) }
+    );
     book.apply_run(&run("c", 3599, vec![f()]), &th());
-    assert!(matches!(book.get(&id("c", "a")).unwrap().state, IssueState::Snoozed { .. }));
+    assert!(matches!(
+        book.get(&id("c", "a")).unwrap().state,
+        IssueState::Snoozed { .. }
+    ));
     book.apply_run(&run("c", 3600, vec![f()]), &th());
     assert_eq!(book.get(&id("c", "a")).unwrap().state, IssueState::Open);
-    assert_eq!(SnoozeFor::Day.duration(), Duration::from_secs(86_400));
+    assert_eq!(SnoozeFor::Day.duration(), Duration::from_hours(24));
 }
 
 /// derived: a mute rule (detector + namespace) drops the matching findings before grouping; an
@@ -207,7 +257,11 @@ fn a_mute_rule_hides_a_kind_in_a_scope() {
     let a = || finding("c", D::CrashLoop, pod("c", "a"), 0);
     let b = || finding("c", D::ImagePull, pod("c", "b"), 0);
     book.apply_run(&run("c", 0, vec![a(), b()]), &th());
-    book.mute(ctx("c"), D::CrashLoop, MuteScope::Namespace("payments".to_owned()));
+    book.mute(
+        ctx("c"),
+        D::CrashLoop,
+        MuteScope::Namespace("payments".to_owned()),
+    );
     let report = book.apply_run(&run("c", 10, vec![a(), b()]), &th());
     assert_eq!(report.muted, vec![id("c", "a")]);
     let issue = book.get(&id("c", "a")).unwrap();
@@ -222,9 +276,13 @@ fn a_mute_rule_hides_a_kind_in_a_scope() {
 #[test]
 fn send_and_pickup_are_marks_and_a_sent_issue_still_clears() {
     let mut book = IssueBook::default();
-    book.apply_run(&run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]), &th());
+    book.apply_run(
+        &run("c", 0, vec![finding("c", D::CrashLoop, pod("c", "a"), 0)]),
+        &th(),
+    );
     book.send(&id("c", "a"), at(20)).unwrap();
-    book.picked_up(&id("c", "a"), "claude-code", at(30)).unwrap();
+    book.picked_up(&id("c", "a"), "claude-code", at(30))
+        .unwrap();
     book.picked_up(&id("c", "a"), "cursor", at(40)).unwrap();
     let sent = book.get(&id("c", "a")).unwrap().sent.clone().unwrap();
     assert_eq!(sent.at, at(20));
@@ -235,11 +293,27 @@ fn send_and_pickup_are_marks_and_a_sent_issue_still_clears() {
     let issue = book.get(&id("c", "a")).unwrap();
     assert!(matches!(issue.state, IssueState::Cleared { .. }));
     assert!(issue.sent.is_some());
-    assert!(matches!(book.send(&id("c", "a"), at(500)), Err(BookError::NotOpen { .. })));
-    assert!(matches!(book.send(&IssueId("x".to_owned()), at(500)), Err(BookError::NotFound { .. })));
+    assert!(matches!(
+        book.send(&id("c", "a"), at(500)),
+        Err(BookError::NotOpen { .. })
+    ));
+    assert!(matches!(
+        book.send(&IssueId("x".to_owned()), at(500)),
+        Err(BookError::NotFound { .. })
+    ));
     // a pickup of an unsent issue is not recorded
-    book.apply_run(&run("c", 600, vec![finding("c", D::ImagePull, pod("c", "z"), 600)]), &th());
-    assert!(matches!(book.picked_up(&id("c", "z"), "cursor", at(610)), Err(BookError::NotSent { .. })));
+    book.apply_run(
+        &run(
+            "c",
+            600,
+            vec![finding("c", D::ImagePull, pod("c", "z"), 600)],
+        ),
+        &th(),
+    );
+    assert!(matches!(
+        book.picked_up(&id("c", "z"), "cursor", at(610)),
+        Err(BookError::NotSent { .. })
+    ));
 }
 
 /// derived: new until looked at; a finding first seen after the look makes it new again, and

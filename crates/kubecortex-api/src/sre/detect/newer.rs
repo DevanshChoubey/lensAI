@@ -2,9 +2,12 @@
 //! BrokenReference, StuckDeleting, LoadBalancerNoAddress, VolumeLost, DisruptionBudgetBlocking,
 //! OperatorConditionFalse, AdmissionRefused, StuckAfterScheduling. KubeletSkew is in `skew.rs`.
 
-use super::{
-    Cx, Draft, Sink, count, namespace_anchor, rows, seconds, since, text, time,
-};
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
+use super::{Cx, Draft, Sink, count, namespace_anchor, rows, seconds, since, text, time};
 use crate::sre::inputs::Inputs;
 use kubecortex_core::sre::{DetectorKind as D, Presence, VolumePhase};
 use kubecortex_core::{EventRow, EventType, PodPhase, ResourceKind};
@@ -194,14 +197,18 @@ fn admission(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         let controller = format!("{}/{}", e.involved.0, e.involved.1);
         let subject = format!("{controller}|{what}");
         sink.findings.push(
-            Draft::open(D::AdmissionRefused, namespace_anchor(cx.context, &e.namespace), freshness)
-                .subject(&subject)
-                .began(e.first_seen)
-                .reading(text("Refused by", what))
-                .reading(text("Controller", &controller))
-                .reading(text("Message", &e.message))
-                .reading(count("Times", u64::from(e.count)))
-                .build(cx),
+            Draft::open(
+                D::AdmissionRefused,
+                namespace_anchor(cx.context, &e.namespace),
+                freshness,
+            )
+            .subject(&subject)
+            .began(e.first_seen)
+            .reading(text("Refused by", what))
+            .reading(text("Controller", &controller))
+            .reading(text("Message", &e.message))
+            .reading(count("Times", u64::from(e.count)))
+            .build(cx),
         );
     }
     sink.ran(D::AdmissionRefused, Vec::new());
@@ -246,8 +253,7 @@ fn stuck_after_scheduling(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
             })
             .max_by_key(|e| e.last_seen);
         if let Some(e) = latest {
-            draft = draft
-                .reading(text("Event", &format!("{}: {}", e.reason, e.message)));
+            draft = draft.reading(text("Event", &format!("{}: {}", e.reason, e.message)));
             if let Some(at) = e.last_seen {
                 draft = draft.reading(time("Event last seen", at));
             }

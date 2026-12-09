@@ -3,10 +3,15 @@
 //! first; no more access than the exposed contexts; a pickup is recorded) and rule A1. The MCP
 //! wire shapes for `prompts/*` and `resources/*` (`messages`, `contents`, the capability keys)
 //! are recalled from the MCP specification without network access and are `pending` a re-read.
+
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
 #![cfg(feature = "fixtures")]
 
-use super::tests_mcp::{Pipe, api_with_client, staging};
 use super::Api;
+use super::tests_mcp::{Pipe, api_with_client, staging};
 use crate::sre::handoff::HANDOFF_CLOSING;
 use crate::sre::{Links, Run, Thresholds};
 use kubecortex_core::sre::{
@@ -93,11 +98,17 @@ fn the_issue_list_shows_exposed_contexts_only_and_the_outbox_first() {
     api.mcp_set_exposed(&staging(), true);
     let empty = pipe.tool(10, "kubecortex_issues", &json!({}));
     assert_eq!(value_of(&empty), &json!([]));
-    assert!(empty.0["coverage"].as_str().unwrap().contains("does not mean"));
+    assert!(
+        empty.0["coverage"]
+            .as_str()
+            .unwrap()
+            .contains("does not mean")
+    );
     add(&api, "staging-eu", "crashy", D::CrashLoop);
     let sent = add(&api, "staging-eu", "queued", D::ImagePull);
     add(&api, "prod-payments", "hidden", D::CrashLoop);
-    api.with_sre_issues(|b| b.send(&sent, api.clock.now())).unwrap();
+    api.with_sre_issues(|b| b.send(&sent, api.clock.now()))
+        .unwrap();
     let r = pipe.tool(11, "kubecortex_issues", &json!({}));
     let titles: Vec<&str> = value_of(&r)
         .as_array()
@@ -107,7 +118,10 @@ fn the_issue_list_shows_exposed_contexts_only_and_the_outbox_first() {
         .collect();
     assert_eq!(
         titles,
-        ["Image pull on Pod payments/queued", "Crash loop on Pod payments/crashy"]
+        [
+            "Image pull on Pod payments/queued",
+            "Crash loop on Pod payments/crashy"
+        ]
     );
 }
 
@@ -121,8 +135,10 @@ fn reading_a_sent_issue_records_the_pickup_and_hides_unexposed_contexts() {
     api.mcp_set_exposed(&staging(), true);
     let id = add(&api, "staging-eu", "queued", D::ImagePull);
     let hidden = add(&api, "prod-payments", "hidden", D::CrashLoop);
-    api.with_sre_issues(|b| b.send(&id, api.clock.now())).unwrap();
-    api.with_sre_issues(|b| b.send(&hidden, api.clock.now())).unwrap();
+    api.with_sre_issues(|b| b.send(&id, api.clock.now()))
+        .unwrap();
+    api.with_sre_issues(|b| b.send(&hidden, api.clock.now()))
+        .unwrap();
     let r = pipe.tool(10, "kubecortex_issue", &json!({"id": id.as_str()}));
     let v = value_of(&r);
     assert_eq!(v["id"], id.as_str());
@@ -133,7 +149,11 @@ fn reading_a_sent_issue_records_the_pickup_and_hides_unexposed_contexts() {
         .picked_up
         .unwrap();
     assert_eq!(picked.client, "editor");
-    let missing = pipe.tool(11, "kubecortex_issue", &json!({"id": "staging-eu|owner|Pod payments/none"}));
+    let missing = pipe.tool(
+        11,
+        "kubecortex_issue",
+        &json!({"id": "staging-eu|owner|Pod payments/none"}),
+    );
     let other = pipe.tool(12, "kubecortex_issue", &json!({"id": hidden.as_str()}));
     assert!(missing.1 && other.1);
     assert_eq!(missing.0["reason"], other.0["reason"]);
@@ -156,7 +176,8 @@ fn prompts_give_the_handoff_and_the_list() {
     let mut pipe = Pipe::initialized(&api);
     api.mcp_set_exposed(&staging(), true);
     let id = add(&api, "staging-eu", "queued", D::ImagePull);
-    api.with_sre_issues(|b| b.send(&id, api.clock.now())).unwrap();
+    api.with_sre_issues(|b| b.send(&id, api.clock.now()))
+        .unwrap();
     let list = pipe.request(10, "prompts/list", &json!({}));
     let names: Vec<&str> = list["result"]["prompts"]
         .as_array()
@@ -165,15 +186,30 @@ fn prompts_give_the_handoff_and_the_list() {
         .map(|p| p["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["issue", "issues"]);
-    let got = pipe.request(11, "prompts/get", &json!({"name": "issue", "arguments": {"id": id.as_str()}}));
-    let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
-    assert!(text.starts_with("KubeCortex issue: Image pull on Pod payments/queued"), "{text}");
+    let got = pipe.request(
+        11,
+        "prompts/get",
+        &json!({"name": "issue", "arguments": {"id": id.as_str()}}),
+    );
+    let text = got["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        text.starts_with("KubeCortex issue: Image pull on Pod payments/queued"),
+        "{text}"
+    );
     let all = pipe.request(12, "prompts/get", &json!({"name": "issues"}));
-    let text = all["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    let text = all["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap();
     assert!(text.contains("Image pull on Pod payments/queued"), "{text}");
     let unknown = pipe.request(13, "prompts/get", &json!({"name": "other"}));
     assert_eq!(unknown["error"]["code"], -32602);
-    let gone = pipe.request(14, "prompts/get", &json!({"name": "issue", "arguments": {"id": "nope"}}));
+    let gone = pipe.request(
+        14,
+        "prompts/get",
+        &json!({"name": "issue", "arguments": {"id": "nope"}}),
+    );
     assert_eq!(gone["error"]["code"], -32602);
 }
 
@@ -186,7 +222,8 @@ fn resources_list_and_read_issues() {
     api.mcp_set_exposed(&staging(), true);
     let id = add(&api, "staging-eu", "queued", D::ImagePull);
     add(&api, "prod-payments", "hidden", D::CrashLoop);
-    api.with_sre_issues(|b| b.send(&id, api.clock.now())).unwrap();
+    api.with_sre_issues(|b| b.send(&id, api.clock.now()))
+        .unwrap();
     let list = pipe.request(10, "resources/list", &json!({}));
     let uris: Vec<String> = list["result"]["resources"]
         .as_array()
@@ -199,10 +236,17 @@ fn resources_list_and_read_issues() {
     let read = pipe.request(11, "resources/read", &json!({"uri": uris[1]}));
     let text = read["result"]["contents"][0]["text"].as_str().unwrap();
     assert!(text.contains("Image pull on Pod payments/queued"));
-    let bad = pipe.request(12, "resources/read", &json!({"uri": "kubecortex://issue/nope"}));
+    let bad = pipe.request(
+        12,
+        "resources/read",
+        &json!({"uri": "kubecortex://issue/nope"}),
+    );
     assert_eq!(bad["error"]["code"], -32602);
     let templates = pipe.request(13, "resources/templates/list", &json!({}));
-    assert_eq!(templates["result"]["resourceTemplates"][0]["name"], "KubeCortex issue");
+    assert_eq!(
+        templates["result"]["resourceTemplates"][0]["name"],
+        "KubeCortex issue"
+    );
 }
 
 /// derived (design section 5 and the session's rules): prompts and resources are counted against
@@ -212,10 +256,11 @@ fn prompts_and_resources_use_the_call_budget_and_the_activity_log() {
     let (api, _spy) = api_with_client();
     let mut pipe = Pipe::initialized(&api);
     pipe.request(10, "prompts/list", &json!({}));
-    assert!(api
-        .mcp_activity()
-        .iter()
-        .any(|l| l.tool == "prompts/list" && matches!(l.result, McpCallResult::Answered)));
+    assert!(
+        api.mcp_activity()
+            .iter()
+            .any(|l| l.tool == "prompts/list" && matches!(l.result, McpCallResult::Answered))
+    );
     for id in 0..119 {
         let r = pipe.request(20 + id, "resources/list", &json!({}));
         assert!(r.get("result").is_some(), "{r}");

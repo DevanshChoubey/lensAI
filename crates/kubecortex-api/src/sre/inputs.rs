@@ -7,9 +7,7 @@ use kubecortex_core::sre::{
     OperatorCondition, ReferenceCheck, RestartBaseline, ServiceLoadBalancer, SupportEntry,
     VolumeState, WorkloadConfig,
 };
-use kubecortex_core::{
-    ContextId, DeploymentRow, EventRow, NodeRow, PodRow, ReleaseRow,
-};
+use kubecortex_core::{ContextId, DeploymentRow, EventRow, NodeRow, PodRow, ReleaseRow};
 use std::time::SystemTime;
 
 /// One context's readings at one time.

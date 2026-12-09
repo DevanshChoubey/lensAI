@@ -4,6 +4,11 @@
 //! coverage line, never a silent empty result (rule A1). Every enum is matched exhaustively
 //! (rule A3).
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 mod existing;
 mod newer;
 mod pods;
@@ -303,11 +308,7 @@ pub fn detect_all(inputs: &Inputs, th: &Thresholds) -> Detection {
             .unwrap_or(usize::MAX)
     });
     let mut findings = sink.findings;
-    findings.sort_by(|a, b| {
-        b.severity
-            .cmp(&a.severity)
-            .then_with(|| a.key.cmp(&b.key))
-    });
+    findings.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| a.key.cmp(&b.key)));
     findings.dedup_by(|a, b| a.key == b.key);
     Detection { findings, coverage }
 }

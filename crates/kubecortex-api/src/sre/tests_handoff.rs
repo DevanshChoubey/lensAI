@@ -3,12 +3,18 @@
 //! contain (D7)" (never Secret data, ConfigMap values, env values, Helm values, manifests,
 //! tokens). The canaries are fictional strings that must not appear anywhere.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::book::{IssueBook, Run};
 use super::detect::{detect_all, testkit};
 use super::group::Links;
 use super::handoff::{HANDOFF_CLOSING, handoff_text, issue_json, summary_json, visible_issues};
 use super::persist::SreStore;
 use super::thresholds::Thresholds;
+use kubecortex_core::sre::DetectorKind as D;
 use kubecortex_core::sre::{
     ChangeEvent, ChangeSource, Input, Issue, IssueId, Reading, ReadingUnit, ReadingValue,
     WhatChanged,
@@ -58,7 +64,7 @@ fn issue_from_pipeline() -> (IssueBook, IssueId) {
         },
     ]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(!d.findings.is_empty());
+    assert_ne!(d.findings.len(), 0);
     let mut book = IssueBook::default();
     let change = ChangeEvent {
         source: ChangeSource::HelmRevision,
@@ -120,7 +126,10 @@ fn credentials_in_cluster_text_reach_neither_the_handoff_nor_the_json() {
         everything.push_str(&issue_json(issue).to_string());
         everything.push_str(&summary_json(issue).to_string());
     }
-    assert!(everything.contains("nodes are available") && everything.contains("[masked]"), "{everything}");
+    assert!(
+        everything.contains("nodes are available") && everything.contains("[masked]"),
+        "{everything}"
+    );
     for canary in CANARIES {
         assert!(!everything.contains(canary), "{canary} leaked");
     }
@@ -150,11 +159,38 @@ fn the_issue_json_has_only_allowlisted_fields() {
     let mut found = BTreeSet::new();
     keys(&issue_json(book.get(&id).unwrap()), &mut found);
     let allowed: BTreeSet<String> = [
-        "id", "title", "severity", "state", "context", "namespace", "findings", "sent",
-        "first_seen_ms", "shared_cause", "last_seen_ms", "triage", "evidence", "what_changed_before",
-        "sent_mark", "handoff", "detector", "label", "object", "kind", "name", "freshness",
-        "readings", "what", "value", "result", "changes", "revision", "at_ms", "picked_up",
-        "client", "reason",
+        "id",
+        "title",
+        "severity",
+        "state",
+        "context",
+        "namespace",
+        "findings",
+        "sent",
+        "first_seen_ms",
+        "shared_cause",
+        "last_seen_ms",
+        "triage",
+        "evidence",
+        "what_changed_before",
+        "sent_mark",
+        "handoff",
+        "detector",
+        "label",
+        "object",
+        "kind",
+        "name",
+        "freshness",
+        "readings",
+        "what",
+        "value",
+        "result",
+        "changes",
+        "revision",
+        "at_ms",
+        "picked_up",
+        "client",
+        "reason",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -169,7 +205,10 @@ fn the_issue_json_has_only_allowlisted_fields() {
 fn the_handoff_text_has_the_sections_the_design_names() {
     let (book, id) = issue_from_pipeline();
     let text = handoff_text(book.get(&id).unwrap());
-    assert!(text.starts_with("KubeCortex issue: Pending pod on Pod payments/api-1"), "{text}");
+    assert!(
+        text.starts_with("KubeCortex issue: Pending pod on Pod payments/api-1"),
+        "{text}"
+    );
     assert!(text.contains("Evidence"), "{text}");
     assert!(text.contains("What changed before:"), "{text}");
     assert!(text.contains("Helm revision ledger (revision 4)"), "{text}");
@@ -182,7 +221,9 @@ fn the_handoff_text_has_the_sections_the_design_names() {
 fn an_unread_change_source_is_said_to_be_not_recorded() {
     let (book, id) = issue_from_pipeline();
     let mut issue = book.get(&id).unwrap().clone();
-    issue.changes = WhatChanged::NotRecorded { reason: "no history kept".to_owned() };
+    issue.changes = WhatChanged::NotRecorded {
+        reason: "no history kept".to_owned(),
+    };
     assert!(handoff_text(&issue).contains("not recorded: no history kept"));
 }
 
@@ -216,7 +257,6 @@ fn the_outbox_comes_first_and_only_exposed_contexts_show() {
             state: kubecortex_core::sre::FindingState::Open,
         }
     };
-    use kubecortex_core::sre::DetectorKind as D;
     for (c, n, d) in [
         ("a", "low", D::OomKill),
         ("a", "high", D::CrashLoop),
@@ -237,9 +277,23 @@ fn the_outbox_comes_first_and_only_exposed_contexts_show() {
             &t,
         );
     }
-    let id = |c: &str, n: &str| IssueId::new(&ContextId(c.to_owned()), kubecortex_core::sre::GroupKind::Owner, &format!("Pod payments/{n}"));
-    book.send(&id("a", "sent-old"), now + std::time::Duration::from_secs(1)).unwrap();
-    book.send(&id("a", "sent-new"), now + std::time::Duration::from_secs(2)).unwrap();
+    let id = |c: &str, n: &str| {
+        IssueId::new(
+            &ContextId(c.to_owned()),
+            kubecortex_core::sre::GroupKind::Owner,
+            &format!("Pod payments/{n}"),
+        )
+    };
+    book.send(
+        &id("a", "sent-old"),
+        now + std::time::Duration::from_secs(1),
+    )
+    .unwrap();
+    book.send(
+        &id("a", "sent-new"),
+        now + std::time::Duration::from_secs(2),
+    )
+    .unwrap();
     book.send(&id("a", "dismissed"), now).unwrap();
     book.dismiss_for_test(&id("a", "dismissed"), now);
     let exposed = |c: &ContextId| c.as_str() == "a";
@@ -249,7 +303,12 @@ fn the_outbox_comes_first_and_only_exposed_contexts_show() {
         .collect();
     assert_eq!(
         names,
-        ["Pod payments/sent-new", "Pod payments/sent-old", "Pod payments/high", "Pod payments/low"]
+        [
+            "Pod payments/sent-new",
+            "Pod payments/sent-old",
+            "Pod payments/high",
+            "Pod payments/low"
+        ]
     );
 }
 

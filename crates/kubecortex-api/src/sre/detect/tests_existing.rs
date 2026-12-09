@@ -3,6 +3,11 @@
 //! `problems/tests.rs` in core; here the expected values are the **hold times** (P: 60 s, 5 min,
 //! 2 min, 15 min incident delay of `docs/plans/wave-8.md`), derived by hand.
 
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
+
 use super::testkit::{ago, blank, read};
 use super::{Outcome, detect_all};
 use crate::sre::Thresholds;
@@ -120,10 +125,17 @@ fn node_findings_open_after_their_hold_times() {
     }
     for (secs, expected_open) in [(299, false), (300, true)] {
         let mut i = blank();
-        i.nodes = read(vec![node("n1", NodeReady::Ready, vec![NodePressure::Memory], secs)]);
+        i.nodes = read(vec![node(
+            "n1",
+            NodeReady::Ready,
+            vec![NodePressure::Memory],
+            secs,
+        )]);
         let d = detect_all(&i, &Thresholds::default());
         assert_eq!(d.of(D::NodePressure).len(), 1);
-        let open = state_of(&d, D::NodePressure).iter().all(|s| *s == FindingState::Open);
+        let open = state_of(&d, D::NodePressure)
+            .iter()
+            .all(|s| *s == FindingState::Open);
         assert_eq!(open, expected_open, "{secs}s");
     }
 }
@@ -137,13 +149,20 @@ fn a_pending_pod_opens_an_incident_after_fifteen_minutes() {
     let d = detect_all(&i, &Thresholds::default());
     assert_eq!(
         state_of(&d, D::PendingPod),
-        vec![FindingState::Waiting { opens_incident_at: ago(14) + std::time::Duration::from_mins(15) }]
+        vec![FindingState::Waiting {
+            opens_incident_at: ago(14) + std::time::Duration::from_mins(15)
+        }]
     );
     i.pods = read(vec![pod("p", "Pending", PodPhase::Pending, None, 15)]);
     let d = detect_all(&i, &Thresholds::default());
     assert_eq!(state_of(&d, D::PendingPod), vec![FindingState::Open]);
     i.pods = read(vec![pod("p", "Pending", PodPhase::Pending, None, 4)]);
-    assert!(detect_all(&i, &Thresholds::default()).of(D::PendingPod).is_empty());
+    assert_eq!(
+        detect_all(&i, &Thresholds::default())
+            .of(D::PendingPod)
+            .len(),
+        0
+    );
 }
 
 /// derived (P): an unavailable Deployment holds 2 min: 119 s waits, 120 s opens; a stalled rollout
@@ -155,12 +174,20 @@ fn rollouts_open_after_two_minutes_unavailable_or_at_once_when_stalled() {
         i.deployments = read(vec![deployment(RolloutState::Complete, secs)]);
         let d = detect_all(&i, &Thresholds::default());
         assert_eq!(d.of(D::RolloutStuck).len(), 1);
-        assert_eq!(state_of(&d, D::RolloutStuck) == vec![FindingState::Open], open, "{secs}");
+        assert_eq!(
+            state_of(&d, D::RolloutStuck) == vec![FindingState::Open],
+            open,
+            "{secs}"
+        );
     }
     let mut i = blank();
     i.deployments = read(vec![deployment(RolloutState::Stalled, 1)]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(d.of(D::RolloutStuck).iter().any(|f| f.state == FindingState::Open));
+    assert!(
+        d.of(D::RolloutStuck)
+            .iter()
+            .any(|f| f.state == FindingState::Open)
+    );
 }
 
 /// derived (A1): with pods unread the pod detectors are `Unsupported`, with the reason; the
@@ -170,7 +197,13 @@ fn unread_pods_make_only_the_pod_detectors_unsupported() {
     let mut i = blank();
     i.nodes = read(vec![]);
     let d = detect_all(&i, &Thresholds::default());
-    assert!(matches!(d.outcome(D::CrashLoop), Some(Outcome::Unsupported { .. })));
-    assert!(matches!(d.outcome(D::PendingPod), Some(Outcome::Unsupported { .. })));
+    assert!(matches!(
+        d.outcome(D::CrashLoop),
+        Some(Outcome::Unsupported { .. })
+    ));
+    assert!(matches!(
+        d.outcome(D::PendingPod),
+        Some(Outcome::Unsupported { .. })
+    ));
     assert!(matches!(d.outcome(D::NodeDown), Some(Outcome::Ran { .. })));
 }

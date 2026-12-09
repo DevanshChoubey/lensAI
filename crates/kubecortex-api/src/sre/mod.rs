@@ -18,13 +18,13 @@ pub mod group;
 pub mod handoff;
 pub mod inputs;
 pub mod persist;
-pub mod thresholds;
 #[cfg(test)]
 mod tests_book;
 #[cfg(test)]
-mod tests_handoff;
-#[cfg(test)]
 mod tests_group;
+#[cfg(test)]
+mod tests_handoff;
+pub mod thresholds;
 
 pub use book::{BookError, IssueBook, Run, RunReport};
 pub use detect::{Coverage, Detection, Outcome, detect_all};

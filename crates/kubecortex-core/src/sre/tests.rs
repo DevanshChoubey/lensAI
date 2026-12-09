@@ -187,14 +187,34 @@ fn the_new_detectors_severities_are_the_plans_product_table() {
 #[test]
 fn a_subject_separates_findings_about_one_anchor_object() {
     let ctx = ContextId("staging-eu".to_owned());
-    let anchor = pod("staging-eu", Some("payments"), ResourceKind::Namespace, "payments");
+    let anchor = pod(
+        "staging-eu",
+        Some("payments"),
+        ResourceKind::Namespace,
+        "payments",
+    );
     let plain = FindingKey::new(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor);
-    let a = FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-a");
-    let b = FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-b");
+    let a = FindingKey::for_subject(
+        &ctx,
+        DetectorKind::DisruptionBudgetBlocking,
+        &anchor,
+        "pdb-a",
+    );
+    let b = FindingKey::for_subject(
+        &ctx,
+        DetectorKind::DisruptionBudgetBlocking,
+        &anchor,
+        "pdb-b",
+    );
     assert_ne!(a, b);
     assert_ne!(a, plain);
     assert_eq!(
         a,
-        FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-a")
+        FindingKey::for_subject(
+            &ctx,
+            DetectorKind::DisruptionBudgetBlocking,
+            &anchor,
+            "pdb-a"
+        )
     );
 }
