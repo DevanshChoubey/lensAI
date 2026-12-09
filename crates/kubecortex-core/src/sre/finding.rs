@@ -64,11 +64,31 @@ pub enum DetectorKind {
     VersionSupport,
     /// A volume claim is nearly full. No input exists: `Unsupported` for the whole wave.
     PvcNearFull,
+    /// A pod, route or binding points at a ConfigMap, Secret (by name only), `ServiceAccount`,
+    /// Service, `StorageClass` or Role that does not exist (Wave 32).
+    BrokenReference,
+    /// An object has had a deletion timestamp for longer than a threshold; its finalizers are
+    /// named (Wave 32).
+    StuckDeleting,
+    /// A `LoadBalancer` Service has had no address for longer than a threshold (Wave 32).
+    LoadBalancerNoAddress,
+    /// A `PersistentVolume` is `Failed` or a claim is `Lost` (Wave 32).
+    VolumeLost,
+    /// A disruption budget has allowed no disruptions for longer than a threshold (Wave 32).
+    DisruptionBudgetBlocking,
+    /// A `Ready`-style condition is false on an operator's custom resource (Wave 32).
+    OperatorConditionFalse,
+    /// A controller's request to create pods was refused by quota or admission (Wave 32).
+    AdmissionRefused,
+    /// A pod is scheduled to a node but has not started, past the grace period (Wave 32).
+    StuckAfterScheduling,
+    /// A node's kubelet version is outside the version skew policy (Wave 32).
+    KubeletSkew,
 }
 
 impl DetectorKind {
-    /// Every detector, in the table's order.
-    pub const ALL: [Self; 15] = [
+    /// Every detector, in the table's order: the twin's fifteen, then Wave 32's nine.
+    pub const ALL: [Self; 24] = [
         Self::CrashLoop,
         Self::ImagePull,
         Self::PendingPod,
@@ -84,6 +104,15 @@ impl DetectorKind {
         Self::RiskyConfig,
         Self::VersionSupport,
         Self::PvcNearFull,
+        Self::BrokenReference,
+        Self::StuckDeleting,
+        Self::LoadBalancerNoAddress,
+        Self::VolumeLost,
+        Self::DisruptionBudgetBlocking,
+        Self::OperatorConditionFalse,
+        Self::AdmissionRefused,
+        Self::StuckAfterScheduling,
+        Self::KubeletSkew,
     ];
 
     /// The words on a row ("Crash loop").
@@ -104,6 +133,15 @@ impl DetectorKind {
             Self::RiskyConfig => "Risky config",
             Self::VersionSupport => "Version support",
             Self::PvcNearFull => "Volume nearly full",
+            Self::BrokenReference => "Broken reference",
+            Self::StuckDeleting => "Stuck deleting",
+            Self::LoadBalancerNoAddress => "Load balancer without address",
+            Self::VolumeLost => "Volume lost",
+            Self::DisruptionBudgetBlocking => "Disruption budget blocking",
+            Self::OperatorConditionFalse => "Operator condition false",
+            Self::AdmissionRefused => "Admission refused",
+            Self::StuckAfterScheduling => "Stuck after scheduling",
+            Self::KubeletSkew => "Kubelet version skew",
         }
     }
 
@@ -125,6 +163,15 @@ impl DetectorKind {
             Self::RiskyConfig => "risky-config",
             Self::VersionSupport => "version-support",
             Self::PvcNearFull => "pvc-near-full",
+            Self::BrokenReference => "broken-reference",
+            Self::StuckDeleting => "stuck-deleting",
+            Self::LoadBalancerNoAddress => "load-balancer-no-address",
+            Self::VolumeLost => "volume-lost",
+            Self::DisruptionBudgetBlocking => "disruption-budget-blocking",
+            Self::OperatorConditionFalse => "operator-condition-false",
+            Self::AdmissionRefused => "admission-refused",
+            Self::StuckAfterScheduling => "stuck-after-scheduling",
+            Self::KubeletSkew => "kubelet-skew",
         }
     }
 
@@ -138,8 +185,19 @@ impl DetectorKind {
             | Self::NodePressure
             | Self::ProbeFailing
             | Self::HelmReleaseStuck
-            | Self::CertificateExpiry => Severity::Medium,
-            Self::Restart | Self::OomKill | Self::EventSpike => Severity::Low,
+            | Self::CertificateExpiry
+            | Self::BrokenReference
+            | Self::LoadBalancerNoAddress
+            | Self::OperatorConditionFalse
+            | Self::AdmissionRefused
+            | Self::StuckAfterScheduling => Severity::Medium,
+            Self::VolumeLost => Severity::High,
+            Self::Restart
+            | Self::OomKill
+            | Self::EventSpike
+            | Self::StuckDeleting
+            | Self::DisruptionBudgetBlocking
+            | Self::KubeletSkew => Severity::Low,
             Self::RiskyConfig | Self::VersionSupport | Self::PvcNearFull => Severity::Info,
         }
     }
@@ -159,7 +217,16 @@ impl DetectorKind {
             | Self::ProbeFailing
             | Self::HelmReleaseStuck
             | Self::CertificateExpiry
-            | Self::EventSpike => true,
+            | Self::EventSpike
+            | Self::BrokenReference
+            | Self::StuckDeleting
+            | Self::LoadBalancerNoAddress
+            | Self::VolumeLost
+            | Self::DisruptionBudgetBlocking
+            | Self::OperatorConditionFalse
+            | Self::AdmissionRefused
+            | Self::StuckAfterScheduling
+            | Self::KubeletSkew => true,
         }
     }
 }
@@ -179,6 +246,19 @@ impl FindingKey {
             object.kind,
             object.name
         ))
+    }
+
+    /// The key of `detector`'s finding about `subject`, anchored on `object`. For a thing
+    /// [`ResourceKind`](crate::ResourceKind) has no variant for (a disruption budget, a
+    /// Certificate, a custom resource): the anchor is the nearest closed-kind object and the
+    /// subject names the thing, so two subjects on one anchor are two findings.
+    pub fn for_subject(
+        context: &ContextId,
+        detector: DetectorKind,
+        object: &ObjectRef,
+        subject: &str,
+    ) -> Self {
+        Self(format!("{}|{subject}", Self::new(context, detector, object).0))
     }
 
     /// The key as text, for the store.

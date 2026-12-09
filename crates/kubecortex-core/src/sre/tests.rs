@@ -61,30 +61,46 @@ fn only_the_routine_risky_config_is_stated_to_open_no_incident() {
             | DetectorKind::ProbeFailing
             | DetectorKind::HelmReleaseStuck
             | DetectorKind::CertificateExpiry
-            | DetectorKind::EventSpike => {
+            | DetectorKind::EventSpike
+            | DetectorKind::BrokenReference
+            | DetectorKind::StuckDeleting
+            | DetectorKind::LoadBalancerNoAddress
+            | DetectorKind::VolumeLost
+            | DetectorKind::DisruptionBudgetBlocking
+            | DetectorKind::OperatorConditionFalse
+            | DetectorKind::AdmissionRefused
+            | DetectorKind::StuckAfterScheduling
+            | DetectorKind::KubeletSkew => {
                 assert!(detector.opens_incident(), "{detector:?}");
             }
         }
     }
 }
 
-/// derived: the plan's list has 15 rows (twelve incident detectors, RiskyConfig, VersionSupport,
-/// PvcNearFull); `ALL` names each once and the stored codes and labels are unique.
+/// derived: the plan's list had 15 rows (twelve incident detectors, RiskyConfig, VersionSupport,
+/// PvcNearFull); Wave 32 adds the nine of the SRE agent design (section 1: BrokenReference,
+/// StuckDeleting, LoadBalancerNoAddress, VolumeLost, DisruptionBudgetBlocking,
+/// OperatorConditionFalse, AdmissionRefused, StuckAfterScheduling, KubeletSkew): 15 + 9 = 24.
+/// `ALL` names each once, the first 15 keep their place and the stored codes and labels are unique.
 #[test]
 fn the_detector_list_is_complete_and_its_codes_are_unique() {
-    assert_eq!(DetectorKind::ALL.len(), 15);
+    assert_eq!(DetectorKind::ALL.len(), 24);
+    assert_eq!(DetectorKind::ALL[0], DetectorKind::CrashLoop);
+    assert_eq!(DetectorKind::ALL[14], DetectorKind::PvcNearFull);
+    assert_eq!(DetectorKind::ALL[15], DetectorKind::BrokenReference);
+    assert_eq!(DetectorKind::ALL[23], DetectorKind::KubeletSkew);
     let distinct: BTreeSet<DetectorKind> = DetectorKind::ALL.into_iter().collect();
-    assert_eq!(distinct.len(), 15);
+    assert_eq!(distinct.len(), 24);
     let codes: BTreeSet<&str> = DetectorKind::ALL
         .into_iter()
         .map(DetectorKind::code)
         .collect();
-    assert_eq!(codes.len(), 15, "a code is part of a stored key");
+    assert_eq!(codes.len(), 24, "a code is part of a stored key");
     let labels: BTreeSet<&str> = DetectorKind::ALL
         .into_iter()
         .map(DetectorKind::label)
         .collect();
-    assert_eq!(labels.len(), 15);
+    assert_eq!(labels.len(), 24);
 }
 
 /// derived: "an incident takes its findings' maximum" needs `High > Medium > Low > Info`.
@@ -105,9 +121,9 @@ fn pod(context: &str, ns: Option<&str>, kind: ResourceKind, name: &str) -> Objec
 }
 
 /// derived: finding.rs, "derived from (context, detector, object), so the same condition is the
-/// same finding on every run". Over a grid of 15 detectors, 3 contexts, 3 namespaces (one none),
-/// 2 kinds and 3 names: recomputing gives the same key, and 15*3*3*2*3 = 810 distinct inputs give
-/// 810 distinct keys (a collision would merge two findings).
+/// same finding on every run". Over a grid of 24 detectors, 3 contexts, 3 namespaces (one none),
+/// 2 kinds and 3 names: recomputing gives the same key, and 24*3*3*2*3 = 1296 distinct inputs give
+/// 1296 distinct keys (a collision would merge two findings).
 #[test]
 fn finding_keys_are_deterministic_and_distinct() {
     let mut seen = BTreeSet::new();
@@ -127,7 +143,7 @@ fn finding_keys_are_deterministic_and_distinct() {
             }
         }
     }
-    assert_eq!(seen.len(), 810);
+    assert_eq!(seen.len(), 1296);
 }
 
 /// derived: the same pod name in two namespaces is two objects (wave-8.md Grouping: "two
@@ -140,5 +156,45 @@ fn same_named_pods_in_two_namespaces_have_two_keys() {
     assert_ne!(
         FindingKey::new(&ctx, DetectorKind::CrashLoop, &a),
         FindingKey::new(&ctx, DetectorKind::CrashLoop, &b)
+    );
+}
+
+/// pending (product choice, not a Kubernetes fact; plan `wave-32.md`, "Decisions that are mine"):
+/// the nine new kinds' severities are the builder's table, asserted here so a change is visible.
+/// They are not provenance for anything else.
+#[test]
+fn the_new_detectors_severities_are_the_plans_product_table() {
+    use DetectorKind as D;
+    use Severity as S;
+    let table = [
+        (D::BrokenReference, S::Medium),
+        (D::StuckDeleting, S::Low),
+        (D::LoadBalancerNoAddress, S::Medium),
+        (D::VolumeLost, S::High),
+        (D::DisruptionBudgetBlocking, S::Low),
+        (D::OperatorConditionFalse, S::Medium),
+        (D::AdmissionRefused, S::Medium),
+        (D::StuckAfterScheduling, S::Medium),
+        (D::KubeletSkew, S::Low),
+    ];
+    for (detector, severity) in table {
+        assert_eq!(detector.severity(), severity, "{detector:?}");
+    }
+}
+
+/// derived: a subject distinguishes two findings of one detector about one anchor object (two
+/// disruption budgets in one namespace); without a subject the key is the old one.
+#[test]
+fn a_subject_separates_findings_about_one_anchor_object() {
+    let ctx = ContextId("staging-eu".to_owned());
+    let anchor = pod("staging-eu", Some("payments"), ResourceKind::Namespace, "payments");
+    let plain = FindingKey::new(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor);
+    let a = FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-a");
+    let b = FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-b");
+    assert_ne!(a, b);
+    assert_ne!(a, plain);
+    assert_eq!(
+        a,
+        FindingKey::for_subject(&ctx, DetectorKind::DisruptionBudgetBlocking, &anchor, "pdb-a")
     );
 }
