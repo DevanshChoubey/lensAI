@@ -17,6 +17,8 @@ use std::time::{Duration, SystemTime};
 pub struct ProblemsScenario {
     /// What the History recorder reads, one list per read; the last repeats.
     pub snapshots: Vec<Vec<(ObjectRef, serde_json::Value)>>,
+    /// Whether the recorder's read could not list Warning events (a refused namespace).
+    pub snapshot_events_denied: bool,
     /// Objects that exist in the cluster but that no demo list shows, as `(kind, namespace,
     /// name)`: what a pane's References section finds when a workload points at them.
     pub present: Vec<(ReferenceKind, String, String)>,
@@ -219,6 +221,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
     let dash = || of(Ingress, Some("monitoring"), "dashboards");
     ProblemsScenario {
         snapshots: snapshots(),
+        snapshot_events_denied: false,
         present: present(),
         controllers: Some(controllers()),
         references: Some(vec![

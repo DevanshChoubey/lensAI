@@ -380,6 +380,18 @@ impl FixtureBackend {
         Self::new(contexts)
     }
 
+    /// The demo with the recorder unable to list Warning events (Wave 37, the History tab's
+    /// "events forbidden" state).
+    pub fn demo_with_history_events_denied() -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.problems.snapshot_events_denied = true;
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// The patches this backend accepted through `gated_merge_patch`, in order.
     pub fn applied_patches(&self) -> Vec<AppliedPatch> {
         self.delivery.applied()
@@ -920,7 +932,16 @@ impl ClusterBackend for FixtureBackend {
                 freshness: kubecortex_core::Freshness::Snapshot {
                     at: fixture_epoch(),
                 },
-                scope: kubecortex_core::ResultScope::Complete,
+                scope: if self
+                    .scenario(context)
+                    .is_some_and(|s| s.problems.snapshot_events_denied)
+                {
+                    kubecortex_core::ResultScope::Partial {
+                        missing: vec!["Event: the API server answered 403".to_owned()],
+                    }
+                } else {
+                    kubecortex_core::ResultScope::Complete
+                },
             }),
             None => QueryResult::Unsupported {
                 reason: "the fixture has no script for this read".to_owned(),

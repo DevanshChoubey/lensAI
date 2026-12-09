@@ -74,6 +74,8 @@ pub struct History {
     pub started: SystemTime,
     /// The rows, newest first.
     pub rows: Vec<Recorded>,
+    /// Why Warning events are missing, when the last read could not list them.
+    pub events_note: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -82,6 +84,7 @@ struct ContextLog {
     last: BTreeMap<ObjectRef, Value>,
     rows: BTreeMap<ObjectRef, VecDeque<Recorded>>,
     seen_events: std::collections::BTreeSet<String>,
+    events_note: Option<String>,
 }
 
 /// The recorder, for all contexts.
@@ -336,7 +339,16 @@ impl ChangeRecorder {
                 .rows
                 .get(of)
                 .map_or_else(Vec::new, |q| q.iter().cloned().collect()),
+            events_note: log.events_note.clone(),
         })
+    }
+
+    /// Says why Warning events could not be listed in the last read (`None`: they were).
+    pub fn set_events_note(&mut self, context: &ContextId, note: Option<String>) {
+        self.contexts
+            .entry(context.clone())
+            .or_default()
+            .events_note = note;
     }
 
     /// Spec changes of the context as Wave 32 change events, oldest first; `None` before the

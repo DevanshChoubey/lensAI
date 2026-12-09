@@ -92,7 +92,10 @@ fn the_detector_list_is_complete_and_its_codes_are_unique() {
     assert_eq!(DetectorKind::ALL[23], DetectorKind::KubeletSkew);
     let distinct: BTreeSet<DetectorKind> = DetectorKind::ALL.into_iter().collect();
     assert_eq!(distinct.len(), 25);
-    assert_eq!(DetectorKind::ALL[24], DetectorKind::AggregatedApiUnavailable);
+    assert_eq!(
+        DetectorKind::ALL[24],
+        DetectorKind::AggregatedApiUnavailable
+    );
     let codes: BTreeSet<&str> = DetectorKind::ALL
         .into_iter()
         .map(DetectorKind::code)

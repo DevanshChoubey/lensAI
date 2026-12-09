@@ -53,6 +53,10 @@ impl Api {
                 return;
             };
             let now = clock.now();
+            let events_note = found
+                .scope
+                .missing()
+                .and_then(|m| m.into_iter().find(|m| m.starts_with("Event: ")));
             let (mut objects, mut warnings) = (Vec::new(), Vec::new());
             for (of, value) in found.value {
                 if of.kind != ResourceKind::Event {
@@ -86,6 +90,7 @@ impl Api {
             if let Ok(mut r) = recorder.lock() {
                 r.observe(&context, now, &crate::changes_log::RECORDED_KINDS, objects);
                 r.observe_warnings(&context, now, warnings);
+                r.set_events_note(&context, events_note);
             }
         })
     }

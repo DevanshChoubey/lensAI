@@ -5,7 +5,7 @@
 //! never drawn. A value under a credential name is already hidden by the recorder.
 
 use crate::screens::pill::{PillTone, pill};
-use crate::shell::{ClockZone, format_hms};
+use crate::shell::{ClockZone, format_hm, format_hms};
 use crate::theme::{self, Theme};
 use egui::{Id, RichText, Ui};
 use kubecortex_api::Api;
@@ -111,6 +111,14 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
         ui.label(RichText::new("Kept in memory for this session, newest first").color(p.ink_3));
     });
     ui.data_mut(|d| d.insert_temp(id, filter));
+    if history.events_note.is_some() {
+        ui.label(
+            RichText::new(
+                "Events: no access in this namespace, so only spec and status changes are shown.",
+            )
+            .color(p.ink_3),
+        );
+    }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -131,7 +139,24 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
         .iter()
         .filter(|r| keeps(filter, r.kind))
         .collect();
-    if shown.is_empty() && filter != Filter::All {
+    if history.rows.is_empty() {
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new("Nothing changed")
+                .font(theme::semibold_font(15.0))
+                .color(p.ink),
+        );
+        ui.label(
+            RichText::new(format!(
+                "No spec or status change since {}, and no Warning event for {}.",
+                format_hm(history.started, zone),
+                sanitize_log_text(of.name.clone())
+            ))
+            .color(p.ink_3),
+        );
+        return;
+    }
+    if shown.is_empty() {
         ui.label(RichText::new("Nothing matches this filter.").color(p.ink_3));
     }
     for (i, r) in shown.iter().enumerate() {
