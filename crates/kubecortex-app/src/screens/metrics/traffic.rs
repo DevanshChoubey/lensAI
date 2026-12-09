@@ -100,44 +100,59 @@ fn short(pod: &str) -> &str {
     pod.rsplit('-').next().unwrap_or(pod)
 }
 
-fn tile(ui: &mut Ui, theme: &Theme, t: &TrafficTile) {
+/// The width of one of four tiles in a row `avail` wide.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn tile_width(avail: f32) -> f32 {
+    ((avail - 3.0 * TILE_GAP) / 4.0 - 26.0).max(120.0)
+}
+
+const TILE_GAP: f32 = 8.0;
+
+/// A tile's frame with `add` inside, laid out top down.
+fn framed(ui: &mut Ui, theme: &Theme, width: f32, add: impl FnOnce(&mut Ui)) {
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, theme.palette.line))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(width);
+            ui.set_min_height(64.0);
+            ui.vertical(add);
+        });
+}
+
+fn tile(ui: &mut Ui, theme: &Theme, width: f32, t: &TrafficTile) {
     let p = theme.palette;
     let (label, under) = tile_words(t.query);
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, p.line))
-        .corner_radius(6.0)
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(150.0);
-            ui.set_min_height(64.0);
-            ui.label(RichText::new(label).size(12.0).color(p.ink_3));
-            match &t.state {
-                TileState::Value(v) => {
-                    ui.label(
-                        RichText::new(shown(t.query, *v))
-                            .font(theme::semibold_font(20.0))
-                            .color(p.ink),
-                    );
-                    ui.label(RichText::new(under).size(11.0).color(p.ink_3));
-                }
-                TileState::NoSamples => {
-                    pill(ui, &p, PillTone::Idle, "No samples");
-                    muted(ui, theme, "Nothing was measured. This is not zero.");
-                }
-                TileState::Unsupported(_) => {
-                    pill(ui, &p, PillTone::Warn, "Unsupported");
-                    muted(
-                        ui,
-                        theme,
-                        "No request series for these pods. This is not zero.",
-                    );
-                }
-                TileState::Failed(why) => {
-                    pill(ui, &p, PillTone::Bad, "Failed");
-                    muted(ui, theme, why.clone());
-                }
+    framed(ui, theme, width, |ui| {
+        ui.label(RichText::new(label).size(12.0).color(p.ink_3));
+        match &t.state {
+            TileState::Value(v) => {
+                ui.label(
+                    RichText::new(shown(t.query, *v))
+                        .font(theme::semibold_font(20.0))
+                        .color(p.ink),
+                );
+                ui.label(RichText::new(under).size(11.0).color(p.ink_3));
             }
-        });
+            TileState::NoSamples => {
+                pill(ui, &p, PillTone::Idle, "No samples");
+                muted(ui, theme, "Nothing was measured. This is not zero.");
+            }
+            TileState::Unsupported(_) => {
+                pill(ui, &p, PillTone::Warn, "Unsupported");
+                muted(
+                    ui,
+                    theme,
+                    "No request series for these pods. This is not zero.",
+                );
+            }
+            TileState::Failed(why) => {
+                pill(ui, &p, PillTone::Bad, "Failed");
+                muted(ui, theme, why.clone());
+            }
+        }
+    });
 }
 
 /// p50 and p95 that are both unsupported draw as one tile, as the mock does.
@@ -151,33 +166,29 @@ fn tiles(ui: &mut Ui, theme: &Theme, all: &[TrafficTile]) {
             })
     };
     let merged = both_latency_unsupported(all);
+    let width = tile_width(ui.available_width());
+    ui.spacing_mut().item_spacing = egui::vec2(TILE_GAP, TILE_GAP);
     ui.horizontal_wrapped(|ui| {
         for t in all {
             if merged && t.query == MetricQuery::LatencyP50 {
                 let p = theme.palette;
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(1.0, p.line))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        ui.set_width(150.0);
-                        ui.set_min_height(64.0);
-                        ui.label(
-                            RichText::new("Latency p50 and p95")
-                                .size(12.0)
-                                .color(p.ink_3),
-                        );
-                        pill(ui, &p, PillTone::Warn, "Unsupported");
-                        muted(
-                            ui,
-                            theme,
-                            "No request series for these pods. This is not zero.",
-                        );
-                    });
+                framed(ui, theme, width, |ui| {
+                    ui.label(
+                        RichText::new("Latency p50 and p95")
+                            .size(12.0)
+                            .color(p.ink_3),
+                    );
+                    pill(ui, &p, PillTone::Warn, "Unsupported");
+                    muted(
+                        ui,
+                        theme,
+                        "No request series for these pods. This is not zero.",
+                    );
+                });
             } else if merged && t.query == MetricQuery::LatencyP95 {
                 // Drawn with p50.
             } else {
-                tile(ui, theme, t);
+                tile(ui, theme, width, t);
             }
         }
     });
@@ -208,9 +219,26 @@ fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> String {
     format!("{} stands out: {}.", short(&odd.pod), parts.join("; "))
 }
 
+/// A cell of fixed width, its content at the right for figures.
+fn fixed(ui: &mut Ui, width: f32, right: bool, add: impl FnOnce(&mut Ui)) {
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(egui::vec2(width, 22.0), layout, |ui| {
+        ui.set_min_width(width);
+        ui.set_max_width(width);
+        add(ui);
+    });
+}
+
+const POD_COL: f32 = 380.0;
+const FIGURE_COL: f32 = 84.0;
+
 fn cell(ui: &mut Ui, theme: &Theme, query: MetricQuery, value: Option<i64>) {
     let text = value.map_or_else(|| "\u{2014}".to_owned(), |v| shown(query, v));
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    fixed(ui, FIGURE_COL, true, |ui| {
         ui.label(RichText::new(text).color(theme.palette.ink));
     });
 }
@@ -218,43 +246,49 @@ fn cell(ui: &mut Ui, theme: &Theme, query: MetricQuery, value: Option<i64>) {
 fn table(ui: &mut Ui, theme: &Theme, report: &TrafficReport) {
     let p = theme.palette;
     let odd = report.odd.as_ref().map(|o| o.pod.as_str());
-    egui::Grid::new("traffic-pods")
-        .num_columns(5)
-        .striped(true)
-        .spacing([18.0, 6.0])
-        .show(ui, |ui| {
-            for h in ["Pod", "Requests", "Errors", "p95", "Throttled"] {
+    ui.horizontal(|ui| {
+        fixed(ui, POD_COL, false, |ui| {
+            ui.label(
+                RichText::new("Pod")
+                    .font(theme::semibold_font(12.0))
+                    .color(p.ink_3),
+            );
+        });
+        for h in ["Requests", "Errors", "p95", "Throttled"] {
+            fixed(ui, FIGURE_COL, true, |ui| {
                 ui.label(
                     RichText::new(h)
                         .font(theme::semibold_font(12.0))
                         .color(p.ink_3),
                 );
-            }
-            ui.end_row();
-            for row in &report.pods {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&row.pod).color(p.ink));
-                    if odd == Some(row.pod.as_str()) {
-                        pill(ui, &p, PillTone::Warn, "Odd one out");
-                    }
-                });
-                cell(ui, theme, MetricQuery::TrafficRequests, row.requests);
-                cell(ui, theme, MetricQuery::TrafficErrors, row.errors);
-                cell(ui, theme, MetricQuery::LatencyP95, row.p95);
-                cell(ui, theme, MetricQuery::CpuThrottled, row.throttled);
-                ui.end_row();
-            }
-            for pod in &report.silent {
-                ui.label(RichText::new(pod).color(p.ink));
-                ui.label("");
-                ui.label("");
-                ui.label("");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new("No series").color(p.ink_3));
-                });
-                ui.end_row();
-            }
+            });
+        }
+    });
+    ui.separator();
+    for row in &report.pods {
+        ui.horizontal(|ui| {
+            fixed(ui, POD_COL, false, |ui| {
+                ui.label(RichText::new(&row.pod).color(p.ink));
+                if odd == Some(row.pod.as_str()) {
+                    pill(ui, &p, PillTone::Warn, "Odd one out");
+                }
+            });
+            cell(ui, theme, MetricQuery::TrafficRequests, row.requests);
+            cell(ui, theme, MetricQuery::TrafficErrors, row.errors);
+            cell(ui, theme, MetricQuery::LatencyP95, row.p95);
+            cell(ui, theme, MetricQuery::CpuThrottled, row.throttled);
         });
+    }
+    for pod in &report.silent {
+        ui.horizontal(|ui| {
+            fixed(ui, POD_COL, false, |ui| {
+                ui.label(RichText::new(pod).color(p.ink));
+            });
+            fixed(ui, FIGURE_COL * 4.0, true, |ui| {
+                ui.label(RichText::new("No series").color(p.ink_3));
+            });
+        });
+    }
 }
 
 fn source_line(report: &TrafficReport, zone: ClockZone) -> String {

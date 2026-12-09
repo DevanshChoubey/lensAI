@@ -65,6 +65,11 @@ impl PromScenario {
                 node: None,
             });
         }
+        // metrics-server has a sample for it, like its two siblings (205 m, 322 MiB).
+        self.usage.insert(
+            ("checkout".to_owned(), ODD_POD.to_owned()),
+            (210, 320 * 1024 * 1024),
+        );
         self.traffic_totals.insert(
             (checkout, owner),
             vec![

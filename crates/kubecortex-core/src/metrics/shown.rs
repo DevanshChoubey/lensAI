@@ -55,24 +55,22 @@ impl ShownUnit {
                 if t >= 1000 {
                     format!("{}/s", ceil_div(v, 1000))
                 } else {
-                    format!("{}/s", tenths(t))
+                    format!("{}/s", tenths_or_whole(t))
                 }
             }
             Self::Percent => {
                 let t = ceil_div(v, 1000);
                 if t >= 100 {
                     format!("{}%", ceil_div(v, 10_000))
-                } else if t == 0 {
-                    "0%".to_owned()
                 } else {
-                    format!("{}%", tenths(t))
+                    format!("{}%", tenths_or_whole(t))
                 }
             }
             Self::Latency => {
                 if v < 1000 {
                     format!("{value} ms")
                 } else {
-                    format!("{} s", tenths(ceil_div(v, 100)))
+                    format!("{} s", tenths_or_whole(ceil_div(v, 100)))
                 }
             }
         }
@@ -135,6 +133,15 @@ fn tenths(t: i128) -> String {
     format!("{sign}{}.{}", a / 10, a % 10)
 }
 
+/// Whole tenths as `12.4`, or `61` when there is no tenth (a traffic figure never ends in `.0`).
+fn tenths_or_whole(t: i128) -> String {
+    if t % 10 == 0 {
+        (t / 10).to_string()
+    } else {
+        tenths(t)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ShownUnit;
@@ -179,7 +186,10 @@ mod tests {
         assert_eq!(ShownUnit::PerSecond.format(12_400), "12.4/s");
         assert_eq!(ShownUnit::PerSecond.format(12_401), "12.5/s");
         assert_eq!(ShownUnit::PerSecond.format(1), "0.1/s");
-        assert_eq!(ShownUnit::PerSecond.format(0), "0.0/s");
+        assert_eq!(ShownUnit::PerSecond.format(0), "0/s");
+        // No ".0": 61_000 is "61/s", 3_100 is "3.1/s".
+        assert_eq!(ShownUnit::PerSecond.format(61_000), "61/s");
+        assert_eq!(ShownUnit::PerSecond.format(3_100), "3.1/s");
         assert_eq!(ShownUnit::PerSecond.format(182_000), "182/s");
         assert_eq!(ShownUnit::PerSecond.format(182_001), "183/s");
         assert_eq!(ShownUnit::PerSecond.format(99_950), "100/s");
@@ -189,12 +199,16 @@ mod tests {
         assert_eq!(ShownUnit::Percent.format(1), "0.1%");
         assert_eq!(ShownUnit::Percent.format(0), "0%");
         assert_eq!(ShownUnit::Percent.format(110_000), "11%");
+        // 20_000 ppm is exactly 2.0%: "2%". 12_000 is 1.2%.
+        assert_eq!(ShownUnit::Percent.format(20_000), "2%");
+        assert_eq!(ShownUnit::Percent.format(12_000), "1.2%");
         assert_eq!(ShownUnit::Percent.format(99_999), "10%");
         // Latency takes milliseconds: below a second as is, from 1000 ms seconds with tenths up.
         assert_eq!(ShownUnit::Latency.format(640), "640 ms");
         assert_eq!(ShownUnit::Latency.format(999), "999 ms");
-        assert_eq!(ShownUnit::Latency.format(1_000), "1.0 s");
-        assert_eq!(ShownUnit::Latency.format(1_901), "2.0 s");
+        assert_eq!(ShownUnit::Latency.format(1_000), "1 s");
+        assert_eq!(ShownUnit::Latency.format(1_901), "2 s");
+        assert_eq!(ShownUnit::Latency.format(1_900), "1.9 s");
         assert_eq!(ShownUnit::Latency.format(2_100), "2.1 s");
     }
 

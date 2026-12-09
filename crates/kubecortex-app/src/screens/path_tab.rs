@@ -190,12 +190,26 @@ impl PathTab {
                 .font(theme::semibold_font(13.0))
                 .color(p.ink_2),
         );
+        let this_computer = match &call.host {
+            Some(host) => format!(
+                "From this computer: DNS, TCP, TLS and an HTTP GET to https://{host}/, over your own \
+                 network. "
+            ),
+            None => String::new(),
+        };
+        let through = match &call.proxy {
+            Some((service, _)) => format!(
+                "Through the proxy: an HTTP GET to Service {service} with services/proxy, from inside \
+                 the cluster. "
+            ),
+            None => String::new(),
+        };
         muted(
             ui,
             theme,
-            "Nothing is sent until you press a button. From this computer: DNS, TCP, TLS and an HTTP GET \
-             to the Ingress host, over your own network. Through the proxy: an HTTP GET to the Service \
-             with services/proxy, from inside the cluster. No pod is created.",
+            format!(
+                "Nothing is sent until you press a button. {this_computer}{through}No pod is created."
+            ),
         );
         ui.horizontal_wrapped(|ui| {
             if let Some(host) = &call.host
@@ -307,54 +321,89 @@ fn hops_section(
 
 fn verdict_line(ui: &mut Ui, theme: &Theme, report: &PathReport) {
     let p = theme.palette;
-    let (ink, text) = match report.verdict() {
+    let rest_of = |i: usize| {
+        report
+            .hops
+            .get(i)
+            .map(|h| format!(" {}", sentence(&h.text)))
+            .unwrap_or_default()
+    };
+    let (ink, icon, lead, rest) = match report.verdict() {
         PathVerdict::BrokenAt(i) => {
-            let hop = report.hops.get(i);
+            let title = report
+                .hops
+                .get(i)
+                .map(|h| h.title.to_lowercase())
+                .unwrap_or_default();
             (
                 p.bad,
-                format!(
-                    "Broken at hop {}: {}. {}",
-                    i + 1,
-                    hop.map(|h| h.title.to_lowercase()).unwrap_or_default(),
-                    hop.map(|h| sentence(&h.text)).unwrap_or_default()
-                ),
+                egui_phosphor::regular::X_CIRCLE,
+                format!("Broken at hop {}: {title}.", i + 1),
+                rest_of(i),
             )
         }
         PathVerdict::UnknownAt(i) => (
             p.warn,
-            format!(
-                "Not known whether traffic gets through: hop {} could not be worked out.",
-                i + 1
-            ),
+            egui_phosphor::regular::QUESTION,
+            "Not known whether traffic gets through".to_owned(),
+            format!(": hop {} could not be worked out.", i + 1),
         ),
         PathVerdict::DegradedAt(i) => (
             p.warn,
-            format!(
-                "Reaches ready pods, degraded at hop {}. {}",
-                i + 1,
-                report
-                    .hops
-                    .get(i)
-                    .map(|h| sentence(&h.text))
-                    .unwrap_or_default()
-            ),
+            egui_phosphor::regular::WARNING,
+            format!("Reaches ready pods, degraded at hop {}.", i + 1),
+            rest_of(i),
         ),
-        PathVerdict::Reaches => (p.ok, "Reaches ready pods. Every hop passes.".to_owned()),
+        PathVerdict::Reaches => (
+            p.ok,
+            egui_phosphor::regular::CHECK_CIRCLE,
+            "Reaches ready pods.".to_owned(),
+            " Every hop passes.".to_owned(),
+        ),
     };
-    ui.label(
-        RichText::new(text)
-            .font(theme::semibold_font(13.0))
-            .color(ink),
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        &lead,
+        0.0,
+        egui::TextFormat::simple(theme::semibold_font(13.0), p.ink),
     );
+    job.append(
+        &rest,
+        0.0,
+        egui::TextFormat::simple(egui::FontId::proportional(13.0), p.ink_2),
+    );
+    ui.horizontal_top(|ui| {
+        ui.label(RichText::new(icon).size(16.0).color(ink));
+        ui.add(egui::Label::new(job).wrap());
+    });
+}
+
+/// The hop's number in a circle tinted by its state.
+fn number_badge(ui: &mut Ui, theme: &Theme, number: usize, state: HopState) {
+    let (ink, soft) = tone(state).colors(&theme.palette);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    ui.painter().circle_filled(rect.center(), 11.0, soft);
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        number.to_string(),
+        theme::semibold_font(12.0),
+        ink,
+    );
+}
+
+/// The width of a hop's text in a row `avail` wide: room is left for the chip on the right.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn text_width(avail: f32) -> f32 {
+    (avail - 150.0).max(120.0)
 }
 
 fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
     let p = theme.palette;
     ui.horizontal_top(|ui| {
-        ui.label(RichText::new(format!("{}", index + 1)).color(p.ink_3));
+        number_badge(ui, theme, index + 1, hop.state);
         ui.vertical(|ui| {
-            // Room for the chip on the right.
-            ui.set_max_width((ui.available_width() - 120.0).max(120.0));
+            ui.set_max_width(text_width(ui.available_width()));
             ui.label(
                 RichText::new(sanitize_log_text(hop.title.clone()))
                     .font(theme::semibold_font(13.0))
