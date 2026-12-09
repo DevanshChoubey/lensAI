@@ -78,7 +78,7 @@ fn a_cronjob_on_batch_v1beta1_is_removed_for_a_target_from_1_25_and_not_before()
     let UpgradePart::Read(r) = &at_24.removed else {
         panic!("read")
     };
-    assert!(r.used.is_empty());
+    assert_eq!(r.used.len(), 0);
     let at_25 = check_upgrade(v(25), &i);
     let UpgradePart::Read(r) = &at_25.removed else {
         panic!("read")
@@ -121,7 +121,7 @@ fn v1_32_flow_control_removal_still_counts_for_a_later_target_and_the_gap_is_nam
     let UpgradePart::Read(at_31) = check_upgrade(v(31), &i).removed else {
         panic!("read")
     };
-    assert!(at_31.used.is_empty());
+    assert_eq!(at_31.used.len(), 0);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn control_planes_move_one_minor_at_a_time() {
     };
     assert_eq!(steps(36), [v(35), v(36)]);
     assert_eq!(steps(35), [v(35)]);
-    assert!(steps(34).is_empty());
+    assert_eq!(steps(34).len(), 0);
 }
 
 #[test]

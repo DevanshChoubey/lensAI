@@ -15,6 +15,7 @@ use kubecortex_core::{
     ContextId, GUIDE_COVERS_THROUGH, GUIDE_SOURCE, KubeVersion, ReadScope, SkewVerdict,
     UpgradePart, UpgradeReport, sanitize_log_text,
 };
+use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
 /// How long a read stays before the screen reads again while it is open.
@@ -95,6 +96,10 @@ fn tone(chip: bool) -> PillTone {
 }
 
 /// Draws the Upgrade check body.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen: the target bar, the read and the panels"
+)]
 pub(crate) fn show(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, feeds: &Feeds<'_>) {
     let theme = ctx.theme;
     let p = theme.palette;
@@ -107,10 +112,10 @@ pub(crate) fn show(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, fee
         state.context = Some(context.clone());
     }
     state.poll(now);
-    let stale = state
+    let due = state
         .asked
         .is_none_or(|at| now.duration_since(at).is_ok_and(|age| age >= READ_AGAIN));
-    if state.ticket.is_none() && stale {
+    if state.ticket.is_none() && due {
         state.ticket = Some(feeds.api.upgrade_reads(&context, &ReadScope::All));
         state.asked = Some(now);
     }
@@ -260,18 +265,19 @@ fn verdict(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
         };
         let mut s = format!("{blocks} {what} {target}");
         if looks > 0 {
-            s.push_str(&format!(" and {looks} need a look"));
+            let _written = write!(s, " and {looks} need a look");
         }
         s.push('.');
         s
     };
     if !unchecked.is_empty() {
-        text.push_str(&format!(" Not checked: {}.", unchecked.join(", ")));
+        let _written = write!(text, " Not checked: {}.", unchecked.join(", "));
     }
     if gap {
-        text.push_str(&format!(
+        let _written = write!(
+            text,
             " Removed APIs after v1.{GUIDE_COVERS_THROUGH} are not known."
-        ));
+        );
     }
     let (tone, icon) = if blocks > 0 {
         (LineTone::Bad, egui_phosphor::regular::X_CIRCLE)
@@ -287,6 +293,7 @@ fn unsupported_chip(ui: &mut Ui, theme: &theme::Theme, text: &str) {
     pill(ui, &theme.palette, PillTone::Warn, text);
 }
 
+#[expect(clippy::too_many_lines, reason = "one panel: the table and its notes")]
 fn removed_panel(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
     let p = theme.palette;
     let target = report.target;

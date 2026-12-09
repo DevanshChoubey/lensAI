@@ -105,7 +105,8 @@ fn the_helm_screen_draws_no_install_chart_or_upgrade() {
     assert!(!shown(&h, "Install chart"));
     h.get_by_label("edge-proxy").click();
     wait_until(&mut h, "the pane's buttons", |h| shown(h, "Uninstall"));
-    assert!(!shown(&h, "Install chart") && !shown(&h, "Upgrade"));
+    // Exact: the sidebar's "Upgrade check" (Wave 39) is not a Helm control.
+    assert!(!shown(&h, "Install chart") && h.query_all_by_label("Upgrade").next().is_none());
 }
 
 #[test]

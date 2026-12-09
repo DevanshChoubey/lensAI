@@ -1,5 +1,5 @@
 //! The Best practice screen (`SCREENS.checks` in `design/mock/index.html`, Wave 39, feature 9):
-//! ten checks over the pod templates of Deployments, StatefulSets and DaemonSets. Read only; a
+//! ten checks over the pod templates of `Deployments`, `StatefulSets` and `DaemonSets`. Read only; a
 //! skip is kept in the app's settings (`[check_skips]`), never written to the cluster. Every
 //! count is a number of rows in [`kubecortex_core::CheckReport`], the same report the workload
 //! panes take their section from.
@@ -15,6 +15,7 @@ use kubecortex_core::{
     CheckInputs, CheckReport, CheckSkips, CheckStatus, ContextId, QueryResult, ReadScope,
     WorkloadId, sanitize_log_text,
 };
+use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
 const READ_AGAIN: Duration = Duration::from_secs(60);
@@ -148,7 +149,7 @@ pub(crate) fn section(
     }
     let mut tail = format!("{} pass", mine.passing);
     if !mine.skipped.is_empty() {
-        tail.push_str(&format!(", {} skipped by you", mine.skipped.len()));
+        let _written = write!(tail, ", {} skipped by you", mine.skipped.len());
     }
     ui.label(RichText::new(tail).color(p.ink_3));
 }
@@ -190,6 +191,10 @@ fn keep(api: &kubecortex_api::Api, context: &str, skips: &CheckSkips) {
 }
 
 /// Draws the Best practice body.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen: the read, the summary and a panel per check"
+)]
 pub(crate) fn show(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, feeds: &Feeds<'_>) {
     let theme = ctx.theme;
     let p = theme.palette;
@@ -325,7 +330,7 @@ fn summary(ui: &mut Ui, theme: &theme::Theme, report: &CheckReport) {
         report.rows.len(),
     );
     if skipped > 0 {
-        text.push_str(&format!(" {skipped} skipped by you."));
+        let _written = write!(text, " {skipped} skipped by you.");
     }
     let (tone, icon) = if look == 0 {
         (LineTone::Ok, egui_phosphor::regular::CHECK_CIRCLE)

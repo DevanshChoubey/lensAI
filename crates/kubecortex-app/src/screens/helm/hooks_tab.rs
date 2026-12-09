@@ -86,7 +86,6 @@ impl HooksTab {
     }
 
     /// Draws the tab body.
-    #[expect(clippy::too_many_lines, reason = "one table and its lines")]
     pub(super) fn show(&self, ui: &mut Ui, theme: &Theme, zone: ClockZone) {
         let p = theme.palette;
         egui::Frame::new()
@@ -139,7 +138,7 @@ impl HooksTab {
                         ui.end_row();
                         for h in &hooks.hooks {
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(sanitize_log_text(h.name.clone())).font(theme::semibold_font(13.0)).color(p.ink));
+                                ui.add(egui::Label::new(RichText::new(sanitize_log_text(h.name.clone())).font(theme::semibold_font(13.0)).color(p.ink)).extend());
                                 ui.label(RichText::new(&h.kind).size(11.0).color(p.ink_3));
                             });
                             ui.label(RichText::new(h.events.join(", ")).color(p.ink_2));

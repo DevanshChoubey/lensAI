@@ -5,7 +5,7 @@
 //!
 //! Provenance of the rules (observed 2026-12-10): Pod Security Standards
 //! (<https://kubernetes.io/docs/concepts/security/pod-security-standards/>), the images page
-//! (<https://kubernetes.io/docs/concepts/containers/images/>), the Pod QoS page, the probes task
+//! (<https://kubernetes.io/docs/concepts/containers/images/>), the Pod `QoS` page, the probes task
 //! page, the PDB task page and API reference, and the labels page (selector semantics).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -148,9 +148,9 @@ impl CheckId {
 pub enum CheckedKind {
     /// A Deployment.
     Deployment,
-    /// A StatefulSet.
+    /// A `StatefulSet`.
     StatefulSet,
-    /// A DaemonSet.
+    /// A `DaemonSet`.
     DaemonSet,
 }
 
@@ -185,6 +185,10 @@ pub struct WorkloadId {
 
 /// What a container's spec says, as far as the checks need.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one fact per spec field the checks read"
+)]
 pub struct ContainerFacts {
     /// The container's name.
     pub name: String,
@@ -212,10 +216,14 @@ pub struct ContainerFacts {
 
 /// What a workload's pod template says. No env value, command or volume content is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one fact per spec field the checks read"
+)]
 pub struct WorkloadFacts {
     /// Which workload.
     pub id: WorkloadId,
-    /// `spec.replicas`; `None` when unset (the API default is 1). A DaemonSet has none.
+    /// `spec.replicas`; `None` when unset (the API default is 1). A `DaemonSet` has none.
     pub replicas: Option<i32>,
     /// The pod template's labels.
     pub labels: BTreeMap<String, String>,
@@ -453,11 +461,11 @@ fn names(containers: &[&ContainerFacts]) -> String {
         .join(", ")
 }
 
-fn failing_containers<'a>(
-    w: &'a WorkloadFacts,
+fn failing_containers(
+    w: &WorkloadFacts,
     keep: impl Fn(&ContainerFacts) -> bool,
     init_too: bool,
-) -> Vec<&'a ContainerFacts> {
+) -> Vec<&ContainerFacts> {
     w.containers
         .iter()
         .filter(|c| (init_too || !c.init) && keep(c))

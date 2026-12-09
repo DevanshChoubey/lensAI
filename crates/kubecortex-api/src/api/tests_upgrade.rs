@@ -140,11 +140,11 @@ fn the_demo_release_hooks_come_from_the_stored_revision_and_a_missing_revision_i
     assert_eq!(hooks[0].phase, HookPhase::Running);
     assert_eq!(hooks[1].phase, HookPhase::NotRun);
     assert_eq!(r3.value.running(), 1);
-    assert!(r3.value.failed().is_empty());
+    assert_eq!(r3.value.failed().len(), 0);
     let QueryResult::Value(r2) = wait_ticket(api.release_hooks(&release, 2)) else {
         panic!("revision 2 has no hooks")
     };
-    assert!(r2.value.hooks.is_empty());
+    assert_eq!(r2.value.hooks.len(), 0);
     assert!(matches!(
         wait_ticket(api.release_hooks(&release, 9)),
         QueryResult::Unsupported { .. }

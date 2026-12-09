@@ -1,5 +1,5 @@
 //! The Best practice inputs of the staging-eu demo (Wave 39): the pod templates of its ten
-//! workloads (six Deployments, two StatefulSets, two DaemonSets, as the demo lists show them) and
+//! workloads (six Deployments, two `StatefulSets`, two `DaemonSets`, as the demo lists show them) and
 //! two disruption budgets. Hand-written, fictional. Each workload starts well configured and the
 //! few differences below are what the checks find; the fixture never supplies a finding.
 
@@ -60,6 +60,10 @@ fn budget(namespace: &str, name: &str, app: &str) -> BudgetSelector {
 }
 
 /// The demo's workload facts and budget selectors.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one literal list of fixture workloads"
+)]
 pub(super) fn staging_eu() -> CheckInputs {
     use CheckedKind::{DaemonSet, Deployment, StatefulSet};
     let plain = |_: &mut WorkloadFacts| {};
@@ -72,8 +76,10 @@ pub(super) fn staging_eu() -> CheckInputs {
                 Some(1),
                 "cart-worker:2.3.1",
                 |w| {
-                    w.containers[0].has_memory_limit = false;
-                    w.containers[0].run_as_non_root = None;
+                    if let Some(c) = w.containers.first_mut() {
+                        c.has_memory_limit = false;
+                        c.run_as_non_root = None;
+                    }
                 },
             ),
             workload(
@@ -91,8 +97,10 @@ pub(super) fn staging_eu() -> CheckInputs {
                 Some(1),
                 "edge-proxy:1.27.3",
                 |w| {
-                    w.containers[0].run_as_non_root = None;
-                    w.containers[0].allow_privilege_escalation = None;
+                    if let Some(c) = w.containers.first_mut() {
+                        c.run_as_non_root = None;
+                        c.allow_privilege_escalation = None;
+                    }
                 },
             ),
             workload(
@@ -110,8 +118,10 @@ pub(super) fn staging_eu() -> CheckInputs {
                 Some(1),
                 "metrics-relay:0.8.4",
                 |w| {
-                    w.containers[0].has_readiness_probe = false;
-                    w.containers[0].has_memory_limit = false;
+                    if let Some(c) = w.containers.first_mut() {
+                        c.has_readiness_probe = false;
+                        c.has_memory_limit = false;
+                    }
                 },
             ),
             workload(

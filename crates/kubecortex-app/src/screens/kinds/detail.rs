@@ -276,7 +276,7 @@ fn body(
     }
 }
 
-/// A StatefulSet's or DaemonSet's Best practice section (Wave 39), from the report the Best
+/// A `StatefulSet`'s or `DaemonSet`'s Best practice section (Wave 39), from the report the Best
 /// practice screen counts.
 fn workload_checks(
     ui: &mut Ui,

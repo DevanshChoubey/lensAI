@@ -226,8 +226,8 @@ pub(super) fn check_inputs(
 
 #[cfg(test)]
 mod tests {
-    //! Provenance: `derived`. Field names are the Kubernetes API's (Pod, Container, SecurityContext,
-    //! PodSecurityContext, LabelSelector; <https://kubernetes.io/docs/reference/kubernetes-api/>).
+    //! Provenance: `derived`. Field names are the Kubernetes API's (Pod, Container, `SecurityContext`,
+    //! `PodSecurityContext`, `LabelSelector`; <https://kubernetes.io/docs/reference/kubernetes-api/>).
     //! The templates are hand-written JSON with sentinel env values that must not appear in the facts.
     use super::*;
     use kubecortex_kube::k8s_openapi::serde_json::json;

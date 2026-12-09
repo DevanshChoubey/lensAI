@@ -305,8 +305,8 @@ fn manifest_object(api_version: &str, kind: &str, name: &str) -> ManifestObject 
 }
 
 /// Two releases' newest stored manifests. Fictional objects on API versions that appear in the
-/// Kubernetes deprecation guide (`autoscaling/v2beta2` HorizontalPodAutoscaler, removed in
-/// v1.26; `batch/v1beta1` CronJob, removed in v1.25), beside current ones.
+/// Kubernetes deprecation guide (`autoscaling/v2beta2` `HorizontalPodAutoscaler`, removed in
+/// v1.26; `batch/v1beta1` `CronJob`, removed in v1.25), beside current ones.
 fn helm_manifests() -> Vec<ReleaseObjects> {
     let release = |name: &str, revision, objects| ReleaseObjects {
         release: ReleaseRef {

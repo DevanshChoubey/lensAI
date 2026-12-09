@@ -58,6 +58,12 @@ impl Rig {
         any(&self.h, text)
     }
 
+    /// Whether a widget is labelled exactly `text` (a sidebar entry such as "Upgrade check" does
+    /// not match).
+    pub(super) fn shown_exactly(&self, text: &str) -> bool {
+        self.h.query_all_by_label(text).next().is_some()
+    }
+
     /// Steps until `text` is on screen.
     pub(super) fn wait_for(&mut self, text: &str) {
         wait_until(&mut self.h, text, |h| any(h, text));

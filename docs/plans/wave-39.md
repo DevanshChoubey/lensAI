@@ -123,3 +123,23 @@ checked like the others; `replica` does not apply to it (it is "not applicable",
 
 `crates/kubecortex-app/examples/w39_checks.rs` over `FixtureBackend` (no network), to
 `/tmp/claude-1000/s/868911555718/scratchpad/w39/`, matching `mock_*.png` from headless Chrome on the deep links.
+
+## As built (2026-12-10)
+
+- Interface requests: IR-11 `helm_manifests`, IR-12 `kubelet_versions`, IR-13 `check_inputs`,
+  IR-14 `release_hooks`. Webhook configurations are not read (no IR filed for them yet).
+- Feature 8, Certificates: not built. No X.509 parser is in the lock; stopped for an owner decision
+  (options: `x509-parser` 0.18.1 with 14 new packages, or `x509-cert` 0.3.1 plus `pem-rfc7468`
+  with 9; all licences are on the `deny.toml` list).
+- Screens: Upgrade check and Best practice (Cluster group), a Hooks tab on the Helm release page
+  with a failed badge, and a Best practice section on Deployment, StatefulSet and DaemonSet panes.
+  Skips live in `[check_skips]` of the settings file, one array per context.
+- Removed APIs: the guide covers v1.16 to v1.32. A later target lists removals up to v1.32 and says
+  Unsupported for the rest; it never says nothing.
+- Known differences from the mock (render pairs in the report): no webhooks panel rows, no
+  "drains it would hold up" column, no deprecated-API metric row, no "Most likely cause", no
+  Job or log reads in the hooks tab, no "gone" state, "Failing: attempt N of M" shows as Running,
+  the "Runs as root" check reads "Not required to run as non-root", the fixture has 10 workloads
+  where the mock shows 14, and the fixture node `ip-10-4-3-08` stays at kubelet v1.34.1 (the mock
+  has v1.31.6, which feeds its skew row).
+- Renders: `crates/kubecortex-app/examples/w39_checks.rs`.

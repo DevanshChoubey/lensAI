@@ -214,7 +214,7 @@ fn probes_limits_and_requests_name_the_containers() {
 fn a_cpu_request_alone_satisfies_the_requests_check() {
     let mut w = workload("w");
     w.containers[0].has_memory_request = false;
-    assert!(failing(&run(vec![w], vec![]), CheckId::Requests).is_empty());
+    assert_eq!(failing(&run(vec![w], vec![]), CheckId::Requests).len(), 0);
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn an_unread_budget_list_makes_that_check_unsupported_not_failing() {
         .find(|r| r.check == CheckId::Pdb)
         .unwrap();
     assert!(matches!(row.status, CheckStatus::Unsupported(_)));
-    assert!(row.failing.is_empty());
+    assert_eq!(row.failing.len(), 0);
     assert_eq!(
         report
             .for_workload(&id(CheckedKind::Deployment, "web"))
