@@ -36,11 +36,13 @@ pub(super) struct Wave7 {
     /// The open Settings screen, if any.
     pub(super) settings: Option<SettingsScreen>,
     /// The last answer of a Settings action, in words.
-    note: Option<String>,
+    pub(super) note: Option<String>,
     /// The lock, as the API said this frame.
     pub(super) lock: LockCell,
     /// The sign-in the lock screen asked for.
     unlock: Read<LockState>,
+    /// The External URL form's open tickets (Wave 36).
+    pub(super) external: super::external_url::ExternalTickets,
     /// The time of the last keyboard or pointer input, on the app clock.
     last_input: Option<SystemTime>,
     /// The theme choice last applied to egui, so a change is applied once.
@@ -120,6 +122,7 @@ impl Running {
         if was_locked && !self.w7.lock.0.is_locked() {
             self.w7.last_input = Some(now);
         }
+        self.poll_settings_tickets(ctx);
         self.apply_theme_setting(ctx);
         self.apply_display_settings(ctx);
     }
@@ -299,6 +302,19 @@ impl Running {
                     let saved = self.api.metrics_use_proxy(&context);
                     self.metrics_saved(saved);
                 }
+                Action::ExternalTest {
+                    context,
+                    external,
+                    secret,
+                } => self.external_test(context, external, secret),
+                Action::ExternalSave {
+                    context,
+                    external,
+                    secret,
+                } => self.external_save(context, external, secret),
+                Action::ExternalSecretSaved { context, auth } => {
+                    self.external_secret_saved(context, &auth);
+                }
                 Action::Ai(action) => self.apply_ai(action),
             }
         }
@@ -372,6 +388,14 @@ impl Running {
                 self.protected.remove(&id);
             }
             Err(error) => self.w7.note = Some(error.to_string()),
+        }
+    }
+
+    /// Polls the External URL form's tickets (Wave 36).
+    fn poll_settings_tickets(&mut self, ctx: &Context) {
+        self.poll_external();
+        if self.w7.external.busy() {
+            ctx.request_repaint();
         }
     }
 

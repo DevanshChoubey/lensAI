@@ -57,6 +57,8 @@ pub struct Api {
     metrics_sources: metrics::MetricsSources,
     /// The history cache (Wave 17).
     metrics_cache: Arc<metrics_cache::RangeCache>,
+    /// The keychain items of External URLs (Wave 36); the OS keychain, a map in tests.
+    secret_items: Arc<dyn crate::external::secrets::Items>,
 }
 
 impl Api {
@@ -94,7 +96,18 @@ impl Api {
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
             metrics_cache: Arc::default(),
+            secret_items: Arc::new(crate::external::secrets::OsItems),
         })
+    }
+
+    /// An `Api` whose External URL secrets go to `items` (tests: a map, never the OS keychain).
+    #[cfg(test)]
+    pub(crate) fn with_secret_items(
+        mut self,
+        items: Arc<dyn crate::external::secrets::Items>,
+    ) -> Self {
+        self.secret_items = items;
+        self
     }
 
     /// The time by the clock this `Api` was built with (rule C6). A caller stamps a request with
@@ -325,9 +338,11 @@ mod merge;
 mod merge_patch;
 mod metrics;
 mod metrics_cache;
+mod metrics_external;
 mod metrics_objects;
 pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
 pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
+pub use metrics_external::ExternalSaveError;
 pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
@@ -376,6 +391,8 @@ mod tests_mcp;
 mod tests_mcp_clients;
 #[cfg(test)]
 mod tests_metrics;
+#[cfg(test)]
+mod tests_metrics_external;
 #[cfg(all(test, feature = "fixtures"))]
 mod tests_metrics_objects;
 #[cfg(test)]

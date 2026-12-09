@@ -79,10 +79,22 @@ pub(crate) fn exporter_word(query: MetricQuery) -> &'static str {
 
 /// `monitoring/kube-prom-prometheus port 9090`.
 pub(crate) fn service_words(endpoint: &PrometheusEndpoint) -> String {
+    if let Some(external) = &endpoint.external {
+        return format!("the External URL {}", external.url);
+    }
     format!(
         "{}/{} port {}",
         endpoint.namespace, endpoint.service, endpoint.port
     )
+}
+
+/// What the History title names as the source: `monitoring/kube-prom-prometheus`, or the typed
+/// address of an External URL (Wave 36).
+pub(crate) fn source_words(endpoint: &PrometheusEndpoint) -> String {
+    match &endpoint.external {
+        Some(external) => external.url.clone(),
+        None => format!("{}/{}", endpoint.namespace, endpoint.service),
+    }
 }
 
 /// How the source is reached, as the source lines say it.
@@ -92,6 +104,7 @@ pub(crate) fn via_words(view: &MetricsSourceView, zone: crate::shell::ClockZone)
     };
     match endpoint.transport {
         MetricsTransport::ServiceProxy => "via the API server proxy".to_owned(),
+        MetricsTransport::External => "via the External URL, straight from this machine".to_owned(),
         MetricsTransport::PortForward => match (&view.forwarded, &view.port_forward_why) {
             (Some(forwarded), _) if forwarded.replaced.is_some() => {
                 let moved = forwarded.replaced.as_ref().map_or_else(String::new, |r| {

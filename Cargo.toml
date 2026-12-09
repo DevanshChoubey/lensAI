@@ -17,9 +17,14 @@ kubecortex-api = { path = "crates/kubecortex-api" }
 # and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from kubecortex-api only (C2).
 kubecortex-registry = { path = "crates/kubecortex-registry" }
 kubecortex-kube = { path = "crates/kubecortex-kube" }
+# HTTP client for the Prometheus External URL (Wave 36). kubecortex-api only (C3). The crypto
+# provider for https is installed by the binary, never by a library.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
 # Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
 # error and not reqwest's panic (reqwest's `rustls-no-provider`). Same 0.23 line as in the lock.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# OS keychain for the External URL secrets (rule D7, Wave 36). kubecortex-api only.
+keyring = "4.2.0"
 # The per-user config directory for settings.toml (kubecortex-app asks, kubecortex-api reads; C6). Already in
 # Cargo.lock at 6.0.0.
 dirs = "7"

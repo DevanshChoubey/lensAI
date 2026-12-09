@@ -3,6 +3,7 @@
 //! step, drawn disabled) and Off, with one card per `MetricsSourceStatus`. Opening the pane asks
 //! nothing (rule D6): detection runs on the first metrics screen, or on Check now.
 
+use super::context_external;
 use super::widgets::{self, Item, Tone, row};
 use super::{Action, SettingsScreen, SettingsView};
 use crate::screens::pill::{PillTone, pill};
@@ -30,14 +31,6 @@ pub(crate) struct ContextMetrics {
 const PROXY_RULE: &str =
     "- apiGroups: [\"\"]\n  resources: [\"services/proxy\"]\n  verbs: [\"get\"]";
 
-/// Why External URL cannot be chosen yet (the mock's words).
-const EXTERNAL_LATER: &str = "A later step: a URL you type for this context (Thanos, Mimir, a \
-     hosted Prometheus). The Offline switch will block it.";
-
-/// The line under the control about External URL, which is a later step (the mock's `.tag19`).
-const EXTERNAL_HELP: &str = "External URL (later): a URL you type for this context (Thanos, Mimir, a \
-     hosted Prometheus). The Offline switch will block it.";
-
 /// What the selected segment of the Metrics source control does, in the context's words.
 fn source_help(current: &ContextMetrics) -> String {
     let name = &current.name;
@@ -51,6 +44,10 @@ fn source_help(current: &ContextMetrics) -> String {
         } => format!(
             "In-cluster Service: history comes from {namespace}/{service}, the Service you \
              confirmed."
+        ),
+        MetricsSource::External(external) => format!(
+            "External URL: history comes from {}, an address you typed for {name}.",
+            external.url
         ),
         MetricsSource::Off => format!(
             "Off: no Prometheus is looked for or queried on {name}. \"Now\" figures from \
@@ -159,28 +156,52 @@ pub(super) fn show(
         "Where history charts come from. \"Now\" CPU and memory stay on metrics-server; the two \
          are never mixed in one figure.",
         |ui| {
-            mode(ui, theme, current, actions);
+            let external = external_chosen(screen, current);
+            mode(screen, ui, theme, current, external, actions);
             let hint = |ui: &mut Ui, text: String| {
                 ui.label(RichText::new(text).size(12.0).color(theme.palette.ink_3));
             };
-            hint(ui, source_help(current));
-            hint(ui, EXTERNAL_HELP.to_owned());
+            if external {
+                hint(ui, context_external::EXTERNAL_HELP.to_owned());
+            } else {
+                hint(ui, source_help(current));
+                hint(ui, context_external::EXTERNAL_HELP.to_owned());
+            }
             if let Some(note) = view.note {
                 ui.label(RichText::new(note).color(theme.palette.ink_2));
             }
-            card(screen, ui, theme, view.zone, current, actions);
+            if external {
+                context_external::card(screen, ui, theme, view.zone, current, actions);
+            } else {
+                card(screen, ui, theme, view.zone, current, actions);
+            }
         },
     );
 }
 
+/// Whether External URL is the choice drawn: saved, or picked and not saved yet.
+fn external_chosen(screen: &SettingsScreen, current: &ContextMetrics) -> bool {
+    matches!(current.view.setting, MetricsSource::External(_))
+        || screen.external.is_open(current.id.as_str())
+}
+
 /// The Auto / In-cluster Service / External URL / Off control.
-fn mode(ui: &mut Ui, theme: &Theme, current: &ContextMetrics, actions: &mut Vec<Action>) {
+fn mode(
+    screen: &mut SettingsScreen,
+    ui: &mut Ui,
+    theme: &Theme,
+    current: &ContextMetrics,
+    external: bool,
+    actions: &mut Vec<Action>,
+) {
     let setting = &current.view.setting;
     let (auto, in_cluster, off) = match setting {
         MetricsSource::Auto => (true, false, false),
         MetricsSource::InCluster { .. } => (false, true, false),
+        MetricsSource::External(_) => (false, false, false),
         MetricsSource::Off => (false, false, true),
     };
+    let (auto, in_cluster, off) = (auto && !external, in_cluster && !external, off && !external);
     let items = [
         Item {
             label: "Auto",
@@ -194,8 +215,8 @@ fn mode(ui: &mut Ui, theme: &Theme, current: &ContextMetrics, actions: &mut Vec<
         },
         Item {
             label: "External URL",
-            pressed: false,
-            off: Some(EXTERNAL_LATER),
+            pressed: external,
+            off: None,
         },
         Item {
             label: "Off",
@@ -203,15 +224,22 @@ fn mode(ui: &mut Ui, theme: &Theme, current: &ContextMetrics, actions: &mut Vec<
             off: None,
         },
     ];
-    match widgets::seg_items_tagged(ui, theme, &items, None, &[(2, "later")]) {
-        Some(0) => actions.push(Action::MetricsSource(
-            current.id.clone(),
-            MetricsSource::Auto,
-        )),
-        Some(3) => actions.push(Action::MetricsSource(
-            current.id.clone(),
-            MetricsSource::Off,
-        )),
+    match widgets::seg_items(ui, theme, &items, None) {
+        Some(0) => {
+            screen.external.close(current.id.as_str());
+            actions.push(Action::MetricsSource(
+                current.id.clone(),
+                MetricsSource::Auto,
+            ));
+        }
+        Some(2) => screen.external.open(current.id.as_str()),
+        Some(3) => {
+            screen.external.close(current.id.as_str());
+            actions.push(Action::MetricsSource(
+                current.id.clone(),
+                MetricsSource::Off,
+            ));
+        }
         Some(_) | None => {}
     }
 }
@@ -238,6 +266,7 @@ enum Button {
     Proxy,
     CopyRule,
     BackToAuto,
+    UseExternal,
 }
 
 fn card(
@@ -428,6 +457,12 @@ fn press(
         Button::CopyRule => {
             if widgets::button(ui, theme, "Copy the rule", None, Tone::Plain, None).clicked() {
                 ui.ctx().copy_text(PROXY_RULE.to_owned());
+            }
+        }
+        Button::UseExternal => {
+            if widgets::button(ui, theme, "Use an External URL", None, Tone::Plain, None).clicked()
+            {
+                screen.external.open(id.as_str());
             }
         }
         Button::BackToAuto => {
@@ -727,7 +762,7 @@ fn build(context: &str, view: &MetricsSourceView, zone: ClockZone) -> Card {
                 "The request got through the API server to {svc}, but the proxy in front of \
                  Prometheus answered {status}. The API server proxy does not pass your \
                  credentials on, so it sees an anonymous request. If the Service has a plain \
-                 port (often 9090, web), pick that one. A URL with a token is a later step."
+                 port (often 9090, web), pick that one. Or use External URL, which can send a token."
             ),
             buttons: vec![
                 Button::Choose("Pick another port"),
@@ -815,14 +850,23 @@ fn build(context: &str, view: &MetricsSourceView, zone: ClockZone) -> Card {
                 "{NONE_MATCHED} Charts stay empty and say so; metrics-server figures are not \
                  affected."
             ),
-            buttons: vec![
-                Button::Check("Check again"),
-                Button::Choose("Choose a Service"),
-            ],
+            buttons: vec![Button::Check("Check again"), Button::UseExternal],
             ..base(
                 PillTone::Warn,
                 "None found",
                 format!("KubeCortex AI looked and found no Prometheus in {context}"),
+            )
+        },
+        MetricsSourceStatus::ExternalFailed(_) => Card {
+            body:
+                "The External URL for this context could not be used. Open Settings > Context to \
+                   see why and to test it again."
+                    .to_owned(),
+            buttons: vec![Button::Check("Check again"), Button::UseExternal],
+            ..base(
+                PillTone::Bad,
+                "External URL failed",
+                format!("The External URL for {context} could not be used"),
             )
         },
         MetricsSourceStatus::Off => Card {

@@ -468,6 +468,7 @@ fn a_replaced_forwarded_pod_is_said_in_the_source_line() {
         port: 9090,
         flavour: kubecortex_core::PrometheusFlavour::Prometheus,
         transport: kubecortex_core::MetricsTransport::PortForward,
+        external: None,
     });
     let mut h = on_tab_with(set_source(source), backend, GATEWAY);
     wait_until(&mut h, "the charts", |h| any(h, SAMPLED_1H));

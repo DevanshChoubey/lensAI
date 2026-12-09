@@ -111,8 +111,14 @@ pub(super) struct Asker {
 /// The cache's source key for a context and endpoint; [`Api::metrics_read_again`] forgets by
 /// its context prefix.
 pub(super) fn source_key(context: &ContextId, endpoint: &PrometheusEndpoint) -> String {
+    // An external address is told apart by its URL and how it signs in, so a switch from a
+    // Service to a URL (or to another URL, or another login) never serves the old history.
+    let external = endpoint
+        .external
+        .as_ref()
+        .map_or_else(String::new, |e| format!("{}|{}", e.url, e.auth.kind()));
     format!(
-        "{}/{}/{}/{}/{:?}",
+        "{}/{}/{}/{}/{:?}/{external}",
         context.as_str(),
         endpoint.namespace,
         endpoint.service,

@@ -106,7 +106,8 @@ pub use mcp::{
     PullRequestDraft,
 };
 pub use metrics::{
-    ClaimPhase, Exporter, ExporterCheck, ForwardedPod, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS,
+    AwsCredentials, ClaimPhase, Exporter, ExporterCheck, ExternalAuth, ExternalFailure,
+    ExternalPrometheus, ExternalTest, ForwardedPod, MAX_POINTS, MAX_SERIES, MIN_STEP_SECONDS,
     MetricGap, MetricPoint, MetricQuery, MetricRange, MetricScope, MetricSeries, MetricSource,
     MetricTarget, MetricUnit, MetricsSource, MetricsSourceStatus, MetricsSourceView,
     MetricsTransport, NodeNow, PodNow, PodOwnerKind, PortForwardAccess, PrometheusCandidate,

@@ -14,7 +14,8 @@ use super::reread::{self, Rereading};
 use super::source::{SourceInput, source_state};
 use super::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice_for, now_title, partial_notes,
-    range_label, sampled_line_cached, share_source_lines, shared_source_note, ticks_for, via_words,
+    range_label, sampled_line_cached, share_source_lines, shared_source_note, source_words,
+    ticks_for, via_words,
 };
 use crate::screens::charts::{self, ChartBody, ChartSpec};
 use crate::screens::notice::{NoticeTone, notice};
@@ -640,9 +641,8 @@ fn history_title(ui: &mut Ui, input: &ObjectInput<'_>, source: &MetricsSourceVie
         if charts && let Some(endpoint) = &source.endpoint {
             ui.label(
                 RichText::new(format!(
-                    "Source: Prometheus {}/{}, {}",
-                    endpoint.namespace,
-                    endpoint.service,
+                    "Source: Prometheus {}, {}",
+                    source_words(endpoint),
                     via_words(source, input.zone)
                 ))
                 .size(12.0)

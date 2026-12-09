@@ -22,6 +22,7 @@ mod ai_handoff;
 mod ai_tools;
 mod content;
 mod demo_open;
+mod external_url;
 mod forward_entry;
 mod helm_values;
 mod hints;

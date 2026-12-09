@@ -181,6 +181,9 @@ pub(super) fn query_range(
     let Some(prom) = &scenario.prometheus else {
         return not_scripted();
     };
+    if endpoint.transport == kubecortex_core::MetricsTransport::External {
+        return not_scripted();
+    }
     if let Err(refusal) = crate::metrics::promql(query, metric_target, range) {
         return QueryResult::Unsupported {
             reason: refusal.to_string(),

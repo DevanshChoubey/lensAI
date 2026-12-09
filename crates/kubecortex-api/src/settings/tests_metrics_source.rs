@@ -117,3 +117,86 @@ fn an_unreadable_entry_is_an_issue_and_the_context_stays_auto() {
         );
     }
 }
+
+fn external(auth: kubecortex_core::ExternalAuth) -> MetricsSource {
+    MetricsSource::External(kubecortex_core::ExternalPrometheus {
+        url: "https://metrics.example.com/prometheus".to_owned(),
+        auth,
+    })
+}
+
+#[test]
+fn an_external_url_of_every_auth_kind_survives_a_reopen_without_a_secret() {
+    // provenance: derived from the format in `metrics_source.rs`'s module doc (Wave 36) and
+    // rule D7: the file holds the address and who to sign in as, never a token, password or
+    // secret key. The secrets below are the ones the keychain would hold; none may appear.
+    use kubecortex_core::{AwsCredentials, ExternalAuth};
+    let cases = [
+        ("none", external(ExternalAuth::None)),
+        ("bearer", external(ExternalAuth::Bearer)),
+        (
+            "basic",
+            external(ExternalAuth::Basic {
+                user: "metrics-reader".to_owned(),
+            }),
+        ),
+        (
+            "profile",
+            external(ExternalAuth::SigV4 {
+                region: "eu-west-1".to_owned(),
+                credentials: AwsCredentials::Profile {
+                    name: "metrics-reader".to_owned(),
+                },
+            }),
+        ),
+        (
+            "keys",
+            external(ExternalAuth::SigV4 {
+                region: "eu-west-1".to_owned(),
+                credentials: AwsCredentials::Keys {
+                    access_key_id: "EXAMPLEKEYID000000".to_owned(),
+                },
+            }),
+        ),
+    ];
+    for (name, source) in cases {
+        let path = scratch(&format!("external-{name}"));
+        let store = SettingsStore::open(&path);
+        store
+            .update(|s| {
+                s.metrics_sources
+                    .insert("prod-eu".to_owned(), source.clone());
+            })
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("mode = \"external\""), "{text}");
+        for secret in ["example-token-value", "example-password", "example-secret"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+        let again = SettingsStore::open(&path);
+        assert_eq!(again.issues(), Vec::new(), "{name}");
+        assert_eq!(again.settings().metrics_source("prod-eu"), source, "{name}");
+    }
+}
+
+#[test]
+fn an_external_entry_with_a_password_in_the_url_or_a_missing_part_is_an_issue() {
+    // provenance: derived from rule A1 (never a guess) and D7 (no password in the file).
+    let path = scratch("external-bad");
+    std::fs::write(
+        &path,
+        "[metrics_source.a]\nmode = \"external\"\nurl = \"https://u:p@metrics.example.com\"\nauth = \"none\"\n\
+         [metrics_source.b]\nmode = \"external\"\nurl = \"https://metrics.example.com\"\nauth = \"basic\"\n\
+         [metrics_source.c]\nmode = \"external\"\nurl = \"https://metrics.example.com\"\nauth = \"sigv4\"\nregion = \"eu-west-1\"\n\
+         [metrics_source.d]\nmode = \"external\"\nurl = \"https://metrics.example.com\"\nauth = \"digest\"\n",
+    )
+    .unwrap();
+    let store = SettingsStore::open(&path);
+    assert_eq!(store.issues().len(), 4);
+    for context in ["a", "b", "c", "d"] {
+        assert_eq!(
+            store.settings().metrics_source(context),
+            MetricsSource::Auto
+        );
+    }
+}

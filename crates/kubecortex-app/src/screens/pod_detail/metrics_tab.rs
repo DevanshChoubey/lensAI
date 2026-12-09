@@ -17,7 +17,7 @@ use crate::screens::metrics::source::{SourceInput, source_state};
 use crate::screens::metrics::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice, millis_of, now_title,
     partial_notes, range_label, sampled_line_cached, share_source_lines, shared_source_note,
-    ticks_for, via_words,
+    source_words, ticks_for, via_words,
 };
 use crate::screens::notice::{NoticeTone, notice};
 
@@ -134,9 +134,8 @@ impl MetricsTab {
             if charts && let Some(endpoint) = &source.endpoint {
                 ui.label(
                     RichText::new(format!(
-                        "Source: Prometheus {}/{}, {}",
-                        endpoint.namespace,
-                        endpoint.service,
+                        "Source: Prometheus {}, {}",
+                        source_words(endpoint),
                         via_words(&source, input.view.zone)
                     ))
                     .size(12.0)

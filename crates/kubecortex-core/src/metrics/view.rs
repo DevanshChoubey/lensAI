@@ -90,12 +90,13 @@ impl MetricsSourceView {
         let endpoint = setting.endpoint(super::PrometheusFlavour::Prometheus);
         let status = match (&setting, &endpoint) {
             (MetricsSource::Off, _) => MetricsSourceStatus::Off,
-            (MetricsSource::InCluster { .. }, Some(e)) => {
+            (MetricsSource::InCluster { .. } | MetricsSource::External(_), Some(e)) => {
                 MetricsSourceStatus::Configured(e.clone())
             }
-            (MetricsSource::Auto | MetricsSource::InCluster { .. }, _) => {
-                MetricsSourceStatus::NotChecked
-            }
+            (
+                MetricsSource::Auto | MetricsSource::InCluster { .. } | MetricsSource::External(_),
+                _,
+            ) => MetricsSourceStatus::NotChecked,
         };
         Self {
             setting,
@@ -127,6 +128,7 @@ impl MetricsSourceView {
             | MetricsSourceStatus::ControlPlaneCannotReach { .. }
             | MetricsSourceStatus::NoAnswerThroughProxy { .. }
             | MetricsSourceStatus::Unreachable { .. }
+            | MetricsSourceStatus::ExternalFailed(_)
             | MetricsSourceStatus::Off => false,
         }
     }
