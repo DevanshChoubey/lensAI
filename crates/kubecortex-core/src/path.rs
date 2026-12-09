@@ -74,6 +74,16 @@ pub struct PathSource {
     pub key: String,
 }
 
+/// What a live check may call for this path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PathCall {
+    /// The Ingress host for a check from this computer; `None` when there is none to call.
+    pub host: Option<String>,
+    /// The Service name and port (a number or a port name) for a check through the API server
+    /// proxy; `None` when the Service was not found or has no pods (an `ExternalName`).
+    pub proxy: Option<(String, String)>,
+}
+
 /// A Path read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PathReport {
@@ -87,6 +97,8 @@ pub struct PathReport {
     pub hops: Vec<PathHop>,
     /// Reads that failed in part, one line each (a refused kind is also an Unknown hop).
     pub partial: Vec<String>,
+    /// What a live check may call.
+    pub call: PathCall,
     /// When the objects were read.
     pub read_at: SystemTime,
 }

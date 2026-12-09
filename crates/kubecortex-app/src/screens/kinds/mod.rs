@@ -111,6 +111,8 @@ pub(crate) struct State {
     tab: ObjectTab,
     /// That detail's Metrics tab.
     metrics: ObjectMetricsTab,
+    /// That detail's Path tab (Wave 38).
+    path: super::path_tab::PathTab,
 }
 
 impl State {
@@ -216,6 +218,7 @@ impl Default for State {
             close_detail: false,
             tab: ObjectTab::Overview,
             metrics: ObjectMetricsTab::default(),
+            path: super::path_tab::PathTab::default(),
         }
     }
 }
@@ -320,6 +323,7 @@ fn body(
             .filter(|read| key.object().as_ref() == Some(&read.target));
         let shared: &ContentCtx<'_> = ctx;
         let (tab, tab_state, asks) = (&mut state.tab, &mut state.metrics, &mut *out);
+        let path = &mut state.path;
         let created = row.and_then(|r| r.created);
         let target = key.object();
         let metrics = has_history(list)
@@ -340,7 +344,16 @@ fn body(
                 });
                 (tab, draw)
             });
-        match detail::show(ui, shared, list, &key, row, (read, feeds.api), metrics) {
+        match detail::show(
+            ui,
+            shared,
+            list,
+            &key,
+            row,
+            (read, feeds.api),
+            metrics,
+            path,
+        ) {
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),

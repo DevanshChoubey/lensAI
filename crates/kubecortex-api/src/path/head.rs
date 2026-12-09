@@ -4,7 +4,7 @@ use super::facts::{
     IngressBackend, IngressFacts, PathInputs, Peer, PolicyFacts, PortRef, RouteFacts, Sender, Start,
 };
 use super::selector::{Labels, Selector};
-use kubecortex_core::{HopState, PathHop, PathSource};
+use kubecortex_core::{HopState, PathCall, PathHop, PathSource};
 
 fn hop(title: &str, state: HopState, text: impl Into<String>) -> PathHop {
     PathHop {
@@ -25,6 +25,33 @@ pub(super) fn wanted_port(start: &Start) -> Option<PortRef> {
         Start::Route(r) => r.port.clone(),
         Start::Service => None,
     }
+}
+
+/// What a live check may call: the Ingress host, and the Service port the proxy GET goes to (the
+/// port the first hops ask for, else the Service's first port; a name when it has one).
+pub(super) fn call(input: &PathInputs) -> PathCall {
+    let host = match &input.start {
+        Start::Ingress(i) if !i.host.is_empty() => Some(i.host.clone()),
+        Start::Ingress(_) | Start::Route(_) | Start::Service => None,
+    };
+    let proxy = match &input.service {
+        super::facts::Read::Value(Some(s)) if matches!(s.kind, super::facts::ServiceKind::Pods) => {
+            let wanted = wanted_port(&input.start);
+            let port = s.ports.iter().find(|p| match &wanted {
+                Some(PortRef::Number(n)) => p.port == *n,
+                Some(PortRef::Name(n)) => p.name.as_deref() == Some(n.as_str()),
+                None => true,
+            });
+            port.map(|p| {
+                (
+                    s.name.clone(),
+                    p.name.clone().unwrap_or_else(|| p.port.to_string()),
+                )
+            })
+        }
+        super::facts::Read::Value(_) | super::facts::Read::Unread(_) => None,
+    };
+    PathCall { host, proxy }
 }
 
 pub(super) fn hops(input: &PathInputs, partial: &mut Vec<String>) -> Vec<PathHop> {

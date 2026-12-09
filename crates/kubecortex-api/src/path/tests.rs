@@ -324,3 +324,21 @@ fn an_ingress_resource_backend_is_unknown_not_followed() {
         Some(HopState::Unknown)
     );
 }
+
+#[test]
+fn the_live_checks_may_call_the_ingress_host_and_the_service_port_the_rule_names() {
+    // derived: the rule names port 80; the Service's only port is 80 and unnamed, so the proxy
+    // GET goes to "80". A Service-start path has no host to call.
+    let mut i = inputs(&[true]);
+    i.start = ingress(&["10.4.0.50"]);
+    let call = work_out(&i).call;
+    assert_eq!(call.host.as_deref(), Some("pay.example.com"));
+    assert_eq!(call.proxy, Some(("gateway".to_owned(), "80".to_owned())));
+    let plain = work_out(&inputs(&[true])).call;
+    assert_eq!(plain.host, None);
+    assert_eq!(plain.proxy, Some(("gateway".to_owned(), "80".to_owned())));
+    // No Service, nothing to call through the proxy.
+    let mut gone = inputs(&[]);
+    gone.service = Read::Value(None);
+    assert_eq!(work_out(&gone).call.proxy, None);
+}

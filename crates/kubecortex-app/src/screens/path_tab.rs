@@ -1,0 +1,462 @@
+//! The Path tab of a Service or Ingress pane (Wave 38, `gpath`, `gpsrc`, `gprobe` in the mock): hop
+//! by hop from the rule, address or route down to ready pods, the first broken hop named, and the
+//! live checks that run only when a button is pressed. Everything drawn is in the
+//! [`kubecortex_core::PathReport`] and [`kubecortex_core::LiveReport`] that `kubecortex-api` built
+//! (rule C5). Opening the tab reads objects and sends nothing; a failed read is one compact line.
+
+use crate::screens::pill::{PillTone, pill};
+use crate::shell::{ClockZone, format_hms};
+use crate::theme::{self, Theme};
+use egui::{RichText, Ui};
+use kubecortex_api::{Api, LiveTarget, Ticket, TicketPoll};
+use kubecortex_core::{
+    HopState, LiveOutcome, LiveRefusal, LiveReport, LiveState, LiveVia, ObjectRef, PathHop,
+    PathReport, PathVerdict, QueryResult, ResourceKind, sanitize_log_text,
+};
+use std::time::Duration;
+
+enum Read {
+    Pending(Ticket<QueryResult<PathReport>>),
+    Done(Box<QueryResult<PathReport>>),
+    Lost,
+}
+
+enum Live {
+    Pending(LiveVia, Ticket<LiveReport>),
+    Done(Box<LiveReport>),
+    Lost(LiveVia),
+}
+
+/// The tab's state for the open object. A new object starts it again.
+#[derive(Default)]
+pub(crate) struct PathTab {
+    target: Option<ObjectRef>,
+    source: Option<String>,
+    read: Option<Read>,
+    live: Option<Live>,
+}
+
+impl std::fmt::Debug for PathTab {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PathTab")
+            .field("target", &self.target)
+            .field("source", &self.source)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A copy asks again: tickets are not shared.
+impl Clone for PathTab {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+fn tone(state: HopState) -> PillTone {
+    match state {
+        HopState::Passes => PillTone::Ok,
+        HopState::Degraded => PillTone::Warn,
+        HopState::Broken => PillTone::Bad,
+        HopState::NotChecked | HopState::Unknown => PillTone::Idle,
+    }
+}
+
+fn live_tone(state: LiveState) -> PillTone {
+    match state {
+        LiveState::Passed => PillTone::Ok,
+        LiveState::Failed => PillTone::Bad,
+        LiveState::NotRun | LiveState::Unknown => PillTone::Idle,
+    }
+}
+
+/// `text` as a sentence: one closing full stop.
+fn sentence(text: &str) -> String {
+    let t = sanitize_log_text(text.to_owned());
+    if t.ends_with('.') { t } else { format!("{t}.") }
+}
+
+fn muted(ui: &mut Ui, theme: &Theme, text: impl Into<String>) {
+    ui.label(RichText::new(text.into()).color(theme.palette.ink_3));
+}
+
+impl PathTab {
+    fn restart(&mut self, of: &ObjectRef) {
+        *self = Self {
+            target: Some(of.clone()),
+            ..Self::default()
+        };
+    }
+
+    fn poll(&mut self) {
+        if let Some(Read::Pending(t)) = &mut self.read {
+            match t.poll() {
+                TicketPoll::Pending => {}
+                TicketPoll::Ready(r) => self.read = Some(Read::Done(Box::new(r))),
+                TicketPoll::Lost => self.read = Some(Read::Lost),
+            }
+        }
+        if let Some(Live::Pending(via, t)) = &mut self.live {
+            let via = *via;
+            match t.poll() {
+                TicketPoll::Pending => {}
+                TicketPoll::Ready(r) => self.live = Some(Live::Done(Box::new(r))),
+                TicketPoll::Lost => self.live = Some(Live::Lost(via)),
+            }
+        }
+    }
+
+    /// Draws the tab for `of`.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        (theme, zone): (&Theme, ClockZone),
+        api: &Api,
+        of: &ObjectRef,
+    ) {
+        if self.target.as_ref() != Some(of) {
+            self.restart(of);
+        }
+        if self.read.is_none() {
+            self.read = Some(Read::Pending(api.path(of, self.source.clone())));
+        }
+        self.poll();
+        if matches!(self.read, Some(Read::Pending(_)))
+            || matches!(self.live, Some(Live::Pending(..)))
+        {
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        }
+        let mut reread = false;
+        let mut picked: Option<Option<String>> = None;
+        let mut call = None;
+        match &self.read {
+            Some(Read::Done(done)) => match &**done {
+                QueryResult::Value(found) => {
+                    let report = &found.value;
+                    call = Some(report.call.clone());
+                    picked = hops_section(ui, theme, zone, report, &mut reread);
+                }
+                QueryResult::Unsupported { reason } => {
+                    muted(
+                        ui,
+                        theme,
+                        format!("Path: {}", sanitize_log_text(reason.clone())),
+                    );
+                }
+                QueryResult::Error(e) => {
+                    muted(
+                        ui,
+                        theme,
+                        format!(
+                            "The path could not be read: {}",
+                            sanitize_log_text(e.message.clone())
+                        ),
+                    );
+                }
+            },
+            Some(Read::Lost) => muted(
+                ui,
+                theme,
+                "The read of the path stopped before it answered.",
+            ),
+            Some(Read::Pending(_)) | None => {
+                muted(ui, theme, "Reading the objects on this path\u{2026}")
+            }
+        }
+        if let Some(call) = call {
+            ui.add_space(12.0);
+            if let Some((via, target)) = self.live_section(ui, (theme, zone), of, &call) {
+                self.live = Some(Live::Pending(via, api.live_check(of, via, target)));
+            }
+        }
+        if let Some(source) = picked {
+            self.source = source;
+            self.read = None;
+        } else if reread {
+            self.read = None;
+        }
+    }
+
+    fn live_section(
+        &self,
+        ui: &mut Ui,
+        (theme, zone): (&Theme, ClockZone),
+        of: &ObjectRef,
+        call: &kubecortex_core::PathCall,
+    ) -> Option<(LiveVia, LiveTarget)> {
+        let p = theme.palette;
+        let mut run = None;
+        ui.label(
+            RichText::new("Live checks")
+                .font(theme::semibold_font(13.0))
+                .color(p.ink_2),
+        );
+        muted(
+            ui,
+            theme,
+            "Nothing is sent until you press a button. From this computer: DNS, TCP, TLS and an HTTP GET \
+             to the Ingress host, over your own network. Through the proxy: an HTTP GET to the Service \
+             with services/proxy, from inside the cluster. No pod is created.",
+        );
+        ui.horizontal_wrapped(|ui| {
+            if let Some(host) = &call.host
+                && ui.button("Run from this computer").clicked()
+            {
+                run = Some((LiveVia::ThisComputer, LiveTarget::Host(host.clone())));
+            }
+            if let Some((service, port)) = &call.proxy
+                && ui.button("Run through the API server proxy").clicked()
+            {
+                let svc = ObjectRef {
+                    context: of.context.clone(),
+                    namespace: of.namespace.clone(),
+                    kind: ResourceKind::Service,
+                    name: service.clone(),
+                };
+                run = Some((LiveVia::ApiProxy, LiveTarget::Service(svc, port.clone())));
+            }
+        });
+        if call.host.is_none() && of.kind == ResourceKind::Ingress {
+            muted(
+                ui,
+                theme,
+                "This Ingress has no host, so there is nothing to call from this computer.",
+            );
+        }
+        if call.proxy.is_none() {
+            muted(
+                ui,
+                theme,
+                "There is no Service with pods to call through the proxy.",
+            );
+        }
+        match &self.live {
+            None => muted(ui, theme, "Not run yet."),
+            Some(Live::Pending(..)) => muted(ui, theme, "Running\u{2026}"),
+            Some(Live::Lost(via)) => muted(
+                ui,
+                theme,
+                match via {
+                    LiveVia::ThisComputer => {
+                        "The check from this computer stopped before it answered."
+                    }
+                    LiveVia::ApiProxy => "The check through the proxy stopped before it answered.",
+                },
+            ),
+            Some(Live::Done(report)) => live_result(ui, (theme, zone), report, &of.namespace),
+        }
+        run
+    }
+}
+
+/// The verdict, the hop list and the footer; returns a newly chosen source (`Some(None)` clears).
+fn hops_section(
+    ui: &mut Ui,
+    theme: &Theme,
+    zone: ClockZone,
+    report: &PathReport,
+    reread: &mut bool,
+) -> Option<Option<String>> {
+    let p = theme.palette;
+    let mut picked = None;
+    if !report.sources.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Start from").color(p.ink_3));
+            for s in &report.sources {
+                let on = report.source.as_ref().map(|c| &c.key) == Some(&s.key);
+                if ui
+                    .selectable_label(on, sanitize_log_text(s.label.clone()))
+                    .clicked()
+                    && !on
+                {
+                    picked = Some(Some(s.key.clone()));
+                }
+            }
+        });
+        ui.add_space(6.0);
+    }
+    verdict_line(ui, theme, report);
+    ui.add_space(6.0);
+    for (i, hop) in report.hops.iter().enumerate() {
+        hop_row(ui, theme, i, hop);
+    }
+    if !report.partial.is_empty() {
+        muted(
+            ui,
+            theme,
+            format!(
+                "Partly read: {}",
+                sanitize_log_text(report.partial.join("; "))
+            ),
+        );
+    }
+    ui.horizontal(|ui| {
+        muted(
+            ui,
+            theme,
+            format!(
+                "Worked out from the objects, read at {}. No traffic was sent.",
+                format_hms(report.read_at, zone)
+            ),
+        );
+        if ui.link("Read again").clicked() {
+            *reread = true;
+        }
+    });
+    picked
+}
+
+fn verdict_line(ui: &mut Ui, theme: &Theme, report: &PathReport) {
+    let p = theme.palette;
+    let (ink, text) = match report.verdict() {
+        PathVerdict::BrokenAt(i) => {
+            let hop = report.hops.get(i);
+            (
+                p.bad,
+                format!(
+                    "Broken at hop {}: {}. {}",
+                    i + 1,
+                    hop.map(|h| h.title.to_lowercase()).unwrap_or_default(),
+                    hop.map(|h| sentence(&h.text)).unwrap_or_default()
+                ),
+            )
+        }
+        PathVerdict::UnknownAt(i) => (
+            p.warn,
+            format!(
+                "Not known whether traffic gets through: hop {} could not be worked out.",
+                i + 1
+            ),
+        ),
+        PathVerdict::DegradedAt(i) => (
+            p.warn,
+            format!(
+                "Reaches ready pods, degraded at hop {}. {}",
+                i + 1,
+                report
+                    .hops
+                    .get(i)
+                    .map(|h| sentence(&h.text))
+                    .unwrap_or_default()
+            ),
+        ),
+        PathVerdict::Reaches => (p.ok, "Reaches ready pods. Every hop passes.".to_owned()),
+    };
+    ui.label(
+        RichText::new(text)
+            .font(theme::semibold_font(13.0))
+            .color(ink),
+    );
+}
+
+fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
+    let p = theme.palette;
+    ui.horizontal_top(|ui| {
+        ui.label(RichText::new(format!("{}", index + 1)).color(p.ink_3));
+        ui.vertical(|ui| {
+            ui.label(
+                RichText::new(sanitize_log_text(hop.title.clone()))
+                    .font(theme::semibold_font(13.0))
+                    .color(p.ink),
+            );
+            let text = if hop.state == HopState::NotChecked && hop.text.is_empty() {
+                "Not checked: an earlier hop is broken.".to_owned()
+            } else {
+                sentence(&hop.text)
+            };
+            ui.add(egui::Label::new(RichText::new(text).color(p.ink_2)).wrap());
+            if let Some(note) = &hop.note
+                && hop.state != HopState::NotChecked
+            {
+                ui.add(egui::Label::new(RichText::new(note).color(p.ink_3)).wrap());
+            }
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+            pill(ui, &p, tone(hop.state), hop.state.label());
+        });
+    });
+    ui.separator();
+}
+
+fn live_result(
+    ui: &mut Ui,
+    (theme, zone): (&Theme, ClockZone),
+    report: &LiveReport,
+    ns: &Option<String>,
+) {
+    let p = theme.palette;
+    let ns = ns.as_deref().unwrap_or("this namespace");
+    match &report.outcome {
+        LiveOutcome::Refused(why) => {
+            let (line, detail) = match why {
+                LiveRefusal::Offline => (
+                    "Offline is on: nothing is sent from this computer.".to_owned(),
+                    None,
+                ),
+                LiveRefusal::ProxyForbidden { detail } => (
+                    "Can't run through the proxy: no permission.".to_owned(),
+                    Some(format!(
+                        "Your account may not use services/proxy in {ns} (the API server answered 403): {detail}"
+                    )),
+                ),
+                LiveRefusal::ProxyUnavailable { detail } => (
+                    "Can't run through the proxy.".to_owned(),
+                    Some(detail.clone()),
+                ),
+                LiveRefusal::NothingToCall { reason } => (reason.clone(), None),
+            };
+            ui.label(
+                RichText::new(sanitize_log_text(line))
+                    .font(theme::semibold_font(13.0))
+                    .color(p.warn),
+            );
+            if let Some(d) = detail {
+                muted(ui, theme, sanitize_log_text(d));
+            }
+        }
+        LiveOutcome::Ran { rows } => {
+            let (from, scope) = match report.via {
+                LiveVia::ThisComputer => (
+                    "from this computer",
+                    "The answer is what your network sees, not what pods inside the cluster see.",
+                ),
+                LiveVia::ApiProxy => (
+                    "through the API server proxy",
+                    "The answer is what the API server sees from inside the cluster.",
+                ),
+            };
+            muted(
+                ui,
+                theme,
+                format!("Ran {from} at {}. {scope}", format_hms(report.at, zone)),
+            );
+            egui::Grid::new("live-rows")
+                .num_columns(4)
+                .striped(true)
+                .show(ui, |ui| {
+                    for h in ["Check", "Result", "Detail", "Took"] {
+                        ui.label(
+                            RichText::new(h)
+                                .font(theme::semibold_font(12.0))
+                                .color(p.ink_3),
+                        );
+                    }
+                    ui.end_row();
+                    for r in rows {
+                        ui.label(r.check.label());
+                        pill(ui, &p, live_tone(r.state), r.state.label());
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(sanitize_log_text(r.detail.clone())).color(p.ink_2),
+                            )
+                            .wrap(),
+                        );
+                        ui.label(
+                            r.took_millis
+                                .map_or_else(|| "\u{2014}".to_owned(), |m| format!("{m} ms")),
+                        );
+                        ui.end_row();
+                    }
+                });
+        }
+    }
+}

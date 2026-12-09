@@ -44,6 +44,8 @@ pub(crate) enum ObjectTab {
     Metrics,
     /// What the app saw the object change (Wave 37).
     History,
+    /// Hop by hop from the rule or address down to ready pods (Wave 38).
+    Path,
 }
 
 impl ObjectTab {
@@ -52,6 +54,7 @@ impl ObjectTab {
             Self::Overview => "Overview",
             Self::Metrics => "Metrics",
             Self::History => "History",
+            Self::Path => "Path",
         }
     }
 }
@@ -1208,3 +1211,7 @@ pub(crate) const WITH_HISTORY: [ObjectTab; 3] =
     [ObjectTab::Overview, ObjectTab::Metrics, ObjectTab::History];
 /// The tabs of a kind that has history and no metrics.
 pub(crate) const OVERVIEW_HISTORY: [ObjectTab; 2] = [ObjectTab::Overview, ObjectTab::History];
+
+/// Overview, Path and History: Services and Ingresses (Wave 38).
+pub(crate) const OVERVIEW_PATH_HISTORY: [ObjectTab; 3] =
+    [ObjectTab::Overview, ObjectTab::Path, ObjectTab::History];

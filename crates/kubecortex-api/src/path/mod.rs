@@ -4,6 +4,8 @@
 //! facts (each read a value or the reason it was not read) and reads nothing, sends nothing.
 
 mod facts;
+#[cfg(feature = "fixtures")]
+pub mod fixtures;
 mod head;
 mod policy;
 mod selector;
@@ -46,6 +48,7 @@ pub fn work_out(input: &PathInputs) -> PathReport {
         source: input.source.clone(),
         hops,
         partial,
+        call: head::call(input),
         read_at: input.read_at,
     }
 }

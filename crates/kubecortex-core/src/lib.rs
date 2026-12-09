@@ -135,7 +135,7 @@ pub use overview::{
 };
 pub use path::{
     HopState, LiveCheck, LiveOutcome, LiveRefusal, LiveReport, LiveRow, LiveState, LiveVia,
-    PathHop, PathReport, PathSource, PathVerdict,
+    PathCall, PathHop, PathReport, PathSource, PathVerdict,
 };
 pub use pod_detail::{
     ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,
