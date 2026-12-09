@@ -26,6 +26,7 @@ mod tests_group;
 mod tests_handoff;
 pub mod thresholds;
 pub mod triage;
+pub mod view;
 
 pub use book::{BookError, IssueBook, Run, RunReport};
 pub use detect::{Coverage, Detection, Outcome, detect_all};
@@ -33,3 +34,4 @@ pub use group::{Group, Links, group_findings};
 pub use inputs::Inputs;
 pub use thresholds::Thresholds;
 pub use triage::service::{TriageError, TriageService};
+pub use view::{Cause, Member, ProblemsView, Shared, Unchecked, Word, build_view, why_of};

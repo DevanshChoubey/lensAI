@@ -74,7 +74,7 @@ pub(super) fn get_pod(
 /// The API resource of a kind, for the kinds whose YAML this read serves. A `Secret` is `None`
 /// for good, not because it is unwired: its YAML holds its values (rule D7), and they are read
 /// only through the gated reveal.
-fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
+pub(super) fn api_resource(kind: ResourceKind) -> Option<ApiResource> {
     match kind {
         ResourceKind::Pod => Some(ApiResource::erase::<Pod>(&())),
         ResourceKind::Namespace => Some(ApiResource::erase::<Namespace>(&())),

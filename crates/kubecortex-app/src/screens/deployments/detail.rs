@@ -6,7 +6,7 @@
 use super::words::{rollout_detail, rollout_label, rollout_tone, strategy_long};
 use super::{RowKey, list};
 use crate::jobs::{self, Job};
-use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::metrics::object_tab::{ObjectTab, WITH_HISTORY, pane_body, pane_tabs};
 use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
@@ -50,7 +50,7 @@ pub(super) fn show(
             match row {
                 Some(row) => {
                     head(ui, ctx, row, &mut event);
-                    pane_tabs(ui, &ctx.theme, tab);
+                    pane_tabs(ui, &ctx.theme, tab, &WITH_HISTORY);
                     match tab {
                         ObjectTab::Overview => {
                             facts(ui, ctx, row);
@@ -69,6 +69,22 @@ pub(super) fn show(
                             object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
+                        ObjectTab::History => {
+                            let of = ObjectRef {
+                                context: key.context.clone(),
+                                namespace: Some(key.namespace.clone()),
+                                kind: ResourceKind::Deployment,
+                                name: key.name.clone(),
+                            };
+                            pane_body(ui, spacing, |ui| {
+                                crate::screens::history_tab::show(
+                                    ui,
+                                    (&ctx.theme, ctx.view.zone),
+                                    api,
+                                    &of,
+                                );
+                            });
+                        }
                     }
                 }
                 None => gone(ui, &ctx.theme, key, &mut event),

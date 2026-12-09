@@ -10,6 +10,7 @@ use crate::kube_backend::kinds::common::selector_terms;
 use crate::kube_backend::kinds::failure_reason;
 use crate::kube_backend::kube_error::{CallError, call};
 use crate::kube_backend::reads::{dynamic_api, read_scoped};
+use crate::kube_backend::references;
 use futures::StreamExt;
 use futures::future::join_all;
 use futures::stream;
@@ -59,7 +60,12 @@ pub(in crate::kube_backend) fn object_details(
             Err(error) => return QueryResult::Error(*error),
         };
         let related = related(&client, &of, &object).await;
-        let (details, missing) = build(&of, &object, &related);
+        let (mut details, missing) = build(&of, &object, &related);
+        // References come after the object's own facts (Wave 37).
+        let at = usize::from(!details.sections.is_empty());
+        if let Some(refs) = references::pane_section(&client, &of, &object).await {
+            details.sections.insert(at, refs);
+        }
         let scope = if missing.is_empty() {
             ResultScope::Complete
         } else {
@@ -96,7 +102,7 @@ async fn object(client: &Client, of: &ObjectRef) -> Result<Value, Box<QueryError
 const PAGE: u32 = 500;
 
 /// Lists a kind, in one namespace or all, to its last page.
-async fn list(
+pub(super) async fn list(
     client: &Client,
     resource: ApiResource,
     namespace: Option<&str>,
@@ -239,7 +245,7 @@ fn pods(
 
 /// The object's own selector, to ask the server for less. Who owns what is decided by uid after,
 /// so a selector this version cannot read only means a longer list.
-fn selector(object: &Value) -> ListParams {
+pub(super) fn selector(object: &Value) -> ListParams {
     let written = obj(obj(object, "spec"), "selector").clone();
     let terms = serde_json::from_value(written).map(|s| selector_terms(&s));
     match terms {
@@ -248,7 +254,7 @@ fn selector(object: &Value) -> ListParams {
     }
 }
 
-fn uid(object: &Value) -> String {
+pub(super) fn uid(object: &Value) -> String {
     str_of(obj(object, "metadata"), "uid")
         .unwrap_or_default()
         .to_owned()

@@ -49,12 +49,15 @@ mod operators;
 mod ops;
 mod patch_actions;
 mod pod_detail;
+mod problem_reads;
 mod prometheus;
 mod prometheus_external;
 mod raw_watch;
 mod reads;
+pub(crate) mod references;
 mod replace;
 mod secrets;
+mod snapshots;
 mod status_patch;
 mod terminal_exec;
 #[cfg(test)]
@@ -643,10 +646,73 @@ impl ClusterBackend for KubeBackend {
 
     fn pod_controllers(
         &self,
-        _context: &ContextId,
-        _scope: ReadScope,
+        context: &ContextId,
+        scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
-        crate::backend::not_wired()
+        problem_reads::pod_controllers(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn references(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        references::cluster_references(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn object_snapshots(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        snapshots::object_snapshots(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn deleting(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::DeletingObject>>> {
+        problem_reads::deleting(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn load_balancers(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ServiceLoadBalancer>>> {
+        problem_reads::load_balancers(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn volumes(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::VolumeState>>> {
+        problem_reads::volumes(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn budgets(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
+        problem_reads::budgets(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn api_services(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+        problem_reads::api_services(Arc::clone(&self.cache), context.clone())
+    }
+
+    fn operator_conditions(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::OperatorCondition>>> {
+        problem_reads::operator_conditions(Arc::clone(&self.cache), context.clone(), scope)
     }
 
     fn replace_dry_run(

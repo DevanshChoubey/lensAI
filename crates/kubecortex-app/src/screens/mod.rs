@@ -15,6 +15,7 @@ mod deployments;
 mod events;
 mod forwards;
 mod helm;
+pub(crate) mod history_tab;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
@@ -133,6 +134,9 @@ pub(crate) struct Feeds<'a> {
     /// Set while `problems` is the last answer kept on screen because a refresh has not answered
     /// yet: when it was read (Wave 18, "Reading again").
     pub problems_again: Option<SystemTime>,
+    /// The Problems screen's grouped content (Wave 37); `None` until it is worked out, when the
+    /// screen shows the plain list.
+    pub problems_view: Option<&'a QueryResult<kubecortex_api::sre::ProblemsView>>,
     /// The generic list on screen (`StatefulSets` to Roles), with the list the watch is for.
     /// `None` when no such screen is shown: the app opens the watch when the screen is shown
     /// and drops it when it is left or the context changes.

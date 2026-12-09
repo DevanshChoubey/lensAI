@@ -34,7 +34,7 @@ use kubecortex_core::{
 };
 use std::time::{Duration, SystemTime};
 
-/// The two tabs of an object detail with metrics.
+/// The tabs of an object detail: Overview, and Metrics and History where the kind has them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ObjectTab {
     /// What the detail showed before Wave 17.
@@ -42,26 +42,27 @@ pub(crate) enum ObjectTab {
     Overview,
     /// "Now" and "History".
     Metrics,
+    /// What the app saw the object change (Wave 37).
+    History,
 }
 
 impl ObjectTab {
-    const ALL: [Self; 2] = [Self::Overview, Self::Metrics];
-
     fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
             Self::Metrics => "Metrics",
+            Self::History => "History",
         }
     }
 }
 
 /// `.subtabs` with Overview and Metrics, the selected one underlined (as the pod detail's).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-pub(crate) fn tab_bar(ui: &mut Ui, theme: &Theme, tab: &mut ObjectTab) {
+pub(crate) fn tab_bar(ui: &mut Ui, theme: &Theme, tab: &mut ObjectTab, tabs: &[ObjectTab]) {
     let p = theme.palette;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        for each in ObjectTab::ALL {
+        for each in tabs.iter().copied() {
             let selected = each == *tab;
             let galley = ui.painter().layout_no_wrap(
                 each.title().to_owned(),
@@ -615,10 +616,10 @@ pub(crate) fn pane_body(ui: &mut Ui, spacing: Vec2, add: impl FnOnce(&mut Ui)) {
 }
 
 /// The tab bar inside a detail pane, under the head.
-pub(crate) fn pane_tabs(ui: &mut Ui, theme: &Theme, tab: &mut ObjectTab) {
+pub(crate) fn pane_tabs(ui: &mut Ui, theme: &Theme, tab: &mut ObjectTab, tabs: &[ObjectTab]) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(16, 0))
-        .show(ui, |ui| tab_bar(ui, theme, tab));
+        .show(ui, |ui| tab_bar(ui, theme, tab, tabs));
 }
 
 fn ask_now(api: &Api, subject: Subject, target: &ObjectRef) -> Now {
@@ -1199,3 +1200,11 @@ fn has_series(charts: &[(MetricQuery, QueryResult<RangeReply>)], pod: &str) -> b
         QueryResult::Unsupported { .. } | QueryResult::Error(_) => false,
     })
 }
+
+/// Overview and Metrics: a node's tabs.
+pub(crate) const OVERVIEW_METRICS: [ObjectTab; 2] = [ObjectTab::Overview, ObjectTab::Metrics];
+/// A workload's or claim's tabs.
+pub(crate) const WITH_HISTORY: [ObjectTab; 3] =
+    [ObjectTab::Overview, ObjectTab::Metrics, ObjectTab::History];
+/// The tabs of a kind that has history and no metrics.
+pub(crate) const OVERVIEW_HISTORY: [ObjectTab; 2] = [ObjectTab::Overview, ObjectTab::History];

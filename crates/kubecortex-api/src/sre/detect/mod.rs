@@ -9,7 +9,7 @@
     reason = "docs and provenance text quote detector and type names"
 )]
 
-mod existing;
+pub(crate) mod existing;
 mod newer;
 mod pods;
 mod routines;

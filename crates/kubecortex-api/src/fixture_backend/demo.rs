@@ -292,6 +292,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
     scenario.helm = super::HelmScenario::mock();
     scenario.net = super::net_data::staging();
     super::ops::add_demo(&mut scenario);
+    scenario.problems = super::problems::staging_eu();
     scenario
 }
 

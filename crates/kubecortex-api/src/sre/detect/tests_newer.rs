@@ -260,6 +260,30 @@ fn a_false_operator_condition_must_hold_for_five_minutes() {
     }
 }
 
+/// derived: the `Available` condition of an APIService is documented in the Kubernetes API
+/// reference (`apiregistration.k8s.io/v1`, `APIServiceCondition`); the hold is the operator hold
+/// (5 min, P): unavailable for 4 min is not a finding, 5 min is, and it is about the backing Service.
+#[test]
+fn an_unavailable_aggregated_api_is_a_finding_about_its_service_after_five_minutes() {
+    let state = |minutes| kubecortex_core::sre::ApiServiceState {
+        name: "v1beta1.metrics.example.com".to_owned(),
+        backing: obj(K::Service, Some("monitoring"), "metrics-adapter"),
+        reason: "MissingEndpoints".to_owned(),
+        message: "endpoints for service/metrics-adapter have not been registered".to_owned(),
+        false_since: ago(minutes),
+    };
+    for (minutes, expected) in [(4, 0), (5, 1)] {
+        let mut i = blank();
+        i.api_services = read(vec![state(minutes)]);
+        let d = detect_all(&i, &Thresholds::default());
+        let found = d.of(D::AggregatedApiUnavailable);
+        assert_eq!(found.len(), expected, "{minutes}");
+        if let Some(f) = found.first() {
+            assert_eq!(f.object.name, "metrics-adapter");
+        }
+    }
+}
+
 fn refusal(message: &str, last_min: u64) -> EventRow {
     EventRow {
         namespace: "payments".to_owned(),

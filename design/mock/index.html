@@ -6692,10 +6692,10 @@ SCREENS.problems = () => {
   let body;
   if (!grouped) body = `<tbody>${[...list].sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, false)).join("")}</tbody>`;
   else {
-    const blocks = [...groups.map(g => ({g, rows:list.filter(r=>r[1]===g.id)})), ...singles.map(r => ({rows:[r]}))]
+    const blocks = [...groups.map(g => ({g, rows:list.filter(r=>r[1]===g.id)})), ...singles.map(r => ({g:{title:r[5]?r[4].replace("/",` ${r[5]}/`):r[4].replace("/"," "), why:"", chg:[`Nothing was recorded for it in the window before it began.`]}, rows:[r]}))]
       .sort((a,b) => Math.min(...a.rows.map(sevRank)) - Math.min(...b.rows.map(sevRank)));
-    body = blocks.map(({g, rows}) => !g ? `<tbody>${gpRow(rows[0], acts, false)}</tbody>` : `<tbody>
-      <tr class="gh"><td colspan="5"><div class="ght">${ic(rows.some(r=>r[2]==="bad")?"warning-circle":"warning")}<b>${g.title}</b><span class="muted">${rows.length} problems · grouped by ${g.why}</span>${rows.some(gpNew)?`<span class="badge gnew">New</span>`:""}</div>
+    body = blocks.map(({g, rows}) => `<tbody>
+      <tr class="gh"><td colspan="5"><div class="ght">${ic(rows.some(r=>r[2]==="bad")?"warning-circle":"warning")}<b>${g.title}</b><span class="muted">${rows.length} ${rows.length===1?"problem":"problems"}${g.why?` · grouped by ${g.why}`:""}</span>${rows.some(gpNew)?`<span class="badge gnew">New</span>`:""}</div>
         <div class="gchg">${ic("clock-counter-clockwise")}<span>What changed before: ${g.chg.join("<br>")}</span></div></td></tr>
       ${rows.sort((a,b)=>sevRank(a)-sevRank(b)).map(r=>gpRow(r, acts, true)).join("")}</tbody>`).join("");
   }
