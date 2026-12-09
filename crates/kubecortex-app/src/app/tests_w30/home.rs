@@ -36,6 +36,9 @@ fn recent_activity_lists_the_rollouts_pause() {
 #[test]
 fn the_paused_number_opens_rollouts_narrowed_to_the_paused_one() {
     let mut h = home();
+    // The numbers arrive with the rollouts read, after "Needs attention" is drawn: on a slow
+    // runner (macOS CI, 2026-12-09) the click came first and found no such widget. Wait for it.
+    wait_for(&mut h, "1\nPaused");
     click_containing(&mut h, "1\nPaused");
     wait_for(&mut h, "1 of 2");
     assert!(shown(&h, "checkout-api"), "the paused rollout is listed");
@@ -48,6 +51,7 @@ fn the_paused_number_opens_rollouts_narrowed_to_the_paused_one() {
 #[test]
 fn the_rollouts_number_opens_every_rollout() {
     let mut h = home();
+    wait_for(&mut h, "2\nRollouts");
     click(&mut h, "2\nRollouts");
     wait_for(&mut h, "search-web");
     assert!(shown(&h, "checkout-api"), "both rollouts are listed");
