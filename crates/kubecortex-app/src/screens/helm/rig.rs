@@ -58,10 +58,15 @@ impl Rig {
         any(&self.h, text)
     }
 
-    /// Whether a widget is labelled exactly `text` (a sidebar entry such as "Upgrade check" does
-    /// not match).
-    pub(super) fn shown_exactly(&self, text: &str) -> bool {
-        self.h.query_all_by_label(text).next().is_some()
+    /// Labels on screen that start with `prefix`, other than ones that start with `except` (the
+    /// sidebar's "Upgrade check" is not a Helm control; "Upgrade release" would be).
+    pub(super) fn labels_starting(&self, prefix: &str, except: &str) -> Vec<String> {
+        use egui_kittest::kittest::NodeT as _;
+        self.h
+            .query_all_by_label_contains(prefix)
+            .filter_map(|n| n.accesskit_node().label())
+            .filter(|l| l.starts_with(prefix) && !l.starts_with(except))
+            .collect()
     }
 
     /// Steps until `text` is on screen.

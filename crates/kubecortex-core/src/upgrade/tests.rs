@@ -266,3 +266,32 @@ fn every_table_row_is_one_of_the_guides_releases() {
         [12, 23, 7, 3, 1, 2, 2]
     );
 }
+
+#[test]
+fn budgets_that_allow_zero_come_first_in_the_report() {
+    // derived: the Upgrade check lists what blocks a drain before what does not (coordinator
+    // review of Wave 39: the "1 allow 0" badge must not sit over a first row that allows 1). Input
+    // order is y (allows 1), x (allows 0), z (allows 0): x and z first, in input order, then y.
+    let mut i = inputs(Vec::new(), &[("a", Some("v1.34.0"))]);
+    let budget = |name: &str, allowed| BudgetState {
+        anchor: ObjectRef {
+            context: ctx(),
+            namespace: None,
+            kind: ResourceKind::Namespace,
+            name: "shop".to_owned(),
+        },
+        budget: name.to_owned(),
+        disruptions_allowed: allowed,
+        blocked_since: None,
+    };
+    i.budgets = Input::read(
+        vec![budget("y", 1), budget("x", 0), budget("z", 0)],
+        Freshness::Live,
+    );
+    let report = check_upgrade(v(35), &i);
+    let UpgradePart::Read(rows) = &report.budgets else {
+        panic!("budgets were read");
+    };
+    let names: Vec<&str> = rows.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["x", "z", "y"]);
+}

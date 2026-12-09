@@ -86,6 +86,7 @@ impl HooksTab {
     }
 
     /// Draws the tab body.
+    #[expect(clippy::too_many_lines, reason = "one table and its lines")]
     pub(super) fn show(&self, ui: &mut Ui, theme: &Theme, zone: ClockZone) {
         let p = theme.palette;
         egui::Frame::new()
@@ -136,6 +137,7 @@ impl HooksTab {
                             ui.label(RichText::new(h).font(theme::semibold_font(12.0)).color(p.ink_3));
                         }
                         ui.end_row();
+                        let mut first_failed: Option<String> = None;
                         for h in &hooks.hooks {
                             ui.vertical(|ui| {
                                 ui.add(egui::Label::new(RichText::new(sanitize_log_text(h.name.clone())).font(theme::semibold_font(13.0)).color(p.ink)).extend());
@@ -149,13 +151,28 @@ impl HooksTab {
                                 h.delete_policies.join(", ")
                             };
                             ui.label(RichText::new(policy).color(p.ink_2));
+                            // A hook with no recorded run has no start time to show.
                             let last = match (h.started_at, h.completed_at) {
+                                _ if h.phase == HookPhase::NotRun => "never".to_owned(),
                                 (_, Some(done)) => format!("finished {}", format_hms(done, zone)),
                                 (Some(start), None) => format!("started {}", format_hms(start, zone)),
                                 (None, None) => "no run recorded".to_owned(),
                             };
                             ui.label(RichText::new(last).color(p.ink_2));
-                            pill(ui, &p, tone(&h.phase), h.phase.label());
+                            ui.horizontal(|ui| {
+                                pill(ui, &p, tone(&h.phase), h.phase.label());
+                                if h.phase == HookPhase::NotRun
+                                    && let Some(first) = &first_failed
+                                {
+                                    ui.label(
+                                        RichText::new(format!("{first} failed first"))
+                                            .color(p.ink_3),
+                                    );
+                                }
+                            });
+                            if h.phase == HookPhase::Failed && first_failed.is_none() {
+                                first_failed = Some(sanitize_log_text(h.name.clone()));
+                            }
                             ui.end_row();
                         }
                     });

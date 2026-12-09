@@ -19,7 +19,7 @@
 use super::tests::{harness_over, has_label, wait_until};
 use super::tests_w26::{H, running};
 use super::*;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use kubecortex_api::{FixtureBackend, SettingsStore};
 use kubecortex_core::Settings;
 
@@ -32,12 +32,16 @@ impl kubecortex_core::Clock for Fixed {
 }
 
 fn open(screen: &str) -> H {
+    open_over(FixtureBackend::demo(), screen)
+}
+
+fn open_over(backend: FixtureBackend, screen: &str) -> H {
     let services = Services {
         settings: Some(Arc::new(SettingsStore::in_memory(Settings::default()))),
         ..Services::default()
     };
     let app = App::with_services(
-        Arc::new(FixtureBackend::demo()),
+        Arc::new(backend),
         Arc::new(Fixed),
         Arc::new(|| {}),
         services,
@@ -179,4 +183,89 @@ fn a_workload_pane_shows_the_same_findings_as_the_screen() {
                 "No disruption budget: no budget in the namespace selects its pods",
             )
     });
+}
+
+#[test]
+fn a_hook_that_never_ran_has_no_start_time_and_names_the_hook_that_failed_first() {
+    // derived: design/mock/index.html `mockHooks` failed state (ledger-smoke-test shows "Not run"
+    // with "ledger-migrate failed first"), and Helm's own model: a hook with no recorded run has
+    // no start time. Revision 3: Job ledger-migrate (weight -5) Failed, Pod ledger-smoke-test
+    // (weight 5) not run. Hooks run in weight order, so the failed one came first.
+    let hook = |name: &str, kind: &str, weight, phase, started| kubecortex_core::ReleaseHook {
+        name: name.to_owned(),
+        kind: kind.to_owned(),
+        path: format!("ledger-sync/templates/{name}.yaml"),
+        events: vec!["post-upgrade".to_owned()],
+        weight,
+        delete_policies: Vec::new(),
+        phase,
+        started_at: started,
+        completed_at: None,
+    };
+    let backend = FixtureBackend::demo();
+    backend.script_release_hooks(kubecortex_core::ReleaseHooks {
+        release: kubecortex_core::ReleaseRef {
+            context: kubecortex_core::ContextId("staging-eu".to_owned()),
+            namespace: "ledger-sync".to_owned(),
+            name: "ledger-sync".to_owned(),
+        },
+        revision: 3,
+        hooks: vec![
+            hook(
+                "ledger-migrate",
+                "Job",
+                -5,
+                kubecortex_core::HookPhase::Failed,
+                Some(kubecortex_api::fixture_epoch()),
+            ),
+            // A start time on a hook that did not run would be a wrong number: it is not shown.
+            hook(
+                "ledger-smoke-test",
+                "Pod",
+                5,
+                kubecortex_core::HookPhase::NotRun,
+                Some(kubecortex_api::fixture_epoch()),
+            ),
+        ],
+    });
+    let mut h = open_over(backend, "Helm releases");
+    wait_until(&mut h, "the releases", |h| {
+        h.query_all_by_label("ledger-sync").next().is_some()
+    });
+    click(&mut h, "ledger-sync");
+    wait_until(&mut h, "the pane", |h| has_label(h, "Hooks (1 failed) tab"));
+    click(&mut h, "Hooks (1 failed) tab");
+    wait_until(&mut h, "the failed hook", |h| {
+        has_label(h, "Hook ledger-migrate (Job) failed.")
+    });
+    assert!(has_label(&h, "ledger-migrate failed first"));
+    assert!(has_label(&h, "never"));
+    // Only the hook that ran has a "started" time.
+    assert_eq!(h.query_all_by_label_contains("started 08:00:00").count(), 1);
+}
+
+#[test]
+fn the_budgets_that_allow_zero_are_the_first_rows() {
+    // derived: the "1 allow 0" badge counts the budgets at zero; the demo has one budget at 0
+    // (the one Problems counts) and `checkout-api` allowing 1. The table lists blockers first, so
+    // the first budget row is not `checkout-api`.
+    let mut h = open("Upgrade check");
+    wait_until(&mut h, "the check", |h| has_label(h, "1 allow 0"));
+    let first_zero = h
+        .query_all_by_label("Holds up a drain")
+        .next()
+        .expect("the blocker row")
+        .accesskit_node()
+        .raw_bounds()
+        .expect("bounds")
+        .y0;
+    let checkout = h
+        .query_all_by_label("checkout-api")
+        .next()
+        .expect("the allowing row")
+        .accesskit_node()
+        .raw_bounds()
+        .expect("bounds")
+        .y0;
+    assert!(first_zero < checkout + 1.0, "blockers come first");
 }

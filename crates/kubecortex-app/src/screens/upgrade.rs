@@ -249,7 +249,25 @@ fn body(
     }
 }
 
-fn verdict(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
+/// "N things block vX and M need a look." with the verbs agreeing with the numbers.
+fn counts_words(blocks: usize, looks: usize, target: KubeVersion) -> String {
+    let what = if blocks == 1 {
+        "thing blocks"
+    } else {
+        "things block"
+    };
+    let mut s = format!("{blocks} {what} {target}");
+    if looks > 0 {
+        let need = if looks == 1 { "needs" } else { "need" };
+        let _written = write!(s, " and {looks} {need} a look");
+    }
+    s.push('.');
+    s
+}
+
+/// The verdict sentence: how many things block `target` and how many need a look, with the
+/// words agreeing with the numbers.
+fn verdict_text(report: &UpgradeReport) -> String {
     let target = report.target;
     let blocks = report.blocks();
     let looks = report.aggregated_count().unwrap_or(0);
@@ -258,17 +276,7 @@ fn verdict(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
     let mut text = if blocks == 0 {
         "Nothing found that blocks it in what was checked.".to_owned()
     } else {
-        let what = if blocks == 1 {
-            "thing blocks"
-        } else {
-            "things block"
-        };
-        let mut s = format!("{blocks} {what} {target}");
-        if looks > 0 {
-            let _written = write!(s, " and {looks} need a look");
-        }
-        s.push('.');
-        s
+        counts_words(blocks, looks, target)
     };
     if !unchecked.is_empty() {
         let _written = write!(text, " Not checked: {}.", unchecked.join(", "));
@@ -279,6 +287,14 @@ fn verdict(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
             " Removed APIs after v1.{GUIDE_COVERS_THROUGH} are not known."
         );
     }
+    text
+}
+
+fn verdict(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
+    let blocks = report.blocks();
+    let unchecked = report.unchecked();
+    let gap = matches!(&report.removed, UpgradePart::Read(r) if r.not_covered.is_some());
+    let text = verdict_text(report);
     let (tone, icon) = if blocks > 0 {
         (LineTone::Bad, egui_phosphor::regular::X_CIRCLE)
     } else if unchecked.is_empty() && !gap {
@@ -528,7 +544,11 @@ fn budgets_panel(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
                                     );
                                     ui.label(RichText::new(&b.namespace).size(11.0).color(p.ink_3));
                                 });
-                                ui.label(RichText::new(b.allowed.to_string()).color(p.ink_2));
+                                ui.label(
+                                    RichText::new(b.allowed.to_string())
+                                        .font(theme::semibold_font(13.0))
+                                        .color(if b.allowed == 0 { p.bad } else { p.ink_2 }),
+                                );
                                 if b.allowed == 0 {
                                     pill(ui, &p, PillTone::Bad, "Holds up a drain");
                                 } else {
@@ -596,5 +616,29 @@ fn aggregated_panel(ui: &mut Ui, theme: &theme::Theme, report: &UpgradeReport) {
                 },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_verdict_words_agree_with_both_counts() {
+        // derived: English agreement, one thing blocks and one needs a look; two things block and
+        // two need a look.
+        let v = KubeVersion {
+            major: 1,
+            minor: 35,
+        };
+        assert_eq!(
+            counts_words(1, 1, v),
+            "1 thing blocks v1.35 and 1 needs a look."
+        );
+        assert_eq!(
+            counts_words(2, 2, v),
+            "2 things block v1.35 and 2 need a look."
+        );
+        assert_eq!(counts_words(3, 0, v), "3 things block v1.35.");
     }
 }

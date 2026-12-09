@@ -374,15 +374,19 @@ pub fn check_upgrade(target: KubeVersion, inputs: &UpgradeInputs) -> UpgradeRepo
         UpgradePart::Unsupported(r) => UpgradePart::Unsupported(r),
     };
     let budgets = match read(&inputs.budgets, "disruption budgets") {
-        UpgradePart::Read(rows) => UpgradePart::Read(
-            rows.iter()
+        UpgradePart::Read(rows) => {
+            let mut rows: Vec<BudgetRow> = rows
+                .iter()
                 .map(|b| BudgetRow {
                     namespace: b.anchor.name.clone(),
                     name: b.budget.clone(),
                     allowed: b.disruptions_allowed,
                 })
-                .collect(),
-        ),
+                .collect();
+            // Budgets that allow none (they hold up a drain) come first; the sort is stable.
+            rows.sort_by_key(|b| b.allowed != 0);
+            UpgradePart::Read(rows)
+        }
         UpgradePart::Unsupported(r) => UpgradePart::Unsupported(r),
     };
     let aggregated = match read(&inputs.api_services, "aggregated APIs") {

@@ -187,16 +187,19 @@ fn hook_states() -> Result<()> {
 
 /// Revision 3 of `ledger-sync` with the migration Job failed (fictional).
 fn failed_hooks() -> ReleaseHooks {
-    let hook = |name: &str, kind: &str, weight, policy: &str, phase| ReleaseHook {
-        name: name.to_owned(),
-        kind: kind.to_owned(),
-        path: format!("ledger-sync/templates/{name}.yaml"),
-        events: vec!["post-upgrade".to_owned()],
-        weight,
-        delete_policies: vec![policy.to_owned()],
-        phase,
-        started_at: Some(kubecortex_api::fixture_epoch()),
-        completed_at: None,
+    let hook = |name: &str, kind: &str, weight, policy: &str, phase: HookPhase| {
+        let started_at = (phase != HookPhase::NotRun).then(kubecortex_api::fixture_epoch);
+        ReleaseHook {
+            name: name.to_owned(),
+            kind: kind.to_owned(),
+            path: format!("ledger-sync/templates/{name}.yaml"),
+            events: vec!["post-upgrade".to_owned()],
+            weight,
+            delete_policies: vec![policy.to_owned()],
+            phase,
+            started_at,
+            completed_at: None,
+        }
     };
     ReleaseHooks {
         release: ReleaseRef {
