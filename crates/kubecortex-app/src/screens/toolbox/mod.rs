@@ -282,11 +282,19 @@ fn version_text(found: &Found) -> String {
 }
 
 fn status(ui: &mut Ui, p: &theme::Palette, found: &Found, missing: (&str, PillTone)) {
-    let response = match found {
-        Found::OnPath { .. } => pill(ui, p, PillTone::Ok, "On PATH"),
-        Found::NotOnAppPath { .. } => pill(ui, p, PillTone::Warn, "Found, not on the app's PATH"),
-        Found::Missing => pill(ui, p, missing.1, missing.0),
-    };
+    // A pill's label truncates to the room it is given, so a grid cell is given enough.
+    let response = ui
+        .scope(|ui| {
+            ui.set_min_width(190.0);
+            match found {
+                Found::OnPath { .. } => pill(ui, p, PillTone::Ok, "On PATH"),
+                Found::NotOnAppPath { .. } => {
+                    pill(ui, p, PillTone::Warn, "Found, not on the app's PATH")
+                }
+                Found::Missing => pill(ui, p, missing.1, missing.0),
+            }
+        })
+        .inner;
     match found {
         Found::OnPath { path, .. } | Found::NotOnAppPath { path } => {
             response.on_hover_text(path.as_str());
@@ -304,12 +312,16 @@ fn panel(ui: &mut Ui, theme: &theme::Theme, width: f32, title: &str, body: impl 
         .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(width - 30.0);
-            ui.label(
-                RichText::new(title)
-                    .font(theme::semibold_font(15.0))
-                    .color(p.ink),
-            );
-            ui.add_space(10.0);
-            body(ui);
+            // The panels sit side by side, so the layout in here is horizontal; each panel's own
+            // content runs top to bottom.
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(title)
+                        .font(theme::semibold_font(15.0))
+                        .color(p.ink),
+                );
+                ui.add_space(10.0);
+                body(ui);
+            });
         });
 }

@@ -207,6 +207,8 @@ fn demo_services() -> Services {
             FixtureSignIn::Accept,
         ]))),
         audit: None,
+        toolbox: None,
+        app_log: None,
     }
 }
 

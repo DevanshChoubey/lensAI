@@ -726,6 +726,8 @@ mod tests {
                 NavItem::CustomResources,
                 NavItem::Topology,
                 NavItem::Terminals,
+                NavItem::Toolbox,
+                NavItem::AppLog,
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();

@@ -21,15 +21,15 @@ mock drew a greyed control the app never had).
 | CLI tools Remove (`settings/cli_pane.rs`, greyed "later wave") | built: two-step in the row (mock: "Remove asks for confirmation, then it leaves the list. Nothing is uninstalled") |
 | "Choose a Service" | the none-found cards already offer "Use an External URL" (PR 68). "Choose a Service" stays on the Service-not-found card as in the mock, off with its reason only while there is nothing to choose; the reason no longer says "a later step" |
 | Helm Install chart, Upgrade | removed, with `INSTALL_HOVER`/`UPGRADE_HOVER` and the test helper that exposed them |
-| Helm "Toolbox" button on the no-`helm` notice | removed (no Toolbox screen) |
-| Sidebar Toolbox and App log (drawn dimmed "Not built yet") | removed from the sidebar, `NavItem`, palette; `Screen::NotBuilt` goes with them |
+| Helm "Toolbox" button on the no-`helm` notice | built (owner, 2026-12-09, "build before merging"): opens the Toolbox screen |
+| Sidebar Toolbox and App log (drawn dimmed "Not built yet") | built: both screens exist and open from the sidebar (Toolbox: two panels from `Api::toolbox_report`, Install on a missing kubectl or helm with a SHA-256 check; App log: real `tracing` lines at INFO and above, masked, in memory). `Screen::NotBuilt` is gone. Differences from the mock: no kubelogin row (no installer for it), no "Session expired"/"Working" or Sign in (the app would have to run the plugin), a Check again button, the App log closing sentence says masking is a heuristic |
 | Appearance > High contrast | removed from the choices; an existing `theme = "high-contrast"` still parses (see "Settings keys kept") |
 | Clusters > Watch reconnect ("Not available") | removed from the pane; the key still parses |
 | Security > Secret values "Reveal all keys" | removed; the row says the rule in words |
 | Backup > Export to file, Import from file (greyed) | removed; the pane keeps its words and "Not built yet" (see open question) |
 | Workspaces, Collections, Audit panes ("Not built yet", no controls) | kept as words only, nothing greyed (see open question) |
 | Logs > Export (greyed, "Export arrives later") | removed (Copy visible stays) |
-| Pod detail > Evict (greyed, "Not built yet") | removed (button and More-menu row) |
+| Pod detail > Evict (greyed, "Not built yet") | built: `Action::EvictPod` (Eviction API, `dryRun=All` first, 429 shown as the PodDisruptionBudget refusal, pod UID as the confirmed identity), button and More-menu row open the normal confirmation; not offered on production (A11, `PROD_BLOCK.evict`) |
 | MCP server > Contexts: tick on a protected context (greyed, "later wave") | built: ticking asks first, in the row, then exposes (mock: "Ticking it asks you to confirm") |
 | Pod detail Shell/Forward/Logs etc. off while reading, protected, web mode; Helm Roll back / Uninstall; Flux Reconcile on a suspended object; Argo/Flux A11 buttons; bulk actions with nothing ticked; forwards Copy/Open without a URL; Use selected; Lock when no system sign-in; token Copy | kept: all state-dependent, all say why |
 
@@ -43,13 +43,8 @@ confirmations, dialogs and toggles do nothing, so a drawn button is not proof of
 |---|---|---|
 | Backup > Export to file, Import from file | both off, hover "It is built in a later wave." | two buttons that do nothing (`SET_PANES.backup`). Working-looking, not a dialog |
 | Logs > Export | off, hover "Export arrives later" | an `Export` button next to Previous instance (index.html:1477), no behaviour |
-| Pod > Evict (button and More-menu row) | off, "Not built yet" | a working feature: `data-confirm="evict"` and `CONFIRMS.evict` (a full confirmation with a dry run and "Eviction respects PodDisruptionBudgets"). **Flag: a working-looking mock feature** |
-| Sidebar Toolbox | row dimmed, "Not built yet" | a full screen, `SCREENS.toolbox` (index.html:1730). **Flag** |
-| Sidebar App log | row dimmed, "Not built yet" | a full screen, `SCREENS.applog` (index.html:1741). **Flag** |
-| Helm "Toolbox" button on the no-`helm` notice | link to the unbuilt screen | a `Toolbox` button (index.html:1578), goes to the Toolbox screen. Follows the screen |
 
-If the owner wants Evict, Toolbox or App log, they are built features of their own (Evict needs the
-eviction subresource and its PodDisruptionBudget dry run under rule A4).
+Evict, Toolbox and App log are no longer removed: the owner chose "build before merging" and they are built in this PR (see the sweep table).
 
 ## Open pull request: what is wired
 
@@ -66,8 +61,9 @@ eviction subresource and its PodDisruptionBudget dry run under rule A4).
 
 1. This plan.
 2. Two flaky tests (below).
-3. Removals with their test changes (Helm Install/Upgrade/Toolbox, sidebar Toolbox and App log, High
-   contrast, Watch reconnect, Reveal all keys, Backup buttons, Logs Export, Evict). Expectations that
+3. Removals with their test changes (Helm Install/Upgrade, High contrast, Watch reconnect, Reveal
+   all keys, Backup buttons, Logs Export). Evict, Toolbox and App log were removed first and then
+   built (owner, 2026-12-09). Expectations that
    change go in their own commit (as `wave-36-url` did) with the mock/NOTES provenance.
 4. CLI tools: Detect with no tools, Remove. MCP Contexts: confirm before exposing a protected context.
    KEDA: test that Pause names the picked ScaledObject.
@@ -155,12 +151,20 @@ control that still exists was removed or loosened.
 | `install_and_upgrade_are_drawn_disabled` | `app/tests_wave6.rs` | same, through the app | `the_helm_screen_draws_no_install_chart_or_upgrade` |
 | `export_is_dimmed_and_says_when_it_arrives` | `screens/logs/tests.rs` | pinned greyed Export | `no_export_control_is_drawn` |
 | `follow_previous_instance_and_export_are_part_of_the_toolbar` | `screens/logs/tests.rs` | named Export | `follow_and_previous_instance_are_part_of_the_toolbar` |
-| `a_protected_context_has_no_more_menu_no_evict_or_delete_and_a_note_says_why` | `screens/pod_detail/tests_w19.rs` | named Evict | `a_protected_context_has_no_more_menu_no_delete_and_a_note_says_why` |
-| `the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behind_a_divider` | `screens/pod_detail/tests_w19.rs` | named Evict | `the_expanded_pane_shows_every_action_with_delete_at_the_right_behind_a_divider` |
 
 Edited (expectation changed, same intent, in the F7 commit with the NOTES provenance in a comment):
 `shell::sidebar::tests::the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order`
-(36 entries, not 38: Toolbox and App log are not drawn), `shell/tests.rs`, `app/tests_w22_menus.rs`,
+(38 entries again: Toolbox and App log are built), `shell/tests.rs`, `app/tests_w22_menus.rs`,
 `app/tests_w26.rs`, `app/tests_wave7.rs`, `pod_detail/tests.rs`, `kubecortex-api/src/settings/tests.rs`
 (High contrast replaced by Dark in a round-trip), and the CLI and MCP pane tests that pinned the greyed
 Detect, Remove and expose tick (now built, tested in `app/tests_w36_f7.rs`).
+
+
+## Left for a follow-up (said plainly)
+
+- KEDA Pause dialog panels ("managed by Flux", "What happens next is up to KEDA") are not drawn.
+- Toolbox: no kubelogin row, no Sign in, no session state for auth plugins (needs running them).
+- Evict: kube-core 4.2.1 cannot send preconditions on an eviction, so the confirmed identity is
+  the pod UID re-read just before; the real 429 wording of a refusal is pending (shown as the
+  server says it).
+- The mock's pod buttons for Evict on a rejected dry run were tested, not rendered.

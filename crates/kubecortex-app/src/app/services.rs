@@ -13,6 +13,11 @@ pub struct Services {
     /// Where the record of turning production off is kept (rule A11). Without one nothing is
     /// recorded.
     pub audit: Option<Arc<dyn kubecortex_api::AuditSink>>,
+    /// The machine the Toolbox reads and installs on. Without one, the real machine (tests and
+    /// headless renders pass a fake, rule E4).
+    pub toolbox: Option<Arc<dyn kubecortex_api::ToolboxHost>>,
+    /// The log the App log shows. Without one, the process-wide log the `tracing` layer feeds.
+    pub app_log: Option<Arc<kubecortex_api::applog::AppLog>>,
 }
 
 impl Services {
@@ -25,6 +30,12 @@ impl Services {
         }
         if let Some(authenticator) = self.authenticator {
             api = api.with_authenticator(authenticator);
+        }
+        if let Some(toolbox) = self.toolbox {
+            api = api.with_toolbox(toolbox);
+        }
+        if let Some(log) = self.app_log {
+            api = api.with_app_log(log);
         }
         api
     }

@@ -19,7 +19,8 @@ use egui_kittest::{
     Harness,
     kittest::{NodeT as _, Queryable},
 };
-use kubecortex_api::{FixtureBackend, SettingsStore};
+use kubecortex_api::applog::{AppLog, LogLevel};
+use kubecortex_api::{FixtureBackend, InstallError, SearchPaths, SettingsStore, Tool, ToolboxHost};
 use kubecortex_app::app::{App, Services};
 use kubecortex_app::shell::ClockZone;
 use kubecortex_core::{GitHostLink, Settings, SystemClock, UpdateCheck};
@@ -50,13 +51,62 @@ fn harness(settings: Settings) -> H {
     harness_over(FixtureBackend::demo(), settings)
 }
 
+/// A machine with kubectl and no helm, one kubeconfig whose exec auth names `example-auth`
+/// (fictional), and no network: a render never reads this machine or downloads (rule E4).
+struct Machine;
+
+impl ToolboxHost for Machine {
+    fn search_paths(&self) -> SearchPaths {
+        SearchPaths {
+            app_path: "/render/bin".to_owned(),
+            system_path: String::new(),
+        }
+    }
+    fn is_file(&self, path: &std::path::Path) -> bool {
+        path == std::path::Path::new("/render/bin/kubectl")
+    }
+    fn version_of(&self, _tool: Tool, _path: &std::path::Path) -> Option<String> {
+        Some("1.34.2".to_owned())
+    }
+    fn kubeconfigs(&self) -> Vec<Option<String>> {
+        vec![Some(
+            "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: \"https://127.0.0.1:6443\"}\nusers:\n- name: u\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: example-auth\ncontexts:\n- name: edge-lab\n  context: {cluster: c, user: u}\n"
+                .to_owned(),
+        )]
+    }
+    fn install_dir(&self) -> std::path::PathBuf {
+        std::path::PathBuf::from("/render/bin")
+    }
+    fn fetch(&self, url: &str) -> Result<Vec<u8>, InstallError> {
+        Err(InstallError::Download(format!(
+            "no network in a render: {url}"
+        )))
+    }
+}
+
 fn harness_over(backend: FixtureBackend, settings: Settings) -> H {
+    let log = Arc::new(AppLog::new());
+    let at = |s| UNIX_EPOCH + Duration::from_secs(s);
+    log.record(
+        at(51_600),
+        LogLevel::Info,
+        "kubecortex_api",
+        "context staging-eu opened",
+    );
+    log.record(
+        at(51_640),
+        LogLevel::Warn,
+        "kubecortex_kube",
+        "watch pods staging-eu dropped; reconnecting",
+    );
     let app = App::with_services(
         Arc::new(backend),
         Arc::new(SystemClock),
         Arc::new(|| {}),
         Services {
             settings: Some(Arc::new(SettingsStore::in_memory(settings))),
+            toolbox: Some(Arc::new(Machine)),
+            app_log: Some(log),
             ..Services::default()
         },
     )
@@ -151,6 +201,7 @@ fn main() -> Result<()> {
     save(&mut h, "updates-weekly")?;
     let mut h = settings_pane(Settings::default(), "Security")?;
     save(&mut h, "secret-one-key")?;
+    tools_and_evict()?;
 
     let mut h = harness_over(
         FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
@@ -185,4 +236,34 @@ fn main() -> Result<()> {
     resume.click();
     h.run_steps(20);
     save(&mut h, "keda-resume")
+}
+
+/// The Toolbox, the App log and the Evict dialog with its dry run.
+fn tools_and_evict() -> Result<()> {
+    let mut h = harness(Settings::default());
+    wait_for(&mut h, "the context list", |h| has(h, "Pick a context"))?;
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
+    wait_for(&mut h, "the namespaces answer", |h| {
+        has(h, "Live, watching")
+    })?;
+    go(&mut h, "Toolbox");
+    wait_for(&mut h, "the panels", |h| {
+        has(h, "Auth plugins your kubeconfigs use")
+    })?;
+    save(&mut h, "toolbox")?;
+    go(&mut h, "App log");
+    wait_for(&mut h, "the lines", |h| has(h, "context staging-eu opened"))?;
+    save(&mut h, "app-log")?;
+    go(&mut h, "Pods");
+    wait_for(&mut h, "the pods", |h| {
+        has(h, "checkout-api-7d9f8c6b5-2xkqp")
+    })?;
+    click(&mut h, "checkout-api-7d9f8c6b5-2xkqp")?;
+    h.run_steps(10);
+    if h.query_by_label("Evict\u{2026}").is_none() {
+        click(&mut h, "More")?;
+    }
+    click(&mut h, "Evict\u{2026}")?;
+    wait_for(&mut h, "the dry run", |h| has(h, "would be allowed"))?;
+    save(&mut h, "evict-dialog")
 }
