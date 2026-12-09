@@ -162,10 +162,13 @@ pub(crate) fn object(
     }
 }
 
+/// A text reading. Cluster free text (event and condition messages, finalizer names) is
+/// untrusted and may hold a credential, so it is masked here, at the first place it enters a
+/// finding: what is stored and what an AI tool is handed never held it (rule D7).
 pub(crate) fn text(what: &str, value: &str) -> Reading {
     Reading {
         what: what.to_owned(),
-        value: ReadingValue::Text(value.to_owned()),
+        value: ReadingValue::Text(crate::reads::mask_text(value)),
         unit: ReadingUnit::None,
     }
 }

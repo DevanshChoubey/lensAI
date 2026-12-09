@@ -19,6 +19,7 @@ mod tests_pins;
 mod tests_reads;
 
 pub(crate) use live::{LiveReads, ReadDeps, failure};
+pub(crate) use mask::mask_text;
 pub use log::ReadLog;
 #[cfg(any(unix, test))]
 pub(crate) use mask::MASK;
