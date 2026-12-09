@@ -113,4 +113,27 @@ deep links. The pairs and the differences are recorded in "As built" below.
 
 ## As built
 
-(filled in at the end of the wave)
+Built (PR "Wave 37: History, References, Problems by cause"):
+
+- **References (feature 2).** `kube_backend::references`: extraction from specs, checks by name (Secrets by
+  `get_metadata`, never data), the pane section and the cluster read (IR-5). Pane section on pods, Deployments,
+  StatefulSets, DaemonSets and Ingresses. Open only when something is missing.
+- **Reads (IR-3, IR-5, IR-6, IR-7, IR-8).** `kube_backend::problem_reads` against the scripted fake API server;
+  fixture inputs in `fixture_backend::problems`.
+- **Problems by cause (features 3 and 4).** `kubecortex_api::sre::view` (one count, Wave 32 detectors and
+  `group_findings`), `Api::problem_reads` / `Api::problems_view`, the screen's By cause / One row each, the
+  one compact "checks could not run" line, the badge from `ProblemsView::count`.
+- **History (feature 1), as a section, not a tab.** `kube_backend::details::history`: ReplicaSet revisions
+  (images), ControllerRevisions, the object's events, `managedFields` times. Read-and-empty, refused and
+  partial are three different texts.
+
+Not built, and why:
+
+- History as a tab beside Overview and Metrics, the diff and field-manager column, Warnings / Spec and status
+  filters, the "first warning" marking and the 15-minute tint: the app records nothing about specs yet.
+- New marks and "Mark as seen" on Problems; "Open issue" row buttons (issue book not wired to the screen).
+- "What changed before" is always "not recorded" because no change source feeds `ProblemReads::changes`.
+- Hooks links, Helm-release grouping and the Helm hook rows of the mock.
+- Aggregated-API availability and admission-refusal inputs (no read for them).
+
+Renders: `crates/kubecortex-app/examples/w37_survey.rs` (see the PR for the pair list).

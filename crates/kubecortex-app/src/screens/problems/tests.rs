@@ -350,7 +350,7 @@ mod by_cause {
         // The shared cause is a line of its own: its kind, its subject and how many rows share it.
         h.get_by_label("Same node");
         h.get_by_label("2 problems share this");
-        h.get_by_label("3 problems. Checks run: 14 of 15.");
+        h.get_by_label("3 problems in 2 causes. Checks run: 14 of 15.");
         h.get_by_label("By cause");
         h.get_by_label("One row each");
         // A row that shares nothing has no heading of its own.

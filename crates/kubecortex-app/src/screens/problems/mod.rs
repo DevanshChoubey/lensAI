@@ -113,8 +113,9 @@ fn by_cause(
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(format!(
-                "{} problems. Checks run: {} of {}.",
+                "{} problems in {} causes. Checks run: {} of {}.",
                 view.count(),
+                view.causes.len(),
                 view.ran.0,
                 view.ran.1
             ))

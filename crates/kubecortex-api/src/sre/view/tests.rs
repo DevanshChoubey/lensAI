@@ -217,3 +217,21 @@ fn durations_are_said_in_the_nearest_unit() {
     assert_eq!(short(Duration::from_hours(144)), "6d");
     assert_eq!(short(Duration::from_hours(2112)), "88d");
 }
+
+#[test]
+fn a_finding_whose_start_the_cluster_did_not_give_has_no_since() {
+    // derived P: a reference check carries no time (`ReferenceCheck` has no field for one), so
+    // the finding's `first_seen` is the moment it was checked; that is when it was found, not
+    // when it began, and the view says "not reported" (None) rather than an age of 0.
+    let mut i = blank();
+    i.references = read(vec![ReferenceCheck {
+        from: obj(K::Deployment, Some("checkout"), "cart-worker"),
+        to_kind: ReferenceKind::ConfigMap,
+        to_name: "cart-flags".to_owned(),
+        to_namespace: Some("checkout".to_owned()),
+        presence: Presence::Missing,
+    }]);
+    let view = build_view(&i, Vec::new(), &Links::default(), &Thresholds::default());
+    assert_eq!(view.found.len(), 1);
+    assert_eq!(view.since(Member::Found(0)), None);
+}

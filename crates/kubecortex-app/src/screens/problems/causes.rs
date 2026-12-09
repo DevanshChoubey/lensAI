@@ -24,12 +24,14 @@ const fn column(title: &'static str, width: Option<f32>, min_width: f32) -> Colu
     }
 }
 
-const COLUMNS: [Column; 5] = [
+const COLUMNS: [Column; 6] = [
     column("Severity", Some(104.0), 104.0),
     column("Kind", Some(170.0), 170.0),
     column("Object", Some(270.0), 270.0),
     column("Why", None, 260.0),
     column("Since", Some(96.0), 96.0),
+    // The row's "AI CLI" handoff, as on the plain list.
+    column("", Some(96.0), 96.0),
 ];
 
 /// Which view of the same rows is drawn.
@@ -98,8 +100,17 @@ fn heading_cell(ui: &mut Ui, ctx: &ContentCtx<'_>, cause: &Cause, col: usize) {
                 .color(p.ink),
         ),
         3 => {
-            let text = changed_line(ctx, cause)
-                .unwrap_or_else(|| format!("{} problems share this", cause.members.len()));
+            let text = changed_line(ctx, cause).unwrap_or_else(|| {
+                format!(
+                    "{} {} this",
+                    cause.members.len(),
+                    if cause.members.len() == 1 {
+                        "problem shares"
+                    } else {
+                        "problems share"
+                    }
+                )
+            });
             text_cell_response(ui, RichText::new(text).color(p.ink_3));
         }
         _ => {}
@@ -152,6 +163,11 @@ fn cell(
                 |at| age_since(at, ctx.view.now),
             );
             text_cell(ui, RichText::new(text).color(p.ink_3));
+        }
+        5 => {
+            if let Some(object) = view.object(member) {
+                crate::jobs::ai_button(ui, &ctx.theme, object, true, true);
+            }
         }
         _ => {}
     }

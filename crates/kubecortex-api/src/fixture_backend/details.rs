@@ -768,6 +768,11 @@ mod tests {
             .iter()
             .find(|(i, _)| i.id.0 == "staging-eu")
             .expect("staging");
+        // Only what the demo's lists show: the extra objects the scenario says exist (so the
+        // panes of the demo read "all found") are left out of this derivation.
+        let mut scenario = scenario.clone();
+        scenario.problems.present.clear();
+        let scenario = &scenario;
         let of = ObjectRef {
             context: info.id.clone(),
             namespace: Some("payments".to_owned()),

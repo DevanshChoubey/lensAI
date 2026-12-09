@@ -168,11 +168,8 @@ fn missing(from: ObjectRef, kind: ReferenceKind, ns: &str, name: &str) -> Refere
     }
 }
 
-/// The demo's `staging-eu`: cart-worker points at a `ConfigMap` that is gone, and the dashboards
-/// Ingress at a Service and a TLS Secret that do not exist.
-pub(super) fn staging_eu() -> ProblemsScenario {
-    use ResourceKind::{Deployment, Ingress, PersistentVolumeClaim, Service};
-    let dash = || of(Ingress, Some("monitoring"), "dashboards");
+/// Objects that exist but that no demo list shows.
+fn present() -> Vec<(ReferenceKind, String, String)> {
     // The database Secrets the demo's workloads read their password from (the Secrets list
     // shows only the ones the mock lists).
     let secrets = [
@@ -182,28 +179,46 @@ pub(super) fn staging_eu() -> ProblemsScenario {
         ("ledger-sync", "ledger-sync-api-db"),
         ("monitoring", "metrics-relay-db"),
     ];
+    secrets
+        .iter()
+        .map(|(ns, name)| (ReferenceKind::Secret, (*ns).to_owned(), (*name).to_owned()))
+        // The image pull Secret exists in every namespace that pulls from the registry.
+        .chain(
+            ["ingress", "ledger-sync", "monitoring", "payments"].map(|ns| {
+                (
+                    ReferenceKind::Secret,
+                    ns.to_owned(),
+                    "registry-pull".to_owned(),
+                )
+            }),
+        )
+        .chain(
+            [
+                "checkout",
+                "ingress",
+                "ledger-sync",
+                "monitoring",
+                "payments",
+            ]
+            .map(|ns| {
+                (
+                    ReferenceKind::ConfigMap,
+                    ns.to_owned(),
+                    "gateway-config".to_owned(),
+                )
+            }),
+        )
+        .collect()
+}
+
+/// The demo's `staging-eu`: cart-worker points at a `ConfigMap` that is gone, and the dashboards
+/// Ingress at a Service and a TLS Secret that do not exist.
+pub(super) fn staging_eu() -> ProblemsScenario {
+    use ResourceKind::{Deployment, Ingress, PersistentVolumeClaim, Service};
+    let dash = || of(Ingress, Some("monitoring"), "dashboards");
     ProblemsScenario {
         history: history(),
-        present: secrets
-            .iter()
-            .map(|(ns, name)| (ReferenceKind::Secret, (*ns).to_owned(), (*name).to_owned()))
-            .chain(
-                [
-                    "checkout",
-                    "ingress",
-                    "ledger-sync",
-                    "monitoring",
-                    "payments",
-                ]
-                .map(|ns| {
-                    (
-                        ReferenceKind::ConfigMap,
-                        ns.to_owned(),
-                        "gateway-config".to_owned(),
-                    )
-                }),
-            )
-            .collect(),
+        present: present(),
         controllers: Some(controllers()),
         references: Some(vec![
             missing(

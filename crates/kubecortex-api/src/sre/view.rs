@@ -167,7 +167,13 @@ impl ProblemsView {
     pub fn since(&self, member: Member) -> Option<SystemTime> {
         match member {
             Member::Problem(i) => self.legacy.get(i).and_then(|p| p.since),
-            Member::Found(i) => self.found.get(i).map(|f| f.first_seen),
+            // A finding of a detector that has no start time from the cluster carries the time it
+            // was checked as `first_seen`: that is when it was found, not when it began, so it is
+            // not reported as a start.
+            Member::Found(i) => self
+                .found
+                .get(i)
+                .and_then(|f| (f.first_seen < f.checked_at).then_some(f.first_seen)),
         }
     }
 
