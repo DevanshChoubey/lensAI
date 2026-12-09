@@ -49,6 +49,7 @@ mod ops;
 mod patch_actions;
 mod pod_detail;
 mod prometheus;
+mod prometheus_external;
 mod raw_watch;
 mod reads;
 mod replace;
@@ -61,6 +62,8 @@ mod test_support;
 mod tests_offline;
 #[cfg(test)]
 mod tests_prometheus;
+#[cfg(test)]
+mod tests_prometheus_external;
 mod topology;
 mod watches;
 mod workload_owners;
@@ -94,6 +97,8 @@ pub struct KubeBackend {
     created_shells: node_shell::CreatedPods,
     /// The pod each port-forwarded Prometheus Service last went to (Wave 16).
     prom_forwards: prometheus::ForwardMemory,
+    /// What an External URL needs: sender (with the Offline gate), keychain, AWS files (Wave 36).
+    external: Arc<crate::external::ExternalEnv>,
 }
 
 impl KubeBackend {
@@ -110,6 +115,7 @@ impl KubeBackend {
     /// contacts no cluster (rule D6).
     pub fn new_with_clock(paths: Vec<PathBuf>, clock: Arc<dyn Clock>) -> Self {
         let cache = ClientCache::new_many(paths.clone());
+        let clock_for_external = Arc::clone(&clock);
         helm::sweep_once();
         Self {
             paths,
@@ -117,7 +123,30 @@ impl KubeBackend {
             clock,
             created_shells: node_shell::CreatedPods::default(),
             prom_forwards: prometheus::ForwardMemory::default(),
+            external: Arc::new(crate::external::ExternalEnv::new(
+                crate::OfflineGate::new(),
+                Arc::clone(&clock_for_external),
+            )),
         }
+    }
+
+    /// A backend whose External URL environment is `env` (tests: a map keychain, temp AWS files).
+    #[cfg(test)]
+    pub(crate) fn with_external_env(mut self, env: crate::external::ExternalEnv) -> Self {
+        self.external = Arc::new(env);
+        self
+    }
+
+    /// The Offline switch for External URLs: while `gate` is on, nothing is sent to a typed
+    /// address (rule D6). The app has no Offline switch yet; the one built later passes its gate
+    /// here.
+    #[must_use]
+    pub fn with_offline_gate(mut self, gate: crate::OfflineGate) -> Self {
+        self.external = Arc::new(crate::external::ExternalEnv::new(
+            gate,
+            Arc::clone(&self.clock),
+        ));
+        self
     }
 }
 
@@ -509,6 +538,9 @@ impl ClusterBackend for KubeBackend {
         context: &ContextId,
         endpoint: kubecortex_core::PrometheusEndpoint,
     ) -> BoxFuture<QueryResult<crate::metrics::SourceCheck>> {
+        if endpoint.transport == kubecortex_core::MetricsTransport::External {
+            return prometheus_external::check(Arc::clone(&self.external), context, &endpoint);
+        }
         prometheus::check(
             Arc::clone(&self.cache),
             Arc::clone(&self.clock),
@@ -524,6 +556,14 @@ impl ClusterBackend for KubeBackend {
         endpoint: kubecortex_core::PrometheusEndpoint,
         queries: Vec<kubecortex_core::MetricQuery>,
     ) -> BoxFuture<QueryResult<crate::metrics::ProbeVerdict>> {
+        if endpoint.transport == kubecortex_core::MetricsTransport::External {
+            return prometheus_external::probe(
+                Arc::clone(&self.external),
+                context,
+                &endpoint,
+                queries,
+            );
+        }
         prometheus::probe(
             Arc::clone(&self.cache),
             Arc::clone(&self.clock),
@@ -542,6 +582,19 @@ impl ClusterBackend for KubeBackend {
         target: kubecortex_core::MetricTarget,
         range: kubecortex_core::MetricRange,
     ) -> BoxFuture<QueryResult<crate::metrics::RangeReply>> {
+        if endpoint.transport == kubecortex_core::MetricsTransport::External {
+            return prometheus_external::query_range(
+                Arc::clone(&self.external),
+                Arc::clone(&self.clock),
+                context,
+                &endpoint,
+                prometheus::RangeAsk {
+                    query,
+                    target,
+                    range,
+                },
+            );
+        }
         prometheus::query_range(
             Arc::clone(&self.cache),
             Arc::clone(&self.clock),
@@ -554,6 +607,22 @@ impl ClusterBackend for KubeBackend {
                 range,
             },
         )
+    }
+
+    fn prometheus_test_external(
+        &self,
+        context: &ContextId,
+        external: kubecortex_core::ExternalPrometheus,
+        typed: Option<crate::ExternalSecret>,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ExternalTest>> {
+        let test = prometheus_external::test(
+            Arc::clone(&self.external),
+            context,
+            external,
+            typed,
+            crate::TAB_QUERIES.to_vec(),
+        );
+        Box::pin(async move { reads::read_value(test.await) })
     }
 
     fn pod_usage_now(&self, pod: &ObjectRef) -> BoxFuture<QueryResult<PodUsage>> {

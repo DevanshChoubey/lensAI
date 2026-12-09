@@ -1,5 +1,5 @@
 //! Wave 19 (U22, U26): the pane is "This context", picked with the app's own dropdown, and the
-//! Metrics source help follows the selected segment; External URL carries a "later" tag.
+//! Metrics source help follows the selected segment; External URL is a choice with its own line.
 //!
 //! provenance: derived from design/mock/NOTES.md "Wave 19: UX review (2026-12-01)" rows U22 and
 //! U26 and the block "U22, U26: Settings > This context" in design/mock/index.html (the exact
@@ -76,12 +76,15 @@ fn the_help_under_metrics_source_follows_the_selected_segment() {
 }
 
 #[test]
-fn external_url_carries_a_later_tag_and_a_reason() {
+fn external_url_is_a_choice_with_the_mocks_line() {
+    // Provenance: design/mock/index.html (the Metrics source control, ~line 2114 and 5472):
+    // "External URL: a Prometheus-compatible address you type for this context (Thanos, Mimir, a
+    // hosted Prometheus)." The "(later)" tag and the disabled segment are gone.
     let h = two_contexts(MetricsSource::Auto);
-    assert!(disabled(&h, "External URL"));
+    assert!(!disabled(&h, "External URL"));
     assert!(shown(
         &h,
-        "External URL (later): a URL you type for this context (Thanos, Mimir, a hosted Prometheus). The Offline switch will block it."
+        "External URL: a Prometheus-compatible address you type for this context (Thanos, Mimir, a hosted Prometheus)."
     ));
 }
 

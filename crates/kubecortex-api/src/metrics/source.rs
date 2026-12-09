@@ -31,7 +31,7 @@ pub fn wants_port_forward_review(error: &PrometheusError, transport: MetricsTran
         ) => true,
         PrometheusError::Timeout { .. } => match transport {
             MetricsTransport::ServiceProxy => true,
-            MetricsTransport::PortForward => false,
+            MetricsTransport::PortForward | MetricsTransport::External => false,
         },
         PrometheusError::Proxy(_)
         | PrometheusError::NotJson
@@ -72,7 +72,7 @@ pub fn check_failure(
                     port_forward,
                 })
             }
-            MetricsTransport::PortForward => {
+            MetricsTransport::PortForward | MetricsTransport::External => {
                 unreachable(UnreachableCause::Other, error.to_string())
             }
         },

@@ -8,6 +8,7 @@
 pub(crate) mod ai;
 mod assistant_pane;
 mod cli_pane;
+mod context_external;
 mod context_pane;
 mod later;
 mod mcp_pane;
@@ -17,10 +18,14 @@ mod panes;
 mod production;
 pub(crate) mod widgets;
 
+pub(crate) use context_external::TestState;
+
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_context;
+#[cfg(test)]
+mod tests_external;
 #[cfg(test)]
 mod tests_w19;
 
@@ -216,6 +221,32 @@ pub(crate) enum Action {
     MetricsPortForward(ContextId),
     /// "Try the API server proxy again" for a context's metrics source.
     MetricsProxy(ContextId),
+    /// The External URL Test button (Wave 36): `external` as typed, with the secret typed for it
+    /// (the keychain's when none).
+    ExternalTest {
+        /// The context.
+        context: ContextId,
+        /// The address and sign-in as typed.
+        external: kubecortex_core::ExternalPrometheus,
+        /// The secret typed for this sign-in, if any.
+        secret: Option<kubecortex_api::ExternalSecret>,
+    },
+    /// The External URL Save button: the secret first (when typed), then the setting.
+    ExternalSave {
+        /// The context.
+        context: ContextId,
+        /// The address and sign-in as typed.
+        external: kubecortex_core::ExternalPrometheus,
+        /// The secret typed for this sign-in, if any.
+        secret: Option<kubecortex_api::ExternalSecret>,
+    },
+    /// Asks the keychain whether the secret of `auth` is saved for `context`.
+    ExternalSecretSaved {
+        /// The context.
+        context: ContextId,
+        /// The sign-in the secret belongs to.
+        auth: kubecortex_core::ExternalAuth,
+    },
     /// An action of the AI tools panes (MCP server, CLI tools).
     Ai(ai::AiAction),
 }
@@ -320,9 +351,16 @@ pub(crate) struct SettingsScreen {
     mcp_add: Option<mcp_tokens::AddForm>,
     /// The client whose token the Revoke dialog asks about, while it is open.
     mcp_revoke: Option<kubecortex_core::McpClientId>,
+    /// The External URL forms of Settings > Context, by context (Wave 36).
+    external: context_external::Forms,
 }
 
 impl SettingsScreen {
+    /// The External URL forms: the app puts a Test answer or a keychain answer into them.
+    pub(crate) fn external(&mut self) -> &mut context_external::Forms {
+        &mut self.external
+    }
+
     /// A screen on `pane`.
     pub(crate) fn new(pane: Pane) -> Self {
         Self {
@@ -340,6 +378,7 @@ impl SettingsScreen {
             cli_form: None,
             mcp_add: None,
             mcp_revoke: None,
+            external: context_external::Forms::default(),
         }
     }
 

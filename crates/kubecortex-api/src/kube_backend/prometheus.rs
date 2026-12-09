@@ -140,6 +140,10 @@ impl Reach {
                 prom::fetch(via, suffix).await.map(|v| (v, None))
             }
             MetricsTransport::PortForward => self.forwarded(client, suffix).await,
+            // Routed to `prometheus_external` before a `Reach` is built.
+            MetricsTransport::External => Err(PrometheusError::Request(
+                "an external address is not asked through the cluster".to_owned(),
+            )),
         }
     }
 

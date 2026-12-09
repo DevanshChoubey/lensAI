@@ -339,6 +339,7 @@ async fn the_fixture_backend_answers_node_queries_now_they_are_wired() {
         port: 9090,
         flavour: PrometheusFlavour::Prometheus,
         transport: MetricsTransport::ServiceProxy,
+        external: None,
     };
     let range = backend
         .prometheus_query_range(

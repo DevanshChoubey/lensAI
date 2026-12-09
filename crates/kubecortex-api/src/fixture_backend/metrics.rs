@@ -182,14 +182,15 @@ pub(super) fn not_scripted<T>() -> QueryResult<T> {
 
 fn answer_for(prom: &PromScenario, transport: MetricsTransport) -> &PromAnswer {
     match transport {
-        MetricsTransport::ServiceProxy => &prom.proxy,
+        // An External URL is never scripted here (the callers return `not_scripted` first).
+        MetricsTransport::ServiceProxy | MetricsTransport::External => &prom.proxy,
         MetricsTransport::PortForward => &prom.forward,
     }
 }
 
 pub(super) fn forwarded(prom: &PromScenario, transport: MetricsTransport) -> Option<ForwardedPod> {
     match transport {
-        MetricsTransport::ServiceProxy => None,
+        MetricsTransport::ServiceProxy | MetricsTransport::External => None,
         MetricsTransport::PortForward => Some(prom.forwarded.clone()),
     }
 }
@@ -265,6 +266,9 @@ pub(super) fn check(
     let Some(prom) = &scenario.prometheus else {
         return not_scripted();
     };
+    if endpoint.transport == MetricsTransport::External {
+        return not_scripted();
+    }
     let answer = answer_for(prom, endpoint.transport);
     snapshot(SourceCheck {
         status: status_of(prom, answer, endpoint),
@@ -341,6 +345,9 @@ pub(super) fn probe(
     let Some(prom) = &scenario.prometheus else {
         return not_scripted();
     };
+    if endpoint.transport == MetricsTransport::External {
+        return not_scripted();
+    }
     if let Some(refusal) = refused(prom, context, endpoint) {
         return refusal;
     }

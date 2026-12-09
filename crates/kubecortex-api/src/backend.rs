@@ -351,6 +351,19 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// Wave 36: the External URL Test button. Asks `external` for its build information (or, when
+    /// that is not served, a trivial query) and probes the exporters' series, with `typed` as the
+    /// secret when the user just entered one and the keychain's item when not. Writes nothing.
+    /// While Offline is on nothing is sent. Default: `Unsupported`.
+    fn prometheus_test_external(
+        &self,
+        _context: &ContextId,
+        _external: kubecortex_core::ExternalPrometheus,
+        _typed: Option<crate::ExternalSecret>,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ExternalTest>> {
+        not_wired()
+    }
+
     /// Wave 16 phase 1 (interface request 2026-12-01): one pod's usage from `metrics.k8s.io`,
     /// for the Metrics tab's "Now". No metrics server is `Unsupported { reason: "no metrics
     /// server" }`, never zero. Default: `Unsupported`.

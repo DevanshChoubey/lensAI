@@ -44,6 +44,7 @@ fn endpoint(transport: MetricsTransport) -> PrometheusEndpoint {
         port: 9090,
         flavour: PrometheusFlavour::Prometheus,
         transport,
+        external: None,
     }
 }
 
@@ -96,8 +97,8 @@ fn not_checked_asks_nothing_until_check_now() {
         &h,
         "KubeCortex AI has not looked for Prometheus in staging-eu yet"
     ));
-    // External URL is drawn, and disabled with the reason.
-    assert!(disabled(&h, "External URL"));
+    // External URL is a choice now (Wave 36; design/mock/index.html, the Metrics source control).
+    assert!(!disabled(&h, "External URL"));
     assert_eq!(
         press(&mut h, "Check now"),
         vec![Action::MetricsCheck(staging())]
@@ -492,7 +493,10 @@ fn none_found_is_its_own_status_and_has_nothing_to_choose() {
         &h,
         "KubeCortex AI looked and found no Prometheus in staging-eu"
     ));
-    assert!(disabled(&h, "Choose a Service"));
+    // Provenance: design/mock/index.html, the "None found" card: "Check again" and "Use an
+    // External URL" (typing a Service and port is still not offered).
+    assert!(!shown(&h, "Choose a Service"));
+    assert!(!disabled(&h, "Use an External URL"));
     assert_eq!(
         press(&mut h, "Check again"),
         vec![Action::MetricsCheck(staging())]

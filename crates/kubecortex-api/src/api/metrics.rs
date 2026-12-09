@@ -99,7 +99,9 @@ fn flavour_for(setting: &MetricsSource, candidates: &[PrometheusCandidate]) -> P
             .iter()
             .find(|c| &c.namespace == namespace && &c.service == service && c.port == *port)
             .map_or(PrometheusFlavour::Prometheus, |c| c.flavour),
-        MetricsSource::Auto | MetricsSource::Off => PrometheusFlavour::Prometheus,
+        MetricsSource::Auto | MetricsSource::Off | MetricsSource::External(_) => {
+            PrometheusFlavour::Prometheus
+        }
     }
 }
 
@@ -167,6 +169,7 @@ impl Api {
             | MetricsSourceStatus::NoAnswerThroughProxy { .. }
             | MetricsSourceStatus::Unreachable { .. }
             | MetricsSourceStatus::ExportersMissing { .. }
+            | MetricsSourceStatus::ExternalFailed(_)
             | MetricsSourceStatus::Off => false,
         };
         if fresh && !view.checking {
@@ -221,7 +224,7 @@ impl Api {
                     QueryResult::Unsupported { reason } => view.discover_error = Some(reason),
                     QueryResult::Error(error) => view.discover_error = Some(error.message),
                 },
-                MetricsSource::InCluster { .. } => {
+                MetricsSource::InCluster { .. } | MetricsSource::External(_) => {
                     view.candidates = candidates.clone();
                     let flavour = flavour_for(&setting, &candidates);
                     if let Some(endpoint) = setting.endpoint(flavour) {
@@ -251,6 +254,11 @@ impl Api {
         source: MetricsSource,
     ) -> Result<(), SettingsError> {
         let key = context.0.clone();
+        let before = self.metrics_setting(context);
+        let keep = match &source {
+            MetricsSource::External(e) => Some(crate::external::secrets::SecretKind::of(&e.auth)),
+            MetricsSource::Auto | MetricsSource::InCluster { .. } | MetricsSource::Off => None,
+        };
         self.settings_store().update(|s| {
             if matches!(source, MetricsSource::Auto) {
                 s.metrics_sources.remove(&key);
@@ -258,6 +266,12 @@ impl Api {
                 s.metrics_sources.insert(key, source);
             }
         })?;
+        // A secret kept for an External URL that is no longer the source, or whose sign-in
+        // changed, does not stay in the keychain (rule D7). Off the calling thread: the keychain
+        // blocks.
+        if matches!(before, MetricsSource::External(_)) {
+            self.forget_external_secrets_except(context, keep.flatten());
+        }
         Ok(())
     }
 
@@ -327,6 +341,7 @@ impl Api {
             | MetricsSourceStatus::BackendAuthRefused { .. }
             | MetricsSourceStatus::Unreachable { .. }
             | MetricsSourceStatus::ExportersMissing { .. }
+            | MetricsSourceStatus::ExternalFailed(_)
             | MetricsSourceStatus::Off => return Ok(false),
         };
         self.save_metrics_source(context, MetricsSource::choose_port_forward(&endpoint))?;
@@ -358,7 +373,7 @@ impl Api {
                     transport: MetricsTransport::ServiceProxy,
                 },
             ),
-            MetricsSource::Auto | MetricsSource::Off => Ok(()),
+            MetricsSource::Auto | MetricsSource::Off | MetricsSource::External(_) => Ok(()),
         }
     }
 

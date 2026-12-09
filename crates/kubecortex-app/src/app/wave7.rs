@@ -51,7 +51,7 @@ pub(super) struct Wave7 {
     /// The open Settings screen, if any.
     pub(super) settings: Option<SettingsScreen>,
     /// The last answer of a Settings action, in words.
-    note: Option<String>,
+    pub(super) note: Option<String>,
     /// The lock, as the API said this frame.
     pub(super) lock: LockCell,
     /// The sign-in the lock screen asked for.
@@ -61,6 +61,8 @@ pub(super) struct Wave7 {
     keychain: Read<KeychainState>,
     saved: Read<Result<KeychainState, kubecortex_api::KeyError>>,
     keychain_asked: bool,
+    /// The External URL form's open tickets (Wave 36).
+    pub(super) external: super::external_url::ExternalTickets,
     /// The time of the last keyboard or pointer input, on the app clock.
     last_input: Option<SystemTime>,
     /// The theme choice last applied to egui, so a change is applied once.
@@ -575,6 +577,19 @@ impl Running {
                     let saved = self.api.metrics_use_proxy(&context);
                     self.metrics_saved(saved);
                 }
+                Action::ExternalTest {
+                    context,
+                    external,
+                    secret,
+                } => self.external_test(context, external, secret),
+                Action::ExternalSave {
+                    context,
+                    external,
+                    secret,
+                } => self.external_save(context, external, secret),
+                Action::ExternalSecretSaved { context, auth } => {
+                    self.external_secret_saved(context, &auth);
+                }
                 Action::Ai(action) => self.apply_ai(action),
             }
         }
@@ -695,6 +710,10 @@ impl Running {
             self.w7.note = Some(error.to_string());
         }
         self.w7.keychain.result = None;
+        self.poll_external();
+        if self.w7.external.busy() {
+            ctx.request_repaint();
+        }
     }
 
     /// Applies text size and row density as the engine reports them (rule C5). Text size is the

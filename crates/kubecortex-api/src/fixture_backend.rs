@@ -254,9 +254,20 @@ pub struct FixtureBackend {
     w6: wave6::Wave6,
     delivery: delivery::DeliveryState,
     ops: ops::OpState,
+    /// What the External URL Test button answers (Wave 36): scripted, `None` is "not wired".
+    external_test: std::sync::Arc<std::sync::Mutex<Option<kubecortex_core::ExternalTest>>>,
 }
 
 impl FixtureBackend {
+    /// Scripts the answer of the External URL Test button for this backend and its clones; `None`
+    /// goes back to `Unsupported`. Fictional: nothing is sent anywhere.
+    pub fn script_external_test(&self, result: Option<kubecortex_core::ExternalTest>) {
+        *self
+            .external_test
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = result;
+    }
+
     /// Makes the snapshot reads (scaling inputs, Secret sync, Helm releases, an object's YAML
     /// and a generic row's detail) wait on `gate`
     /// until it is open, so a test can look at a screen that has not been answered yet. `None`
@@ -286,6 +297,7 @@ impl FixtureBackend {
             w6,
             delivery,
             ops: ops::OpState::default(),
+            external_test: std::sync::Arc::default(),
         }
     }
 
@@ -444,6 +456,27 @@ impl ClusterBackend for FixtureBackend {
             None => QueryResult::Error(unknown_context_error(target(context, None, "Prometheus"))),
         };
         Box::pin(async move { result })
+    }
+
+    fn prometheus_test_external(
+        &self,
+        _context: &ContextId,
+        _external: kubecortex_core::ExternalPrometheus,
+        _typed: Option<crate::ExternalSecret>,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ExternalTest>> {
+        let scripted = self
+            .external_test
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        Box::pin(async move {
+            match scripted {
+                Some(result) => io::snapshot(result),
+                None => QueryResult::Unsupported {
+                    reason: "the External URL test is not scripted in this fixture".to_owned(),
+                },
+            }
+        })
     }
 
     fn prometheus_probe(
