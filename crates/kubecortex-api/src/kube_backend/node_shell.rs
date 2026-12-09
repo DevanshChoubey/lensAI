@@ -426,7 +426,7 @@ mod tests {
             "{dry_uri}"
         );
         assert!(dry_uri.contains("dryRun=All"), "{dry_uri}");
-        assert!(dry_uri.contains("fieldManager=lensai"), "{dry_uri}");
+        assert!(dry_uri.contains("fieldManager=kubecortex"), "{dry_uri}");
         assert!(!real.uri().to_string().contains("dryRun"));
     }
 

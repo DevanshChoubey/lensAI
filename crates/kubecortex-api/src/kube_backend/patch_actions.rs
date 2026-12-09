@@ -24,10 +24,11 @@ use kubecortex_kube::kube::{Api, Resource, ResourceExt};
 use std::fmt::Debug;
 use std::time::SystemTime;
 
-/// The field manager recorded for these writes (rule A9 asks for a named manager). It keeps the
-/// pre-rename name `lensai`: server-side apply ties field ownership to it, so a new name would
-/// make every later apply of an object the app applied before conflict with its own fields.
-pub(super) const FIELD_MANAGER: &str = "lensai";
+/// The field manager recorded for these writes (rule A9 asks for a named manager): the one
+/// `kubecortex-kube` uses for server-side apply, so every write of the app has one name. Earlier
+/// versions used `lensai`; none of these writes is a server-side apply, so none can conflict with
+/// fields set under that name (the apply path handles that, see `manifest::FIELD_MANAGER`).
+pub(super) const FIELD_MANAGER: &str = kubecortex_kube::manifest::FIELD_MANAGER;
 /// The pod template annotation `kubectl rollout restart` sets.
 const RESTART_ANNOTATION: &str = "kubectl.kubernetes.io/restartedAt";
 
@@ -524,9 +525,9 @@ mod tests {
         let dry_uri = dry.uri().to_string();
         let real_uri = real.uri().to_string();
         assert!(dry_uri.contains("dryRun=All"), "{dry_uri}");
-        assert!(dry_uri.contains("fieldManager=lensai"), "{dry_uri}");
+        assert!(dry_uri.contains("fieldManager=kubecortex"), "{dry_uri}");
         assert!(!real_uri.contains("dryRun"), "{real_uri}");
-        assert!(real_uri.contains("fieldManager=lensai"), "{real_uri}");
+        assert!(real_uri.contains("fieldManager=kubecortex"), "{real_uri}");
         let content_type = dry.headers().get("content-type").expect("content type");
         assert_eq!(content_type, "application/merge-patch+json");
         let sent: Value = serde_json::from_slice(dry.body()).expect("json body");

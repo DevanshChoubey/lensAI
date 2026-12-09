@@ -204,6 +204,17 @@ KubeCortex AI does not change a cluster without your confirmation.
 The same confirmation applies to the assistant and to MCP clients. Neither applies a change on its
 own.
 
+### Field manager name
+
+Every write KubeCortex AI makes is recorded in the object's `metadata.managedFields` under the field
+manager `kubecortex`. Versions before this one used `lensai`. If you filter or audit `managedFields`
+by manager name, match both: objects the app wrote earlier keep `lensai` entries until the next apply
+takes those fields over.
+
+When a manifest apply meets fields whose only other manager is `lensai`, the preview says "Fields last
+set by an older version of KubeCortex AI; applying takes them over", and the apply then takes them over.
+A conflict with any other manager (kubectl, Helm, a controller) is reported and not forced.
+
 ## Pod metrics
 
 A pod's detail has a **Metrics** tab, between Overview and YAML.
