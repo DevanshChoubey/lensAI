@@ -733,6 +733,14 @@ impl ClusterBackend for KubeBackend {
         check_reads::check_inputs(Arc::clone(&self.cache), context.clone(), scope)
     }
 
+    fn release_hooks(
+        &self,
+        release: &kubecortex_core::ReleaseRef,
+        revision: i64,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReleaseHooks>> {
+        helm::release_hooks(Arc::clone(&self.cache), release, revision)
+    }
+
     fn helm_manifests(
         &self,
         context: &ContextId,

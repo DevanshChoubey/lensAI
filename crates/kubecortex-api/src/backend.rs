@@ -419,6 +419,18 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-14 (Wave 39): the hooks Helm stored with revision `revision` of `release` (name, kind,
+    /// events, weight, delete policies, last run). Only those fields leave the stored document: no
+    /// hook manifest, values or notes. A revision that is not stored or cannot be read is an error
+    /// naming it. Default: `Unsupported`.
+    fn release_hooks(
+        &self,
+        _release: &ReleaseRef,
+        _revision: i64,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReleaseHooks>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(

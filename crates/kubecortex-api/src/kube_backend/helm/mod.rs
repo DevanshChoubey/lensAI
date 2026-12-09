@@ -18,6 +18,7 @@ mod args;
 mod assemble;
 mod decode;
 mod diff;
+mod hooks_read;
 mod info;
 mod list;
 mod manifest;
@@ -45,6 +46,7 @@ use super::reads::read_value;
 use crate::backend::BoxFuture;
 use crate::helm::{release_error, release_target};
 use crate::reveal::RevealPermission;
+pub(super) use hooks_read::release_hooks;
 use kubecortex_core::{
     ContextId, HelmBlock, HelmInfo, HelmOp, PlanChanges, QueryError, QueryErrorKind, QueryResult,
     ReadScope, ReleaseDetail, ReleaseDiff, ReleaseList, ReleaseRef, ReleaseRow, SecretValue,

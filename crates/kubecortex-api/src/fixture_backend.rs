@@ -294,9 +294,27 @@ pub struct FixtureBackend {
     >,
     /// How many service-proxy calls were made: opening the tab must make none.
     proxy_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Scripted release hooks (Wave 39), by release and revision. A release the demo holds and
+    /// that is not scripted has no hooks.
+    hook_script: std::sync::Arc<
+        std::sync::Mutex<
+            std::collections::BTreeMap<
+                (kubecortex_core::ReleaseRef, i64),
+                kubecortex_core::ReleaseHooks,
+            >,
+        >,
+    >,
 }
 
 impl FixtureBackend {
+    /// Scripts the hooks of one revision of a release (Wave 39). Fictional.
+    pub fn script_release_hooks(&self, hooks: kubecortex_core::ReleaseHooks) {
+        self.hook_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert((hooks.release.clone(), hooks.revision), hooks);
+    }
+
     /// Scripts what the Path tab reads for `subject` and the sender `source` (Wave 38). Fictional:
     /// nothing is read from anywhere.
     pub fn script_path(
@@ -373,6 +391,7 @@ impl FixtureBackend {
             path_script: std::sync::Arc::default(),
             proxy_script: std::sync::Arc::default(),
             proxy_calls: std::sync::Arc::default(),
+            hook_script: std::sync::Arc::default(),
         }
     }
 
@@ -1136,6 +1155,53 @@ impl ClusterBackend for FixtureBackend {
         _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
         let result = problems::answer(self.scenario(context), |p| p.budgets.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn release_hooks(
+        &self,
+        release: &kubecortex_core::ReleaseRef,
+        revision: i64,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReleaseHooks>> {
+        let scripted = self
+            .hook_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&(release.clone(), revision))
+            .cloned()
+            .or_else(|| {
+                self.scenario(&release.context)?
+                    .problems
+                    .release_hooks
+                    .iter()
+                    .find(|h| h.release == *release && h.revision == revision)
+                    .cloned()
+            });
+        let result = match scripted {
+            Some(hooks) => QueryResult::Value(kubecortex_core::Snapshot {
+                value: hooks,
+                freshness: kubecortex_core::Freshness::Snapshot {
+                    at: fixture_epoch(),
+                },
+                scope: kubecortex_core::ResultScope::Complete,
+            }),
+            None if self.w6.release_exists(release, revision) => {
+                QueryResult::Value(kubecortex_core::Snapshot {
+                    value: kubecortex_core::ReleaseHooks {
+                        release: release.clone(),
+                        revision,
+                        hooks: Vec::new(),
+                    },
+                    freshness: kubecortex_core::Freshness::Snapshot {
+                        at: fixture_epoch(),
+                    },
+                    scope: kubecortex_core::ResultScope::Complete,
+                })
+            }
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
+        };
         Box::pin(async move { result })
     }
 

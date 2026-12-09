@@ -42,6 +42,8 @@ pub struct ProblemsScenario {
     pub api_services: Option<Vec<kubecortex_core::sre::ApiServiceState>>,
     /// The objects of each Helm release's newest stored manifest (Wave 39, Upgrade check).
     pub helm_manifests: Option<Vec<kubecortex_core::ReleaseObjects>>,
+    /// Hooks of stored revisions (Wave 39, Helm Hooks tab).
+    pub release_hooks: Vec<kubecortex_core::ReleaseHooks>,
     /// The Best practice inputs (Wave 39).
     pub check_inputs: Option<kubecortex_core::CheckInputs>,
 }
@@ -281,6 +283,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
         }]),
         helm_manifests: Some(helm_manifests()),
         check_inputs: Some(super::checks::staging_eu()),
+        release_hooks: vec![ledger_sync_hooks()],
         operator_conditions: Some(vec![OperatorCondition {
             operator: OperatorKind::CertManager,
             anchor: of(ResourceKind::Namespace, None, "monitoring"),
@@ -338,6 +341,49 @@ fn helm_manifests() -> Vec<ReleaseObjects> {
             )],
         ),
     ]
+}
+
+/// Revision 3 of release ledger-sync (status pending-upgrade): its migration Job runs after the
+/// upgrade and has not finished; the smoke test has not run. Hook shapes follow Helm's `Hook`.
+fn ledger_sync_hooks() -> kubecortex_core::ReleaseHooks {
+    use kubecortex_core::{HookPhase, ReleaseHook};
+    let hook = |name: &str, kind: &str, weight, policy: &str, phase, started| ReleaseHook {
+        name: name.to_owned(),
+        kind: kind.to_owned(),
+        path: format!("ledger-sync/templates/{name}.yaml"),
+        events: vec!["post-upgrade".to_owned()],
+        weight,
+        delete_policies: vec![policy.to_owned()],
+        phase,
+        started_at: started,
+        completed_at: None,
+    };
+    kubecortex_core::ReleaseHooks {
+        release: ReleaseRef {
+            context: staging(),
+            namespace: "ledger-sync".to_owned(),
+            name: "ledger-sync".to_owned(),
+        },
+        revision: 3,
+        hooks: vec![
+            hook(
+                "ledger-migrate",
+                "Job",
+                -5,
+                "before-hook-creation",
+                HookPhase::Running,
+                Some(ago(8 * MIN)),
+            ),
+            hook(
+                "ledger-smoke-test",
+                "Pod",
+                5,
+                "hook-succeeded",
+                HookPhase::NotRun,
+                None,
+            ),
+        ],
+    }
 }
 
 /// The kubelet versions of the nodes' last full list.

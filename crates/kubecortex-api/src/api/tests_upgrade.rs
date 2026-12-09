@@ -115,3 +115,38 @@ fn best_practice_over_the_demo_counts_what_the_scripted_templates_hold() {
     assert_eq!(report.workloads, 10);
     assert_eq!(report.checks_to_look_at(), 7);
 }
+
+#[test]
+fn the_demo_release_hooks_come_from_the_stored_revision_and_a_missing_revision_is_not_empty() {
+    // Scripted: revision 3 of ledger-sync has a running post-upgrade Job (weight -5) and a Pod that
+    // has not run (weight 5). Revision 2 exists in the demo history and has no hooks scripted: none.
+    // Revision 9 does not exist: Unsupported, never an empty list.
+    use kubecortex_core::{HookPhase, ReleaseRef};
+    let api = api_over(Arc::new(FixtureBackend::demo()));
+    let release = ReleaseRef {
+        context: staging(),
+        namespace: "ledger-sync".to_owned(),
+        name: "ledger-sync".to_owned(),
+    };
+    let QueryResult::Value(r3) = wait_ticket(api.release_hooks(&release, 3)) else {
+        panic!("revision 3 has hooks")
+    };
+    let hooks = &r3.value.hooks;
+    assert_eq!(hooks.len(), 2);
+    assert_eq!(
+        (hooks[0].name.as_str(), hooks[0].weight),
+        ("ledger-migrate", -5)
+    );
+    assert_eq!(hooks[0].phase, HookPhase::Running);
+    assert_eq!(hooks[1].phase, HookPhase::NotRun);
+    assert_eq!(r3.value.running(), 1);
+    assert!(r3.value.failed().is_empty());
+    let QueryResult::Value(r2) = wait_ticket(api.release_hooks(&release, 2)) else {
+        panic!("revision 2 has no hooks")
+    };
+    assert!(r2.value.hooks.is_empty());
+    assert!(matches!(
+        wait_ticket(api.release_hooks(&release, 9)),
+        QueryResult::Unsupported { .. }
+    ));
+}

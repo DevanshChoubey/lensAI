@@ -25,6 +25,7 @@ mod forward;
 mod gateway;
 mod helm;
 mod helm_history;
+mod helm_hooks;
 mod json_log;
 mod kind_detail;
 mod kinds;
@@ -101,6 +102,7 @@ pub use helm::{
     UnreadableRelease, release_secret_name,
 };
 pub use helm_history::UnreadableRevisions;
+pub use helm_hooks::{HookPhase, ReleaseHook, ReleaseHooks};
 pub use json_log::{JsonLog, pretty_json, read_json_log};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
