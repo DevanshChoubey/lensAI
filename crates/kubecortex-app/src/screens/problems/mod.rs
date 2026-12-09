@@ -35,10 +35,9 @@ fn remember(api: &kubecortex_api::Api, context: &str, at: SystemTime) {
         .and_then(|d| i64::try_from(d.as_secs()).ok());
     if let Some(secs) = secs {
         // A settings file that cannot be written only means the next look is a first look.
-        drop(
-            api.settings_store()
-                .update(|s| drop(s.problems_seen.insert(context.to_owned(), secs))),
-        );
+        drop(api.settings_store().update(|s| {
+            s.problems_seen.insert(context.to_owned(), secs);
+        }));
     }
 }
 

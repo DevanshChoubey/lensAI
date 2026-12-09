@@ -89,6 +89,7 @@ fn as_input<T>(what: &str, result: QueryResult<Vec<T>>, partial: &mut Vec<String
 impl Api {
     /// Reads what the problem detectors need beyond the watches. The answer is a snapshot taken
     /// when the reads finished.
+    #[expect(clippy::too_many_lines, reason = "one read per input, then the join")]
     pub fn problem_reads(&self, context: &ContextId, scope: &ReadScope) -> Ticket<ProblemReads> {
         let span = tracing::info_span!("problem_reads", context = %context);
         let b = &self.backend;

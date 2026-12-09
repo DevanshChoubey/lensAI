@@ -123,17 +123,24 @@ Built (PR "Wave 37: History, References, Problems by cause"):
 - **Problems by cause (features 3 and 4).** `kubecortex_api::sre::view` (one count, Wave 32 detectors and
   `group_findings`), `Api::problem_reads` / `Api::problems_view`, the screen's By cause / One row each, the
   one compact "checks could not run" line, the badge from `ProblemsView::count`.
-- **History (feature 1), as a section, not a tab.** `kube_backend::details::history`: ReplicaSet revisions
-  (images), ControllerRevisions, the object's events, `managedFields` times. Read-and-empty, refused and
-  partial are three different texts.
+- **History (feature 1), as a recorder and a tab.** `kubecortex_api::changes_log::ChangeRecorder` (per-context,
+  in memory, 100 rows per object and 5000 objects, Secrets never recorded, credential-named values hidden, manager
+  from `managedFields`), fed every 15 s by `ClusterBackend::object_snapshots` (full objects of Deployments,
+  StatefulSets, DaemonSets, Services, Ingresses, ConfigMaps, claims and Pods, plus Warning events). The History
+  tab (`screens/history_tab.rs`) is on those kinds' panes: kind chips, Diff, By column with its note, All /
+  Warnings / Spec and status, the Started row, "Nothing changed", and the events-refused line. The earlier
+  cluster-kept section was removed. Spec changes feed `ProblemReads`' `changes` ("What changed before").
+- **Problems by cause as the mock draws it.** Heading bar per cause with "What changed before" links, Object with
+  namespace and check subtitle, summary line with last-looked time (`[problems_seen]` in settings.toml), New chips,
+  Mark as seen, toggle top-right. Aggregated API unavailable: `ClusterBackend::api_services`, `ApiServiceState`,
+  `DetectorKind::AggregatedApiUnavailable`.
 
 Not built, and why:
 
-- History as a tab beside Overview and Metrics, the diff and field-manager column, Warnings / Spec and status
-  filters, the "first warning" marking and the 15-minute tint: the app records nothing about specs yet.
-- New marks and "Mark as seen" on Problems; "Open issue" row buttons (issue book not wired to the screen).
-- "What changed before" is always "not recorded" because no change source feeds `ProblemReads::changes`.
-- Hooks links, Helm-release grouping and the Helm hook rows of the mock.
-- Aggregated-API availability and admission-refusal inputs (no read for them).
+- "Open issue" row buttons: this build has no issue page, so no dead button.
+- Helm revisions and GitOps syncs as change sources: only recorded spec changes feed "What changed before".
+- Normal events, Helm revision rows and the "Started failing at ..." summary and 15-minute tint in History.
+- Hooks links and the Helm hook rows of the mock; admission-refusal input for the partial state.
+- A "What changed before" link opens the list screen of the object's kind, not its History tab.
 
 Renders: `crates/kubecortex-app/examples/w37_survey.rs` (see the PR for the pair list).

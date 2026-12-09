@@ -38,6 +38,19 @@ fn word(view: &ProblemsView, member: Member) -> Option<Word> {
     })
 }
 
+/// A cell of fixed width: it takes the whole `width` whatever it draws, so columns line up.
+fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            add(ui);
+        },
+    );
+}
+
 const SEVERITY: f32 = 104.0;
 const OBJECT: f32 = 300.0;
 const SINCE: f32 = 80.0;
@@ -60,7 +73,7 @@ fn new_chip(ui: &mut Ui, ctx: &ContentCtx<'_>) {
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(6, 1))
         .show(ui, |ui| {
-            ui.label(RichText::new("New").size(11.0).color(p.accent_ink));
+            ui.label(RichText::new("New").size(11.0).color(p.accent));
         });
 }
 
@@ -159,13 +172,18 @@ fn heading(
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.label(
                     RichText::new(title(view, cause, shared))
-                        .strong()
+                        .font(crate::theme::semibold_font(13.0))
                         .color(p.ink),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "{} problems \u{b7} grouped by {}",
+                        "{} {} \u{b7} grouped by {}",
                         cause.members.len(),
+                        if cause.members.len() == 1 {
+                            "problem"
+                        } else {
+                            "problems"
+                        },
                         grouped_by(shared.kind)
                     ))
                     .color(p.ink_3),
@@ -186,15 +204,15 @@ fn row(
     open: &mut Option<Target>,
 ) {
     let p = ctx.theme.palette;
-    let why_width = (ui.available_width() - SEVERITY - OBJECT - SINCE - ACTION - 40.0).max(160.0);
+    let why_width = why_width(ui);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui(egui::vec2(SEVERITY, 20.0), |ui| {
+        cell(ui, SEVERITY, |ui| {
             if let Some(w) = word(view, member) {
                 pill(ui, &p, tone(w), w.label());
             }
         });
-        ui.allocate_ui(egui::vec2(OBJECT, 20.0), |ui| {
+        cell(ui, OBJECT, |ui| {
             if let Some(object) = view.object(member) {
                 let detector = match member {
                     Member::Problem(i) => view.legacy.get(i).map(|x| kind_label(&x.kind)),
@@ -217,14 +235,14 @@ fn row(
                 });
             }
         });
-        ui.allocate_ui(egui::vec2(why_width, 20.0), |ui| {
+        cell(ui, why_width, |ui| {
             let why = match member {
                 Member::Problem(i) => view.legacy.get(i).map(|x| x.summary.clone()),
                 Member::Found(i) => view.found.get(i).map(why_of),
             };
             ui.label(RichText::new(sanitize_log_text(why.unwrap_or_default())).color(p.ink_2));
         });
-        ui.allocate_ui(egui::vec2(SINCE, 20.0), |ui| {
+        cell(ui, SINCE, |ui| {
             let text = view.since(member).map_or_else(
                 || "not reported".to_owned(),
                 |at| age_since(at, ctx.view.now),
@@ -239,20 +257,26 @@ fn row(
     ui.separator();
 }
 
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn why_width(ui: &Ui) -> f32 {
+    (ui.available_width() - SEVERITY - OBJECT - SINCE - ACTION - 40.0).max(160.0)
+}
+
 fn header(ui: &mut Ui, ctx: &ContentCtx<'_>) {
     let p = ctx.theme.palette;
+    let why = why_width(ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        for (text, width) in [("Severity", SEVERITY), ("Object", OBJECT)] {
-            ui.allocate_ui(egui::vec2(width, 18.0), |ui| {
+        for (text, width) in [
+            ("Severity", SEVERITY),
+            ("Object", OBJECT),
+            ("Why", why),
+            ("Since", SINCE),
+        ] {
+            cell(ui, width, |ui| {
                 ui.label(RichText::new(text).strong().color(p.ink_3));
             });
         }
-        ui.label(RichText::new("Why").strong().color(p.ink_3));
-        ui.add_space((ui.available_width() - SINCE - ACTION - 24.0).max(0.0));
-        ui.allocate_ui(egui::vec2(SINCE, 18.0), |ui| {
-            ui.label(RichText::new("Since").strong().color(p.ink_3));
-        });
     });
     ui.separator();
 }
@@ -288,27 +312,29 @@ pub(super) fn show(
         );
         ui.add_space(8.0);
     }
-    header(ui, ctx);
     egui::ScrollArea::vertical()
         .id_salt("problems-causes")
         .auto_shrink([false, false])
-        .show(ui, |ui| match mode {
-            Mode::OneEach => {
-                let mut all: Vec<Member> =
-                    view.causes.iter().flat_map(|c| c.members.clone()).collect();
-                all.sort_by_key(|m| word(view, *m));
-                for m in all {
-                    row(ui, ctx, view, (m, is_new(view, m, looked)), open);
-                }
-            }
-            Mode::ByCause => {
-                for cause in &view.causes {
-                    if cause.shared.is_some() {
-                        let new = cause.members.iter().any(|m| is_new(view, *m, looked));
-                        heading(ui, ctx, view, (cause, new), open);
+        .show(ui, |ui| {
+            header(ui, ctx);
+            match mode {
+                Mode::OneEach => {
+                    let mut all: Vec<Member> =
+                        view.causes.iter().flat_map(|c| c.members.clone()).collect();
+                    all.sort_by_key(|m| word(view, *m));
+                    for m in all {
+                        row(ui, ctx, view, (m, is_new(view, m, looked)), open);
                     }
-                    for m in &cause.members {
-                        row(ui, ctx, view, (*m, is_new(view, *m, looked)), open);
+                }
+                Mode::ByCause => {
+                    for cause in &view.causes {
+                        if cause.shared.is_some() {
+                            let new = cause.members.iter().any(|m| is_new(view, *m, looked));
+                            heading(ui, ctx, view, (cause, new), open);
+                        }
+                        for m in &cause.members {
+                            row(ui, ctx, view, (*m, is_new(view, *m, looked)), open);
+                        }
                     }
                 }
             }

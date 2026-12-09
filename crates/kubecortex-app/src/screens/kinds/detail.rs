@@ -74,9 +74,10 @@ pub(super) fn show(
                     };
                     pane_tabs(ui, &ctx.theme, tab, tabs);
                     match (tab, draw) {
-                        (ObjectTab::Overview, _) => body(ui, ctx, (read, api), &mut event),
                         (ObjectTab::Metrics, Some(draw)) => pane_body(ui, spacing, draw),
-                        (ObjectTab::Metrics, None) => body(ui, ctx, (read, api), &mut event),
+                        (ObjectTab::Overview, _) | (ObjectTab::Metrics, None) => {
+                            body(ui, ctx, (read, api), &mut event);
+                        }
                         (ObjectTab::History, _) => {
                             if let Some(of) = key.object() {
                                 pane_body(ui, spacing, |ui| {

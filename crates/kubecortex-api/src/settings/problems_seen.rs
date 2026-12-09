@@ -61,7 +61,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.toml");
         SettingsStore::open(&path)
-            .update(|s| drop(s.problems_seen.insert("staging-eu".into(), 1_796_824_500)))
+            .update(|s| {
+                s.problems_seen.insert("staging-eu".into(), 1_796_824_500);
+            })
             .unwrap();
         assert_eq!(
             SettingsStore::open(&path).settings().problems_seen,

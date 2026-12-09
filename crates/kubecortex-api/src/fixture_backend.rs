@@ -392,6 +392,19 @@ impl FixtureBackend {
         Self::new(contexts)
     }
 
+    /// The demo with two of the Problems checks unable to read their input (Wave 37, the mock's
+    /// `gprob=partial` state): the operator conditions and the disruption budgets.
+    pub fn demo_with_unread_problem_checks() -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.problems.operator_conditions = None;
+                scenario.problems.budgets = None;
+            }
+        }
+        Self::new(contexts)
+    }
+
     /// The patches this backend accepted through `gated_merge_patch`, in order.
     pub fn applied_patches(&self) -> Vec<AppliedPatch> {
         self.delivery.applied()

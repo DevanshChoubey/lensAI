@@ -37,6 +37,25 @@ fn chip(kind: ChangeKind) -> (&'static str, PillTone) {
     }
 }
 
+/// A cell of fixed width, so the columns line up.
+fn fixed(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            add(ui);
+        },
+    );
+}
+
+/// The width of the What column in a row `avail` wide.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn what_width(avail: f32) -> f32 {
+    (avail - WHEN - KIND - BY - 40.0).max(160.0)
+}
+
 const WHEN: f32 = 76.0;
 const KIND: f32 = 110.0;
 const BY: f32 = 190.0;
@@ -44,17 +63,16 @@ const BY: f32 = 190.0;
 fn row(ui: &mut Ui, theme: &Theme, zone: ClockZone, index: usize, r: &Recorded) {
     let p = theme.palette;
     let (label, tone) = chip(r.kind);
-    let width = ui.available_width();
+    let what_width = what_width(ui.available_width());
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.allocate_ui(egui::vec2(WHEN, 20.0), |ui| {
+        fixed(ui, WHEN, |ui| {
             ui.label(RichText::new(format_hms(r.at, zone)).color(p.ink_2));
         });
-        ui.allocate_ui(egui::vec2(KIND, 20.0), |ui| {
+        fixed(ui, KIND, |ui| {
             pill(ui, &p, tone, label);
         });
-        let what_width = (width - WHEN - KIND - BY - 40.0).max(160.0);
-        ui.allocate_ui(egui::vec2(what_width, 20.0), |ui| {
+        fixed(ui, what_width, |ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new(sanitize_log_text(r.what.clone())).color(p.ink));
                 if !r.diff.is_empty() {
@@ -79,7 +97,7 @@ fn row(ui: &mut Ui, theme: &Theme, zone: ClockZone, index: usize, r: &Recorded) 
                 }
             });
         });
-        ui.allocate_ui(egui::vec2(BY, 20.0), |ui| {
+        fixed(ui, BY, |ui| {
             let text = r.by.clone().unwrap_or_else(|| "not recorded".to_owned());
             ui.label(
                 RichText::new(sanitize_log_text(text))
@@ -92,6 +110,11 @@ fn row(ui: &mut Ui, theme: &Theme, zone: ClockZone, index: usize, r: &Recorded) 
 }
 
 /// Draws the tab for `of`.
+#[expect(
+    clippy::float_arithmetic,
+    clippy::too_many_lines,
+    reason = "layout in points (rule A8); one tab, one function"
+)]
 pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, of: &ObjectRef) {
     let p = theme.palette;
     if !RECORDED_KINDS.contains(&of.kind) {
@@ -119,26 +142,6 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
             .color(p.ink_3),
         );
     }
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        for (title, width) in [("When", WHEN), ("Kind", KIND)] {
-            ui.allocate_ui(egui::vec2(width, 18.0), |ui| {
-                ui.label(RichText::new(title).font(theme::semibold_font(12.0)).color(p.ink_3));
-            });
-        }
-        ui.label(RichText::new("What").font(theme::semibold_font(12.0)).color(p.ink_3));
-        ui.label(RichText::new("By").font(theme::semibold_font(12.0)).color(p.ink_3))
-            .on_hover_text(
-                "The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.",
-            );
-    });
-    ui.separator();
-    let shown: Vec<&Recorded> = history
-        .rows
-        .iter()
-        .filter(|r| keeps(filter, r.kind))
-        .collect();
     if history.rows.is_empty() {
         ui.add_space(12.0);
         ui.label(
@@ -156,6 +159,31 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
         );
         return;
     }
+    ui.add_space(6.0);
+    let what = what_width(ui.available_width());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let head = |text: &str| RichText::new(text.to_owned()).font(theme::semibold_font(12.0)).color(p.ink_3);
+        fixed(ui, WHEN, |ui| {
+            ui.label(head("When"));
+        });
+        fixed(ui, KIND, |ui| {
+            ui.label(head("Kind"));
+        });
+        fixed(ui, what, |ui| {
+            ui.label(head("What"));
+        });
+        ui.label(head("By"));
+        ui.label(RichText::new("(i)").color(p.ink_3)).on_hover_text(
+            "The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.",
+        );
+    });
+    ui.separator();
+    let shown: Vec<&Recorded> = history
+        .rows
+        .iter()
+        .filter(|r| keeps(filter, r.kind))
+        .collect();
     if shown.is_empty() {
         ui.label(RichText::new("Nothing matches this filter.").color(p.ink_3));
     }
@@ -163,20 +191,23 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
         row(ui, theme, zone, i, r);
     }
     if filter != Filter::Warnings {
+        let avail = ui.available_width();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.allocate_ui(egui::vec2(WHEN, 20.0), |ui| {
+            fixed(ui, WHEN, |ui| {
                 ui.label(RichText::new(format_hms(history.started, zone)).color(p.ink_3));
             });
-            ui.allocate_ui(egui::vec2(KIND, 20.0), |ui| {
+            fixed(ui, KIND, |ui| {
                 pill(ui, &p, PillTone::Idle, "Started");
             });
-            ui.label(
-                RichText::new(
-                    "Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.",
-                )
-                .color(p.ink_3),
-            );
+            fixed(ui, what_width(avail) + BY, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.",
+                    )
+                    .color(p.ink_3),
+                );
+            });
         });
     }
 }

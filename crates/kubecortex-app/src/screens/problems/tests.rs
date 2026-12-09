@@ -348,7 +348,9 @@ mod by_cause {
             h.state()
                 .api
                 .settings_store()
-                .update(|s| drop(s.problems_seen.insert("lab".to_owned(), at)))
+                .update(|s| {
+                    s.problems_seen.insert("lab".to_owned(), at);
+                })
                 .expect("settings are kept");
         }
         h.state_mut().problem_view = Some(live(view));

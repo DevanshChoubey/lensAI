@@ -477,6 +477,66 @@ pub(super) fn operator_conditions(
     })
 }
 
+/// An `APIService` that is not `Available`, if it is one; `Err` names one whose state cannot be
+/// told. A local one (no `spec.service`) is served by the API server itself and is skipped.
+fn unavailable(
+    item: &DynamicObject,
+    context: &ContextId,
+) -> Result<Option<kubecortex_core::sre::ApiServiceState>, String> {
+    let Some(name) = item.metadata.name.as_deref() else {
+        return Ok(None);
+    };
+    let found = item
+        .data
+        .get("status")
+        .and_then(|s| s.get("conditions"))
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+        .find(|c| c.get("type").and_then(|t| t.as_str()) == Some("Available"));
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    if found.get("status").and_then(|s| s.as_str()) != Some("False") {
+        return Ok(None);
+    }
+    let service = item.data.get("spec").and_then(|s| s.get("service"));
+    let (Some(ns), Some(svc)) = (
+        service
+            .and_then(|s| s.get("namespace"))
+            .and_then(|v| v.as_str()),
+        service.and_then(|s| s.get("name")).and_then(|v| v.as_str()),
+    ) else {
+        return Ok(None);
+    };
+    let Some(false_since) = found
+        .get("lastTransitionTime")
+        .and_then(|t| t.as_str())
+        .and_then(super::convert::parse_time)
+    else {
+        return Err(format!("APIService {name}: no transition time"));
+    };
+    let text = |k: &str| {
+        found
+            .get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Ok(Some(kubecortex_core::sre::ApiServiceState {
+        name: name.to_owned(),
+        backing: ObjectRef {
+            context: context.clone(),
+            namespace: Some(ns.to_owned()),
+            kind: ResourceKind::Service,
+            name: svc.to_owned(),
+        },
+        reason: text("reason"),
+        message: text("message"),
+        false_since,
+    }))
+}
+
 /// The `Available` condition of each `APIService` that is False. `APIService`s are cluster-wide,
 /// so the scope does not narrow the list. A kind that is not served is "nothing to check".
 pub(super) fn api_services(
@@ -506,58 +566,11 @@ pub(super) fn api_services(
         };
         let (mut rows, mut skipped) = (Vec::new(), Vec::new());
         for item in &list.items {
-            let Some(name) = item.metadata.name.as_deref() else {
-                continue;
-            };
-            let found = item
-                .data
-                .get("status")
-                .and_then(|s| s.get("conditions"))
-                .and_then(|c| c.as_array())
-                .into_iter()
-                .flatten()
-                .find(|c| c.get("type").and_then(|t| t.as_str()) == Some("Available"));
-            let Some(found) = found else { continue };
-            if found.get("status").and_then(|s| s.as_str()) != Some("False") {
-                continue;
+            match unavailable(item, &context) {
+                Ok(Some(row)) => rows.push(row),
+                Ok(None) => {}
+                Err(why) => skipped.push(why),
             }
-            // A local APIService (no `spec.service`) is served by the API server itself.
-            let Some(service) = item.data.get("spec").and_then(|s| s.get("service")) else {
-                continue;
-            };
-            let (Some(ns), Some(svc)) = (
-                service.get("namespace").and_then(|v| v.as_str()),
-                service.get("name").and_then(|v| v.as_str()),
-            ) else {
-                continue;
-            };
-            let Some(false_since) = found
-                .get("lastTransitionTime")
-                .and_then(|t| t.as_str())
-                .and_then(super::convert::parse_time)
-            else {
-                skipped.push(format!("APIService {name}: no transition time"));
-                continue;
-            };
-            let text = |k: &str| {
-                found
-                    .get(k)
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_owned()
-            };
-            rows.push(kubecortex_core::sre::ApiServiceState {
-                name: name.to_owned(),
-                backing: ObjectRef {
-                    context: context.clone(),
-                    namespace: Some(ns.to_owned()),
-                    kind: ResourceKind::Service,
-                    name: svc.to_owned(),
-                },
-                reason: text("reason"),
-                message: text("message"),
-                false_since,
-            });
         }
         rows.sort_by(|a, b| a.name.cmp(&b.name));
         let scope = if skipped.is_empty() {

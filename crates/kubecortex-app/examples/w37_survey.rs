@@ -29,12 +29,21 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 type H = Harness<'static, App>;
 
-/// "Now" is the fixture's epoch, so every age the fixtures give is a real age.
-struct FixedClock;
+/// "Now" is the fixture's epoch plus what the example moved it on by, so every age the fixtures
+/// give is a real age and the History recorder's second read happens.
+#[derive(Clone, Default)]
+struct StepClock(Arc<std::sync::atomic::AtomicU64>);
 
-impl Clock for FixedClock {
+impl StepClock {
+    fn advance(&self, secs: u64) {
+        self.0.fetch_add(secs, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl Clock for StepClock {
     fn now(&self) -> std::time::SystemTime {
         kubecortex_api::fixture_epoch()
+            + Duration::from_secs(self.0.load(std::sync::atomic::Ordering::SeqCst))
     }
 }
 
@@ -89,7 +98,7 @@ impl ToolboxHost for Machine {
     }
 }
 
-fn harness_over(backend: FixtureBackend, settings: Settings) -> H {
+fn harness_over(backend: FixtureBackend, settings: Settings, clock: StepClock) -> H {
     let log = Arc::new(AppLog::new());
     let at = |s| UNIX_EPOCH + Duration::from_secs(s);
     log.record(
@@ -106,7 +115,7 @@ fn harness_over(backend: FixtureBackend, settings: Settings) -> H {
     );
     let app = App::with_services(
         Arc::new(backend),
-        Arc::new(FixedClock),
+        Arc::new(clock),
         Arc::new(|| {}),
         Services {
             settings: Some(Arc::new(SettingsStore::in_memory(settings))),
@@ -168,71 +177,88 @@ fn go(h: &mut H, screen: &str) {
     h.run_steps(3);
 }
 
-fn open_deployment(h: &mut H, name: &str) -> Result<()> {
-    go(h, "Deployments");
-    wait_for(h, "the deployment rows", |h| has(h, name))?;
-    click(h, name)?;
-    wait_for(h, "the pane", |h| has(h, "History"))?;
-    h.run_steps(10);
-    Ok(())
-}
-
-fn open_section(h: &mut H, title: &str) -> Result<()> {
-    // The pane's heading is the last button of that name (the sidebar has a "Pods" entry too).
-    let Some(node) = h
-        .query_all_by_role_and_label(egui::accesskit::Role::Button, title)
-        .next_back()
-    else {
-        bail!("no {title} section");
-    };
-    node.click();
-    h.run_steps(10);
-    Ok(())
-}
-
-fn context() -> Result<H> {
-    let mut h = harness_over(
-        FixtureBackend::demo_dropping_after(Duration::from_secs(3600)),
-        Settings::default(),
-    );
+fn context_with(backend: FixtureBackend, settings: Settings) -> Result<(H, StepClock)> {
+    let clock = StepClock::default();
+    let mut h = harness_over(backend, settings, clock.clone());
     wait_for(&mut h, "the context list", |h| has(h, "Pick a context"))?;
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num2);
     wait_for(&mut h, "the namespaces answer", |h| {
         has(h, "Live, watching")
     })?;
-    Ok(h)
+    Ok((h, clock))
+}
+
+/// The user last looked at staging-eu's problems 11 minutes before "now" (the mock: 13:55 at
+/// 14:06).
+fn looked_eleven_minutes_ago() -> Settings {
+    let mut settings = Settings::default();
+    settings.problems_seen.insert(
+        "staging-eu".to_owned(),
+        i64::try_from(
+            (kubecortex_api::fixture_epoch() - Duration::from_mins(11))
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+        )
+        .unwrap_or(0),
+    );
+    settings
+}
+
+fn open_history(h: &mut H, clock: &StepClock, name: &str, wait: &str) -> Result<()> {
+    go(h, "Deployments");
+    wait_for(h, "the deployment rows", |h| has(h, name))?;
+    click(h, name)?;
+    wait_for(h, "the pane", |h| has(h, "History tab"))?;
+    click(h, "History tab")?;
+    clock.advance(20);
+    wait_for(h, "the history", |h| has(h, wait))?;
+    Ok(())
 }
 
 fn main() -> Result<()> {
-    // History: recorded, reads refused, and empty; References: one missing.
-    for (deployment, file, wait) in [
-        ("checkout-api", "history-recorded", "Revision 4"),
-        ("cart-worker", "history-denied", "Events could not be read"),
-        (
-            "edge-proxy",
-            "history-empty",
-            "not the same as nothing having happened",
-        ),
-    ] {
-        let mut h = context()?;
-        open_deployment(&mut h, deployment)?;
-        // Fold Pods so the history is on screen.
-        open_section(&mut h, "Pods")?;
-        open_section(&mut h, "History")?;
-        if wait_for(&mut h, "the history", |h| has(h, wait)).is_err() {
-            println!("{file}: {wait} not found; saving what is shown");
-        }
-        save(&mut h, file)?;
-    }
-    let mut h = context()?;
-    open_deployment(&mut h, "payments-gateway")?;
+    // History: recorded, events refused, and nothing changed.
+    let (mut h, clock) = context_with(FixtureBackend::demo(), Settings::default())?;
+    open_history(&mut h, &clock, "payments-gateway", "Recording started")?;
+    save(&mut h, "history-recorded")?;
+    let (mut h, clock) = context_with(
+        FixtureBackend::demo_with_history_events_denied(),
+        Settings::default(),
+    )?;
+    open_history(&mut h, &clock, "payments-gateway", "Events: no access")?;
+    save(&mut h, "history-denied")?;
+    // Nothing changed: the first read only starts the recording, so the clock stays put.
+    let (mut h, _) = context_with(FixtureBackend::demo(), Settings::default())?;
+    go(&mut h, "Deployments");
+    wait_for(&mut h, "the deployment rows", |h| has(h, "edge-proxy"))?;
+    click(&mut h, "edge-proxy")?;
+    wait_for(&mut h, "the pane", |h| has(h, "History tab"))?;
+    click(&mut h, "History tab")?;
+    wait_for(&mut h, "the empty history", |h| has(h, "Nothing changed"))?;
+    save(&mut h, "history-empty")?;
+    // References: cart-worker's ConfigMap is gone, as the scripted fixture says.
+    let (mut h, _) = context_with(FixtureBackend::demo(), Settings::default())?;
+    go(&mut h, "Deployments");
+    wait_for(&mut h, "the deployment rows", |h| has(h, "cart-worker"))?;
+    click(&mut h, "cart-worker")?;
     wait_for(&mut h, "the references", |h| has(h, "References"))?;
+    h.run_steps(10);
     save(&mut h, "references-missing")?;
-    // Problems, by cause and one row each.
-    let mut h = context()?;
+    // Problems: by cause, one row each, and with two checks unable to read their input.
+    let (mut h, clock) = context_with(FixtureBackend::demo(), looked_eleven_minutes_ago())?;
+    // Let the recorder read twice, so the changes it saw are there for "What changed before".
+    clock.advance(20);
+    h.run_steps(20);
     go(&mut h, "Problems");
-    wait_for(&mut h, "the grouped view", |h| has(h, "Checks run"))?;
+    wait_for(&mut h, "the grouped view", |h| has(h, "new since then"))?;
     save(&mut h, "problems-by-cause")?;
     click(&mut h, "One row each")?;
-    save(&mut h, "problems-one-row")
+    save(&mut h, "problems-one-row")?;
+    let (mut h, _) = context_with(
+        FixtureBackend::demo_with_unread_problem_checks(),
+        looked_eleven_minutes_ago(),
+    )?;
+    go(&mut h, "Problems");
+    wait_for(&mut h, "the grouped view", |h| has(h, "new since then"))?;
+    click(&mut h, "One row each")?;
+    save(&mut h, "problems-partial")
 }

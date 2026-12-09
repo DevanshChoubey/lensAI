@@ -360,7 +360,7 @@ fn snapshots() -> Vec<Vec<(ObjectRef, serde_json::Value)>> {
             "involvedObject": {"kind": "Deployment", "namespace": "payments", "name": "payments-gateway"},
             "reason": "ProgressDeadlineExceeded",
             "message": "ReplicaSet has timed out progressing.",
-            "lastTimestamp": "2026-12-09T13:55:00Z"
+            "lastTimestamp": "2027-01-15T07:55:00Z"
         }),
     ));
     vec![first, second]
