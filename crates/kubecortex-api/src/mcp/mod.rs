@@ -21,6 +21,8 @@ pub mod bridge;
 #[cfg(any(unix, test))]
 pub(crate) mod dispatch;
 #[cfg(any(unix, test))]
+pub(crate) mod issues;
+#[cfg(any(unix, test))]
 pub(crate) mod jsonrpc;
 pub(crate) mod limits;
 pub(crate) mod names;

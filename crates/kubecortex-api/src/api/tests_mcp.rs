@@ -74,7 +74,7 @@ impl Pipe {
         })
     }
 
-    fn request(&mut self, id: u64, method: &str, params: &Value) -> Value {
+    pub(super) fn request(&mut self, id: u64, method: &str, params: &Value) -> Value {
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         self.line(&msg.to_string());
         self.recv().expect("a response")
@@ -89,7 +89,7 @@ impl Pipe {
     }
 
     /// Calls a tool; the envelope inside its text content, and `isError`.
-    fn tool(&mut self, id: u64, name: &str, arguments: &Value) -> (Value, bool) {
+    pub(super) fn tool(&mut self, id: u64, name: &str, arguments: &Value) -> (Value, bool) {
         let r = self.request(
             id,
             "tools/call",
@@ -104,7 +104,7 @@ impl Pipe {
     }
 }
 
-fn api_with_client() -> (Api, Arc<Spy>) {
+pub(super) fn api_with_client() -> (Api, Arc<Spy>) {
     let (api, spy) = api_over_fixture(FixtureBackend::demo_dropping_after(Duration::from_secs(
         3600,
     )));

@@ -193,6 +193,12 @@ impl Api {
         (self.repaint)();
     }
 
+    /// Reads or changes the SRE agent's issues, the ones the MCP issue tools, prompts and
+    /// resources serve. The engine writes through this; nothing else holds the book.
+    pub fn with_sre_issues<R>(&self, f: impl FnOnce(&mut crate::sre::IssueBook) -> R) -> R {
+        f(&mut locked(&self.mcp.core.issues))
+    }
+
     /// The exposed contexts, sorted.
     pub fn mcp_exposed(&self) -> Vec<ContextId> {
         locked(&self.mcp.core.exposed).iter().cloned().collect()

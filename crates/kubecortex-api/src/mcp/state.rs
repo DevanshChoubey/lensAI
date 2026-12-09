@@ -88,6 +88,9 @@ pub(crate) struct Core {
     #[cfg(any(unix, test))]
     next_connection: AtomicU64,
     pub(crate) listening: Mutex<Listening>,
+    /// The SRE agent's issues, which the issue tools and prompts read (Wave 32). The engine that
+    /// makes them writes through `Api::with_sre_issues`.
+    pub(crate) issues: Mutex<crate::sre::IssueBook>,
 }
 
 impl Core {

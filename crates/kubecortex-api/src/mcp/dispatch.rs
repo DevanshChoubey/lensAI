@@ -30,6 +30,8 @@ pub(crate) async fn call(
         McpTool::More(more) => crate::api::read_more(deps, more, arguments).await,
         McpTool::Propose(p) => record(&deps, client, p, arguments.as_ref()),
         McpTool::Status => status(&deps, client, arguments.as_ref()),
+        McpTool::Issues => super::issues::list(&deps, arguments.as_ref()),
+        McpTool::Issue => super::issues::one(&deps, client, arguments.as_ref()),
     }
 }
 

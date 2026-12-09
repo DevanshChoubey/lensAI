@@ -22,8 +22,8 @@ pub(crate) use live::{LiveReads, ReadDeps, failure};
 pub use log::ReadLog;
 #[cfg(any(unix, test))]
 pub(crate) use mask::MASK;
-#[cfg(any(unix, test))]
-pub(crate) use mask::{mask_lines, mask_text};
+pub(crate) use mask::mask_lines;
+pub(crate) use mask::mask_text;
 // Used only by the MCP session's reads, which run over the Unix socket (and in tests).
 #[cfg(any(unix, test))]
 pub(crate) use live::{UNSUPPORTED, first_result};

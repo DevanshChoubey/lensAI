@@ -7,6 +7,7 @@
 //! budget, the tool's name, the call's context is exposed; only then does anything run.
 
 use super::dispatch::{self, named_context, target_of};
+use super::issues;
 use super::jsonrpc::{
     self, Call, DISCONNECTED, Element, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST,
     METHOD_NOT_FOUND, Message, NOT_INITIALIZED, PARSE_ERROR, RATE_LIMITED,
@@ -154,7 +155,11 @@ pub(crate) fn initialize_result(params: Option<&Value>) -> Value {
         .unwrap_or(PREFERRED_VERSION);
     json!({
         "protocolVersion": version,
-        "capabilities": {"tools": {"listChanged": false}},
+        "capabilities": {
+            "tools": {"listChanged": false},
+            "prompts": {"listChanged": false},
+            "resources": {"subscribe": false, "listChanged": false},
+        },
         "serverInfo": {"name": "KubeCortex AI", "version": env!("CARGO_PKG_VERSION")},
         "instructions": "Reads return the app's own values with freshness and scope; \
             'unsupported' means the cluster or app cannot tell. Proposal tools change nothing: \
@@ -316,7 +321,65 @@ impl Session {
                 Some(jsonrpc::ok(&id, &json!({"tools": tools})))
             }
             "tools/call" => self.tools_call(id, params, in_batch).await,
+            "prompts/list"
+            | "prompts/get"
+            | "resources/list"
+            | "resources/read"
+            | "resources/templates/list" => Some(self.sre_surface(&id, method, params.as_ref())),
             _ => Some(jsonrpc::error(&id, METHOD_NOT_FOUND, "Method not found")),
+        }
+    }
+
+    /// The SRE agent's prompts and resources. Same checks as a tool call: the app lock, then
+    /// the client's call budget, and each is noted in the activity log.
+    fn sre_surface(&self, id: &Value, method: &str, params: Option<&Value>) -> Value {
+        let now = self.deps.clock.now();
+        let note = |result: McpCallResult| {
+            self.deps
+                .core
+                .note(now, self.client, method, String::new(), result);
+        };
+        if self.deps.gate.is_locked() {
+            note(McpCallResult::Refused {
+                reason: "the app is locked".to_owned(),
+            });
+            return jsonrpc::error(
+                id,
+                INVALID_REQUEST,
+                "the app is locked; nothing is read while it is",
+            );
+        }
+        if !self.deps.core.admit(self.client, now) {
+            note(McpCallResult::RateLimited);
+            return jsonrpc::error(
+                id,
+                RATE_LIMITED,
+                &format!(
+                    "over the call budget of {} calls in {} seconds",
+                    super::limits::RATE_CALLS,
+                    super::limits::RATE_WINDOW.as_secs()
+                ),
+            );
+        }
+        let result = match method {
+            "prompts/list" => Ok(issues::prompts_list()),
+            "prompts/get" => issues::prompt_get(&self.deps, self.client, params),
+            "resources/list" => Ok(issues::resources_list(&self.deps)),
+            "resources/templates/list" => Ok(issues::resource_templates()),
+            "resources/read" => issues::resource_read(&self.deps, self.client, params),
+            _ => Err((METHOD_NOT_FOUND, "Method not found".to_owned())),
+        };
+        match result {
+            Ok(value) => {
+                note(McpCallResult::Answered);
+                jsonrpc::ok(id, &value)
+            }
+            Err((code, message)) => {
+                note(McpCallResult::Refused {
+                    reason: message.clone(),
+                });
+                jsonrpc::error(id, code, &message)
+            }
         }
     }
 
@@ -404,7 +467,7 @@ fn check(
         return Err(jsonrpc::error(id, INVALID_PARAMS, "Unknown tool"));
     };
     let needs_context = match tool {
-        McpTool::Contexts | McpTool::Status => false,
+        McpTool::Contexts | McpTool::Status | McpTool::Issues | McpTool::Issue => false,
         McpTool::Read(_) | McpTool::More(_) | McpTool::Propose(_) => true,
     };
     if needs_context {

@@ -402,6 +402,8 @@ mod tests_mcp;
 #[cfg(test)]
 mod tests_mcp_clients;
 #[cfg(test)]
+mod tests_mcp_sre;
+#[cfg(test)]
 mod tests_metrics;
 #[cfg(test)]
 mod tests_metrics_external;
