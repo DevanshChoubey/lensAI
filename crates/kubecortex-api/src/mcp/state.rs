@@ -43,6 +43,8 @@ pub(crate) struct Client {
     pub(crate) last_call: Option<SystemTime>,
     /// When the user added it, or last rotated its token.
     pub(crate) created: SystemTime,
+    /// Whether the user turned Claude Code channel push on for this client (Wave 35).
+    pub(crate) channel_push: bool,
 }
 
 /// The token is never printed (rule D7).
@@ -66,6 +68,22 @@ pub(crate) struct Connection {
     pub(crate) farewell: Arc<OnceLock<&'static str>>,
     /// When the client connected (its hello was accepted).
     pub(crate) since: SystemTime,
+    /// Hands the session an issue to push (Wave 35).
+    #[cfg(any(unix, test))]
+    pub(crate) push: tokio::sync::mpsc::Sender<super::channel::PushJob>,
+    /// Whether the session declared the channel capability in its `initialize` answer.
+    #[cfg(any(unix, test))]
+    pub(crate) declared: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The sessions a push can go to.
+#[cfg(any(unix, test))]
+#[derive(Debug, Default)]
+pub(crate) struct PushTargets {
+    /// Open sessions of clients with push on.
+    pub(crate) connected: usize,
+    /// The senders of those that declared the channel capability.
+    pub(crate) senders: Vec<tokio::sync::mpsc::Sender<super::channel::PushJob>>,
 }
 
 /// The listener, while the server runs.
@@ -136,6 +154,7 @@ impl Core {
                 calls: 0,
                 last_call: None,
                 created: now,
+                channel_push: false,
             },
         );
         id
@@ -186,6 +205,43 @@ impl Core {
             }
         }
         found
+    }
+
+    /// Whether channel push is on for `client`.
+    pub(crate) fn channel_push(&self, client: McpClientId) -> bool {
+        locked(&self.clients)
+            .get(&client)
+            .is_some_and(|c| c.channel_push)
+    }
+
+    /// Whether any client has push on, and the sessions of those clients: how many are open and
+    /// the senders of those that declared the capability.
+    #[cfg(any(unix, test))]
+    pub(crate) fn push_targets(&self) -> (bool, PushTargets) {
+        let on: BTreeSet<McpClientId> = locked(&self.clients)
+            .iter()
+            .filter(|(_, c)| c.channel_push)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut targets = PushTargets::default();
+        for conn in locked(&self.connections)
+            .values()
+            .filter(|c| on.contains(&c.client))
+        {
+            targets.connected = targets.connected.saturating_add(1);
+            if conn.declared.load(Ordering::SeqCst) {
+                targets.senders.push(conn.push.clone());
+            }
+        }
+        (!on.is_empty(), targets)
+    }
+
+    /// Turns channel push on or off for `client`; `false` when it is not registered.
+    pub(crate) fn set_channel_push(&self, client: McpClientId, on: bool) -> bool {
+        locked(&self.clients)
+            .get_mut(&client)
+            .map(|c| c.channel_push = on)
+            .is_some()
     }
 
     pub(crate) fn client_name(&self, id: McpClientId) -> Option<String> {

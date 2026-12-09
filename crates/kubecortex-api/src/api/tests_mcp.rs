@@ -37,7 +37,7 @@ pub(super) struct Pipe {
 }
 
 impl Pipe {
-    fn open(api: &Api, token: &str) -> Self {
+    pub(super) fn open(api: &Api, token: &str) -> Self {
         let (ours, theirs) = tokio::io::duplex(1 << 20);
         api.mcp_session_over(theirs);
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -54,7 +54,7 @@ impl Pipe {
         pipe
     }
 
-    fn line(&mut self, text: &str) {
+    pub(super) fn line(&mut self, text: &str) {
         let mut t = text.to_owned();
         t.push('\n');
         self.rt
@@ -525,6 +525,8 @@ fn without_unix_sockets_the_server_is_off_and_starting_it_is_a_typed_unsupported
     let refused = api.mcp_start(&socket);
     assert!(matches!(refused, Err(crate::mcp::McpError::Unsupported)));
     let reason = crate::mcp::McpError::Unsupported.to_string();
+    assert!(reason.contains("named pipe"), "{reason}");
+    assert_eq!(Api::mcp_transport().unwrap_err().reason, reason);
     assert_eq!(api.mcp_indicator(), McpIndicator::Failed { reason });
     assert!(!socket.exists());
     assert!(!api.mcp_stop(), "nothing was running");
