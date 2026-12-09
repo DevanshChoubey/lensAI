@@ -3,6 +3,10 @@
 //! the issues that need attention; Dismiss, Snooze, Mute and Send to AI), the design doc
 //! sections 4 and 5, rule A1 (no claim without a recorded pass behind it) and a hand count of the
 //! scripted issues below.
+#![allow(
+    clippy::doc_markdown,
+    reason = "docs and provenance text quote detector and type names"
+)]
 #![cfg(feature = "fixtures")]
 
 use super::Api;
@@ -95,7 +99,7 @@ fn the_agent_is_off_until_the_user_turns_it_on_and_pausing_needs_it_on() {
 #[test]
 fn watched_contexts_are_sorted_and_start_empty() {
     let api = api();
-    assert!(api.sre_status().watched.is_empty());
+    assert_eq!(api.sre_status().watched, Vec::<ContextId>::new());
     api.sre_set_watched(&ctx("staging-eu"), true);
     api.sre_set_watched(&ctx("kind-dev"), true);
     api.sre_set_watched(&ctx("kind-dev"), true);
