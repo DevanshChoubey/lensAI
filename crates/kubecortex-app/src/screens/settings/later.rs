@@ -4,7 +4,7 @@
 
 use super::Pane;
 use super::widgets::{self, LATER, Tone, muted, row};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::theme::Theme;
 use egui::Ui;
 
@@ -31,7 +31,6 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
         Pane::Appearance
         | Pane::Clusters
         | Pane::Context
-        | Pane::Assistant
         | Pane::Mcp
         | Pane::Cli
         | Pane::Agent

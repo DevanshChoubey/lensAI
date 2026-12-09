@@ -14,8 +14,7 @@
 //!   T7: a tab can be dragged to a new place. T8: every tab has a tooltip with its full label and
 //!   the context's full name.
 //!
-//! The terminal icon shows and hides the dock (task W). The assistant icon shows and hides the
-//! assistant panel (Wave 7).
+//! The terminal icon shows and hides the dock (task W).
 
 use super::group_strip;
 use super::sidebar::NavItem;
@@ -87,8 +86,6 @@ pub(super) enum TabAction {
     OpenPalette,
     /// The terminal icon was clicked.
     Dock,
-    /// The assistant icon was clicked.
-    Assistant,
     /// A link in the content opened a screen (the header's linked crumb), as its sidebar entry
     /// does.
     Go(NavItem),

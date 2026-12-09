@@ -145,7 +145,6 @@ impl State {
             | Action::ShowYaml
             | Action::EditYaml
             | Action::ToggleDock
-            | Action::ToggleAssistant
             | Action::Lock
             | Action::OpenSettings
             | Action::Ux(_)
@@ -357,8 +356,8 @@ fn list_pane(
 }
 
 const NOTE_GAP: f32 = 10.0;
-const NOTE: &str = "Values stay hidden until you reveal them, and they never go to logs or the \
-                    assistant. The filter matches name, type and namespace only, never key names \
+const NOTE: &str = "Values stay hidden until you reveal them, and they never go to logs or an \
+                    AI tool. The filter matches name, type and namespace only, never key names \
                     or values.";
 
 /// The line under the list (the mock's `.muted` under the Secrets table): values stay hidden,

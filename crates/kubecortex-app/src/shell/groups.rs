@@ -270,7 +270,7 @@ impl Shell {
                 }
             }
             // These do not belong to a group: they are applied where the tab bar's own are.
-            TabAction::OpenPalette | TabAction::Dock | TabAction::Assistant | TabAction::Go(_) => {
+            TabAction::OpenPalette | TabAction::Dock | TabAction::Go(_) => {
                 self.apply_tab(action, events, now);
             }
         }
@@ -289,7 +289,6 @@ impl Shell {
                 | ShellEvent::ThemeToggled
                 | ShellEvent::PaletteRequested
                 | ShellEvent::DockToggled
-                | ShellEvent::AssistantToggled
                 | ShellEvent::SettingsRequested
                 | ShellEvent::Reconnect => None,
             })

@@ -187,28 +187,6 @@ impl HelmDialog {
         }
     }
 
-    /// A dialog over a rollback plan `Api::review_proposal` prepared: shown ready, with the
-    /// plan's origin on its origin line.
-    pub(super) fn from_plan(plan: HelmPlan, chip: ContextChip) -> Self {
-        let to = match plan.op() {
-            HelmOp::Rollback { to } => Some(to),
-            HelmOp::Uninstall => None,
-        };
-        let kind = to.map_or(HelmKind::Uninstall, |to| HelmKind::Rollback { to });
-        Self {
-            kind,
-            release: plan.release().clone(),
-            chip,
-            scope: NamespaceScope::All,
-            stage: Stage::Ready,
-            facts: Some(facts_of_run(&plan)),
-            origin: plan.origin(),
-            plan: Some(Plan::Run(plan)),
-            typed: String::new(),
-            focused: false,
-        }
-    }
-
     /// Whether the confirm button is enabled. The gate decides for real.
     pub(super) fn can_confirm(&self) -> bool {
         let Some(facts) = &self.facts else {

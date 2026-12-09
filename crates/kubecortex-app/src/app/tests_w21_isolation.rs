@@ -7,10 +7,9 @@
 //! X2 and X5. Object names are the demo fixtures'.
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
-use super::tests_h7_assistant::{frames, open_dialog, running, shown, with_card};
+use super::tests_support::{frames, running, shown};
 use super::*;
 use crate::palette::Choice;
-use crate::screens::assistant::PanelEvent;
 use crate::shell::Screen;
 use egui_kittest::{Harness, kittest::Queryable};
 use kubecortex_api::FixtureBackend;
@@ -53,7 +52,7 @@ fn both() -> H {
     h
 }
 
-fn staging_pod() -> ObjectRef {
+pub(super) fn staging_pod() -> ObjectRef {
     ObjectRef {
         context: id("staging-eu"),
         namespace: Some("checkout".to_owned()),
@@ -172,7 +171,7 @@ fn a_scope_change_after_a_switch_in_the_same_frame_is_dropped() {
 fn every_way_to_another_context_cancels_a_pending_confirmation() {
     type Way = (&'static str, fn(&mut Running));
     let prod = || id("prod-payments");
-    let ways: [Way; 7] = [
+    let ways: [Way; 6] = [
         ("a tab of another group", |r| {
             settle(r, vec![ShellEvent::ContextSelected(id("prod-payments"))]);
         }),
@@ -196,9 +195,6 @@ fn every_way_to_another_context_cancels_a_pending_confirmation() {
         ("the palette's command", |r| {
             let command = crate::palette::Command::SwitchContext(id("prod-payments"));
             egui::__run_test_ui(|ui| r.run(ui, Choice::Command(command.clone())));
-        }),
-        ("the assistant panel", |r| {
-            r.apply_panel(vec![PanelEvent::SwitchContext(id("prod-payments"))]);
         }),
     ];
     for (way, go) in ways {
@@ -257,54 +253,15 @@ fn a_screen_opened_right_after_a_switch_opens_in_the_new_contexts_tabs() {
     assert_eq!(running(&mut h).shell.current(), NavItem::Events);
 }
 
-// A proposal's review that answers after the context changed never opens its dialog there.
+// An open confirmation is cancelled by the switch, and coming back does not revive it.
 #[test]
-fn a_review_that_answers_after_a_switch_does_not_open_over_the_other_context() {
-    let mut h = with_card(false);
-    h.get_by_label("Review and confirm").click_accesskit();
-    // One frame starts the review; the switch comes before its answer is taken.
-    h.step();
-    running(&mut h).open_context(id("prod-payments"));
-    frames(&mut h, 40);
-    assert!(!running(&mut h).confirm.is_open());
-    assert!(!shown(&h, "Roll back release?"));
-}
-
-// The proposal of one context, reviewed while another is on show, is refused.
-#[test]
-fn a_proposal_is_not_reviewed_from_another_context() {
-    let mut h = with_card(false);
-    running(&mut h).open_context(id("prod-payments"));
-    frames(&mut h, 4);
-    if let Some(button) = h.query_by_label("Review and confirm") {
-        button.click_accesskit();
-    }
-    frames(&mut h, 40);
-    assert!(!running(&mut h).confirm.is_open());
-}
-
-// An open assistant confirmation is cancelled by the switch, and coming back does not revive it.
-#[test]
-fn an_assistant_confirmation_does_not_come_back_with_its_context() {
-    let mut h = with_card(false);
-    open_dialog(&mut h);
+fn a_confirmation_does_not_come_back_with_its_context() {
+    let mut h = staging();
+    let r = running(&mut h);
+    assert!(r.confirm.request(&r.api, Action::DeletePod, staging_pod()));
+    frames(&mut h, 2);
     running(&mut h).open_context(id("prod-payments"));
     running(&mut h).open_context(id("staging-eu"));
     frames(&mut h, 10);
     assert!(!running(&mut h).confirm.is_open());
-}
-
-// "Send again" repeats a question on the conversation's own context.
-#[test]
-fn sending_a_question_again_stays_on_its_own_context() {
-    let mut h = with_card(false);
-    running(&mut h).apply_panel(vec![PanelEvent::Send("Why is checkout slow?".to_owned())]);
-    frames(&mut h, 40);
-    running(&mut h).open_context(id("prod-payments"));
-    frames(&mut h, 2);
-    running(&mut h).apply_panel(vec![PanelEvent::Resend]);
-    assert_eq!(
-        running(&mut h).w7.assistant.selected_context(),
-        Some(&id("staging-eu"))
-    );
 }

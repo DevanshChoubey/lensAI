@@ -185,7 +185,6 @@ fn main() -> Result<()> {
             }
             for (name, key) in [
                 ("settings", egui::Key::Comma),
-                ("assistant", egui::Key::I),
                 ("palette", egui::Key::K),
                 ("dock", egui::Key::J),
             ] {
@@ -195,7 +194,7 @@ fn main() -> Result<()> {
                 ctrl(&mut h, key);
                 save(&mut h, size, dark, name)?;
                 h.key_press(egui::Key::Escape);
-                if name == "assistant" || name == "dock" {
+                if name == "dock" {
                     ctrl(&mut h, key);
                 }
                 h.run_steps(4);

@@ -5,7 +5,7 @@ use super::tests::{harness_over, has_label, wait_until};
 use super::*;
 use crate::screens::table;
 use egui_kittest::Harness;
-use kubecortex_api::{FixtureBackend, KeyVault, SettingsStore};
+use kubecortex_api::{FixtureBackend, SettingsStore};
 use kubecortex_core::{Density, Settings, TextSize};
 
 type H = Harness<'static, App>;
@@ -25,31 +25,6 @@ fn with_settings(settings: Settings) -> H {
         has_label(h, "Pick a context")
     });
     h
-}
-
-#[test]
-fn default_services_never_hold_the_system_keychain() {
-    // provenance: derived from docs/plans/wave-7.md close-out item 1 and rule E4 ("a test never
-    // touches the real keychain of the machine it runs on"): the default vault is in memory and
-    // reports no keychain, so nothing reads or writes the machine's secret store by accident.
-    let services = Services::default();
-    let vault = services.vault.expect("the default names a vault");
-    assert!(
-        matches!(vault, KeyVault::Memory(_)),
-        "the default is not the OS keychain"
-    );
-    assert!(matches!(
-        vault.probe(),
-        kubecortex_core::KeychainState::Unavailable { .. }
-    ));
-}
-
-#[test]
-fn the_system_keychain_is_chosen_only_by_name() {
-    // provenance: derived from close-out item 1: the real app binary asks for the system keychain
-    // explicitly.
-    let services = Services::default().with_system_keychain();
-    assert!(matches!(services.vault, Some(KeyVault::Os)));
 }
 
 #[test]

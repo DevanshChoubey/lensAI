@@ -331,7 +331,7 @@ impl ValuesPlan {
         format!(
             "The values you supplied for revision {} of release {} in {} on {} are shown on \
              screen for {} seconds, then hidden again. They can include passwords. They are not \
-             logged or sent to the assistant.",
+             logged or sent to an AI tool.",
             self.revision,
             self.release.name,
             self.release.namespace,

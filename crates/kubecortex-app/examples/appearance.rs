@@ -11,7 +11,7 @@
 
 use anyhow::{Context as _, Result, bail};
 use egui_kittest::{Harness, kittest::Queryable};
-use kubecortex_api::{FixtureBackend, KeyVault, SettingsStore};
+use kubecortex_api::{FixtureBackend, SettingsStore};
 use kubecortex_app::app::{App, Services};
 use kubecortex_app::shell::ClockZone;
 use kubecortex_core::{Density, SettingValue, Settings, SystemClock, TextSize};
@@ -50,7 +50,6 @@ fn harness(text_size: TextSize, density: Density) -> H {
         Arc::new(|| {}),
         Services {
             settings: Some(Arc::new(SettingsStore::in_memory(settings))),
-            vault: Some(KeyVault::memory_unavailable()),
             ..Services::default()
         },
     )

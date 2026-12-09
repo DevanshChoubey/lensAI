@@ -73,8 +73,6 @@ pub enum PodDetailEvent {
     Forward(ObjectRef),
     /// Open a shell in this pod (pod exec); the app asks which container when there are several.
     Shell(ObjectRef),
-    /// Ask the assistant why this pod is crashing (the notice's Ask why button).
-    AskWhy(ObjectRef),
     /// Go back one step: the crumb or Esc. An expanded detail goes back beside the list, a
     /// detail beside the list closes.
     Close,

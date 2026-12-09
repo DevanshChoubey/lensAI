@@ -4,7 +4,7 @@
 //! `checkout` (5 pods), `payments` (5) and `ledger-sync` (2), the pill's words and the note's.
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
-use super::tests_h7_assistant::{frames, running, shown};
+use super::tests_support::{frames, running, shown};
 use super::tests_w22_bar::{WIDTHS, assert_no_overlap, context};
 use super::tests_w22_menus::{choose, menu};
 use super::*;

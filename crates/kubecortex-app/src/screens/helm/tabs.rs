@@ -195,7 +195,7 @@ fn hidden(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec<
     let lines = [format!(
         "The values you supplied for revision {revision} are stored in a Secret and can include \
          passwords. They show for {} seconds after you confirm, and are never logged or sent to \
-         the assistant.",
+         an AI tool.",
         REVEAL_LIFETIME.as_secs()
     )];
     let again = inputs

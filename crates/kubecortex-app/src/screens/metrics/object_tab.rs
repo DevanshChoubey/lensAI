@@ -16,8 +16,8 @@ use super::words::{
     chart_rows, chart_words, exporter_word, figure, gaps_notice_for, now_title, partial_notes,
     range_label, sampled_line_cached, share_source_lines, shared_source_note, ticks_for, via_words,
 };
-use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::settings::widgets::{self, Item, Tone};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Theme};

@@ -77,7 +77,6 @@ impl Running {
                 Command::DeletePod => self.delete_subject(),
                 Command::EditYaml => self.edit_selected(),
                 Command::ToggleDock => self.toggle_dock(),
-                Command::AskAssistant => self.open_assistant(),
                 Command::Lock => self.lock_now(),
                 Command::AskAiCli => {
                     let subject = self.ai_subject();

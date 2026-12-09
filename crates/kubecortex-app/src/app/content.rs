@@ -62,8 +62,8 @@ pub(super) struct Open<'a> {
 
 /// The content slot: the selected list screen, or the open
 /// pod's detail in place of the Pods list.
-/// The tab's screen, or with no tab open the sheet that says so (UXR-T1); the dock and the
-/// assistant are drawn around it either way.
+/// The tab's screen, or with no tab open the sheet that says so (UXR-T1); the dock is drawn
+/// around it either way.
 pub(super) fn sheet(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,

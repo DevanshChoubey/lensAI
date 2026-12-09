@@ -224,7 +224,7 @@ fn keys(
         }
         ui.add(
             egui::Label::new(
-                RichText::new("Sizes come from the API. Values never reach logs or the assistant.")
+                RichText::new("Sizes come from the API. Values never reach logs or an AI tool.")
                     .size(12.0)
                     .color(p.ink_3),
             )

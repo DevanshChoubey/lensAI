@@ -67,11 +67,9 @@ pub(in crate::screens) fn status_word(kind: &ProblemKind) -> &'static str {
     }
 }
 
-/// What a problem row's button does (the mock's "Ask why", "Events" and "Node").
+/// What a problem row's button does (the mock's "Events" and "Node").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::screens) enum RowAction {
-    /// Ask the assistant why (the user's press is what sends it; rule D6).
-    AskWhy,
     /// Go to the Events screen.
     Events,
     /// Go to the Nodes screen.
@@ -81,11 +79,11 @@ pub(in crate::screens) enum RowAction {
 /// The button for a kind of problem. Exhaustive over [`ProblemKind`] (rule A3).
 pub(in crate::screens) fn row_action(kind: &ProblemKind) -> RowAction {
     match kind {
-        ProblemKind::CrashLoop => RowAction::AskWhy,
         ProblemKind::NodeNotReady
         | ProblemKind::NodeUnreachable
         | ProblemKind::NodePressure { .. } => RowAction::Node,
-        ProblemKind::ImagePull
+        ProblemKind::CrashLoop
+        | ProblemKind::ImagePull
         | ProblemKind::Pending { .. }
         | ProblemKind::RolloutStuck
         | ProblemKind::ReplicaFailure { .. }
@@ -226,13 +224,14 @@ fn cell(
 mod status_tests {
     use super::*;
 
-    // derived: design/mock/index.html "Needs attention" shows CrashLoopBackOff with "Ask why",
-    // NotReady with "Node", Pending with "Events"; the engine's ProblemKind doc says CrashLoop is
-    // a `CrashLoopBackOff` status and NodeNotReady a `Ready=False` node.
+    // derived: design/mock/index.html "Needs attention" shows NotReady with "Node" and Pending
+    // with "Events"; the engine's ProblemKind doc says CrashLoop is a `CrashLoopBackOff` status and
+    // NodeNotReady a `Ready=False` node. Wave 31: the assistant's "Ask why" button is gone, so a
+    // crash-looping row's button is "Events" like the other pod problems.
     #[test]
     fn the_pill_words_and_buttons_follow_the_mock() {
         assert_eq!(status_word(&ProblemKind::CrashLoop), "CrashLoopBackOff");
-        assert_eq!(row_action(&ProblemKind::CrashLoop), RowAction::AskWhy);
+        assert_eq!(row_action(&ProblemKind::CrashLoop), RowAction::Events);
         assert_eq!(status_word(&ProblemKind::NodeNotReady), "NotReady");
         assert_eq!(row_action(&ProblemKind::NodeNotReady), RowAction::Node);
         let pending = ProblemKind::Pending { reason: None };

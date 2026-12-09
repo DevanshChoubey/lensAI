@@ -101,10 +101,10 @@ pub(crate) fn unanswered(
 /// "Cached result" with Read again (`w17CachedNote`). True when Read again was pressed.
 pub(crate) fn cached_notice(ui: &mut Ui, theme: &Theme, age: u64, step_seconds: u64) -> bool {
     let mut again = false;
-    crate::screens::assistant::notice(
+    crate::screens::notice::notice(
         ui,
         theme,
-        crate::screens::assistant::NoticeTone::Info,
+        crate::screens::notice::NoticeTone::Info,
         "Cached result",
         &super::words::cached_words(age, step_seconds),
         |ui| {

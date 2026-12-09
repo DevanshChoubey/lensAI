@@ -75,8 +75,6 @@ pub enum Action {
     DryRun,
     /// Ask to apply the Edit YAML screen's checked text (the confirmation follows).
     ApplyEdit,
-    /// Show or hide the assistant panel (`Ctrl+I`). Nothing is sent to a model by opening it.
-    ToggleAssistant,
     /// Lock the window (`Ctrl+L`).
     Lock,
     /// Open Settings (`Ctrl+,`).

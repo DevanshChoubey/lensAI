@@ -88,8 +88,6 @@ pub enum Command {
     EditYaml,
     /// Show or hide the terminal dock.
     ToggleDock,
-    /// Show the assistant panel. Nothing is sent to a model by opening it (rule D6).
-    AskAssistant,
     /// Lock the window until system sign-in.
     Lock,
     /// Open the "Ask in your AI CLI" dialog about the current object, or the context.
@@ -237,7 +235,6 @@ impl Palette {
                 | Action::OpenShell
                 | Action::DryRun
                 | Action::ApplyEdit
-                | Action::ToggleAssistant
                 | Action::Lock
                 | Action::OpenSettings
                 | Action::Ux(_)
@@ -465,7 +462,6 @@ fn commands(source: &Source<'_>) -> Vec<Entry> {
             (!source.can_edit).then_some("Select a row first"),
         ),
         command(Command::ToggleDock, "Toggle terminal dock".to_owned(), None),
-        command(Command::AskAssistant, "Ask the assistant".to_owned(), None),
         command(Command::Lock, "Lock".to_owned(), source.lock_blocked),
     ];
     for (index, context) in source.contexts.iter().enumerate() {

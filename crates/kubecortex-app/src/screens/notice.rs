@@ -1,4 +1,4 @@
-//! The mock's `.notice` card, shared by the assistant panel, Settings and the lock screen: a
+//! The mock's `.notice` card, shared by Settings, the metrics screens and the lock screen: a
 //! tinted box with an icon, a bold title and words under it.
 
 use crate::theme::{self, Theme};

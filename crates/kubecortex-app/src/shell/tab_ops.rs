@@ -100,7 +100,6 @@ impl Shell {
             }
             TabAction::OpenPalette => events.push(ShellEvent::PaletteRequested),
             TabAction::Dock => events.push(ShellEvent::DockToggled),
-            TabAction::Assistant => events.push(ShellEvent::AssistantToggled),
             TabAction::Close(item) => {
                 let closing = self.tabs.close(item);
                 self.closed(closing, events, now);

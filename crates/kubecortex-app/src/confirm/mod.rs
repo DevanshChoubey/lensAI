@@ -55,7 +55,6 @@ pub use node_shell::NodeShellEnd;
 pub use ops::{OpsEnd, OpsOpen, OpsPrep, OpsStart, PrDraftHook, SyncChoice};
 pub use ops_bulk::{BulkItem, BulkOpen};
 pub(crate) use ops_view::pr_draft_slot;
-pub use origin::NotOpened;
 pub use reveal::{RevealView, ShownView};
 use view::Press;
 
@@ -212,24 +211,6 @@ impl ConfirmDialog {
             scale,
             focused: false,
             origin: Origin::User,
-            mcp: None,
-        }
-    }
-
-    /// A dialog over a plan that is already prepared (`Api::review_proposal`): shown ready, with
-    /// the plan's origin on its origin line. The plan is the engine's, dry run included.
-    pub(super) fn from_plan(plan: ActionPlan, chip: ContextChip) -> Self {
-        Self {
-            action: plan.action(),
-            target: plan.target().clone(),
-            chip,
-            stage: Stage::Ready,
-            view: Some(PlanView::of(&plan)),
-            origin: plan.origin(),
-            plan: Some(plan),
-            typed: String::new(),
-            scale: None,
-            focused: false,
             mcp: None,
         }
     }

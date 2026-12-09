@@ -8,15 +8,12 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
-pub(crate) mod assistant;
-pub use assistant::{PreviewState as AssistantPreviewState, preview as preview_assistant};
 mod charts;
 mod crds;
 mod deployments;
 mod events;
 mod forwards;
 mod helm;
-pub(crate) mod panel_size;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
 mod kinds;
@@ -27,6 +24,7 @@ pub(crate) mod metrics;
 mod name_cell;
 mod namespaces;
 mod nodes;
+pub(crate) mod notice;
 mod ns_cell;
 mod object_details;
 pub(crate) use object_details::read_again;
@@ -198,9 +196,6 @@ pub(crate) enum Request {
     /// Open the New forward dialog for this Service or pod (the detail panels' Forward button).
     /// Nothing is started: the dialog asks for the ports.
     Forward(ObjectRef),
-    /// Ask the assistant why this object is failing (the Overview's "Ask why" button). The
-    /// press is the user's action; the engine writes the question (rule D6).
-    AskWhy(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
@@ -377,7 +372,6 @@ impl Screens {
             | Key::DeleteSelected
             | Key::EditYaml
             | Key::ToggleDock
-            | Key::ToggleAssistant
             | Key::Lock
             | Key::OpenSettings
             | Key::Ux(_)

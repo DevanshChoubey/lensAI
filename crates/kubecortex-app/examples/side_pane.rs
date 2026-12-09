@@ -127,7 +127,7 @@ fn drag_to(h: &mut H, label: &str, x: f32) {
     h.run_steps(3);
 }
 
-/// Pods checkboxes and Columns, the pane and the Assistant dragged to 80 %, Helm through the pane.
+/// Pods checkboxes and Columns, the pane dragged to 80 %, Helm through the pane.
 fn extras(dark: bool) -> Result<()> {
     const GATEWAY: &str = "payments-gateway-66b4d7c8f-lm5sd";
     const OTHER: &str = "payments-gateway-66b4d7c8f-x2v9p";
@@ -147,15 +147,6 @@ fn extras(dark: bool) -> Result<()> {
     wait_for(&mut h, "the pane", |h| has(h, "0/1 ready, 17"))?;
     drag_to(&mut h, "Resize the pane", 200.0);
     save(&mut h, &format!("pane-pods-wide{sfx}"))?;
-    h.key_press(egui::Key::Escape);
-    h.key_press(egui::Key::Escape);
-    h.run_steps(3);
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::I);
-    wait_for(&mut h, "the assistant", |h| has(h, "Resize the panel"))?;
-    h.run_steps(3);
-    save(&mut h, &format!("pane-assistant{sfx}"))?;
-    drag_to(&mut h, "Resize the panel", 200.0);
-    save(&mut h, &format!("pane-assistant-wide{sfx}"))?;
     let mut h = harness(FixtureBackend::demo_dropping_after(long), dark);
     open(&mut h, egui::Key::Num2, "Helm releases")?;
     h.run_steps(8);

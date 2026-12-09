@@ -15,6 +15,18 @@ Nothing is pushed or filed upstream without the owner.
 | 7 | Assistant panel (reads, cites, proposes through the gate), settings, lock | in mock |
 | 8 | SRE twin, desktop: detectors, findings, incidents, investigations, memory, policies (`docs/plans/sre-agent.md`) | in mock |
 | 9 | Web / in-cluster mode and Helm chart; twin in-cluster | in mock |
+| 31 | Remove the assistant and the SRE twin; keep the masked reads (`kubecortex_api::reads`) and the finding types (`kubecortex_core::sre`) (`docs/plans/wave-31.md`) | in mock |
+| 32 | SRE agent engine: detectors, grouping, issue store, MCP outbox (`docs/plans/2026-12-09-sre-agent-waves.md`) | in mock |
+| 33 | Triage and explain: brief builder, command runner, verdict parser | in mock |
+| 34 | SRE agent screens and Settings > SRE agent | in mock |
+| 35 | Push: Claude Code channel on the MCP server; Windows transport | in mock |
+| 36 | Prometheus External URL, F7 sweep, field manager rename | in mock |
+| 37 | Survey features 1 to 4: History, References, new detectors in Problems, Problems by cause | in mock |
+| 38 | Survey features 5 and 6: network Path tab, Traffic section | in mock |
+| 39 | Survey features 7 to 10: Upgrade check, Certificates, Best practice, Helm Hooks | in mock |
+
+Wave 7 (the assistant) and Wave 8 (the SRE twin) were removed in Wave 31 (owner decision
+2026-12-09, `docs/plans/decisions.md` P13). Waves 31 to 39 are `docs/plans/2026-12-09-sre-agent-waves.md`.
 
 Owner decision (2026-11-29, `docs/plans/wave-8.md` O14): a twin proposal for an object managed from
 Git (Argo CD, Flux, Helm) lands as a pull request or a copied patch, never a direct write; everything
