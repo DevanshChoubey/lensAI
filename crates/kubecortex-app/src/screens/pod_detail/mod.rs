@@ -39,9 +39,6 @@ use kubecortex_core::{
 };
 use std::time::SystemTime;
 
-/// Why a button that is not built yet is dimmed.
-const NOT_BUILT: &str = "Not built yet";
-
 /// What the screen needs from the app each frame.
 #[derive(Debug, Clone, Copy)]
 pub struct DetailView<'a> {
@@ -62,6 +59,9 @@ pub struct DetailView<'a> {
 pub enum PodDetailEvent {
     /// Delete the pod. The app routes this to the confirmation; nothing has been deleted.
     Delete(ObjectRef),
+    /// Evict the pod (Wave 36). The app routes this to the confirmation, which dry-runs the
+    /// eviction; nothing has been evicted.
+    Evict(ObjectRef),
     /// Show this container's logs.
     OpenLogs {
         /// The container's name.
@@ -498,8 +498,7 @@ impl PodDetailScreen {
         }
     }
 
-    /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI and Delete are real; Evict is in the
-    /// mock and not wired, so it is dimmed. Shell, Ask in AI CLI and Delete are off on a
+    /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI, Evict and Delete are real. Shell, Ask in AI CLI and Delete are off on a
     /// production context with the A11 reason (rule A11; the UI decides nothing itself).
     ///
     /// Wave 19, U7: in the narrow pane the row is Logs, Shell, Forward, Edit and More; More holds,
@@ -529,6 +528,11 @@ impl PodDetailScreen {
             wait.clone()
         } else {
             protected_note.clone()
+        };
+        let evict_off = if reading {
+            wait.clone()
+        } else {
+            refusal_for(api, &self.target.context, ChangeKind::Evict)
         };
         let narrow = self.page.narrow;
         let row = |ui: &mut Ui| {
@@ -582,9 +586,19 @@ impl PodDetailScreen {
                 return;
             }
             if narrow {
-                self.more_menu(ui, &p, (reading, delete_off.as_deref()), events);
+                self.more_menu(
+                    ui,
+                    &p,
+                    (reading, delete_off.as_deref(), evict_off.as_deref()),
+                    events,
+                );
             } else {
-                self.expanded_actions(ui, &p, (reading, delete_off.as_deref()), events);
+                self.expanded_actions(
+                    ui,
+                    &p,
+                    (reading, delete_off.as_deref(), evict_off.as_deref()),
+                    events,
+                );
             }
         };
         if narrow {
@@ -603,7 +617,7 @@ impl PodDetailScreen {
         &self,
         ui: &mut Ui,
         p: &theme::Palette,
-        (reading, delete_off): (bool, Option<&str>),
+        (reading, delete_off, evict_off): (bool, Option<&str>, Option<&str>),
         events: &mut Vec<PodDetailEvent>,
     ) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -612,7 +626,9 @@ impl PodDetailScreen {
             if Self::delete_button(ui, p, delete_off) {
                 events.push(PodDetailEvent::Delete(self.target.clone()));
             }
-            evict_button(ui, p, reading);
+            if evict_button(ui, p, evict_off) {
+                events.push(PodDetailEvent::Evict(self.target.clone()));
+            }
             let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
             ui.painter()
                 .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, p.line));
@@ -683,7 +699,7 @@ impl PodDetailScreen {
         &self,
         ui: &mut Ui,
         p: &theme::Palette,
-        (reading, delete_off): (bool, Option<&str>),
+        (reading, delete_off, evict_off): (bool, Option<&str>, Option<&str>),
         events: &mut Vec<PodDetailEvent>,
     ) {
         let button = more_button(ui, p, !reading);
@@ -711,7 +727,9 @@ impl PodDetailScreen {
                         .color(p.ink_3),
                 );
                 self.tool_row(ui, p, Job::Debug);
-                menu_row(ui, p, EJECT, EVICT_LABEL, true, Some(NOT_BUILT));
+                if menu_row(ui, p, EJECT, EVICT_LABEL, true, evict_off).clicked() {
+                    events.push(PodDetailEvent::Evict(self.target.clone()));
+                }
                 if menu_row(ui, p, theme::icons::TRASH, DELETE_LABEL, true, delete_off).clicked() {
                     events.push(PodDetailEvent::Delete(self.target.clone()));
                 }
@@ -985,14 +1003,16 @@ const EVICT_LABEL: &str = "Evict\u{2026}";
 const DELETE_LABEL: &str = "Delete\u{2026}";
 use egui_phosphor::regular::{DOTS_THREE, EJECT};
 
-/// The Evict button: its own icon (eject). Evict has no change kind in the API yet, so it is
-/// dimmed with the reason.
-fn evict_button(ui: &mut Ui, p: &theme::Palette, reading: bool) {
-    action(ui, p, EJECT, EVICT_LABEL, None, true, false).on_hover_text(if reading {
-        AVAILABLE_ONCE_READ
-    } else {
-        NOT_BUILT
-    });
+/// The Evict button: its own icon (eject). `off` is why it cannot act now (reading, or the A11
+/// refusal on production). True when it was clicked.
+fn evict_button(ui: &mut Ui, p: &theme::Palette, off: Option<&str>) -> bool {
+    action(ui, p, EJECT, EVICT_LABEL, None, true, off.is_none())
+        .on_hover_text(
+            off.unwrap_or(
+                "Evict: the pod is removed from its node through the eviction API; its controller recreates it elsewhere",
+            ),
+        )
+        .clicked()
 }
 
 /// The More button: dots and a caret. Opens the menu of the actions that do not fit the narrow pane.

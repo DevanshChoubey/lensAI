@@ -118,7 +118,7 @@ fn the_narrow_pane_has_logs_shell_forward_edit_and_more_and_nothing_destructive(
     for name in ["Logs", "Shell", "Forward", "Edit", "More"] {
         h.get_by_label(name);
     }
-    for hidden in ["Delete\u{2026}", "Ask in your AI CLI"] {
+    for hidden in ["Evict\u{2026}", "Delete\u{2026}", "Ask in your AI CLI"] {
         assert!(h.query_by_label(hidden).is_none(), "{hidden} is in More");
     }
 }
@@ -129,17 +129,21 @@ fn more_holds_the_ai_cli_entry_then_the_cluster_changing_actions_set_apart() {
     h.get_by_label("More").click();
     h.run_steps(3);
     // Wave 19 hid "Ask in your AI CLI" until the handoff existed; Wave 26 builds it, so it is
-    // back where the mock's `w19PodActs` puts it: first, above the heading. Then the heading
-    // and Delete. Changed in Wave 36 (rule F7): Evict, which had no action and was dimmed, is not
-    // drawn.
+    // back where the mock's `w19PodActs` puts it: first, above the heading. Then the heading,
+    // Evict and Delete (the mock's order).
     let ai = h.get_by_label("Ask in your AI CLI").rect();
     let head = h.get_by_label("Changes the cluster, asks first").rect();
     assert!(ai.bottom() <= head.top() + 0.5, "{ai:?} {head:?}");
+    let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();
-    assert!(head.bottom() <= delete.top() + 0.5, "{head:?} {delete:?}");
+    assert!(head.bottom() <= evict.top() + 0.5, "{head:?} {evict:?}");
+    assert!(evict.bottom() <= delete.top() + 0.5, "{evict:?} {delete:?}");
+    // Changed in Wave 36 (rule F7; owner, 2026-12-09: "build before merging"): Evict was dimmed
+    // because it had no action; it now acts, like Delete (both open a confirmation).
     assert!(
-        h.query_by_label("Evict\u{2026}").is_none(),
-        "Evict is not drawn"
+        !h.get_by_label("Evict\u{2026}")
+            .accesskit_node()
+            .is_disabled()
     );
     assert!(
         !h.get_by_label("Delete\u{2026}")
@@ -152,15 +156,18 @@ fn more_holds_the_ai_cli_entry_then_the_cluster_changing_actions_set_apart() {
 }
 
 #[test]
-fn the_expanded_pane_shows_every_action_with_delete_at_the_right_behind_a_divider() {
+fn the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behind_a_divider() {
     let h = rig("staging-eu", false, false);
-    for name in ["Logs", "Shell", "Forward", "Edit", "Delete\u{2026}"] {
+    for name in [
+        "Logs",
+        "Shell",
+        "Forward",
+        "Edit",
+        "Evict\u{2026}",
+        "Delete\u{2026}",
+    ] {
         h.get_by_label(name);
     }
-    assert!(
-        h.query_by_label("Evict\u{2026}").is_none(),
-        "Evict is not drawn"
-    );
     assert!(
         h.query_by_label("More").is_none(),
         "no More menu when everything fits"
@@ -170,13 +177,38 @@ fn the_expanded_pane_shows_every_action_with_delete_at_the_right_behind_a_divide
     let ai = h.get_by_label("Ask in AI CLI").rect();
     let edit = h.get_by_label("Edit").rect();
     assert!(ai.left() >= edit.right(), "{edit:?} {ai:?}");
+    let evict = h.get_by_label("Evict\u{2026}").rect();
     let delete = h.get_by_label("Delete\u{2026}").rect();
-    // Delete is far to the right of the others (the divider's room and more).
-    assert!(delete.left() > edit.right() + 100.0, "{edit:?} {delete:?}");
+    // Evict and Delete are far to the right of the others (the divider's room and more), and
+    // Delete is the last, Evict before it.
+    assert!(evict.left() > edit.right() + 100.0, "{edit:?} {evict:?}");
+    assert!(delete.left() > evict.right(), "{evict:?} {delete:?}");
+    // Evict has its own icon, not Delete's and not the "open externally" one Drain uses.
+    assert_ne!(
+        egui_phosphor::regular::EJECT,
+        crate::theme::icons::ARROW_SQUARE_OUT
+    );
+    assert_ne!(egui_phosphor::regular::EJECT, crate::theme::icons::TRASH);
 }
 
 #[test]
-fn a_protected_context_has_no_more_menu_no_delete_and_a_note_says_why() {
+fn evict_asks_for_the_confirmation_from_both_the_expanded_pane_and_the_more_menu() {
+    // derived: design/mock/index.html (`data-confirm="evict"` on the expanded pane's button and
+    // on the More menu's row): both only open the confirmation, nothing is evicted by the click.
+    let mut h = rig("staging-eu", false, false);
+    h.get_by_label("Evict\u{2026}").click();
+    h.run_steps(3);
+    assert_eq!(h.state().events, vec![PodDetailEvent::Evict(target())]);
+    let mut h = rig("staging-eu", true, false);
+    h.get_by_label("More").click();
+    h.run_steps(3);
+    h.get_by_label("Evict\u{2026}").click();
+    h.run_steps(3);
+    assert_eq!(h.state().events, vec![PodDetailEvent::Evict(target())]);
+}
+
+#[test]
+fn a_protected_context_has_no_more_menu_no_evict_or_delete_and_a_note_says_why() {
     // derived: rule A11 and the mock's `if (prod) return base` (no More menu, nothing in it
     // would act); the note is the API's own A11 words for the Delete it replaces.
     for pane in [true, false] {
@@ -184,7 +216,7 @@ fn a_protected_context_has_no_more_menu_no_delete_and_a_note_says_why() {
         for name in ["Logs", "Shell", "Forward", "Edit"] {
             h.get_by_label(name);
         }
-        for gone in ["More", "Delete\u{2026}"] {
+        for gone in ["More", "Evict\u{2026}", "Delete\u{2026}"] {
             assert!(
                 h.query_by_label(gone).is_none(),
                 "{gone} on a protected pane"

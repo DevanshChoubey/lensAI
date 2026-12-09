@@ -67,6 +67,10 @@ impl Running {
                 self.confirm
                     .request(&self.api, CoreAction::DeletePod, target.clone());
             }
+            PodDetailEvent::Evict(target) => {
+                self.confirm
+                    .request(&self.api, CoreAction::EvictPod, target.clone());
+            }
             PodDetailEvent::Edit(target) => self.open_editor(target.clone()),
             PodDetailEvent::Shell(target) => self.open_pod_shell(target.clone()),
             PodDetailEvent::Forward(target) => {

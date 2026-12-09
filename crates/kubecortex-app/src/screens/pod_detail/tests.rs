@@ -875,7 +875,14 @@ fn while_the_pod_is_first_read_the_buttons_are_disabled_with_their_reason_and_ba
     h.get_by_label("Loading this pod from this context");
     assert!(h.query_by_label("Containers").is_none());
     assert!(h.query_by_label_contains("ready,").is_none());
-    for name in ["Logs", "Shell", "Forward", "Edit", "Delete\u{2026}"] {
+    for name in [
+        "Logs",
+        "Shell",
+        "Forward",
+        "Edit",
+        "Evict\u{2026}",
+        "Delete\u{2026}",
+    ] {
         assert!(
             h.get_by_label(name).accesskit_node().is_disabled(),
             "{name}"

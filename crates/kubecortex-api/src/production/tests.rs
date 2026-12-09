@@ -12,7 +12,7 @@ fn ctx(name: &str) -> ContextId {
 }
 
 /// Every kind, so a test can walk the whole table.
-const ALL: [ChangeKind; 43] = [
+const ALL: [ChangeKind; 44] = [
     ChangeKind::Read,
     ChangeKind::Logs,
     ChangeKind::PortForward,
