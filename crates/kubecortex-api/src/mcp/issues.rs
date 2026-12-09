@@ -1,7 +1,7 @@
 //! The SRE agent's MCP surface (design section 5): tools `kubecortex_issues` and
 //! `kubecortex_issue`, prompts `issue` and `issues`, and resources. Read only: nothing here
 //! changes a cluster, and the only write is the pickup mark on a sent issue (so the app can say
-//! "picked up by <client> at <time>"). Only issues on contexts the user exposed are visible, and
+//! "picked up by `client` at `time`"). Only issues on contexts the user exposed are visible, and
 //! an issue on another context answers exactly like one that does not exist. Everything an issue
 //! holds was masked where it entered (`sre::detect`) and is masked again at `sre::handoff`.
 
