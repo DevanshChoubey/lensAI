@@ -20,6 +20,9 @@ pub struct NavCount {
     pub total_of: String,
     /// What the red count counts, for the tooltip ("not ready").
     pub bad_of: String,
+    /// Why the entry is drawn with an amber dot, in words (the SRE agent is paused, or triage
+    /// cannot run); `None` draws no dot. The words join the tooltip.
+    pub warn: Option<String>,
 }
 
 impl NavCount {
@@ -28,10 +31,15 @@ impl NavCount {
     pub fn words(&self) -> String {
         let total = self.total.map(|n| format!("{n} {}", self.total_of));
         let bad = (self.bad > 0).then(|| format!("{} {}", self.bad, self.bad_of));
-        match (total, bad) {
+        let counts = match (total, bad) {
             (Some(total), Some(bad)) => format!("{total}, {bad}"),
             (Some(only), None) | (None, Some(only)) => only,
             (None, None) => String::new(),
+        };
+        match (&self.warn, counts.is_empty()) {
+            (None, _) => counts,
+            (Some(warn), true) => warn.clone(),
+            (Some(warn), false) => format!("{counts}; {warn}"),
         }
     }
 }
@@ -111,6 +119,7 @@ mod tests {
             bad: 4,
             total_of: "pods in the namespaces shown".to_owned(),
             bad_of: "not ready".to_owned(),
+            warn: None,
         };
         assert_eq!(both.words(), "15 pods in the namespaces shown, 4 not ready");
         let only_bad = NavCount {
@@ -118,6 +127,7 @@ mod tests {
             bad: 5,
             total_of: String::new(),
             bad_of: "problems".to_owned(),
+            warn: None,
         };
         assert_eq!(only_bad.words(), "5 problems");
         let empty = NavCount {
@@ -125,7 +135,30 @@ mod tests {
             bad: 0,
             total_of: "pods in the namespaces shown".to_owned(),
             bad_of: "not ready".to_owned(),
+            warn: None,
         };
         assert_eq!(empty.words(), "0 pods in the namespaces shown");
+    }
+
+    // provenance: derived: mock `renderNav` override for the SRE agent (2026-12-09): the tooltip
+    // names the count and, after it, why the amber dot is shown; with no count, the reason alone.
+    #[test]
+    fn the_amber_reason_follows_the_count_in_the_words() {
+        let count = |bad: usize, warn: Option<&str>| NavCount {
+            total: None,
+            bad,
+            total_of: String::new(),
+            bad_of: "issues need attention".to_owned(),
+            warn: warn.map(str::to_owned),
+        };
+        assert_eq!(
+            count(2, Some("no triage command set")).words(),
+            "2 issues need attention; no triage command set"
+        );
+        assert_eq!(
+            count(0, Some("no triage command set")).words(),
+            "no triage command set"
+        );
+        assert_eq!(count(0, None).words(), "");
     }
 }

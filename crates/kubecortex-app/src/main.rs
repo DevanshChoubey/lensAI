@@ -186,9 +186,12 @@ fn services(demo: bool) -> Services {
         .as_deref()
         .map(|file| Arc::new(kubecortex_api::SettingsStore::open(file)));
     let audit = file.as_deref().map(kubecortex_api::open_audit_log);
+    // The SRE agent's issues and state sit in the config directory beside `settings.toml`.
+    let sre_dir = dirs::config_dir().map(|dir| dir.join("kubecortex").join("sre"));
     Services {
         settings,
         audit,
+        sre_dir,
         ..Services::default()
     }
 }
@@ -209,6 +212,8 @@ fn demo_services() -> Services {
         audit: None,
         toolbox: None,
         app_log: None,
+        sre_triage: None,
+        sre_dir: None,
     }
 }
 

@@ -131,9 +131,10 @@ fn reading_pill(rect: Rect) -> Rect {
     )
 }
 
-/// `.nav a .count.c19`: the neutral total, then a red dot and the red count of what is bad.
-/// Returns the rectangle the figures take, for their tooltip. A total of 0 is drawn (an empty
-/// list is 0); a bad count of 0 draws nothing.
+/// `.nav a .count.c19`: the neutral total, then an amber dot when the entry has a warning (the SRE
+/// agent paused, Wave 34), then a red dot and the red count of what is bad. Returns the rectangle
+/// the figures take, for their tooltip. A total of 0 is drawn (an empty list is 0); a bad count of
+/// 0 draws nothing.
 fn paint_counts(painter: &Painter, p: &Palette, rect: Rect, count: &NavCount) -> Option<Rect> {
     let mut right = rect.right() - 10.0;
     let mut left = right;
@@ -145,6 +146,11 @@ fn paint_counts(painter: &Painter, p: &Palette, rect: Rect, count: &NavCount) ->
         painter.galley(at, galley, p.bad);
         painter.circle_filled(pos2(at.x - 3.0 - 3.0, rect.center().y), 3.0, p.bad);
         left = at.x - 9.0;
+        right = left - 7.0;
+    }
+    if count.warn.is_some() {
+        painter.circle_filled(pos2(right - 3.0, rect.center().y), 3.5, p.warn);
+        left = right - 7.0;
         right = left - 7.0;
     }
     if let Some(total) = count.total {
@@ -164,23 +170,31 @@ fn paint_counts(painter: &Painter, p: &Palette, rect: Rect, count: &NavCount) ->
     })
 }
 
-/// The icon layout's red count: a small pill at the icon's top right (`.c19b` in `w19-sbi`).
+/// The icon layout's badge: a small pill at the icon's top right (`.c19b` in `w19-sbi`) with the
+/// red count, amber when the entry has a warning (the mock's rail item: the count, or "!" alone).
 /// The neutral total is not drawn there.
 fn paint_icon_badge(painter: &Painter, p: &Palette, rect: Rect, count: &NavCount) {
-    if count.bad == 0 {
-        return;
-    }
-    let galley = painter.layout_no_wrap(count.bad.to_string(), theme::semibold_font(10.0), p.bad);
+    let text = match (count.bad, &count.warn) {
+        (0, None) => return,
+        (0, Some(_)) => "!".to_owned(),
+        (n, _) => n.to_string(),
+    };
+    let (ink, soft) = if count.warn.is_some() {
+        (p.warn, p.warn_soft)
+    } else {
+        (p.bad, p.bad_soft)
+    };
+    let galley = painter.layout_no_wrap(text, theme::semibold_font(10.0), ink);
     let size = Vec2::new((galley.size().x + 8.0).max(14.0), 14.0);
     let pill = Rect::from_min_size(pos2(rect.right() - size.x, rect.top() + 1.0), size);
-    painter.rect_filled(pill, 7, p.bad_soft);
+    painter.rect_filled(pill, 7, soft);
     painter.galley(
         pos2(
             pill.center().x - galley.size().x / 2.0,
             pill.center().y - galley.size().y / 2.0,
         ),
         galley,
-        p.bad,
+        ink,
     );
 }
 

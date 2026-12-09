@@ -9,6 +9,11 @@
 //!
 //! Step 0 gives the screens placeholder bodies; the real screens read these same handles.
 
+// The SRE agent's wiring is stepped from `begin_frame` below; it lives in `app/sre.rs`, declared
+// here because `app.rs` is at the file size limit.
+#[path = "sre.rs"]
+mod sre;
+
 use super::Running;
 use super::terminals::Leftover;
 use crate::dock::{CleanupNote, Dock, Picker, SessionRow};
@@ -152,6 +157,7 @@ impl Running {
         self.bulk_delete_step();
         self.keys(ui);
         self.follow_tab();
+        self.sre_step(ui.ctx());
         (self.w5.dock.rows(), self.w5.dock.notes().to_vec())
     }
 
@@ -181,7 +187,8 @@ impl Running {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => false,
+            | Screen::AppLog
+            | Screen::SreAgent => false,
         }
     }
 

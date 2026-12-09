@@ -1,0 +1,83 @@
+//! The SRE agent's side of the running app (Wave 34): the view the screen draws, the sidebar's
+//! count and amber marker, and what the screen's buttons do. Every figure is `kubecortex-api`'s
+//! (`Api::sre_*`); the `sre_*` getters are in-memory reads under a lock, so nothing here waits on
+//! the network (rule D1).
+
+use crate::app::{App, Mode, Running};
+use crate::screens::sre::{SreAction, SreView, words};
+use crate::shell::chrome::NavCount;
+use crate::shell::{NavItem, Screen};
+use kubecortex_core::sre::IssueId;
+
+impl Running {
+    /// Once a frame, after the keys: carries out what the screen asked for last frame, then hands
+    /// it this frame's view while it is on show.
+    pub(in crate::app) fn sre_step(&mut self, ctx: &egui::Context) {
+        let actions = self.screens.take_sre_actions();
+        if !actions.is_empty() {
+            ctx.request_repaint();
+        }
+        for action in actions {
+            self.sre_action(action);
+        }
+        let view = (self.shell.current().screen() == Screen::SreAgent).then(|| SreView {
+            status: self.api.sre_status(),
+            triage: self.api.sre_triage_status(),
+            issues: self.api.sre_issues(),
+        });
+        self.screens.set_sre_view(view);
+    }
+
+    fn sre_action(&mut self, action: SreAction) {
+        match action {
+            SreAction::Pause => self.api.sre_pause(),
+            SreAction::Resume => self.api.sre_resume(),
+            // An issue gone since the click has nothing to mark.
+            SreAction::Seen(id) => {
+                let _gone = self.api.sre_mark_seen(&id);
+            }
+        }
+    }
+
+    /// Opens an issue as the SRE agent's page from anywhere in the app ("Open issue"): the screen
+    /// is selected, the issue expanded, and it no longer counts as new.
+    fn open_sre_issue(&mut self, id: &IssueId) {
+        self.go(NavItem::SreAgent);
+        self.screens.open_sre_issue(id);
+        if self.api.sre_issue(id).is_some_and(|i| i.is_new()) {
+            let _gone = self.api.sre_mark_seen(id);
+        }
+    }
+
+    /// The sidebar entry's count: the engine's number of issues that need attention (0 while the
+    /// agent is off, which draws nothing), and the amber reason when it is paused or triage cannot
+    /// run (rule C5: the shell counts nothing).
+    pub(in crate::app) fn sre_nav_count(&self) -> NavCount {
+        let bad = self.api.sre_needs_attention();
+        let status = self.api.sre_status();
+        let triage = self.api.sre_triage_status();
+        NavCount {
+            total: None,
+            bad,
+            total_of: String::new(),
+            bad_of: words::attention_of(bad).to_owned(),
+            warn: words::warn(&status, &triage, self.zone),
+        }
+    }
+}
+
+impl App {
+    /// "Open issue": shows the SRE agent's issue `id` as the page, wherever the app is (the Home
+    /// card and the Problems rows will call it; neither is built yet, `docs/plans/wave-34.md`).
+    /// Esc goes back to the list with the issue in the pane, then closes the pane.
+    pub fn open_sre_issue(&mut self, id: &IssueId) {
+        match &mut self.mode {
+            Mode::Running(running) => running.open_sre_issue(id),
+            Mode::Unavailable(_) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests_w34_sre.rs"]
+mod tests;

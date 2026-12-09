@@ -124,6 +124,8 @@ fn services(auth: Option<Vec<FixtureSignIn>>) -> Services {
         audit: None,
         toolbox: None,
         app_log: None,
+        sre_triage: None,
+        sre_dir: None,
     }
 }
 
