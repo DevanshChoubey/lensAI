@@ -69,6 +69,8 @@ pub(super) fn show(
                             object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
+                        // Workloads have no Path tab; their tab bar never selects it.
+                        ObjectTab::Path => {}
                         ObjectTab::History => {
                             let of = ObjectRef {
                                 context: key.context.clone(),

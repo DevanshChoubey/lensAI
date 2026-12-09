@@ -120,7 +120,12 @@ impl FixtureSeries {
                 let ahead = self.bumps_ago.iter().filter(|&&b| b < ago).count();
                 Some(self.base - i64::try_from(ahead).unwrap_or(i64::MAX))
             }
-            MetricUnit::Millicores | MetricUnit::Bytes | MetricUnit::BytesPerSecond => {
+            MetricUnit::Millicores
+            | MetricUnit::Bytes
+            | MetricUnit::BytesPerSecond
+            | MetricUnit::MilliPerSecond
+            | MetricUnit::PartsPerMillion
+            | MetricUnit::Milliseconds => {
                 let spread = u64::try_from(self.swing.max(0)).unwrap_or(0) + 1;
                 let wobble = at.wrapping_mul(2_654_435_761) % (1 << 32) % spread;
                 Some(self.base + i64::try_from(wobble).unwrap_or(0))
@@ -154,6 +159,9 @@ pub struct PromScenario {
     pub unlabelled: Vec<(MetricQuery, u64)>,
     /// The series per node, by node name.
     pub node_series: BTreeMap<String, Vec<FixtureSeries>>,
+    /// The Traffic series of a whole workload (its own query, never a sum of its pods'), by
+    /// `(namespace, owner name)` of any one of its owners (Wave 38).
+    pub traffic_totals: BTreeMap<(String, String), Vec<FixtureSeries>>,
     /// The series per claim, by `(namespace, claim)`.
     pub pvc_series: BTreeMap<(String, String), Vec<FixtureSeries>>,
     /// What `kube_pod_owner` says owns each pod, by `(namespace, pod)`. Workload queries
@@ -391,7 +399,13 @@ pub(super) fn prom_text(unit: MetricUnit, value: i64) -> String {
             let abs = value.unsigned_abs();
             format!("{sign}{}.{:03}", abs / 1000, abs % 1000)
         }
-        MetricUnit::Bytes | MetricUnit::BytesPerSecond | MetricUnit::Count => value.to_string(),
+        // Whole units scaled back: 12_400 milli/s is "12.400" requests per second.
+        MetricUnit::MilliPerSecond => format!("{}.{:03}", value / 1000, value % 1000),
+        MetricUnit::PartsPerMillion => format!("{}.{:06}", value / 1_000_000, value % 1_000_000),
+        MetricUnit::Bytes
+        | MetricUnit::BytesPerSecond
+        | MetricUnit::Count
+        | MetricUnit::Milliseconds => value.to_string(),
     }
 }
 

@@ -181,6 +181,7 @@ pub mod roles;
 pub mod schema;
 pub mod secrets;
 pub mod service_health;
+pub mod service_proxy;
 pub mod serviceaccounts;
 pub mod services;
 pub mod statefulsets;

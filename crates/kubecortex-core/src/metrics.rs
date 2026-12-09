@@ -34,6 +34,14 @@ pub enum MetricUnit {
     BytesPerSecond,
     /// A count (restarts, OOM kills, pods), or a 0/1 gauge whose labels carry the meaning.
     Count,
+    /// Thousandths of a request per second (Wave 38). Prometheus reports requests per second, so
+    /// values are scaled by 1000.
+    MilliPerSecond,
+    /// Parts per million of a share (Wave 38): 1 000 000 is all of it. Prometheus reports a ratio
+    /// from 0 to 1, so values are scaled by 10^6.
+    PartsPerMillion,
+    /// Milliseconds (Wave 38).
+    Milliseconds,
 }
 
 impl MetricUnit {
@@ -46,6 +54,9 @@ impl MetricUnit {
             Self::Bytes => format!("{} MiB", ceil_mib(value)),
             Self::BytesPerSecond => format!("{value} B/s"),
             Self::Count => value.to_string(),
+            Self::MilliPerSecond => format!("{value} milli/s"),
+            Self::PartsPerMillion => format!("{value} ppm"),
+            Self::Milliseconds => format!("{value} ms"),
         }
     }
 
@@ -53,8 +64,9 @@ impl MetricUnit {
     #[must_use]
     pub fn scale(self) -> u32 {
         match self {
-            Self::Millicores => 3,
-            Self::Bytes | Self::BytesPerSecond | Self::Count => 0,
+            Self::Millicores | Self::MilliPerSecond => 3,
+            Self::PartsPerMillion => 6,
+            Self::Bytes | Self::BytesPerSecond | Self::Count | Self::Milliseconds => 0,
         }
     }
 }
@@ -93,6 +105,9 @@ pub enum Exporter {
     NodeExporter,
     /// The kubelet's own metrics (volume stats).
     Kubelet,
+    /// The Istio sidecar's standard request metrics (Wave 38, Traffic). Only the Traffic section
+    /// asks for it, so a cluster without a mesh is never reported as missing an exporter.
+    IstioProxy,
 }
 
 impl Exporter {
@@ -104,6 +119,7 @@ impl Exporter {
             Self::KubeStateMetrics => "kube-state-metrics",
             Self::NodeExporter => "node-exporter",
             Self::Kubelet => "kubelet",
+            Self::IstioProxy => "Istio proxy",
         }
     }
 }
@@ -152,11 +168,23 @@ pub enum MetricQuery {
     VolumeUsedBytes,
     /// Volume capacity (kubelet volume stats), bytes.
     VolumeCapacityBytes,
+    /// A workload's requests per second as its pods' Istio proxies count them (Wave 38). Asked
+    /// only for workloads, by the Traffic section.
+    TrafficRequests,
+    /// The share of those requests answered with a 5xx status (Wave 38), parts per million.
+    TrafficErrors,
+    /// The median request latency, milliseconds (Wave 38).
+    LatencyP50,
+    /// The 95th percentile request latency, milliseconds (Wave 38).
+    LatencyP95,
+    /// The share of CPU periods a workload's containers were throttled in (cAdvisor, Wave 38),
+    /// parts per million.
+    CpuThrottled,
 }
 
 impl MetricQuery {
     /// Every query, in declaration order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 23] = [
         Self::CpuUsage,
         Self::MemoryWorkingSet,
         Self::Restarts,
@@ -175,6 +203,11 @@ impl MetricQuery {
         Self::PodFsRead,
         Self::PodFsWrite,
         Self::PodOwners,
+        Self::TrafficRequests,
+        Self::TrafficErrors,
+        Self::LatencyP50,
+        Self::LatencyP95,
+        Self::CpuThrottled,
     ];
 
     /// The stable name used by tools and settings.
@@ -199,6 +232,11 @@ impl MetricQuery {
             Self::PodCount => "node_pod_count",
             Self::VolumeUsedBytes => "volume_used_bytes",
             Self::VolumeCapacityBytes => "volume_capacity_bytes",
+            Self::TrafficRequests => "traffic_requests",
+            Self::TrafficErrors => "traffic_errors",
+            Self::LatencyP50 => "latency_p50",
+            Self::LatencyP95 => "latency_p95",
+            Self::CpuThrottled => "cpu_throttled",
         }
     }
 
@@ -229,6 +267,9 @@ impl MetricQuery {
             | Self::LastTerminatedReason
             | Self::PodCount
             | Self::PodOwners => MetricUnit::Count,
+            Self::TrafficRequests => MetricUnit::MilliPerSecond,
+            Self::TrafficErrors | Self::CpuThrottled => MetricUnit::PartsPerMillion,
+            Self::LatencyP50 | Self::LatencyP95 => MetricUnit::Milliseconds,
         }
     }
 
@@ -253,6 +294,9 @@ impl MetricQuery {
             | Self::LastTerminatedReason
             | Self::PodCount
             | Self::PodOwners => ShownUnit::Count,
+            Self::TrafficRequests => ShownUnit::PerSecond,
+            Self::TrafficErrors | Self::CpuThrottled => ShownUnit::Percent,
+            Self::LatencyP50 | Self::LatencyP95 => ShownUnit::Latency,
         }
     }
 
@@ -271,7 +315,12 @@ impl MetricQuery {
             | Self::FsWrite
             | Self::PodFsRead
             | Self::PodFsWrite
-            | Self::PodOwners => MetricScope::Pod,
+            | Self::PodOwners
+            | Self::TrafficRequests
+            | Self::TrafficErrors
+            | Self::LatencyP50
+            | Self::LatencyP95
+            | Self::CpuThrottled => MetricScope::Pod,
             Self::CpuUsed | Self::MemAvailable | Self::FsFree | Self::PodCount => MetricScope::Node,
             Self::VolumeUsedBytes | Self::VolumeCapacityBytes => MetricScope::Pvc,
         }
@@ -288,7 +337,8 @@ impl MetricQuery {
             | Self::FsRead
             | Self::FsWrite
             | Self::PodFsRead
-            | Self::PodFsWrite => Exporter::Cadvisor,
+            | Self::PodFsWrite
+            | Self::CpuThrottled => Exporter::Cadvisor,
             Self::Restarts
             | Self::OomKills
             | Self::LastTerminatedReason
@@ -296,6 +346,9 @@ impl MetricQuery {
             | Self::PodOwners => Exporter::KubeStateMetrics,
             Self::CpuUsed | Self::MemAvailable | Self::FsFree => Exporter::NodeExporter,
             Self::VolumeUsedBytes | Self::VolumeCapacityBytes => Exporter::Kubelet,
+            Self::TrafficRequests | Self::TrafficErrors | Self::LatencyP50 | Self::LatencyP95 => {
+                Exporter::IstioProxy
+            }
         }
     }
 }

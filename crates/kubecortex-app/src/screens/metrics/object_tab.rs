@@ -44,6 +44,8 @@ pub(crate) enum ObjectTab {
     Metrics,
     /// What the app saw the object change (Wave 37).
     History,
+    /// Hop by hop from the rule or address down to ready pods (Wave 38).
+    Path,
 }
 
 impl ObjectTab {
@@ -52,6 +54,7 @@ impl ObjectTab {
             Self::Overview => "Overview",
             Self::Metrics => "Metrics",
             Self::History => "History",
+            Self::Path => "Path",
         }
     }
 }
@@ -180,6 +183,8 @@ pub(crate) struct ObjectMetricsTab {
     /// Read again was pressed: ask the same question again, keeping what it drew.
     reread: bool,
     history: Option<History>,
+    /// A workload's Traffic section (Wave 38).
+    traffic: super::traffic::TrafficSection,
 }
 
 impl Default for ObjectMetricsTab {
@@ -191,6 +196,7 @@ impl Default for ObjectMetricsTab {
             asked: None,
             reread: false,
             history: None,
+            traffic: super::traffic::TrafficSection::default(),
         }
     }
 }
@@ -214,6 +220,7 @@ impl Clone for ObjectMetricsTab {
             asked: None,
             reread: false,
             history: None,
+            traffic: super::traffic::TrafficSection::default(),
         }
     }
 }
@@ -278,6 +285,21 @@ impl ObjectMetricsTab {
         let theme = input.theme;
         self.now_line(ui, input);
         ui.add_space(14.0);
+        if subject == Subject::Workload {
+            self.traffic.show(
+                ui,
+                &super::traffic::TrafficInput {
+                    theme,
+                    zone: input.zone,
+                    api,
+                    target: input.target,
+                    context_name: input.context_name,
+                },
+                &source,
+                events,
+            );
+            ui.add_space(14.0);
+        }
         let charts = source.can_query();
         history_title(ui, input, &source, charts);
         if charts {
@@ -1208,3 +1230,7 @@ pub(crate) const WITH_HISTORY: [ObjectTab; 3] =
     [ObjectTab::Overview, ObjectTab::Metrics, ObjectTab::History];
 /// The tabs of a kind that has history and no metrics.
 pub(crate) const OVERVIEW_HISTORY: [ObjectTab; 2] = [ObjectTab::Overview, ObjectTab::History];
+
+/// Overview, Path and History: Services and Ingresses (Wave 38).
+pub(crate) const OVERVIEW_PATH_HISTORY: [ObjectTab; 3] =
+    [ObjectTab::Overview, ObjectTab::Path, ObjectTab::History];

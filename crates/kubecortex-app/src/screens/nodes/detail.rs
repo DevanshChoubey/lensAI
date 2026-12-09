@@ -70,6 +70,8 @@ pub(super) fn show(
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                         // Not a tab of a node (no such button); nodes are not recorded.
+                        // Nodes have no Path tab; their tab bar never selects it.
+                        ObjectTab::Path => {}
                         ObjectTab::History => pane_body(ui, spacing, |ui| {
                             ui.label("Changes to nodes are not recorded.");
                         }),

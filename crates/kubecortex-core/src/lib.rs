@@ -38,6 +38,7 @@ mod object_details;
 mod object_op;
 mod operators;
 mod overview;
+mod path;
 mod pod_detail;
 mod problems;
 mod quantity;
@@ -51,6 +52,7 @@ mod settings;
 pub mod sre;
 mod terminal;
 mod topology;
+mod traffic;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -132,6 +134,10 @@ pub use operators::{
 pub use overview::{
     Capacity, Count, CountState, ExcludedNode, KindCount, NodeUsage, NodeUsageCells, Overview,
 };
+pub use path::{
+    HopState, LiveCheck, LiveOutcome, LiveRefusal, LiveReport, LiveRow, LiveState, LiveVia,
+    PathCall, PathHop, PathReport, PathSource, PathVerdict,
+};
 pub use pod_detail::{
     ConditionStatus, ContainerDetail, ContainerState, OwnerRef, PodCondition, PodDetail,
 };
@@ -168,6 +174,9 @@ pub use topology::{
     PortRef, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph,
     TopologyInputs, TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView,
     WorkloadInput, WorkloadKind,
+};
+pub use traffic::{
+    OddFigure, OddPod, TileState, TrafficPod, TrafficReport, TrafficTile, odd_pod_out,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

@@ -215,7 +215,9 @@ fn w08_deployment_source_off() {
     let (mut h, _clock) = app_over(demo(&PromScenario::demo()), off());
     open_metrics(&mut h, "Deployments", CHECKOUT);
     wait_for(&mut h, "Metrics source is off for staging-eu");
-    h.get_by_label("Metrics source settings");
+    // Wave 38: the Traffic section above History has its own link to the same settings (mock
+    // `gred` noprom), so the notice's link is now one of two.
+    assert_eq!(h.get_all_by_label("Metrics source settings").count(), 2);
     checkout_now(&mut h);
     assert!(!any(&h, "workload total"));
 }

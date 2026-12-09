@@ -13,7 +13,7 @@ use super::{DetailRead, RowKey};
 use crate::jobs::{self, Job};
 use crate::screens::events::{Target, link_for_object};
 use crate::screens::metrics::object_tab::{
-    OVERVIEW_HISTORY, ObjectTab, WITH_HISTORY, pane_body, pane_tabs,
+    OVERVIEW_HISTORY, OVERVIEW_PATH_HISTORY, ObjectTab, WITH_HISTORY, pane_body, pane_tabs,
 };
 use crate::screens::object_details;
 use crate::screens::pill::pill;
@@ -49,7 +49,11 @@ pub(super) fn show(
     list: KindList,
     key: &RowKey,
     row: Option<&KindRow>,
-    (read, api): (Option<&DetailRead>, &kubecortex_api::Api),
+    (read, api, path): (
+        Option<&DetailRead>,
+        &kubecortex_api::Api,
+        &mut crate::screens::path_tab::PathTab,
+    ),
     metrics: Option<(&mut ObjectTab, Option<impl FnOnce(&mut Ui)>)>,
 ) -> Option<Event> {
     let mut event = None;
@@ -69,6 +73,8 @@ pub(super) fn show(
                 Some((tab, draw)) => {
                     let tabs: &[ObjectTab] = if draw.is_some() {
                         &WITH_HISTORY
+                    } else if matches!(list, KindList::Services | KindList::Ingresses) {
+                        &OVERVIEW_PATH_HISTORY
                     } else {
                         &OVERVIEW_HISTORY
                     };
@@ -77,6 +83,13 @@ pub(super) fn show(
                         (ObjectTab::Metrics, Some(draw)) => pane_body(ui, spacing, draw),
                         (ObjectTab::Overview, _) | (ObjectTab::Metrics, None) => {
                             body(ui, ctx, (read, api), &mut event);
+                        }
+                        (ObjectTab::Path, _) => {
+                            if let Some(of) = key.object() {
+                                pane_body(ui, spacing, |ui| {
+                                    path.show(ui, (&ctx.theme, ctx.view.zone), api, &of);
+                                });
+                            }
                         }
                         (ObjectTab::History, _) => {
                             if let Some(of) = key.object() {

@@ -93,6 +93,10 @@ fn exporter_effect(exporter: Exporter) -> &'static str {
         Exporter::Kubelet => {
             "Volume charts are drawn as Unsupported (they need the kubelet's volume stats)."
         }
+        Exporter::IstioProxy => {
+            "The Traffic tiles are drawn as Unsupported (they need the Istio proxy's request \
+             metrics)."
+        }
     }
 }
 

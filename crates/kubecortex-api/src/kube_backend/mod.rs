@@ -48,6 +48,8 @@ mod nodes;
 mod operators;
 mod ops;
 mod patch_actions;
+mod path_parse;
+mod path_reads;
 mod pod_detail;
 mod problem_reads;
 mod prometheus;
@@ -658,6 +660,27 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
         references::cluster_references(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn service_proxy(
+        &self,
+        service: &ObjectRef,
+        port: String,
+    ) -> BoxFuture<QueryResult<crate::live::ProxyAnswer>> {
+        path_reads::service_proxy(Arc::clone(&self.cache), service.clone(), port)
+    }
+
+    fn path_inputs(
+        &self,
+        subject: &ObjectRef,
+        source: Option<String>,
+    ) -> BoxFuture<QueryResult<crate::path::PathInputs>> {
+        path_reads::path_inputs(
+            Arc::clone(&self.cache),
+            subject.context.clone(),
+            subject.clone(),
+            source,
+        )
     }
 
     fn object_snapshots(

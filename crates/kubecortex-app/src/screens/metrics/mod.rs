@@ -7,6 +7,7 @@ pub(crate) mod object_charts;
 pub(crate) mod object_tab;
 pub(crate) mod reread;
 pub(crate) mod source;
+pub(crate) mod traffic;
 pub(crate) mod words;
 
 use kubecortex_core::{ContextId, PrometheusCandidate};
@@ -39,6 +40,8 @@ mod tests_node;
 mod tests_pod;
 #[cfg(test)]
 mod tests_reread;
+#[cfg(test)]
+mod tests_traffic;
 #[cfg(test)]
 mod tests_w18;
 #[cfg(test)]

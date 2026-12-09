@@ -214,6 +214,7 @@ fn demo_services() -> Services {
         app_log: None,
         sre_triage: None,
         sre_dir: None,
+        live_probe: None,
     }
 }
 
