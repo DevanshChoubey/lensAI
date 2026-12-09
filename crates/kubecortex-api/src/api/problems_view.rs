@@ -36,6 +36,8 @@ pub struct ProblemReads {
     pub budgets: Input<BudgetState>,
     /// False operator conditions (IR-8).
     pub operator_conditions: Input<OperatorCondition>,
+    /// Aggregated APIs that are not available (Wave 37).
+    pub api_services: Input<kubecortex_core::sre::ApiServiceState>,
     /// Recorded changes, for "What changed before".
     pub changes: Input<ChangeEvent>,
     /// What a partial read left out, one line each (a refused namespace, a kind that cannot be
@@ -58,6 +60,7 @@ impl ProblemReads {
             volumes: none(),
             budgets: none(),
             operator_conditions: none(),
+            api_services: none(),
             changes: Input::unsupported("not recorded: nothing records changes yet"),
             partial: Vec::new(),
         }
@@ -97,10 +100,29 @@ impl Api {
         let volumes = b.volumes(context, scope.clone());
         let budgets = b.budgets(context, scope.clone());
         let operators = b.operator_conditions(context, scope.clone());
+        let aggregated = b.api_services(context);
         let clock = Arc::clone(&self.clock);
         self.spawn_ticket(span, async move {
-            let (version, controllers, references, deleting, lbs, volumes, budgets, operators) = futures::join!(
-                version, controllers, references, deleting, lbs, volumes, budgets, operators
+            let (
+                version,
+                controllers,
+                references,
+                deleting,
+                lbs,
+                volumes,
+                budgets,
+                operators,
+                aggregated,
+            ) = futures::join!(
+                version,
+                controllers,
+                references,
+                deleting,
+                lbs,
+                volumes,
+                budgets,
+                operators,
+                aggregated
             );
             let mut partial = Vec::new();
             let now = clock.as_ref();
@@ -109,16 +131,38 @@ impl Api {
                 QueryResult::Unsupported { reason } => Input::unsupported(reason),
                 QueryResult::Error(e) => Input::unsupported(format!("{}: {}", e.kind, e.message)),
             };
-            let controllers = as_input("pod owners", stamp_snapshot(controllers, now), &mut partial);
+            let controllers =
+                as_input("pod owners", stamp_snapshot(controllers, now), &mut partial);
             let references = as_input("references", stamp_snapshot(references, now), &mut partial);
-            let deleting = as_input("objects being deleted", stamp_snapshot(deleting, now), &mut partial);
+            let deleting = as_input(
+                "objects being deleted",
+                stamp_snapshot(deleting, now),
+                &mut partial,
+            );
             let load_balancers = as_input("load balancers", stamp_snapshot(lbs, now), &mut partial);
             let volumes = as_input("volumes", stamp_snapshot(volumes, now), &mut partial);
-            let budgets = as_input("disruption budgets", stamp_snapshot(budgets, now), &mut partial);
-            let operator_conditions = as_input("operator conditions", stamp_snapshot(operators, now), &mut partial);
+            let budgets = as_input(
+                "disruption budgets",
+                stamp_snapshot(budgets, now),
+                &mut partial,
+            );
+            let operator_conditions = as_input(
+                "operator conditions",
+                stamp_snapshot(operators, now),
+                &mut partial,
+            );
+            let api_services = as_input(
+                "aggregated APIs",
+                stamp_snapshot(aggregated, now),
+                &mut partial,
+            );
             ProblemReads {
+                api_services,
                 server_version: match server_version {
-                    Input::Read { mut rows, freshness } => match rows.pop() {
+                    Input::Read {
+                        mut rows,
+                        freshness,
+                    } => match rows.pop() {
                         Some(v) => Input::read(vec![v], freshness),
                         None => Input::unsupported("the server did not say its version"),
                     },
@@ -174,6 +218,7 @@ impl Api {
         inputs.volumes = reads.volumes.clone();
         inputs.budgets = reads.budgets.clone();
         inputs.operator_conditions = reads.operator_conditions.clone();
+        inputs.api_services = reads.api_services.clone();
         // What the app saw change while it was open; before the recorder has started there is
         // nothing recorded, and the reads say why.
         inputs.changes = match self.recorded_changes(context) {

@@ -294,7 +294,10 @@ fn the_history_tab_shows_what_was_seen_to_change_after_the_recording_started() {
     );
     open_context(&mut h, egui::Key::Num2);
     open(&mut h, "Deployments", "payments-gateway");
-    h.get_all_by_label("History tab").last().expect("tab").click();
+    h.get_all_by_label("History tab")
+        .last()
+        .expect("tab")
+        .click();
     see(
         &mut h,
         "Recording started: KubeCortex AI opened this context.",

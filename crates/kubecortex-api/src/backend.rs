@@ -361,6 +361,14 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// Wave 37: `APIService`s whose `Available` condition is False. Default: `Unsupported`.
+    fn api_services(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+        not_wired()
+    }
+
     /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
     /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
     /// Default: `Unsupported`.

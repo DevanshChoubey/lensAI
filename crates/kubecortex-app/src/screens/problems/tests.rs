@@ -338,7 +338,19 @@ mod by_cause {
     }
 
     fn drawn(view: ProblemsView) -> H {
+        drawn_after(view, None)
+    }
+
+    /// Drawn for a user who last looked at `looked` (seconds since 1970), or for the first time.
+    fn drawn_after(view: ProblemsView, looked: Option<i64>) -> H {
         let mut h = rig(Which::Problems, Vec::new(), Some(live(three())));
+        if let Some(at) = looked {
+            h.state()
+                .api
+                .settings_store()
+                .update(|s| drop(s.problems_seen.insert("lab".to_owned(), at)))
+                .expect("settings are kept");
+        }
         h.state_mut().problem_view = Some(live(view));
         h.run_steps(4);
         h
@@ -347,14 +359,16 @@ mod by_cause {
     #[test]
     fn rows_that_share_a_cause_sit_under_one_heading_and_the_count_is_the_views() {
         let h = drawn(view(grouped(), Vec::new()));
-        // The shared cause is a line of its own: its kind, its subject and how many rows share it.
-        h.get_by_label("Same node");
-        h.get_by_label("2 problems share this");
-        h.get_by_label("3 problems in 2 causes. Checks run: 14 of 15.");
+        // provenance: derived from `mock_problems-by-cause` (`gpRow`/`SCREENS.problems` in
+        // design/mock/index.html): a heading bar per cause, "<title>", "<n> problems · grouped by
+        // same node", and the summary line "<n> problems in <c> causes, worst first. ...".
+        h.get_by_label("Node node-a");
+        h.get_by_label("2 problems \u{b7} grouped by same node");
+        h.get_by_label_contains("3 problems in 2 causes, worst first.");
         h.get_by_label("By cause");
         h.get_by_label("One row each");
         // A row that shares nothing has no heading of its own.
-        assert_eq!(h.get_all_by_label("Same node").count(), 1);
+        assert_eq!(h.get_all_by_label("Node node-a").count(), 1);
         // No change source was read: said once, never as "nothing changed".
         assert_eq!(
             h.get_all_by_label_contains("What changed before each problem: not recorded")
@@ -369,7 +383,7 @@ mod by_cause {
         let mut h = drawn(view(grouped(), Vec::new()));
         h.get_by_label("One row each").click();
         h.run_steps(4);
-        assert!(!has(&h, "Same node"));
+        assert!(!has(&h, "grouped by same node"));
         h.get_by_label("Node/node-a");
         h.get_by_label("Pod/gw-1");
         h.get_by_label("Deployment/gw");
@@ -395,5 +409,47 @@ mod by_cause {
         v.ran = (15, 15);
         let h = drawn(v);
         h.get_by_label("No problems in this cluster");
+    }
+
+    fn settle(h: &mut H) {
+        h.run_steps(4);
+    }
+
+    fn looked_at(h: &H) -> Option<i64> {
+        h.state()
+            .api
+            .settings_store()
+            .settings()
+            .problems_seen
+            .get("lab")
+            .copied()
+    }
+
+    #[test]
+    fn a_first_look_marks_nothing_new_and_keeps_the_time_for_the_next_look() {
+        // provenance: derived from `mock_problems-by-cause` (`gprob=first`): "First look at this
+        // context: nothing is marked new." and no Mark as seen button.
+        let mut h = drawn(view(grouped(), Vec::new()));
+        settle(&mut h);
+        h.get_by_label_contains("First look at this context: nothing is marked new.");
+        assert!(!has(&h, "Mark as seen"));
+        // Fixture epoch 08:00:00 UTC is 500000 h after 1970: 1_800_000_000 s.
+        assert_eq!(looked_at(&h), Some(1_800_000_000));
+    }
+
+    #[test]
+    fn a_problem_that_began_after_the_last_look_is_new_until_it_is_marked_seen() {
+        // provenance: derived from `mock_problems-by-cause`: "You last looked at 13:55. 5 new
+        // since then.", a New chip on the rows and the heading, and "Mark as seen". Here the
+        // user looked at 07:50 (10 min before the 08:00 clock): the node began 2 min ago (new),
+        // the deployment 52 min ago (not new), the pod has no known start (never new).
+        let mut h = drawn_after(view(grouped(), Vec::new()), Some(1_800_000_000 - 600));
+        h.get_by_label_contains("You last looked at 07:50. 1 new since then.");
+        assert_eq!(h.get_all_by_label("New").count(), 2);
+        h.get_by_label("Mark as seen").click();
+        settle(&mut h);
+        h.get_by_label_contains("0 new since then");
+        assert!(!has(&h, "Mark as seen"));
+        assert_eq!(looked_at(&h), Some(1_800_000_000));
     }
 }

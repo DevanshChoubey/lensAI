@@ -19,6 +19,7 @@ pub(super) fn detect(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
     volume_lost(cx, inputs, sink);
     budget(cx, inputs, sink);
     operator(cx, inputs, sink);
+    aggregated_api(cx, inputs, sink);
     admission(cx, inputs, sink);
     stuck_after_scheduling(cx, inputs, sink);
 }
@@ -174,6 +175,31 @@ fn operator(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
         }
     }
     sink.ran(D::OperatorConditionFalse, Vec::new());
+}
+
+/// An `APIService` that has not been `Available` for the operator hold (Wave 37). The finding is
+/// about the Service behind it, which is the object the cluster names in `spec.service`.
+fn aggregated_api(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {
+    let (services, freshness) = match rows(&inputs.api_services) {
+        Ok(r) => r,
+        Err(reason) => return sink.unsupported(D::AggregatedApiUnavailable, reason),
+    };
+    for s in services {
+        let age = since(cx.now, s.false_since);
+        if age >= cx.th.operator_hold {
+            sink.findings.push(
+                Draft::open(D::AggregatedApiUnavailable, s.backing.clone(), freshness)
+                    .subject(&s.name)
+                    .began(Some(s.false_since))
+                    .reading(text("APIService", &s.name))
+                    .reading(text("Reason", &s.reason))
+                    .reading(text("Message", &s.message))
+                    .reading(seconds("Unavailable for", age))
+                    .build(cx),
+            );
+        }
+    }
+    sink.ran(D::AggregatedApiUnavailable, Vec::new());
 }
 
 /// The refusal wording the API server uses (pending K: no recorded documentation URL).

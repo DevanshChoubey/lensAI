@@ -34,6 +34,8 @@ pub struct ProblemsScenario {
     pub budgets: Option<Vec<BudgetState>>,
     /// False operator conditions.
     pub operator_conditions: Option<Vec<OperatorCondition>>,
+    /// Aggregated APIs that are not available.
+    pub api_services: Option<Vec<kubecortex_core::sre::ApiServiceState>>,
 }
 
 fn staging() -> ContextId {
@@ -252,6 +254,13 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             budget: "ledger-cache".to_owned(),
             disruptions_allowed: 0,
             blocked_since: Some(ago(6 * DAY)),
+        }]),
+        api_services: Some(vec![kubecortex_core::sre::ApiServiceState {
+            name: "v1beta1.metrics.example.com".to_owned(),
+            backing: of(ResourceKind::Service, Some("monitoring"), "metrics-adapter"),
+            reason: "MissingEndpoints".to_owned(),
+            message: "Service monitoring/metrics-adapter has no ready endpoints".to_owned(),
+            false_since: ago(35 * MIN),
         }]),
         operator_conditions: Some(vec![OperatorCondition {
             operator: OperatorKind::CertManager,

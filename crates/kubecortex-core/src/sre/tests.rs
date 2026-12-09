@@ -68,6 +68,7 @@ fn only_the_routine_risky_config_is_stated_to_open_no_incident() {
             | DetectorKind::VolumeLost
             | DetectorKind::DisruptionBudgetBlocking
             | DetectorKind::OperatorConditionFalse
+            | DetectorKind::AggregatedApiUnavailable
             | DetectorKind::AdmissionRefused
             | DetectorKind::StuckAfterScheduling
             | DetectorKind::KubeletSkew => {
@@ -84,23 +85,24 @@ fn only_the_routine_risky_config_is_stated_to_open_no_incident() {
 /// `ALL` names each once, the first 15 keep their place and the stored codes and labels are unique.
 #[test]
 fn the_detector_list_is_complete_and_its_codes_are_unique() {
-    assert_eq!(DetectorKind::ALL.len(), 24);
+    assert_eq!(DetectorKind::ALL.len(), 25);
     assert_eq!(DetectorKind::ALL[0], DetectorKind::CrashLoop);
     assert_eq!(DetectorKind::ALL[14], DetectorKind::PvcNearFull);
     assert_eq!(DetectorKind::ALL[15], DetectorKind::BrokenReference);
     assert_eq!(DetectorKind::ALL[23], DetectorKind::KubeletSkew);
     let distinct: BTreeSet<DetectorKind> = DetectorKind::ALL.into_iter().collect();
-    assert_eq!(distinct.len(), 24);
+    assert_eq!(distinct.len(), 25);
+    assert_eq!(DetectorKind::ALL[24], DetectorKind::AggregatedApiUnavailable);
     let codes: BTreeSet<&str> = DetectorKind::ALL
         .into_iter()
         .map(DetectorKind::code)
         .collect();
-    assert_eq!(codes.len(), 24, "a code is part of a stored key");
+    assert_eq!(codes.len(), 25, "a code is part of a stored key");
     let labels: BTreeSet<&str> = DetectorKind::ALL
         .into_iter()
         .map(DetectorKind::label)
         .collect();
-    assert_eq!(labels.len(), 24);
+    assert_eq!(labels.len(), 25);
 }
 
 /// derived: "an incident takes its findings' maximum" needs `High > Medium > Low > Info`.
@@ -121,9 +123,9 @@ fn pod(context: &str, ns: Option<&str>, kind: ResourceKind, name: &str) -> Objec
 }
 
 /// derived: finding.rs, "derived from (context, detector, object), so the same condition is the
-/// same finding on every run". Over a grid of 24 detectors, 3 contexts, 3 namespaces (one none),
-/// 2 kinds and 3 names: recomputing gives the same key, and 24*3*3*2*3 = 1296 distinct inputs give
-/// 1296 distinct keys (a collision would merge two findings).
+/// same finding on every run". Over a grid of 25 detectors, 3 contexts, 3 namespaces (one none),
+/// 2 kinds and 3 names: recomputing gives the same key, and 25*3*3*2*3 = 1350 distinct inputs give
+/// 1350 distinct keys (a collision would merge two findings).
 #[test]
 fn finding_keys_are_deterministic_and_distinct() {
     let mut seen = BTreeSet::new();
@@ -143,7 +145,7 @@ fn finding_keys_are_deterministic_and_distinct() {
             }
         }
     }
-    assert_eq!(seen.len(), 1296);
+    assert_eq!(seen.len(), 1350);
 }
 
 /// derived: the same pod name in two namespaces is two objects (wave-8.md Grouping: "two
@@ -176,6 +178,8 @@ fn the_new_detectors_severities_are_the_plans_product_table() {
         (D::AdmissionRefused, S::Medium),
         (D::StuckAfterScheduling, S::Medium),
         (D::KubeletSkew, S::Low),
+        // Wave 37: pending product choice, like its neighbours (the mock draws it as a failing row).
+        (D::AggregatedApiUnavailable, S::Medium),
     ];
     for (detector, severity) in table {
         assert_eq!(detector.severity(), severity, "{detector:?}");

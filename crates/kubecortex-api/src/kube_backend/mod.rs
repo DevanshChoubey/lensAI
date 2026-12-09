@@ -700,6 +700,13 @@ impl ClusterBackend for KubeBackend {
         problem_reads::budgets(Arc::clone(&self.cache), context.clone(), scope)
     }
 
+    fn api_services(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+        problem_reads::api_services(Arc::clone(&self.cache), context.clone())
+    }
+
     fn operator_conditions(
         &self,
         context: &ContextId,

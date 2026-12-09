@@ -72,6 +72,7 @@ fn is_node_finding(f: &Finding) -> bool {
         | DetectorKind::VolumeLost
         | DetectorKind::DisruptionBudgetBlocking
         | DetectorKind::OperatorConditionFalse
+        | DetectorKind::AggregatedApiUnavailable
         | DetectorKind::AdmissionRefused
         | DetectorKind::StuckAfterScheduling
         | DetectorKind::KubeletSkew => false,

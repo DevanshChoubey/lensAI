@@ -10,6 +10,7 @@ mod ai_cli_tools;
 mod metrics_source;
 mod migrate;
 mod pods_columns;
+mod problems_seen;
 mod rename_dirs;
 mod web;
 
@@ -309,6 +310,7 @@ fn parse(text: &str) -> State {
         "security",
         metrics_source::TABLE,
         pods_columns::TABLE,
+        problems_seen::TABLE,
         web::UPDATES,
         web::GIT_HOSTS,
     ] {
@@ -355,6 +357,7 @@ fn parse(text: &str) -> State {
         lock_after: read_enum(&doc, "security", "lock_after", d.lock_after, &mut issues),
         metrics_sources: metrics_source::read(&doc, &mut issues),
         pods_columns: pods_columns::read(&doc, &mut issues),
+        problems_seen: problems_seen::read(&doc, &mut issues),
         ai_cli_tools: ai_cli_tools::read(&doc, &mut issues),
         update_check,
         update_last_checked,
@@ -591,6 +594,7 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
     )?;
     metrics_source::write(doc, &old.metrics_sources, &new.metrics_sources)?;
     pods_columns::write(doc, &old.pods_columns, &new.pods_columns)?;
+    problems_seen::write(doc, &old.problems_seen, &new.problems_seen)?;
     ai_cli_tools::write(doc, &old.ai_cli_tools, &new.ai_cli_tools);
     web::write(doc, old, new)?;
     Ok(())

@@ -179,10 +179,10 @@ fn a_legacy_row_still_waiting_out_its_hold_is_a_cause_of_its_own_and_is_counted_
 
 #[test]
 fn checks_that_could_not_run_are_named_and_never_counted_as_ran() {
-    // derived A1: with nothing read, none of the 15 shown detectors ran and each says why.
+    // derived A1: with nothing read, none of the 16 shown detectors (the 15 of Wave 32 and Aggregated API unavailable) ran and each says why.
     let i = blank();
     let view = build_view(&i, Vec::new(), &Links::default(), &Thresholds::default());
-    assert_eq!(view.ran, (0, 15));
+    assert_eq!(view.ran, (0, 16));
     assert_eq!(view.unchecked.len(), SHOWN.len());
     assert!(view.unchecked.iter().all(|u| !u.ran && !u.why.is_empty()));
     assert_eq!(view.count(), 0);

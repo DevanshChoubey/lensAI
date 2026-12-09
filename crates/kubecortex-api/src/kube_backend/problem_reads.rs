@@ -477,6 +477,98 @@ pub(super) fn operator_conditions(
     })
 }
 
+/// The `Available` condition of each `APIService` that is False. `APIService`s are cluster-wide,
+/// so the scope does not narrow the list. A kind that is not served is "nothing to check".
+pub(super) fn api_services(
+    cache: Arc<ClientCache>,
+    context: ContextId,
+) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+    Box::pin(async move {
+        let client = match client_for(&cache, &context, "aggregated APIs").await {
+            Ok(c) => c,
+            Err(e) => return QueryResult::Error(*e),
+        };
+        let gvk = GroupVersionKind::gvk("apiregistration.k8s.io", "v1", "APIService");
+        let resource = ApiResource::from_gvk_with_plural(&gvk, "apiservices");
+        let api: Api<DynamicObject> = Api::all_with(client, &resource);
+        let list = match call(api.list(&ListParams::default().limit(500))).await {
+            Ok(l) => l,
+            Err(e) if e.status_code() == Some(404) => {
+                return QueryResult::Unsupported {
+                    reason: "this server does not serve APIService".to_owned(),
+                };
+            }
+            Err(e) => {
+                return QueryResult::Unsupported {
+                    reason: failure(&e, "APIService", &ReadScope::All),
+                };
+            }
+        };
+        let (mut rows, mut skipped) = (Vec::new(), Vec::new());
+        for item in &list.items {
+            let Some(name) = item.metadata.name.as_deref() else {
+                continue;
+            };
+            let found = item
+                .data
+                .get("status")
+                .and_then(|s| s.get("conditions"))
+                .and_then(|c| c.as_array())
+                .into_iter()
+                .flatten()
+                .find(|c| c.get("type").and_then(|t| t.as_str()) == Some("Available"));
+            let Some(found) = found else { continue };
+            if found.get("status").and_then(|s| s.as_str()) != Some("False") {
+                continue;
+            }
+            // A local APIService (no `spec.service`) is served by the API server itself.
+            let Some(service) = item.data.get("spec").and_then(|s| s.get("service")) else {
+                continue;
+            };
+            let (Some(ns), Some(svc)) = (
+                service.get("namespace").and_then(|v| v.as_str()),
+                service.get("name").and_then(|v| v.as_str()),
+            ) else {
+                continue;
+            };
+            let Some(false_since) = found
+                .get("lastTransitionTime")
+                .and_then(|t| t.as_str())
+                .and_then(super::convert::parse_time)
+            else {
+                skipped.push(format!("APIService {name}: no transition time"));
+                continue;
+            };
+            let text = |k: &str| {
+                found
+                    .get(k)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            rows.push(kubecortex_core::sre::ApiServiceState {
+                name: name.to_owned(),
+                backing: ObjectRef {
+                    context: context.clone(),
+                    namespace: Some(ns.to_owned()),
+                    kind: ResourceKind::Service,
+                    name: svc.to_owned(),
+                },
+                reason: text("reason"),
+                message: text("message"),
+                false_since,
+            });
+        }
+        rows.sort_by(|a, b| a.name.cmp(&b.name));
+        let scope = if skipped.is_empty() {
+            ResultScope::Complete
+        } else {
+            ResultScope::Partial { missing: skipped }
+        };
+        read_scoped(rows, scope)
+    })
+}
+
 /// Like [`gather`], with `tried` the kinds that answered or failed.
 fn gather_some<T>(rows: Vec<T>, failed: Vec<String>, tried: usize) -> QueryResult<Vec<T>> {
     let only_failures = failed.len() >= tried && rows.is_empty() && tried > 0;

@@ -362,3 +362,38 @@ async fn with_no_operator_installed_it_says_so_and_is_not_an_empty_list() {
     let r = super::operator_conditions(c, ctx(), ReadScope::All).await;
     assert!(matches!(r, QueryResult::Unsupported { .. }));
 }
+
+#[tokio::test]
+async fn an_apiservice_that_is_not_available_is_listed_with_its_backing_service() {
+    // derived from the Kubernetes API reference (`apiregistration.k8s.io/v1`): `spec.service`
+    // names the backing Service, `status.conditions` has type `Available`; an APIService with no
+    // `spec.service` is served locally and is not listed.
+    let svc = |name: &str, available: &str, with_service: bool| {
+        let mut o = meta("APIService", None, name, json!({}));
+        o["spec"] = if with_service {
+            json!({"service": {"namespace": "monitoring", "name": "metrics-adapter"}})
+        } else {
+            json!({})
+        };
+        o["status"] = json!({"conditions": [{"type": "Available", "status": available,
+            "reason": "MissingEndpoints", "message": "no ready endpoints",
+            "lastTransitionTime": at(70)}]});
+        o
+    };
+    let c = cache(move |seen| match seen.path.as_str() {
+        "/apis/apiregistration.k8s.io/v1/apiservices" => list(&[
+            svc("v1beta1.metrics.example.com", "False", true),
+            svc("v1.up.example.com", "True", true),
+            svc("v1.local", "False", false),
+        ]),
+        _ => status(404, "NotFound"),
+    })
+    .await;
+    let s = value(super::api_services(c, ctx()).await);
+    assert_eq!(s.value.len(), 1);
+    assert_eq!(s.value[0].name, "v1beta1.metrics.example.com");
+    assert_eq!(s.value[0].backing.name, "metrics-adapter");
+    assert_eq!(s.value[0].backing.namespace.as_deref(), Some("monitoring"));
+    assert_eq!(s.value[0].message, "no ready endpoints");
+    assert_eq!(s.value[0].false_since, parsed(70));
+}

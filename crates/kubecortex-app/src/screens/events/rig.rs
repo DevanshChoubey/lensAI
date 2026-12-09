@@ -29,7 +29,7 @@ impl Clock for FixedClock {
 
 /// Everything the screen under test needs, drawn each frame.
 pub(in crate::screens) struct Rig {
-    api: Api,
+    pub(in crate::screens) api: Api,
     watch: Option<Watch<EventRow>>,
     shell: Shell,
     contexts: Vec<ContextView>,

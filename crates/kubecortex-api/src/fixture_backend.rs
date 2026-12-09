@@ -983,6 +983,14 @@ impl ClusterBackend for FixtureBackend {
         Box::pin(async move { result })
     }
 
+    fn api_services(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.api_services.as_ref());
+        Box::pin(async move { result })
+    }
+
     fn operator_conditions(
         &self,
         context: &ContextId,

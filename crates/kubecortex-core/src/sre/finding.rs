@@ -84,11 +84,13 @@ pub enum DetectorKind {
     StuckAfterScheduling,
     /// A node's kubelet version is outside the version skew policy (Wave 32).
     KubeletSkew,
+    /// An aggregated API (an `APIService`) is not `Available` (Wave 37).
+    AggregatedApiUnavailable,
 }
 
 impl DetectorKind {
     /// Every detector, in the table's order: the twin's fifteen, then Wave 32's nine.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::CrashLoop,
         Self::ImagePull,
         Self::PendingPod,
@@ -113,6 +115,7 @@ impl DetectorKind {
         Self::AdmissionRefused,
         Self::StuckAfterScheduling,
         Self::KubeletSkew,
+        Self::AggregatedApiUnavailable,
     ];
 
     /// The words on a row ("Crash loop").
@@ -139,6 +142,7 @@ impl DetectorKind {
             Self::VolumeLost => "Volume lost",
             Self::DisruptionBudgetBlocking => "Disruption budget blocking",
             Self::OperatorConditionFalse => "Operator condition false",
+            Self::AggregatedApiUnavailable => "Aggregated API unavailable",
             Self::AdmissionRefused => "Admission refused",
             Self::StuckAfterScheduling => "Stuck after scheduling",
             Self::KubeletSkew => "Kubelet version skew",
@@ -169,6 +173,7 @@ impl DetectorKind {
             Self::VolumeLost => "volume-lost",
             Self::DisruptionBudgetBlocking => "disruption-budget-blocking",
             Self::OperatorConditionFalse => "operator-condition-false",
+            Self::AggregatedApiUnavailable => "aggregated-api-unavailable",
             Self::AdmissionRefused => "admission-refused",
             Self::StuckAfterScheduling => "stuck-after-scheduling",
             Self::KubeletSkew => "kubelet-skew",
@@ -191,6 +196,7 @@ impl DetectorKind {
             | Self::BrokenReference
             | Self::LoadBalancerNoAddress
             | Self::OperatorConditionFalse
+            | Self::AggregatedApiUnavailable
             | Self::AdmissionRefused
             | Self::StuckAfterScheduling => Severity::Medium,
             Self::Restart
@@ -225,6 +231,7 @@ impl DetectorKind {
             | Self::VolumeLost
             | Self::DisruptionBudgetBlocking
             | Self::OperatorConditionFalse
+            | Self::AggregatedApiUnavailable
             | Self::AdmissionRefused
             | Self::StuckAfterScheduling
             | Self::KubeletSkew => true,

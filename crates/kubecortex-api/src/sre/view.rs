@@ -20,7 +20,7 @@ use std::time::{Duration, SystemTime};
 
 /// The detectors whose findings the Problems screen shows: the six that wrap `find_problems`
 /// (shown as their legacy rows) and the nine new ones. The rest belong to the issues list.
-pub const SHOWN: [DetectorKind; 15] = [
+pub const SHOWN: [DetectorKind; 16] = [
     DetectorKind::CrashLoop,
     DetectorKind::ImagePull,
     DetectorKind::PendingPod,
@@ -36,6 +36,7 @@ pub const SHOWN: [DetectorKind; 15] = [
     DetectorKind::AdmissionRefused,
     DetectorKind::StuckAfterScheduling,
     DetectorKind::KubeletSkew,
+    DetectorKind::AggregatedApiUnavailable,
 ];
 
 /// The word on a row's severity pill. `AtRisk` is for what works now and will not once something
@@ -77,6 +78,7 @@ pub fn word_of(detector: DetectorKind) -> Word {
     match detector {
         DetectorKind::VolumeLost
         | DetectorKind::OperatorConditionFalse
+        | DetectorKind::AggregatedApiUnavailable
         | DetectorKind::CrashLoop
         | DetectorKind::ImagePull
         | DetectorKind::NodeDown => Word::Failing,
@@ -398,6 +400,13 @@ pub fn why_of(f: &Finding) -> String {
             t("Condition"),
             t("Reason"),
             d("False for")
+        ),
+        DetectorKind::AggregatedApiUnavailable => format!(
+            "APIService {}: Available is False ({}) for {}. {}",
+            t("APIService"),
+            t("Reason"),
+            d("Unavailable for"),
+            t("Message")
         ),
         DetectorKind::AdmissionRefused => {
             format!("Refused by {}: {}", t("Refused by"), t("Message"))
