@@ -1,16 +1,18 @@
-//! One issue in the right pane or as the whole page (Wave 34): in slice A its head only (title,
-//! context and namespace, severity, verdict, "new", first seen, the findings and what groups
-//! them). The Summary, Why it matters, Evidence and the actions follow in [`issue_body`] (slice B).
+//! One issue in the right pane or as the whole page (Wave 34): its head (title, context and
+//! namespace, severity, verdict, "new", the outbox chip, first seen, the findings and what groups
+//! them), then the actions block and the sections, in the mock's order ([`issue_body`]).
 //!
-//! provenance: derived: `design/mock/index.html` `sreDetail` head and `design/mock/NOTES.md` "SRE
+//! provenance: derived: `design/mock/index.html` `sreDetail` and `design/mock/NOTES.md` "SRE
 //! agent (2026-12-09)", Issue row of the nav table.
 
 use super::draw::{Chip, severity_chip, verdict_chip};
 use super::model::{Group, not_triaged_reason};
+use super::{IssueExtra, SreAction, issue_actions, issue_sections, issue_words};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::{self, Theme};
 use egui::{Color32, RichText, Ui, Vec2};
 use kubecortex_api::SreRun;
+use kubecortex_api::sre::triage::service::StatusReport;
 use kubecortex_core::sre::Issue;
 use std::time::SystemTime;
 
@@ -50,6 +52,19 @@ pub(crate) struct IssueCx<'a> {
     pub(crate) context: ContextLook,
     /// Drawn as the whole page rather than beside the list.
     pub(crate) expanded: bool,
+    /// Whether triage can run, and the chosen command's name.
+    pub(crate) triage: &'a StatusReport,
+}
+
+/// What the user pressed in the issue body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Press {
+    /// Something for the app to carry out.
+    Act(SreAction),
+    /// Dismiss: open its dialog.
+    Dismiss,
+    /// Mute this kind here: open its dialog.
+    Mute,
 }
 
 /// "cluster-scoped" or the namespace, as the rows say it.
@@ -71,10 +86,27 @@ pub(crate) fn age_words(issue: &Issue, now: SystemTime) -> String {
     kubecortex_core::age_since(issue.first_seen, now)
 }
 
-/// Draws one issue for the pane or the page: its head (slice A). The sections and actions under
-/// it come with slice B.
-pub(crate) fn issue_body(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
+/// Draws one issue for the pane or the page: the head, the actions block, then Summary, Why it
+/// matters, Evidence, What changed before and Explain more. `extra` is what the app read for
+/// this issue (`None` on the frame it opened, before the app saw it). Returns what was pressed.
+pub(crate) fn issue_body(
+    ui: &mut Ui,
+    cx: &IssueCx<'_>,
+    issue: &Issue,
+    extra: Option<&IssueExtra>,
+    question: &mut String,
+) -> Vec<Press> {
+    let mut pressed = Vec::new();
     head(ui, cx, issue);
+    let extra = extra.filter(|e| e.id == issue.id);
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(20, 4))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            issue_actions::block(ui, cx, issue, extra, &mut pressed);
+            issue_sections::sections(ui, cx, issue, extra, question, &mut pressed);
+        });
+    pressed
 }
 
 fn head(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
@@ -109,6 +141,10 @@ fn head(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
                 }
                 if issue.is_new() && cx.run != SreRun::Off {
                     Chip::new_mark(ui, p);
+                }
+                if let Some(sent) = &issue.sent {
+                    let (tone, words) = issue_words::sent_chip(sent);
+                    Chip::of_tone(p, tone).show(ui, words);
                 }
             });
             facts(ui, cx, issue);

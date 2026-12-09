@@ -3,7 +3,9 @@
 //! page. Single click opens the pane, double click or Enter the page; Esc steps back one mode.
 
 use super::draw::{self, Chip, RowPress, RowWords, verdict_chip};
-use super::issue::{ContextLook, IssueCx, age_words, findings_words, issue_body, namespace_words};
+use super::issue::{
+    ContextLook, IssueCx, Press, age_words, findings_words, issue_body, namespace_words,
+};
 use super::model::{self, Group, OpenList, Tab, VerdictFilter};
 use super::{Dialog, Keys, SreAction, SreView, State, words};
 use crate::screens::side_pane;
@@ -77,9 +79,12 @@ fn body(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, view: &SreView
             protected: false,
         },
         expanded: state.pane.is_expanded(),
+        triage: &view.triage,
     };
     let issue = view.issues.iter().find(|i| i.id == id);
     let theme = ctx.theme;
+    let mut pressed = Vec::new();
+    let question = &mut state.question;
     let event = split.pane_ui(ui, &theme, ("Issue", "Close issue"), |ui| {
         egui::ScrollArea::vertical()
             .id_salt("sre-pane")
@@ -90,12 +95,22 @@ fn body(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, view: &SreView
                         context: look(ctx, &issue.context),
                         ..cx
                     };
-                    issue_body(ui, &cx, issue);
+                    pressed = issue_body(ui, &cx, issue, view.open.as_ref(), question);
                 }
             });
     });
     if let Some(event) = event {
         state.pane.apply(event);
+    }
+    for press in pressed {
+        match press {
+            Press::Act(action) => state.actions.push(action),
+            Press::Dismiss => {
+                state.reason.clear();
+                state.dialog = Some(Dialog::Dismiss);
+            }
+            Press::Mute => state.dialog = Some(Dialog::Mute),
+        }
     }
 }
 

@@ -15,6 +15,9 @@ mod draw;
 #[cfg(test)]
 pub(crate) mod fixture;
 mod issue;
+mod issue_actions;
+mod issue_sections;
+pub(crate) mod issue_words;
 mod list;
 pub(crate) mod model;
 pub(crate) mod words;
@@ -24,7 +27,7 @@ use super::side_pane::Pane;
 use crate::keymap::Action as Key;
 use kubecortex_api::SreAgentStatus;
 use kubecortex_api::sre::triage::service::StatusReport;
-use kubecortex_core::sre::{Issue, IssueId};
+use kubecortex_core::sre::{Issue, IssueId, MuteRule, SnoozeFor};
 
 /// What the SRE agent screen shows this frame, read from `kubecortex-api` by the app.
 #[derive(Debug, Clone)]
@@ -35,6 +38,52 @@ pub(crate) struct SreView {
     pub(crate) triage: StatusReport,
     /// Every issue, open or not (`Api::sre_issues`).
     pub(crate) issues: Vec<Issue>,
+    /// What the open issue's pane needs beyond the issue, when one is open.
+    pub(crate) open: Option<IssueExtra>,
+}
+
+/// What the app reads for the open issue (slice B): the brief, the mute rule, the MCP server's
+/// state, the lookback figure, the triage run and the last compact note.
+#[derive(Debug, Clone)]
+pub(crate) struct IssueExtra {
+    /// The issue these belong to.
+    pub(crate) id: IssueId,
+    /// The masked brief and how many lines were withheld (`Api::sre_triage_brief`), or why not.
+    pub(crate) brief: Result<(String, usize), String>,
+    /// The rule Mute this kind here would add (`Api::sre_mute_rule`), or why there is none.
+    pub(crate) mute: Result<MuteRule, String>,
+    /// Whether the MCP server is listening (`Api::mcp_indicator`).
+    pub(crate) mcp_listening: bool,
+    /// Whether the issue's context is exposed over MCP (`Api::mcp_exposed`).
+    pub(crate) exposed: bool,
+    /// The engine's "What changed before looks back" figure (`Api::sre_thresholds`).
+    pub(crate) lookback: Option<String>,
+    /// The triage or Explain more run going on now, on any issue.
+    pub(crate) job: Option<JobLook>,
+    /// The last compact line for this issue: a typed error or a queued triage.
+    pub(crate) note: Option<Note>,
+}
+
+/// A triage command run the app is waiting on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct JobLook {
+    /// The issue it runs on.
+    pub(crate) issue: IssueId,
+    /// The question, for Explain more; `None` for Triage now.
+    pub(crate) question: Option<String>,
+    /// The command's name when it started.
+    pub(crate) command: Option<String>,
+    /// Seconds since it started, by the injected clock.
+    pub(crate) secs: u64,
+}
+
+/// One compact line under a section (never a banner).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Note {
+    /// Under Explain more (true) or Why it matters (false).
+    pub(crate) ask: bool,
+    /// The words.
+    pub(crate) text: String,
 }
 
 /// What the screen asks the app to do.
@@ -46,6 +95,20 @@ pub(crate) enum SreAction {
     Resume,
     /// The user opened this issue, which was new: "new" goes away (`Api::sre_mark_seen`).
     Seen(IssueId),
+    /// Send to AI, or Send again (`Api::sre_send`; the MCP server starts first when it is off).
+    Send(IssueId),
+    /// Dismiss, with the reason typed (`Api::sre_dismiss`).
+    Dismiss(IssueId, Option<String>),
+    /// Snooze (`Api::sre_snooze`).
+    Snooze(IssueId, SnoozeFor),
+    /// Mute this kind here (`Api::sre_mute_rule`, then `Api::sre_mute`).
+    Mute(IssueId),
+    /// Triage now (`Api::sre_triage_now`).
+    TriageNow(IssueId),
+    /// Explain more: ask the triage command (`Api::sre_explain`).
+    Ask(IssueId, String),
+    /// Stop the run on the issue (`Api::sre_cancel_triage`).
+    Stop(IssueId),
 }
 
 /// The dialogs of the list.
@@ -55,6 +118,10 @@ enum Dialog {
     Coverage,
     /// The triage line's Details.
     Triage,
+    /// Dismiss the open issue, with a reason.
+    Dismiss,
+    /// Mute this kind here, for the open issue.
+    Mute,
 }
 
 /// The list keys taken since the last frame.
@@ -76,6 +143,10 @@ pub(crate) struct State {
     /// The issue whose opening was last reported, so it is reported once.
     reported: Option<IssueId>,
     actions: Vec<SreAction>,
+    /// The Explain more question being typed.
+    question: String,
+    /// The Dismiss dialog's reason being typed.
+    reason: String,
 }
 
 impl State {
@@ -113,6 +184,7 @@ impl State {
         if open == self.reported {
             return;
         }
+        self.question.clear();
         if let Some(id) = &open {
             let new = self
                 .view
@@ -141,6 +213,11 @@ impl Screens {
     /// Whether an issue is the whole page (the hint bar then offers "Back to issues").
     pub(crate) fn sre_expanded(&self) -> bool {
         self.sre.pane.is_expanded()
+    }
+
+    /// The issue in the pane or on the page, if one is open.
+    pub(crate) fn sre_open_issue(&self) -> Option<IssueId> {
+        self.sre.pane.key().cloned()
     }
 
     /// Whether one of the screen's dialogs is open.

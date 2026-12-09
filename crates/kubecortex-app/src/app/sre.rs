@@ -9,6 +9,10 @@ use crate::shell::chrome::NavCount;
 use crate::shell::{NavItem, Screen};
 use kubecortex_core::sre::IssueId;
 
+// The issue pane's actions and runs (slice B).
+#[path = "sre_issue.rs"]
+pub(super) mod issue;
+
 impl Running {
     /// Once a frame, after the keys: carries out what the screen asked for last frame, then hands
     /// it this frame's view while it is on show.
@@ -20,11 +24,23 @@ impl Running {
         for action in actions {
             self.sre_action(action);
         }
-        let view = (self.shell.current().screen() == Screen::SreAgent).then(|| SreView {
-            status: self.api.sre_status(),
-            triage: self.api.sre_triage_status(),
-            issues: self.api.sre_issues(),
-        });
+        self.sre_poll(ctx);
+        let view = if self.shell.current().screen() == Screen::SreAgent {
+            let issues = self.api.sre_issues();
+            let open = self
+                .screens
+                .sre_open_issue()
+                .and_then(|id| issues.iter().find(|i| i.id == id).cloned())
+                .map(|issue| self.sre_extra(&issue));
+            Some(SreView {
+                status: self.api.sre_status(),
+                triage: self.api.sre_triage_status(),
+                issues,
+                open,
+            })
+        } else {
+            None
+        };
         self.screens.set_sre_view(view);
     }
 
@@ -36,6 +52,13 @@ impl Running {
             SreAction::Seen(id) => {
                 let _gone = self.api.sre_mark_seen(&id);
             }
+            SreAction::Send(id) => self.sre_send(&id),
+            SreAction::Dismiss(id, reason) => self.sre_dismiss(&id, reason),
+            SreAction::Snooze(id, how_long) => self.sre_snooze(&id, how_long),
+            SreAction::Mute(id) => self.sre_mute(&id),
+            SreAction::TriageNow(id) => self.sre_run(&id, None),
+            SreAction::Ask(id, question) => self.sre_run(&id, Some(question)),
+            SreAction::Stop(id) => self.api.sre_cancel_triage(Some(&id)),
         }
     }
 

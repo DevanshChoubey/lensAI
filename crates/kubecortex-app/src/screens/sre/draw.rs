@@ -51,6 +51,16 @@ impl Chip {
         }
     }
 
+    /// The chip of a freshness or outbox tone: green, amber, or the neutral one.
+    pub(crate) fn of_tone(p: &Palette, tone: super::issue_words::Tone) -> Self {
+        match tone {
+            super::issue_words::Tone::Ok => Self::solid(p.ok, p.ok_soft),
+            super::issue_words::Tone::Warn => Self::solid(p.warn, p.warn_soft),
+            super::issue_words::Tone::Info => Self::solid(p.info, p.info_soft),
+            super::issue_words::Tone::Idle => Self::idle(p),
+        }
+    }
+
     /// The neutral chip (`.st.idle`).
     pub(crate) fn idle(p: &Palette) -> Self {
         Self {
@@ -372,6 +382,17 @@ pub(crate) fn button(ui: &mut Ui, theme: &Theme, icon: &str, word: &str) -> bool
     let response = ui.add(egui::Button::new(
         RichText::new(format!("{icon}  {word}")).color(p.ink),
     ));
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, word));
+    response.clicked()
+}
+
+/// The primary button (`.btn.primary`), named by `word` alone. True when clicked.
+pub(crate) fn primary(ui: &mut Ui, theme: &Theme, icon: &str, word: &str) -> bool {
+    let p = &theme.palette;
+    let response = ui.add(
+        egui::Button::new(RichText::new(format!("{icon}  {word}")).color(p.accent_ink))
+            .fill(p.accent),
+    );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, word));
     response.clicked()
 }

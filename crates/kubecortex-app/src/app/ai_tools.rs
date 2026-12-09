@@ -32,6 +32,9 @@ struct HeldToken {
 pub(super) struct AiTools {
     /// When the user started the server.
     started: Option<SystemTime>,
+    /// When the SRE agent's Send to AI started the server because it was off; `None` when the
+    /// user started it, or it is stopped. The status bar says "started with the SRE agent" from it.
+    pub(super) mcp_started_by_agent: Option<SystemTime>,
     /// The token shown once, until the user leaves the MCP server pane.
     shown: Option<HeldToken>,
     /// The last stop made while a client was connected.
@@ -191,10 +194,22 @@ impl Running {
         if let Ok(at) = self.api.mcp_start(&socket) {
             self.ai.started = Some(now);
             self.ai.stopped = None;
+            self.ai.mcp_started_by_agent = None;
             self.confirm
                 .toast(format!("MCP server listening on {}", at.display()), now);
         }
         // A failure is the indicator's Failed state, with the engine's reason.
+    }
+
+    /// Starts the server for the SRE agent's Send to AI, recording that the agent started it.
+    /// The error is the engine's reason (the indicator then shows Failed with it).
+    pub(super) fn start_mcp_for_agent(&mut self, now: SystemTime) -> Result<PathBuf, String> {
+        let socket = self.api.mcp_socket();
+        let at = self.api.mcp_start(&socket).map_err(|e| e.to_string())?;
+        self.ai.started = Some(now);
+        self.ai.stopped = None;
+        self.ai.mcp_started_by_agent = Some(now);
+        Ok(at)
     }
 
     /// Stop server: every connection closes and every waiting proposal expires; an open MCP
@@ -218,6 +233,7 @@ impl Running {
         self.ai.review = None;
         self.api.mcp_stop();
         self.ai.started = None;
+        self.ai.mcp_started_by_agent = None;
         self.ai.shown = None;
         self.ai.stopped = (!connected.is_empty()).then_some(StoppedNote {
             at: now,

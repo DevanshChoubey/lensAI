@@ -35,6 +35,9 @@ pub(super) struct Wave5 {
     pub(super) picker: Option<Picker>,
     /// The node-shell pods an earlier session left in the open context.
     pub(super) leftover: Leftover,
+    /// The SRE agent issue pane's run and notes (kept across context switches: the agent is
+    /// cross-context).
+    pub(super) sre: sre::issue::SreJobs,
 }
 
 impl Wave5 {
