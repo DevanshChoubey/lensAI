@@ -138,9 +138,10 @@ fn more_holds_the_ai_cli_entry_then_the_cluster_changing_actions_set_apart() {
     let delete = h.get_by_label("Delete\u{2026}").rect();
     assert!(head.bottom() <= evict.top() + 0.5, "{head:?} {evict:?}");
     assert!(evict.bottom() <= delete.top() + 0.5, "{evict:?} {delete:?}");
-    // Evict has no action to call yet: dimmed, not a dead click. Delete acts.
+    // Changed in Wave 36 (rule F7; owner, 2026-12-09: "build before merging"): Evict was dimmed
+    // because it had no action; it now acts, like Delete (both open a confirmation).
     assert!(
-        h.get_by_label("Evict\u{2026}")
+        !h.get_by_label("Evict\u{2026}")
             .accesskit_node()
             .is_disabled()
     );
@@ -188,6 +189,22 @@ fn the_expanded_pane_shows_every_action_with_evict_and_delete_at_the_right_behin
         crate::theme::icons::ARROW_SQUARE_OUT
     );
     assert_ne!(egui_phosphor::regular::EJECT, crate::theme::icons::TRASH);
+}
+
+#[test]
+fn evict_asks_for_the_confirmation_from_both_the_expanded_pane_and_the_more_menu() {
+    // derived: design/mock/index.html (`data-confirm="evict"` on the expanded pane's button and
+    // on the More menu's row): both only open the confirmation, nothing is evicted by the click.
+    let mut h = rig("staging-eu", false, false);
+    h.get_by_label("Evict\u{2026}").click();
+    h.run_steps(3);
+    assert_eq!(h.state().events, vec![PodDetailEvent::Evict(target())]);
+    let mut h = rig("staging-eu", true, false);
+    h.get_by_label("More").click();
+    h.run_steps(3);
+    h.get_by_label("Evict\u{2026}").click();
+    h.run_steps(3);
+    assert_eq!(h.state().events, vec![PodDetailEvent::Evict(target())]);
 }
 
 #[test]

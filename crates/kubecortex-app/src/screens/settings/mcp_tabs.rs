@@ -4,7 +4,7 @@
 
 use super::SettingsView;
 use super::ai::{AiAction, AiData};
-use super::widgets::{self, Item, LATER, Tone, muted};
+use super::widgets::{self, Item, Tone, muted};
 use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::format_hms;
@@ -20,7 +20,12 @@ fn head(ui: &mut Ui, theme: &Theme, words: &[&str]) {
 }
 
 /// Contexts: every context opt-in, none ticked until the user chooses.
-pub(super) fn contexts(ui: &mut Ui, theme: &Theme, data: &AiData, actions: &mut Vec<AiAction>) {
+pub(super) fn contexts(
+    ui: &mut Ui,
+    theme: &Theme,
+    data: &AiData,
+    (asking, actions): (&mut Option<kubecortex_core::ContextId>, &mut Vec<AiAction>),
+) {
     let p = &theme.palette;
     ui.add_space(8.0);
     muted(
@@ -36,15 +41,14 @@ pub(super) fn contexts(ui: &mut Ui, theme: &Theme, data: &AiData, actions: &mut 
             head(ui, theme, &["Exposed", "Context", "What a client gets"]);
             for c in &data.contexts {
                 let on = data.exposed.contains(&c.id);
-                // Exposing a protected context asks for confirmation first in the mock; that
-                // step is not drawn, so the box stays off until it is (mock-first rule).
-                let off = c.protected && !on;
-                let shown = ui.add_enabled_ui(!off, |ui| {
-                    crate::tick::tick_bare(ui, p, on, &format!("Expose {}", c.name))
-                });
-                shown.response.on_disabled_hover_text(LATER);
-                if shown.inner {
-                    actions.push(AiAction::McpExpose(c.id.clone(), !on));
+                // Exposing a protected context asks first (the mock: "Ticking it asks you to
+                // confirm"); stopping, and any other context, is one click.
+                if crate::tick::tick_bare(ui, p, on, &format!("Expose {}", c.name)) {
+                    if c.protected && !on {
+                        *asking = Some(c.id.clone());
+                    } else {
+                        actions.push(AiAction::McpExpose(c.id.clone(), !on));
+                    }
                 }
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&c.name).font(theme::semibold_font(13.0)).color(p.ink));
@@ -66,6 +70,31 @@ pub(super) fn contexts(ui: &mut Ui, theme: &Theme, data: &AiData, actions: &mut 
                 ui.end_row();
             }
         });
+    let Some(id) = asking.clone() else {
+        return;
+    };
+    let Some(context) = data.contexts.iter().find(|c| c.id == id) else {
+        // The list changed under the question.
+        *asking = None;
+        return;
+    };
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(format!(
+                "Expose {} to MCP clients? A client could read it and propose changes, which are only ever pull request drafts.",
+                context.name
+            ))
+            .color(p.ink),
+        );
+        if widgets::button(ui, theme, "Expose", None, Tone::Primary, None).clicked() {
+            actions.push(AiAction::McpExpose(id.clone(), true));
+            *asking = None;
+        }
+        if widgets::button(ui, theme, "Cancel", None, Tone::Plain, None).clicked() {
+            *asking = None;
+        }
+    });
 }
 
 /// Tools: the read tools or the propose tools, and what is never offered.

@@ -12,6 +12,7 @@
 //! - [`app`]: owns the `Api`, the open context, the scope and the watches.
 
 pub mod app;
+pub mod applog_layer;
 pub mod confirm;
 mod dock;
 mod jobs;

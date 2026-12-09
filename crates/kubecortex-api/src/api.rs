@@ -61,6 +61,12 @@ pub struct Api {
     secret_items: Arc<dyn crate::external::secrets::Items>,
     /// The SRE agent's triage command runner (Wave 33).
     sre_triage: Arc<crate::sre::TriageService>,
+    /// The update check and the Git host token (Wave 36).
+    web: web_hosts::WebState,
+    /// The machine the Toolbox reads and installs on (Wave 36).
+    toolbox: Arc<dyn crate::toolbox::ToolboxHost>,
+    /// The app's own log (Wave 36); the process-wide one, a private one in tests.
+    app_log: Arc<crate::applog::AppLog>,
 }
 
 impl Api {
@@ -100,6 +106,9 @@ impl Api {
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
+            web: web_hosts::WebState::real(),
+            toolbox: Arc::new(crate::toolbox::SystemToolbox),
+            app_log: crate::applog::global(),
         })
     }
 
@@ -344,6 +353,8 @@ mod metrics;
 mod metrics_cache;
 mod metrics_external;
 mod metrics_objects;
+mod toolbox_api;
+mod web_hosts;
 pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
 pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
 pub use metrics_external::ExternalSaveError;
@@ -351,6 +362,7 @@ pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
 };
+pub use web_hosts::{UPDATE_INTERVAL_SECS, update_due};
 mod nav_counts;
 mod ops;
 mod overview;

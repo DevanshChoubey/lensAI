@@ -180,7 +180,8 @@ impl Running {
             | Screen::Helm
             | Screen::Topology
             | Screen::Ops(_)
-            | Screen::NotBuilt => false,
+            | Screen::Toolbox
+            | Screen::AppLog => false,
         }
     }
 

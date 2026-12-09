@@ -56,7 +56,7 @@ pub use list_filter::request_focus as request_filter_focus;
 pub use list_filter::{FilterSpec, matches_any};
 pub use scope::{NamespaceChoices, namespace_choices, scope_label, scope_short};
 pub(crate) use scope::{join_and, open_picker};
-pub use sidebar::{NAV_GROUPS, NOT_BUILT, NavItem, OpsScreen, Screen, server_host};
+pub use sidebar::{NAV_GROUPS, NavItem, OpsScreen, Screen, server_host};
 pub use status::{
     RailHealth, RailStatus, StatusAction, StatusWord, rail_status, status_right, status_word,
 };

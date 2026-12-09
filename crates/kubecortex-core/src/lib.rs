@@ -152,10 +152,10 @@ pub use scaling::*;
 pub use scope::{NamespaceScope, NamespaceSet, ReadScope, ScopeError};
 pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
-    AppliedSettings, AssistantSettings, Density, LockAfter, LogsToModel, PODS_COLUMN_WIDTHS,
-    ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue,
-    SreTriageSettings, TextSize, Theme, TriagePreset, WatchReconnect, WatchReconnectEffect,
-    WindowButtons,
+    AppliedSettings, AssistantSettings, Density, GitHostLink, LockAfter, LogsToModel,
+    PODS_COLUMN_WIDTHS, ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings,
+    SettingsIssue, SreTriageSettings, TextSize, Theme, TriagePreset, UpdateCheck, WatchReconnect,
+    WatchReconnectEffect, WindowButtons,
 };
 pub use sre::{
     CertificateStatus, DetectorKind, Finding, FindingFilter, FindingKey, FindingState,

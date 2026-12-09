@@ -103,6 +103,27 @@ fn protected_context_needs_the_exact_typed_name() {
 }
 
 #[test]
+fn an_eviction_is_refused_on_a_protected_context_before_any_call_and_names_the_reason() {
+    // provenance: derived from rule A11 ("restart, cordon, drain, evict, shells ... are not
+    // offered" on production) and design/mock/index.html `PROD_BLOCK.evict`.
+    let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
+    api.set_protected(&ctx("prod-payments"), true).unwrap();
+    let error = wait_ticket(api.prepare(Action::EvictPod, pod_ref("prod-payments"))).unwrap_err();
+    assert_eq!(error.kind, QueryErrorKind::Unsupported, "{error:?}");
+    assert!(
+        error.message.contains("a pod eviction is not offered"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("A11"), "{}", error.message);
+    assert_eq!(spy.executes.load(Ordering::SeqCst), 0);
+    // And on an unprotected context the same eviction prepares and runs.
+    let plan = wait_ticket(api.prepare(Action::EvictPod, pod_ref("staging-eu"))).unwrap();
+    assert_eq!(plan.action(), Action::EvictPod);
+    assert!(!plan.needs_typed_name());
+}
+
+#[test]
 fn protecting_a_context_after_prepare_still_requires_the_name() {
     let (api, spy) = api_with(&ActionBehavior::Accept, vec![]);
     let plan = wait_ticket(api.prepare(Action::DeletePod, pod_ref("staging-eu"))).unwrap();

@@ -100,6 +100,7 @@ pub(super) struct Words {
 fn past(action: Action) -> &'static str {
     match action {
         Action::DeletePod => "deleted",
+        Action::EvictPod => "evicted",
         Action::ScaleDeployment { .. } => "scaled",
         Action::RestartDeployment => "restarted",
         Action::CordonNode => "cordoned",
@@ -234,6 +235,7 @@ fn partial_state(action: Action, kind: &str) -> String {
                 .to_owned()
         }
         Action::DeletePod
+        | Action::EvictPod
         | Action::ScaleDeployment { .. }
         | Action::RestartDeployment
         | Action::CordonNode

@@ -12,7 +12,7 @@ fn ctx(name: &str) -> ContextId {
 }
 
 /// Every kind, so a test can walk the whole table.
-const ALL: [ChangeKind; 43] = [
+const ALL: [ChangeKind; 44] = [
     ChangeKind::Read,
     ChangeKind::Logs,
     ChangeKind::PortForward,
@@ -33,6 +33,7 @@ const ALL: [ChangeKind; 43] = [
     ChangeKind::RolloutResume,
     ChangeKind::RolloutRetry,
     ChangeKind::DeletePod,
+    ChangeKind::Evict,
     ChangeKind::Scale,
     ChangeKind::Restart,
     ChangeKind::Cordon,
@@ -99,6 +100,9 @@ fn the_not_offered_list_holds_every_kind_a11_and_the_mock_name() {
         ChangeKind::AiCliHandoff,
         ChangeKind::LocalTerminal,
         ChangeKind::DeletePod,
+        // derived: A11 lists "restart, cordon, drain, evict" as not offered (design/mock
+        // `PROD_BLOCK.evict`).
+        ChangeKind::Evict,
         ChangeKind::HelmRollback,
         ChangeKind::HelmUninstall,
         ChangeKind::KarpenterProtect,

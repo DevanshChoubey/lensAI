@@ -1,16 +1,27 @@
 //! The panes that are not built yet (the mock's Workspaces, Collections, Audit and Backup).
-//! They say so, show the mock's own words and controls disabled with the reason, and draw none
-//! of the mock's fictional rows (workspaces, audit entries) as if they were the user's data.
+//! They say so in the mock's own words and draw no control (rule F7: a control the app cannot
+//! perform is not shown, greyed or not) and none of the mock's fictional rows (workspaces, audit
+//! entries) as if they were the user's data.
 
 use super::Pane;
-use super::widgets::{self, LATER, Tone, muted, row};
+use super::widgets::muted;
 use crate::screens::notice::{NoticeTone, notice};
 use crate::theme::Theme;
 use egui::Ui;
 
+/// What the notice says under "Not built yet".
+const BUILT_LATER: &str = "It is built in a later wave.";
+
 pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
     ui.add_space(8.0);
-    notice(ui, theme, NoticeTone::Info, "Not built yet", LATER, |_| {});
+    notice(
+        ui,
+        theme,
+        NoticeTone::Info,
+        "Not built yet",
+        BUILT_LATER,
+        |_| {},
+    );
     match pane {
         Pane::Workspaces => muted(
             ui,
@@ -27,7 +38,11 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
             theme,
             "Every cluster-changing action, by you or an agent, with what was confirmed. Kept on this machine.",
         ),
-        Pane::Backup => backup(ui, theme),
+        Pane::Backup => muted(
+            ui,
+            theme,
+            "Back up settings: contexts' names and colours, workspaces, collections and preferences. Never kubeconfig credentials.",
+        ),
         Pane::Appearance
         | Pane::Clusters
         | Pane::Context
@@ -35,25 +50,7 @@ pub(super) fn show(pane: Pane, ui: &mut Ui, theme: &Theme) {
         | Pane::Cli
         | Pane::Agent
         | Pane::Security
-        | Pane::Updates => {}
+        | Pane::Updates
+        | Pane::GitHosts => {}
     }
-}
-
-fn off_button(ui: &mut Ui, theme: &Theme, label: &str, tone: Tone) {
-    widgets::button(ui, theme, label, None, tone, Some(LATER));
-}
-
-fn backup(ui: &mut Ui, theme: &Theme) {
-    row(
-        ui,
-        theme,
-        "Back up settings",
-        "Contexts' names and colours, workspaces, collections and preferences. Never kubeconfig credentials.",
-        |ui| {
-            ui.horizontal(|ui| {
-                off_button(ui, theme, "Export to file", Tone::Plain);
-                off_button(ui, theme, "Import from file", Tone::Plain);
-            });
-        },
-    );
 }

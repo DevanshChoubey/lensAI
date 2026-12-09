@@ -40,7 +40,9 @@ pub(super) fn show(
     tabs(ui, theme, data, screen);
     match screen.mcp_tab {
         McpTab::Server => server_tab(ui, screen, view, data, actions),
-        McpTab::Contexts => super::mcp_tabs::contexts(ui, theme, data, actions),
+        McpTab::Contexts => {
+            super::mcp_tabs::contexts(ui, theme, data, (&mut screen.mcp_expose_ask, actions));
+        }
         McpTab::Tools => super::mcp_tabs::tools(ui, theme, data, &mut screen.mcp_propose_tools),
         McpTab::Clients => super::mcp_tabs::clients(ui, view, data, actions),
         McpTab::Activity => super::mcp_tabs::activity(ui, view, data),

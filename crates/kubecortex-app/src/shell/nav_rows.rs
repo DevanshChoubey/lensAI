@@ -7,7 +7,7 @@
 #![expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 
 use super::chrome::NavCount;
-use super::sidebar::{NOT_BUILT, NavItem};
+use super::sidebar::NavItem;
 use crate::menu::{self, ScreenPress};
 use crate::theme::{self, Palette};
 use egui::{
@@ -39,31 +39,18 @@ pub(super) fn nav_row(
     shown: RowCount<'_>,
     compact: bool,
 ) -> Option<ScreenPress> {
-    let enabled = item.is_built();
     let size = Vec2::new(ui.available_width(), ROW_HEIGHT);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     // While the count is not read, the pill is a shimmer bar, never a 0 (Wave 18); the name says so.
     let name = if shown.reading && !compact {
         format!("{}, count not read yet", item.title())
     } else {
         item.title().to_owned()
     };
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, current, &name));
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, current, &name));
     let mut count_rect = None;
     if ui.is_rect_visible(rect) {
-        paint_row(
-            ui.painter(),
-            p,
-            rect,
-            item,
-            current,
-            response.hovered() && enabled,
-        );
+        paint_row(ui.painter(), p, rect, item, current, response.hovered());
         if compact {
             if let Some(count) = shown.count {
                 paint_icon_badge(ui.painter(), p, rect, count);
@@ -83,19 +70,14 @@ pub(super) fn nav_row(
         tip.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &words));
         tip.on_hover_text(&words);
     }
-    if enabled {
-        if compact {
-            let tip = shown.count.map_or_else(
-                || item.title().to_owned(),
-                |c| format!("{}: {}", item.title(), c.words()),
-            );
-            response.clone().on_hover_text(tip);
-        }
-        menu::screen(&response, item)
-    } else {
-        response.on_hover_text(NOT_BUILT);
-        None
+    if compact {
+        let tip = shown.count.map_or_else(
+            || item.title().to_owned(),
+            |c| format!("{}: {}", item.title(), c.words()),
+        );
+        response.clone().on_hover_text(tip);
     }
+    menu::screen(&response, item)
 }
 
 /// The row's background, icon and (in the full layout) name.
@@ -107,7 +89,6 @@ fn paint_row(painter: &Painter, p: &Palette, rect: Rect, item: NavItem, current:
     } else if hot {
         painter.rect_filled(rect, 8, p.sheet_3);
     }
-    let dim = if item.is_built() { 1.0 } else { 0.5 };
     let icon_color = if current { p.accent } else { p.ink_3 };
     let icon_at = if compact {
         (rect.center(), Align2::CENTER_CENTER)
@@ -122,7 +103,7 @@ fn paint_row(painter: &Painter, p: &Palette, rect: Rect, item: NavItem, current:
         icon_at.1,
         item.icon(),
         FontId::proportional(16.0),
-        icon_color.gamma_multiply(dim),
+        icon_color,
     );
     if compact {
         return;
@@ -138,7 +119,7 @@ fn paint_row(painter: &Painter, p: &Palette, rect: Rect, item: NavItem, current:
         Align2::LEFT_CENTER,
         item.title(),
         font,
-        text_color.gamma_multiply(dim),
+        text_color,
     );
 }
 

@@ -45,6 +45,7 @@ mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
+mod web_hosts;
 pub use services::Services;
 
 use overlays::toggle_theme;
@@ -782,6 +783,8 @@ mod tests_w29_list;
 mod tests_w29_page;
 #[cfg(test)]
 mod tests_w30;
+#[cfg(test)]
+mod tests_w36_f7;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

@@ -43,6 +43,8 @@ pub(super) struct Wave7 {
     unlock: Read<LockState>,
     /// The External URL form's open tickets (Wave 36).
     pub(super) external: super::external_url::ExternalTickets,
+    /// The update check and Git host tickets (Wave 36).
+    pub(super) web: super::web_hosts::WebTickets,
     /// The time of the last keyboard or pointer input, on the app clock.
     last_input: Option<SystemTime>,
     /// The theme choice last applied to egui, so a change is applied once.
@@ -270,7 +272,6 @@ impl Running {
             settings: store.settings(),
             issues: store.issues(),
             lock: self.w7.lock.0,
-            applied: self.api.applied_settings(),
             contexts,
             note: self.w7.note.clone(),
             metrics,
@@ -285,6 +286,9 @@ impl Running {
             match action {
                 Action::Set(change) => self.apply_change(&change),
                 Action::Lock => self.lock_now(),
+                Action::UpdateChoose(choice) => self.update_choose(choice),
+                Action::GitHostConnect(token) => self.git_host_connect(token),
+                Action::GitHostRemove => self.git_host_remove(),
                 Action::TurnOffProduction { context, typed } => {
                     self.turn_off_production(&context, &typed);
                 }
@@ -350,7 +354,7 @@ impl Running {
         }
     }
 
-    pub(super) fn write(&mut self, change: impl FnOnce(&mut Settings)) {
+    pub(in crate::app) fn write(&mut self, change: impl FnOnce(&mut Settings)) {
         if let Err(error) = self.api.settings_store().update(change) {
             self.w7.note = Some(format!("The setting was not saved: {error}"));
         }
@@ -394,6 +398,7 @@ impl Running {
     /// Polls the External URL form's tickets (Wave 36).
     fn poll_settings_tickets(&mut self, ctx: &Context) {
         self.poll_external();
+        self.poll_web(ctx);
         if self.w7.external.busy() {
             ctx.request_repaint();
         }
@@ -433,8 +438,6 @@ impl Running {
             ThemeChoice::System => ctx.set_theme(egui::ThemePreference::System),
             ThemeChoice::Light => ctx.set_theme(egui::Theme::Light),
             ThemeChoice::Dark => ctx.set_theme(egui::Theme::Dark),
-            // Not built: the button is disabled, and a file that holds it changes nothing.
-            ThemeChoice::HighContrast => {}
         }
     }
 

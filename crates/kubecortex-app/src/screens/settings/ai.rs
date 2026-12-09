@@ -46,6 +46,9 @@ pub(crate) enum AiAction {
     McpReview(ProposalId),
     /// Save a CLI tool: a new one (`None`) or the one at that index.
     CliSave(Option<usize>, AiCliTool),
+    /// Remove the tool at that index from the list, once the user confirmed it. Nothing is
+    /// uninstalled.
+    CliRemove(usize),
     /// "Detect installed": look for the tools' programs on `PATH`.
     CliDetect,
 }

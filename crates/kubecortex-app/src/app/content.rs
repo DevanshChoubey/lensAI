@@ -158,13 +158,8 @@ fn screen(
                 Screen::Helm => screens.show_helm(ui, ctx, results.feeds),
                 Screen::Topology => screens.show_topology(ui, ctx, results.feeds),
                 Screen::Ops(screen) => screens.show_ops(ui, ctx, screen, results.feeds),
-                Screen::NotBuilt => {
-                    // Only built entries can be opened, so this is unreachable from the sidebar.
-                    ui.label(
-                        RichText::new(format!("{} is not built yet.", ctx.nav.title()))
-                            .color(p.ink_3),
-                    );
-                }
+                Screen::Toolbox => screens.show_toolbox(ui, ctx, results.feeds),
+                Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
             }
         });
 }

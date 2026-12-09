@@ -46,6 +46,11 @@ impl Dir {
     pub(super) fn run(&self) -> PathBuf {
         self.0.join("run")
     }
+
+    /// The temp dir's `bin` folder (made empty with the dir).
+    pub(super) fn bin(&self) -> PathBuf {
+        self.0.join("bin")
+    }
 }
 
 impl Drop for Dir {
@@ -186,7 +191,7 @@ fn pod() -> ObjectRef {
     }
 }
 
-fn tool() -> AiCliTool {
+pub(super) fn tool() -> AiCliTool {
     AiCliTool {
         name: "my-ai-cli".to_owned(),
         command: vec![
@@ -197,7 +202,7 @@ fn tool() -> AiCliTool {
     }
 }
 
-fn save_tool(h: &mut H) {
+pub(super) fn save_tool(h: &mut H) {
     running(h).apply_ai(AiAction::CliSave(None, tool()));
     h.run_steps(2);
 }
@@ -247,8 +252,10 @@ fn start_on_a_platform_without_unix_sockets_says_why_and_offers_try_again() {
 
 #[test]
 fn no_cli_tool_shows_the_empty_state_and_add_opens_the_form() {
-    // derived: mock state cli-04 ("No CLI tools yet", Detect disabled until a command exists) and
-    // cli-03 (Add a CLI tool opens the form with Name and Command line).
+    // derived: mock state cli-04 ("No CLI tools yet") and cli-03 (Add a CLI tool opens the form
+    // with Name and Command line). Changed in Wave 36 (mock `cliPane` and `clidetectnone`, NOTES
+    // F7: "CLI tools Detect with no tools explains itself instead of being greyed"): Detect is
+    // clickable; `tests_w36_f7` covers what it says.
     let dir = Dir::new("cli");
     let mut h = build(&dir, false);
     running(&mut h).open_cli_settings();
@@ -258,7 +265,7 @@ fn no_cli_tool_shows_the_empty_state_and_add_opens_the_form() {
         .get_all_by_label_contains("Detect installed")
         .next()
         .unwrap();
-    assert!(detect.accesskit_node().is_disabled());
+    assert!(!detect.accesskit_node().is_disabled());
     click(&mut h, "Add a CLI tool");
     assert!(shown(&h, "Command line"));
 }
