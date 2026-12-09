@@ -989,7 +989,7 @@ pub struct ApplyOut {
 }
 
 /// The field manager recorded for every write the app makes (rule A9).
-pub const FIELD_MANAGER: &str = "lensai";
+pub const FIELD_MANAGER: &str = "kubecortex";
 /// The manager name earlier versions of the app used.
 pub const LEGACY_FIELD_MANAGER: &str = "lensai";
 /// What the plan says when the only conflicting manager is [`LEGACY_FIELD_MANAGER`].
@@ -999,8 +999,62 @@ pub const OLDER_VERSION_NOTE: &str =
 /// True when the only manager in `conflict` is the app's previous field manager, so the
 /// conflict is the app's own past edit. Anything else, including a conflict whose managers
 /// could not be read, is not.
-pub fn is_own_past_edit(_conflict: &Conflict) -> bool {
-    false
+pub fn is_own_past_edit(conflict: &Conflict) -> bool {
+    !conflict.managers.is_empty() && conflict.managers.iter().all(|m| m == LEGACY_FIELD_MANAGER)
+}
+
+/// What the plan says about a conflict a dry run met, in plain words.
+fn conflict_note(conflict: &Conflict) -> String {
+    if is_own_past_edit(conflict) {
+        return OLDER_VERSION_NOTE.to_owned();
+    }
+    let managers = if conflict.managers.is_empty() {
+        "unknown managers".to_owned()
+    } else {
+        conflict.managers.join(", ")
+    };
+    format!(
+        "Fields are held by other managers ({managers}); applying will report the conflict and will not take them over"
+    )
+}
+
+/// Patch `name` with server-side apply under `params`. When the server answers 409 and the only
+/// conflicting manager is [`LEGACY_FIELD_MANAGER`] (the app's own past edit) and `params` did not
+/// ask to force, the same apply is sent once more with `force=true`; the `bool` says so. A
+/// conflict with any other manager comes back as the error, never forced (rule A5). `None` is a
+/// timeout.
+async fn apply_taking_over_older_version(
+    api: &Api<DynamicObject>,
+    name: &str,
+    params: &PatchParams,
+    value: &serde_json::Value,
+) -> Option<Result<(DynamicObject, bool), kube::Error>> {
+    let first = tokio::time::timeout(
+        request_timeout(),
+        api.patch(name, params, &Patch::Apply(value)),
+    )
+    .await
+    .ok()?;
+    match first {
+        Err(kube::Error::Api(resp))
+            if resp.code == 409
+                && !params.force
+                && is_own_past_edit(&parse_conflict(&resp.message)) =>
+        {
+            let forced = PatchParams {
+                force: true,
+                ..params.clone()
+            };
+            let second = tokio::time::timeout(
+                request_timeout(),
+                api.patch(name, &forced, &Patch::Apply(value)),
+            )
+            .await
+            .ok()?;
+            Some(second.map(|object| (object, true)))
+        }
+        other => Some(other.map(|object| (object, false))),
+    }
 }
 
 /// Best-effort parse of an apiserver SSA conflict message into managers
@@ -1012,7 +1066,10 @@ pub fn parse_conflict(message: &str) -> Conflict {
     // mislabeling a quoted resource name/value elsewhere in the message as a
     // manager.
     let mut managers = Vec::new();
-    if let Some(w) = message.find("with \"") {
+    // Every group of the message, not only the first: several managers may hold different fields.
+    let mut from = 0;
+    while let Some(found) = message[from..].find("with \"") {
+        let w = from + found;
         let region_end = message[w..]
             .find(':')
             .map(|i| w + i)
@@ -1028,6 +1085,7 @@ pub fn parse_conflict(message: &str) -> Conflict {
                 break;
             }
         }
+        from = region_end;
     }
     let fields = message
         .split_whitespace()
@@ -1234,31 +1292,29 @@ pub async fn apply_documents(
             r.namespace.as_deref(),
             fallback_namespace,
         );
-        // The pre-rename field manager, kept so server-side apply still owns the fields it set.
-        let mut params = PatchParams::apply("lensai");
+        let mut params = PatchParams::apply(FIELD_MANAGER);
         if force {
             params = params.force();
         }
-        let result = match tokio::time::timeout(
-            request_timeout(),
-            api.patch(&r.name, &params, &Patch::Apply(&value)),
-        )
-        .await
-        {
-            Ok(result) => result,
-            Err(_) => {
-                documents.push(ApplyDoc {
-                    kind: r.kind,
-                    name: r.name,
-                    applied: false,
-                    took_over_older_version: false,
-                    conflict: None,
-                    error: Some("apply timed out".into()),
-                });
-                continue;
-            }
-        };
-        documents.push(apply_doc_from_result(r.kind, r.name, result.map(|_| ())));
+        let (result, took_over_older_version) =
+            match apply_taking_over_older_version(&api, &r.name, &params, &value).await {
+                Some(Ok((_, took_over))) => (Ok(()), took_over),
+                Some(Err(error)) => (Err(error), false),
+                None => {
+                    documents.push(ApplyDoc {
+                        kind: r.kind,
+                        name: r.name,
+                        applied: false,
+                        took_over_older_version: false,
+                        conflict: None,
+                        error: Some("apply timed out".into()),
+                    });
+                    continue;
+                }
+            };
+        let mut doc = apply_doc_from_result(r.kind, r.name, result);
+        doc.took_over_older_version = took_over_older_version;
+        documents.push(doc);
     }
     documents
 }
@@ -1361,7 +1417,7 @@ async fn validate_document(
         fallback_namespace,
     );
     let params = PatchParams {
-        field_manager: Some("lensai".into()),
+        field_manager: Some(FIELD_MANAGER.into()),
         dry_run: true,
         force: true,
         field_validation: Some(ValidationDirective::Strict),
@@ -1640,24 +1696,43 @@ async fn diff_documents(
             None => serde_json::json!({}),
         };
 
-        // Proposed = server dry-run apply (force to compute merged end-state).
-        let params = PatchParams {
-            field_manager: Some("lensai".into()),
+        // Proposed = server dry-run apply, first without force so an ownership conflict shows
+        // (rule A4: the plan says what applying will meet). A conflict is then forced for the
+        // dry run only, to compute the merged end state; the real apply forces only the app's
+        // own past edit (see `apply_taking_over_older_version`).
+        let mut params = PatchParams {
+            field_manager: Some(FIELD_MANAGER.into()),
             dry_run: true,
-            force: true,
+            force: false,
             field_validation: None,
         };
-        let proposed = tokio::time::timeout(
+        let mut notes = Vec::new();
+        let timed_out = || CapabilityError::Handler("diff dry-run timed out".into());
+        let first = tokio::time::timeout(
             request_timeout(),
             api.patch(&r.name, &params, &Patch::Apply(&value)),
         )
         .await
-        .map_err(|_| CapabilityError::Handler("diff dry-run timed out".into()))?
-        .map_err(|e| CapabilityError::Handler(clean_kube_error(e)))?;
+        .map_err(|_| timed_out())?;
+        let proposed = match first {
+            Err(kube::Error::Api(resp)) if resp.code == 409 => {
+                let conflict = parse_conflict(&resp.message);
+                notes.push(conflict_note(&conflict));
+                params.force = true;
+                tokio::time::timeout(
+                    request_timeout(),
+                    api.patch(&r.name, &params, &Patch::Apply(&value)),
+                )
+                .await
+                .map_err(|_| timed_out())?
+                .map_err(|e| CapabilityError::Handler(clean_kube_error(e)))?
+            }
+            other => other.map_err(|e| CapabilityError::Handler(clean_kube_error(e)))?,
+        };
         let proposed_json =
             serde_json::to_value(proposed).map_err(|e| CapabilityError::Handler(e.to_string()))?;
 
-        documents.push(diff_document(
+        let mut doc = diff_document(
             r.kind,
             r.name,
             effective_namespace,
@@ -1666,7 +1741,9 @@ async fn diff_documents(
             current_json,
             proposed_json,
             is_secret && !reveal,
-        )?);
+        )?;
+        doc.notes = notes;
+        documents.push(doc);
     }
     Ok(DiffOut { documents })
 }
@@ -2667,9 +2744,13 @@ metadata:
         let value = serde_json::json!({
             "apiVersion": "v1", "kind": "ConfigMap", "metadata": { "name": "cfg" }
         });
-        api.patch("cfg", &PatchParams::apply("lensai"), &Patch::Apply(&value))
-            .await
-            .unwrap();
+        api.patch(
+            "cfg",
+            &PatchParams::apply(FIELD_MANAGER),
+            &Patch::Apply(&value),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(namespace.as_deref(), Some("team-a"));
         assert_eq!(
