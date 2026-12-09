@@ -156,3 +156,75 @@ fn a_proxy_answer_is_a_row_with_what_the_service_said() {
     );
     assert!(shown(&h, "41 ms"));
 }
+
+fn with_probe(probe: kubecortex_api::ScriptedProbe) -> (H, FixtureBackend) {
+    use crate::app::tests::TestClock;
+    use crate::app::{App, Services};
+    use crate::shell::ClockZone;
+    use kubecortex_api::SettingsStore;
+    use kubecortex_core::Settings;
+    use std::sync::Arc;
+    let backend = FixtureBackend::demo();
+    script_demo(&backend, "staging-eu", GatewayState::Degraded);
+    let services = Services {
+        settings: Some(Arc::new(SettingsStore::in_memory(Settings::default()))),
+        live_probe: Some(Arc::new(probe)),
+        ..Services::default()
+    };
+    let app = App::with_services(
+        Arc::new(backend.clone()),
+        Arc::new(TestClock::default()),
+        Arc::new(|| {}),
+        services,
+    )
+    .with_zone(ClockZone::Utc);
+    let mut h = crate::app::tests::harness_over(app, TALL);
+    open_context(&mut h, egui::Key::Num2);
+    (h, backend)
+}
+
+#[test]
+fn the_this_computer_check_sends_nothing_until_its_button_and_then_shows_one_row_per_check() {
+    use kubecortex_core::{LiveCheck, LiveOutcome, LiveRow, LiveState};
+    let rows = vec![
+        LiveRow {
+            check: LiveCheck::Dns,
+            state: LiveState::Passed,
+            detail: "shop.example.com resolves to 10.4.0.50".to_owned(),
+            took_millis: Some(12),
+        },
+        LiveRow {
+            check: LiveCheck::Tcp,
+            state: LiveState::Failed,
+            detail: "connection refused on 10.4.0.50:443".to_owned(),
+            took_millis: Some(3),
+        },
+        LiveRow {
+            check: LiveCheck::Tls,
+            state: LiveState::Unknown,
+            detail: "not reached: TCP failed".to_owned(),
+            took_millis: None,
+        },
+        LiveRow {
+            check: LiveCheck::Http,
+            state: LiveState::Unknown,
+            detail: "not reached: TCP failed".to_owned(),
+            took_millis: None,
+        },
+    ];
+    let probe = kubecortex_api::ScriptedProbe::new(LiveOutcome::Ran { rows });
+    let (mut h, _backend) = with_probe(probe.clone());
+    open(&mut h, "Ingresses", "shop");
+    click_tab(&mut h);
+    see(&mut h, "Not run yet.");
+    assert!(probe.calls().is_empty(), "opening the tab sent nothing");
+    h.get_by_label("Run from this computer").click();
+    see(&mut h, "connection refused on 10.4.0.50:443");
+    assert!(shown(&h, "shop.example.com resolves to 10.4.0.50"));
+    assert!(shown(&h, "12 ms"));
+    assert!(shown(
+        &h,
+        "The answer is what your network sees, not what pods inside the cluster see."
+    ));
+    assert_eq!(probe.calls(), ["shop.example.com"]);
+}
