@@ -277,6 +277,7 @@ impl Running {
             metrics,
             zone: self.zone,
             ai: Some(self.ai_data()),
+            sre: self.sre_settings_data(),
         })
     }
 
@@ -320,6 +321,7 @@ impl Running {
                     self.external_secret_saved(context, &auth);
                 }
                 Action::Ai(action) => self.apply_ai(action),
+                Action::Sre(set) => self.apply_sre_set(set),
             }
         }
     }

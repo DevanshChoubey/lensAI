@@ -15,6 +15,7 @@
 //! Matching is exact: Alt+1 is not "1", and `L` is not Alt+L or Ctrl+L. (egui's own
 //! `consume_key` ignores extra Shift and Alt, which would make them the same.)
 
+mod sre;
 mod tabs;
 mod types;
 mod ux;
@@ -659,6 +660,7 @@ pub fn all() -> impl Iterator<Item = &'static Binding> {
         .chain(wave6::BINDINGS)
         .chain(wave7::BINDINGS)
         .chain(ux::BINDINGS)
+        .chain(sre::BINDINGS)
 }
 
 /// Whether `event` is a press of `binding`'s key with exactly its modifiers.

@@ -1,4 +1,4 @@
-//! The sidebar: the context header card, the "Go to" button, the Home and SRE twin links, the kind
+//! The sidebar: the context header card, the "Go to" button, the SRE agent link, the kind
 //! navigation and the foot with Settings and Theme, as in the mock's `renderNav`
 //! (`design/mock/index.html`; Wave 28 moved the links and the foot here from the cluster rail).
 //!
@@ -100,6 +100,9 @@ pub enum NavItem {
     Toolbox,
     /// Tools > App log.
     AppLog,
+    /// The SRE agent (Wave 34): one link under Go to, outside the groups, drawn with or without
+    /// an open context (it watches the contexts the user chose, not the open one).
+    SreAgent,
 }
 
 impl NavItem {
@@ -157,6 +160,7 @@ impl NavItem {
             Self::Terminals => "Terminals",
             Self::Toolbox => "Toolbox",
             Self::AppLog => "App log",
+            Self::SreAgent => "SRE agent",
         }
     }
 
@@ -183,7 +187,8 @@ impl NavItem {
             Self::Autoscalers => icons::GAUGE,
             Self::SecretSync => egui_phosphor::regular::VAULT,
             Self::ScalingHome => egui_phosphor::regular::TREND_UP,
-            Self::KedaScalers => egui_phosphor::regular::PULSE,
+            // The SRE agent's pulse is the mock's (`ICONS.pulse`), as KEDA's is.
+            Self::KedaScalers | Self::SreAgent => egui_phosphor::regular::PULSE,
             Self::VerticalRecommendations => egui_phosphor::regular::ARROWS_VERTICAL,
             Self::Karpenter => egui_phosphor::regular::CPU,
             Self::VolumeClaims => icons::CYLINDER,
@@ -245,6 +250,7 @@ impl NavItem {
             Self::Topology => Screen::Topology,
             Self::Toolbox => Screen::Toolbox,
             Self::AppLog => Screen::AppLog,
+            Self::SreAgent => Screen::SreAgent,
         }
     }
 }
@@ -286,6 +292,8 @@ pub enum Screen {
     Toolbox,
     /// Tools > App log (Wave 36): the app's own log.
     AppLog,
+    /// The SRE agent's issues (Wave 34), across the watched contexts.
+    SreAgent,
 }
 
 /// The sidebar's groups in the mock's order.
@@ -438,7 +446,17 @@ pub(super) fn show(
     if go_to_button(ui, palette, state.compact) {
         actions.push(SidebarAction::OpenPalette);
     }
-    // Home and the SRE twin wait for their screens (PR 56 review): no link is drawn for them.
+    // Wave 34: the SRE agent sits under Go to, outside the groups, with or without an open
+    // context (the mock's `renderNav` override, `margin-top:4px`). Home waits for its screen (PR 56
+    // review): no link is drawn for it.
+    ui.add_space(4.0);
+    let sre = NavItem::SreAgent;
+    let shown = nav_rows::RowCount {
+        count: state.counts.get(&sre),
+        reading: false,
+    };
+    let press = nav_rows::nav_row(ui, palette, (sre, sre == current), shown, state.compact);
+    actions.extend(press.map(|press| SidebarAction::Open(sre, press)));
     // The list scrolls; the foot stays pinned under it (`.nav-foot{position:sticky;bottom:0}`).
     let foot_h = super::sidebar_links::foot_height(state.compact);
     ScrollArea::vertical()

@@ -7,14 +7,19 @@
 
 pub(crate) mod ai;
 mod cli_pane;
+pub(crate) mod connect;
 mod context_external;
 mod context_pane;
 mod later;
+mod mcp_connect;
 mod mcp_pane;
 mod mcp_tabs;
 mod mcp_tokens;
 mod panes;
 mod production;
+pub(crate) mod sre_pane;
+mod sre_triage;
+pub(crate) mod sre_words;
 mod web_panes;
 pub(crate) mod widgets;
 
@@ -48,6 +53,7 @@ pub(crate) enum Pane {
     Clusters,
     Context,
     GitHosts,
+    SreAgent,
     Mcp,
     Cli,
     Agent,
@@ -61,11 +67,12 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Appearance,
         Self::Clusters,
         Self::Context,
         Self::GitHosts,
+        Self::SreAgent,
         Self::Mcp,
         Self::Cli,
         Self::Agent,
@@ -84,6 +91,7 @@ impl Pane {
             Self::Clusters => "Clusters",
             Self::Context => "This context",
             Self::GitHosts => "Git hosts",
+            Self::SreAgent => "SRE agent",
             Self::Mcp => "MCP server",
             Self::Cli => "CLI tools",
             Self::Agent => "Agent access",
@@ -104,6 +112,7 @@ impl Pane {
             Self::Clusters => ph::HARD_DRIVES,
             Self::Context => ph::SLIDERS_HORIZONTAL,
             Self::GitHosts => ph::GIT_PULL_REQUEST,
+            Self::SreAgent => ph::PULSE,
             Self::Mcp => ph::PLUGS_CONNECTED,
             Self::Cli => ph::TERMINAL,
             Self::Agent => ph::SPARKLE,
@@ -123,6 +132,7 @@ impl Pane {
             | Self::Clusters
             | Self::Context
             | Self::GitHosts
+            | Self::SreAgent
             | Self::Mcp
             | Self::Cli
             | Self::Agent
@@ -208,6 +218,8 @@ pub(crate) enum Action {
     },
     /// An action of the AI tools panes (MCP server, CLI tools).
     Ai(ai::AiAction),
+    /// An action of Settings > SRE agent.
+    Sre(sre_pane::SreSet),
 }
 
 /// What the screen shows this frame, all from `kubecortex-api`, owned so the app can build it before
@@ -229,6 +241,8 @@ pub(crate) struct SettingsData {
     pub zone: ClockZone,
     /// The AI tools panes' data (MCP server, CLI tools).
     pub ai: Option<ai::AiData>,
+    /// Settings > SRE agent's data.
+    pub sre: Option<sre_pane::SreData>,
 }
 
 impl SettingsData {
@@ -244,6 +258,7 @@ impl SettingsData {
             metrics: &self.metrics,
             zone: self.zone,
             ai: self.ai.as_ref(),
+            sre: self.sre.as_ref(),
         }
     }
 }
@@ -268,6 +283,8 @@ pub(crate) struct SettingsView<'a> {
     pub zone: ClockZone,
     /// The AI tools panes' data.
     pub ai: Option<&'a ai::AiData>,
+    /// Settings > SRE agent's data.
+    pub sre: Option<&'a sre_pane::SreData>,
 }
 
 /// The open pane and the text being typed.
@@ -301,6 +318,10 @@ pub(crate) struct SettingsScreen {
     external: context_external::Forms,
     /// The Updates and Git hosts forms (Wave 36).
     web: web_panes::WebForms,
+    /// The tool the Connect tab shows (Wave 34).
+    connect_tool: connect::ConnectTool,
+    /// The SRE agent pane's text fields while edited.
+    sre_form: sre_pane::SreForm,
 }
 
 impl SettingsScreen {
@@ -332,7 +353,15 @@ impl SettingsScreen {
             mcp_revoke: None,
             external: context_external::Forms::default(),
             web: web_panes::WebForms::default(),
+            connect_tool: connect::ConnectTool::default(),
+            sre_form: sre_pane::SreForm::default(),
         }
+    }
+
+    /// Settings > MCP server on the Connect your AI tool tab (the SRE agent pane's link).
+    pub(crate) fn open_connect(&mut self) {
+        self.pane = Pane::Mcp;
+        self.mcp_tab = ai::McpTab::Connect;
     }
 
     /// Opens the CLI tools pane with the add form open ("Add a CLI tool" from a handoff).
@@ -413,12 +442,13 @@ impl SettingsScreen {
                 for pane in Pane::ALL {
                     // The mock's `.set-grp` headings.
                     match pane {
-                        Pane::Mcp => widgets::nav_group(ui, view.theme, "AI tools"),
+                        Pane::SreAgent => widgets::nav_group(ui, view.theme, "AI tools"),
                         Pane::Workspaces => widgets::nav_group(ui, view.theme, "App"),
                         Pane::Appearance
                         | Pane::Clusters
                         | Pane::Context
                         | Pane::GitHosts
+                        | Pane::Mcp
                         | Pane::Cli
                         | Pane::Agent
                         | Pane::Collections
@@ -449,6 +479,10 @@ impl SettingsScreen {
             self.mcp_add = None;
             self.mcp_revoke = None;
         }
+        if self.pane != Pane::SreAgent {
+            // Leaving the SRE agent pane drops what was typed and not saved.
+            self.sre_form = sre_pane::SreForm::default();
+        }
         if self.pane.is_later() {
             later::show(self.pane, ui, view.theme);
             return;
@@ -472,6 +506,11 @@ impl SettingsScreen {
                 let mut asked = Vec::new();
                 cli_pane::show(self, ui, view, &mut asked);
                 actions.extend(asked.into_iter().map(Action::Ai));
+            }
+            Pane::SreAgent => {
+                let mut asked = Vec::new();
+                sre_pane::show(self, ui, view, &mut asked);
+                actions.extend(asked.into_iter().map(Action::Sre));
             }
             Pane::Workspaces | Pane::Collections | Pane::Audit | Pane::Backup => {}
         }

@@ -22,6 +22,39 @@ pub struct McpView {
     pub waiting: usize,
     /// The zone times are shown in.
     pub zone: ClockZone,
+    /// When the SRE agent (turning it on, or Send to AI) started the server; `None` when the
+    /// user started it.
+    pub started_by_agent: Option<SystemTime>,
+}
+
+/// What the server pane and the status bar say of a server the SRE agent started. The engine does
+/// not stop the server when the agent is turned off (Wave 34, slice C), so neither does this.
+///
+/// provenance: derived: `design/mock/index.html` state `mcp=auto` ("Started with the SRE agent at
+/// 09:12:04"), reworded to the engine: it keeps running until the user stops it or quits.
+pub fn by_agent_words(at: SystemTime, zone: ClockZone) -> String {
+    format!(
+        "Started with the SRE agent at {}; it keeps running until you stop it or quit.",
+        format_hms(at, zone)
+    )
+}
+
+/// The status bar chip's hover text: who is connected (or that nobody is), and who started it.
+pub fn status_tip(view: &McpView) -> String {
+    let mut tip = if view.connected.is_empty() {
+        "The MCP server is running on this machine. No client is connected.".to_owned()
+    } else {
+        let names: Vec<&str> = view.connected.iter().map(|(n, _)| n.as_str()).collect();
+        format!(
+            "An AI client is connected: {}, through the KubeCortex AI MCP server. Open MCP server settings.",
+            names.join(", ")
+        )
+    };
+    if let Some(at) = view.started_by_agent {
+        tip.push(' ');
+        tip.push_str(&by_agent_words(at, view.zone));
+    }
+    tip
 }
 
 /// What the user pressed.
@@ -74,7 +107,7 @@ pub fn status(ui: &mut Ui, theme: &Theme, view: &McpView) {
         let label = format!("{}  MCP server on", egui_phosphor::regular::PLUGS);
         let response = ui
             .add(small(theme, label, p.ink_2))
-            .on_hover_text("The MCP server is running on this machine. No client is connected.");
+            .on_hover_text(status_tip(view));
         if response.clicked() {
             press(ui.ctx(), McpPress::Settings);
         }
@@ -92,11 +125,7 @@ pub fn status(ui: &mut Ui, theme: &Theme, view: &McpView) {
     if view.waiting > 0 {
         _ = write!(label, "  {}", view.waiting);
     }
-    let names: Vec<&str> = view.connected.iter().map(|(n, _)| n.as_str()).collect();
-    let tip = format!(
-        "An AI client is connected: {}, through the KubeCortex AI MCP server. Open MCP server settings.",
-        names.join(", ")
-    );
+    let tip = status_tip(view);
     if ui
         .add(small(theme, label, p.accent))
         .on_hover_text(tip)

@@ -53,6 +53,10 @@ pub struct AgentState {
     pub watched: Vec<ContextId>,
     /// Whether triage was on.
     pub triage: bool,
+    /// When the user paused the agent; `None` while it is not paused. Files written before
+    /// Wave 34 read as `None`.
+    #[serde(default)]
+    pub paused_at: Option<std::time::SystemTime>,
 }
 
 /// What to start at launch.
@@ -275,6 +279,7 @@ mod tests {
             running: true,
             watched: vec![ctx("kind-dev"), ctx("staging-eu"), ctx("kind-dev")],
             triage: true,
+            paused_at: None,
         };
         assert_eq!(
             resume_plan(&on),
@@ -297,6 +302,7 @@ mod tests {
             running: true,
             watched: vec![],
             triage: true,
+            paused_at: None,
         };
         assert_eq!(resume_plan(&empty), Resume::default());
         assert_eq!(resume_plan(&AgentState::default()), Resume::default());
@@ -319,6 +325,7 @@ mod tests {
             running: true,
             watched: vec![ctx("c")],
             triage: false,
+            paused_at: None,
         };
         store.save_book(&book).unwrap();
         store.save_agent(&state).unwrap();

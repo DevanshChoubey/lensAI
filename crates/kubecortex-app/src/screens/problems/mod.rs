@@ -13,7 +13,7 @@
 mod banner;
 mod causes;
 mod list;
-pub(crate) use causes::Mode;
+pub(crate) use causes::{Mode, set_issues};
 pub(super) use list::{RowAction, kind_label, row_action, severity_tone, status_word};
 #[cfg(test)]
 mod tests;

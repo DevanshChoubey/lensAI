@@ -361,10 +361,12 @@ fn search(entries: &[Entry], query: &str) -> Vec<usize> {
 fn entries(source: &Source<'_>) -> Vec<Entry> {
     use egui_phosphor::regular::SWAP;
     let mut out = Vec::new();
-    for item in NAV_GROUPS
-        .iter()
-        .flat_map(|(_, items)| items.iter().copied())
-    {
+    // The SRE agent sits outside the groups, under Go to (Wave 34).
+    for item in std::iter::once(NavItem::SreAgent).chain(
+        NAV_GROUPS
+            .iter()
+            .flat_map(|(_, items)| items.iter().copied()),
+    ) {
         out.push(Entry {
             choice: Choice::Screen(item),
             rank: Rank::Screen,

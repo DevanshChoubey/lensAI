@@ -105,6 +105,7 @@ fn count(total: Option<usize>, bad: usize, total_of: &str, bad_of: &str) -> NavC
         bad,
         total_of: total_of.to_owned(),
         bad_of: bad_of.to_owned(),
+        warn: None,
     }
 }
 

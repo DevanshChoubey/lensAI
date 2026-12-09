@@ -70,9 +70,44 @@ pub(super) fn pod_chips(state: PodsState) -> Vec<(&'static str, &'static str)> {
     }
 }
 
+/// The SRE agent's chips (Wave 34): on the issues list the mock's `KEYS.sre` (Rows, Open, Go to,
+/// Keys); on an expanded issue its `KEYS.issue` (Esc back to the issues, Go to).
+pub(super) fn sre_chips(issue_page: bool) -> Vec<(&'static str, &'static str)> {
+    let go_to = (keys(Action::OpenPalette), "Go to");
+    if issue_page {
+        vec![(keys(Action::CloseDetail), "Back to issues"), go_to]
+    } else {
+        vec![
+            (keys(Action::Up), "Rows"),
+            (keys(Action::Open), "Open"),
+            go_to,
+            (keys(Action::OpenKeymap), "Keys"),
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // provenance: derived: design/mock/index.html line 1010, `KEYS.sre` is Rows, Open, Go to, Keys
+    // and `KEYS.issue` is "Esc Back to issues", "Ctrl+K Go to".
+    #[test]
+    fn the_sre_agent_bars_are_the_mocks() {
+        assert_eq!(
+            sre_chips(false),
+            [
+                ("↑ ↓", "Rows"),
+                ("Enter", "Open"),
+                ("Ctrl+K", "Go to"),
+                ("?", "Keys")
+            ]
+        );
+        assert_eq!(
+            sre_chips(true),
+            [("Esc", "Back to issues"), ("Ctrl+K", "Go to")]
+        );
+    }
 
     fn words(state: PodsState) -> Vec<(&'static str, &'static str)> {
         pod_chips(state)

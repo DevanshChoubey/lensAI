@@ -30,7 +30,8 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => {}
+            | Screen::AppLog
+            | Screen::SreAgent => {}
         }
     }
 
@@ -53,7 +54,8 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => None,
+            | Screen::AppLog
+            | Screen::SreAgent => None,
         }
     }
 
@@ -76,7 +78,8 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => {}
+            | Screen::AppLog
+            | Screen::SreAgent => {}
         }
     }
 }

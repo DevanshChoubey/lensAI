@@ -28,6 +28,7 @@ pub(super) fn data() -> SettingsData {
         metrics: Vec::new(),
         zone: crate::shell::ClockZone::Utc,
         ai: None,
+        sre: None,
     }
 }
 
@@ -144,6 +145,10 @@ pub(super) fn ai_off() -> ai::AiData {
         cli_tools: Vec::new(),
         detection: None,
         cli_note: None,
+        bridge: std::path::PathBuf::from("/opt/example/kubecortex-mcp-bridge"),
+        transport: kubecortex_api::Api::mcp_transport(),
+        push: Vec::new(),
+        started_by_agent: None,
     }
 }
 

@@ -38,9 +38,11 @@ mod pill;
 mod pod_detail;
 mod pods;
 mod problems;
+pub(crate) use problems::set_issues as set_problem_issues;
 mod secrets;
 pub(crate) mod settings;
 pub(crate) mod side_pane;
+pub(crate) mod sre;
 mod states;
 pub(crate) mod table;
 mod terminals;
@@ -252,6 +254,7 @@ pub struct Screens {
     helm: helm::State,
     ops: ops::State,
     toolbox: toolbox::State,
+    sre: sre::State,
     requests: Vec<Request>,
 }
 
@@ -332,7 +335,8 @@ impl Screens {
             | Screen::Topology
             | Screen::Ops(_)
             | Screen::Toolbox
-            | Screen::AppLog => None,
+            | Screen::AppLog
+            | Screen::SreAgent => None,
         }
     }
 
@@ -350,6 +354,7 @@ impl Screens {
             crate::shell::Screen::Helm => self.helm.key(key),
             crate::shell::Screen::Ops(screen) => self.ops.key(screen, key),
             crate::shell::Screen::Namespaces => self.namespaces.key(key),
+            crate::shell::Screen::SreAgent => self.sre_key(key),
             crate::shell::Screen::Events
             | crate::shell::Screen::Problems
             | crate::shell::Screen::Overview
@@ -614,7 +619,8 @@ impl Screens {
 
     /// Whether a dialog of the screen on show is open, so the keys of the screens behind it wait.
     pub(crate) fn modal_open(&self, screen: crate::shell::Screen) -> bool {
-        matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open()
+        (matches!(screen, crate::shell::Screen::PortForwards) && self.forwards.modal_open())
+            || (matches!(screen, crate::shell::Screen::SreAgent) && self.sre_modal_open())
     }
 
     /// The release and revision the Helm releases screen is showing, which a revealed values text

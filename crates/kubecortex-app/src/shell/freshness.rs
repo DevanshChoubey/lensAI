@@ -440,7 +440,8 @@ fn draw(ui: &mut Ui, palette: &Palette, text: &FreshnessText, reduce_motion: boo
     response
 }
 
-fn paint_line(ui: &Ui, palette: &Palette, kind: LineKind, ends: [Pos2; 2]) {
+/// The line of a `.tide` row in the look of `kind` (also the SRE agent's status line, Wave 34).
+pub(crate) fn paint_line(ui: &Ui, palette: &Palette, kind: LineKind, ends: [Pos2; 2]) {
     let (color, dash, gap) = match kind {
         LineKind::Live => (palette.ok.gamma_multiply(0.55), 0.0, 0.0),
         LineKind::Stale | LineKind::Part | LineKind::ConnectingSlow => (palette.warn, 6.0, 4.0),

@@ -124,6 +124,12 @@ fn screen(
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(24, 0))
         .show(ui, |ui| {
+            // The SRE agent watches the contexts the user chose, not the open one: it draws
+            // with no context open.
+            if ctx.nav.screen() == Screen::SreAgent {
+                screens.show_sre(ui, ctx);
+                return;
+            }
             if let Some(message) = no_context_message(ctx, load) {
                 ui.add_space(9.0);
                 ui.label(RichText::new(message).color(p.ink_2));
@@ -160,6 +166,8 @@ fn screen(
                 Screen::Ops(screen) => screens.show_ops(ui, ctx, screen, results.feeds),
                 Screen::Toolbox => screens.show_toolbox(ui, ctx, results.feeds),
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
+                // Drawn above, before the context checks.
+                Screen::SreAgent => {}
             }
         });
 }

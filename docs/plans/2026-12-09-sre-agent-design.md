@@ -137,6 +137,11 @@ NeedsAttention, CanWait, Noise }` plus a one-line reason. Anything unparseable i
 - Containment, because a custom command's own tools cannot be switched off by the app: it runs
   in an empty temporary directory, with no `KUBECONFIG`, no kubeconfig path and no MCP config in
   its environment, and receives only the masked brief. The app reads only its printed answer.
+- **Owner decision, 2026-12-09 (Wave 33's question 1):** triage commands run with the user's `HOME`, so the
+  CLI's own sign-in works. This leaves `~/.kube/config` readable by a tool that ignores the environment;
+  Settings > SRE agent says, per preset, what the command can see (Claude Code: every tool off; Codex: its
+  read-only sandbox can still read files in the home folder, including `~/.kube/config`; Custom: whatever the
+  command does). A separate per-tool config folder may come later as an option.
 - Limits: at most N triage runs per hour (Settings, default 20), one at a time, each with a
   timeout; the engine says when a limit or the vendor's own rate limit was hit.
 - Noise issues are kept but hidden behind a "Show N hidden as noise" line, so nothing vanishes.

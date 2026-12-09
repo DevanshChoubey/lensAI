@@ -10,6 +10,7 @@ use crate::screens::settings::Pane;
 use crate::screens::settings::ai::{
     AiAction, AiContext, AiData, RevokedNote, ShownToken, StoppedNote, TokenMade,
 };
+use crate::screens::settings::connect::connect_snippet;
 use crate::shell::format_hms;
 use crate::shell::mcp_indicator::{McpPress, McpView, take_press};
 use kubecortex_api::{
@@ -32,6 +33,9 @@ struct HeldToken {
 pub(super) struct AiTools {
     /// When the user started the server.
     started: Option<SystemTime>,
+    /// When the SRE agent's Send to AI started the server because it was off; `None` when the
+    /// user started it, or it is stopped. The status bar says "started with the SRE agent" from it.
+    pub(super) mcp_started_by_agent: Option<SystemTime>,
     /// The token shown once, until the user leaves the MCP server pane.
     shown: Option<HeldToken>,
     /// The last stop made while a client was connected.
@@ -87,11 +91,17 @@ impl Running {
                 .collect(),
             Contexts::Loading(_) | Contexts::Failed(_) => Vec::new(),
         };
+        let clients = self.api.mcp_clients();
+        let clients_push = clients
+            .iter()
+            .filter(|c| self.api.mcp_channel_push(c.id))
+            .map(|c| c.id)
+            .collect();
         AiData {
             indicator: self.api.mcp_indicator(),
             socket,
             started: self.ai.started,
-            clients: self.api.mcp_clients(),
+            clients,
             exposed: self.api.mcp_exposed(),
             contexts,
             activity: self.api.mcp_activity(),
@@ -109,6 +119,10 @@ impl Running {
             cli_tools: self.api.ai_cli_tools(),
             detection: self.ai.detection.clone(),
             cli_note: self.ai.cli_note.clone(),
+            bridge: bridge_path(),
+            transport: Api::mcp_transport(),
+            push: clients_push,
+            started_by_agent: self.ai.mcp_started_by_agent,
         }
     }
 
@@ -143,6 +157,24 @@ impl Running {
                     .map_or(NO_TOKEN, |t| t.token.expose());
                 let config = mcp_client_config(&bridge_path(), &self.api.mcp_socket(), token);
                 self.ai.copy = Some(config);
+            }
+            AiAction::McpCopySnippet(tool) => {
+                let socket = self.api.mcp_socket();
+                let held = self.ai.shown.as_ref().filter(|t| {
+                    self.api
+                        .mcp_clients()
+                        .iter()
+                        .any(|c| c.id == t.client && c.name == tool.key())
+                });
+                let placeholder = tool.placeholder();
+                let token = held.map_or(placeholder.as_str(), |t| t.token.expose());
+                self.ai.copy = Some(connect_snippet(tool, &bridge_path(), &socket, token));
+            }
+            AiAction::McpChannelPush(client, on) => {
+                if let Err(error) = self.api.mcp_set_channel_push(client, on) {
+                    self.confirm
+                        .toast(format!("Channel push was not changed: {error}"), now);
+                }
             }
             AiAction::McpReview(id) => self.review_mcp(id),
             AiAction::CliSave(index, tool) => {
@@ -191,10 +223,22 @@ impl Running {
         if let Ok(at) = self.api.mcp_start(&socket) {
             self.ai.started = Some(now);
             self.ai.stopped = None;
+            self.ai.mcp_started_by_agent = None;
             self.confirm
                 .toast(format!("MCP server listening on {}", at.display()), now);
         }
         // A failure is the indicator's Failed state, with the engine's reason.
+    }
+
+    /// Starts the server for the SRE agent's Send to AI, recording that the agent started it.
+    /// The error is the engine's reason (the indicator then shows Failed with it).
+    pub(super) fn start_mcp_for_agent(&mut self, now: SystemTime) -> Result<PathBuf, String> {
+        let socket = self.api.mcp_socket();
+        let at = self.api.mcp_start(&socket).map_err(|e| e.to_string())?;
+        self.ai.started = Some(now);
+        self.ai.stopped = None;
+        self.ai.mcp_started_by_agent = Some(now);
+        Ok(at)
     }
 
     /// Stop server: every connection closes and every waiting proposal expires; an open MCP
@@ -218,6 +262,7 @@ impl Running {
         self.ai.review = None;
         self.api.mcp_stop();
         self.ai.started = None;
+        self.ai.mcp_started_by_agent = None;
         self.ai.shown = None;
         self.ai.stopped = (!connected.is_empty()).then_some(StoppedNote {
             at: now,
@@ -407,6 +452,11 @@ impl Running {
             exposed,
             waiting,
             zone: self.zone,
+            started_by_agent: if on {
+                self.ai.mcp_started_by_agent
+            } else {
+                None
+            },
         }
     }
 

@@ -35,6 +35,10 @@ pub enum Scope {
     Overlay,
     /// The Topology canvas is showing (the Topology screen, `keymap/ux.rs`).
     Topology,
+    /// `W`, the SRE agent's go key (Wave 34): asked for outside the logs, where `W` wraps lines.
+    SreGo,
+    /// The SRE agent's issues list is showing (the app).
+    Sre,
 }
 
 impl Scope {
@@ -53,7 +57,9 @@ impl Scope {
             | Self::EditYaml
             | Self::Shell
             | Self::Editor
-            | Self::Topology => false,
+            | Self::Topology
+            | Self::SreGo
+            | Self::Sre => false,
         }
     }
 }
