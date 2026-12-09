@@ -353,6 +353,8 @@ fn hop_row(ui: &mut Ui, theme: &Theme, index: usize, hop: &PathHop) {
     ui.horizontal_top(|ui| {
         ui.label(RichText::new(format!("{}", index + 1)).color(p.ink_3));
         ui.vertical(|ui| {
+            // Room for the chip on the right.
+            ui.set_max_width((ui.available_width() - 120.0).max(120.0));
             ui.label(
                 RichText::new(sanitize_log_text(hop.title.clone()))
                     .font(theme::semibold_font(13.0))
