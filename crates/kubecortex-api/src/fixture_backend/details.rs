@@ -719,9 +719,21 @@ fn built_in(scenario: &Scenario, of: &ObjectRef) -> QueryResult<ObjectDetails> {
         });
     };
     let (mut value, missing) = build(of, &object, &related(scenario, of));
+    let mut at = usize::from(!value.sections.is_empty());
     if let Some(refs) = references(scenario, of, &object) {
-        let at = usize::from(!value.sections.is_empty());
         value.sections.insert(at, refs);
+        at += 1;
+    }
+    // What the scenario says the cluster keeps of its past; an object it says nothing of has no
+    // History section, as the demo's other panes did before Wave 37.
+    if let Some((_, reads)) = scenario
+        .problems
+        .history
+        .iter()
+        .find(|(o, _)| o.kind == of.kind && o.namespace == of.namespace && o.name == of.name)
+    {
+        let past = crate::kube_backend::details::history::section_of(of, &object, reads);
+        value.sections.insert(at.min(value.sections.len()), past);
     }
     QueryResult::Value(Snapshot {
         value,

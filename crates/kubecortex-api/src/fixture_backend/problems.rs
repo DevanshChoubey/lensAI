@@ -5,6 +5,7 @@
 //! "Feature gaps"); the fixture never supplies a finding, only what a detector reads.
 
 use super::{Scenario, fixture_epoch};
+use crate::kube_backend::details::history::Reads;
 use kubecortex_core::sre::{
     BudgetState, DeletingObject, OperatorCondition, OperatorKind, PodController, Presence,
     ReferenceCheck, ReferenceKind, ServiceLoadBalancer, VolumePhase, VolumeState,
@@ -15,6 +16,8 @@ use std::time::{Duration, SystemTime};
 /// What a context answers to the Problems reads. `None` is unsupported ("not scripted").
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProblemsScenario {
+    /// What the cluster keeps of an object's past, for its pane's History section.
+    pub(crate) history: Vec<(ObjectRef, Reads)>,
     /// Objects that exist in the cluster but that no demo list shows, as `(kind, namespace,
     /// name)`: what a pane's References section finds when a workload points at them.
     pub present: Vec<(ReferenceKind, String, String)>,
@@ -180,6 +183,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
         ("monitoring", "metrics-relay-db"),
     ];
     ProblemsScenario {
+        history: history(),
         present: secrets
             .iter()
             .map(|(ns, name)| (ReferenceKind::Secret, (*ns).to_owned(), (*name).to_owned()))
@@ -263,4 +267,111 @@ pub(super) fn answer<T: Clone>(
             reason: "the fixture has no script for this read".to_owned(),
         },
     }
+}
+
+fn replica_set(rev: &str, at: SystemTime, image: &str) -> serde_json::Value {
+    let secs = at
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    serde_json::json!({"metadata": {"creationTimestamp": stamp(secs),
+        "annotations": {"deployment.kubernetes.io/revision": rev}},
+        "spec": {"template": {"spec": {"containers": [{"name": "api", "image": image}]}}}})
+}
+
+fn event(reason: &str, message: &str, at: SystemTime) -> serde_json::Value {
+    let secs = at
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    serde_json::json!({"reason": reason, "message": message, "lastTimestamp": stamp(secs),
+        "metadata": {}})
+}
+
+/// `secs` after the epoch as an RFC 3339 time, by integer arithmetic.
+fn stamp(secs: u64) -> String {
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = i64::try_from(days).unwrap_or(0) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+/// The demo's History: checkout-api has two revisions and events, the payments gateway a
+/// rollout that stalled, cart-worker's events cannot be read, edge-proxy has none returned.
+fn history() -> Vec<(ObjectRef, Reads)> {
+    let dep = |ns: &str, name: &str| of(ResourceKind::Deployment, Some(ns), name);
+    vec![
+        (
+            dep("checkout", "checkout-api"),
+            Reads {
+                revisions: Ok(Some(vec![
+                    replica_set("3", ago(9 * DAY), "registry.example.com/checkout-api:1.8.0"),
+                    replica_set(
+                        "4",
+                        ago(3 * HOUR),
+                        "registry.example.com/checkout-api:1.9.0",
+                    ),
+                ])),
+                events: Ok(vec![
+                    event(
+                        "ScalingReplicaSet",
+                        "Scaled up replica set checkout-api-7d9f8c6b5 to 2",
+                        ago(3 * HOUR),
+                    ),
+                    event(
+                        "ScalingReplicaSet",
+                        "Scaled down replica set checkout-api-6b7c8d9f4 to 0",
+                        ago(2 * HOUR),
+                    ),
+                ]),
+            },
+        ),
+        (
+            dep("payments", "payments-gateway"),
+            Reads {
+                revisions: Ok(Some(vec![
+                    replica_set(
+                        "7",
+                        ago(12 * DAY),
+                        "registry.example.com/payments-gateway:2.4.1",
+                    ),
+                    replica_set(
+                        "8",
+                        ago(52 * MIN),
+                        "registry.example.com/payments-gateway:2.5.0",
+                    ),
+                ])),
+                events: Ok(vec![event(
+                    "ProgressDeadlineExceeded",
+                    "Deployment does not have minimum availability",
+                    ago(20 * MIN),
+                )]),
+            },
+        ),
+        (
+            dep("checkout", "cart-worker"),
+            Reads {
+                revisions: Ok(Some(Vec::new())),
+                events: Err("Forbidden: events is forbidden for this user".to_owned()),
+            },
+        ),
+        (
+            dep("ingress", "edge-proxy"),
+            Reads {
+                revisions: Ok(Some(Vec::new())),
+                events: Ok(Vec::new()),
+            },
+        ),
+    ]
 }
