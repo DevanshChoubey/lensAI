@@ -20,6 +20,6 @@ pub use input::{
     VolumePhase, VolumeState, WorkloadConfig,
 };
 pub use issue::{
-    GroupKind, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp, SentMark, SnoozeFor,
-    WhatChanged,
+    ChannelPush, GroupKind, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp, SentMark,
+    SnoozeFor, WhatChanged,
 };

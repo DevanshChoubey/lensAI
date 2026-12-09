@@ -6,6 +6,7 @@
 //! a response (rule D7). Tool calls are checked in this order: the app lock, the client's call
 //! budget, the tool's name, the call's context is exposed; only then does anything run.
 
+use super::channel::{self, PushJob};
 use super::dispatch::{self, named_context, target_of};
 use super::issues;
 use super::jsonrpc::{
@@ -16,9 +17,11 @@ use super::limits::{HELLO_TIMEOUT, MAX_LINE};
 use super::reply::Reply;
 use super::state::{Connection, Deps, locked};
 use super::tools::McpTool;
+use kubecortex_core::sre::ChannelPush;
 use kubecortex_core::{McpCallResult, McpClientId};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, mpsc};
@@ -32,6 +35,9 @@ pub(crate) const PROTOCOL_VERSIONS: [&str; 2] = ["2024-11-05", "2025-03-26"];
 /// The version offered when the client asks for one this server does not speak (MCP
 /// "Lifecycle", version negotiation).
 pub(crate) const PREFERRED_VERSION: &str = "2025-03-26";
+
+/// How many pushes may wait for one session's write.
+const PUSH_QUEUE: usize = 8;
 
 /// What the hello line carries.
 const HELLO_KEY: &str = "lens_mcp_hello";
@@ -59,6 +65,8 @@ where
     let stop = Arc::new(Notify::new());
     let farewell = Arc::new(OnceLock::new());
     let conn = deps.core.next_connection();
+    let (push_tx, mut pushes) = mpsc::channel::<PushJob>(PUSH_QUEUE);
+    let declared = Arc::new(AtomicBool::new(false));
     locked(&deps.core.connections).insert(
         conn,
         Connection {
@@ -66,6 +74,8 @@ where
             stop: Arc::clone(&stop),
             farewell: Arc::clone(&farewell),
             since: deps.clock.now(),
+            push: push_tx,
+            declared: Arc::clone(&declared),
         },
     );
     (deps.repaint)();
@@ -73,19 +83,29 @@ where
         deps: Arc::clone(&deps),
         client,
         initialized: false,
+        declared,
         close_after: false,
         calls: JoinSet::new(),
         in_flight: BTreeMap::new(),
     };
     let span = tracing::info_span!("mcp_session", client = client.0);
     session
-        .run(&mut lines, &mut write, &stop)
+        .run(&mut lines, &mut write, &mut pushes, &stop)
         .instrument(span)
         .await;
     // Ended by the user with a reason (a revoked token): one error tied to no request says why,
     // in the hello refusal's shape (JSON-RPC 2.0 section 5, id null), then the connection closes.
     if let Some(why) = farewell.get() {
         let _sent = send(&mut write, &jsonrpc::error(&Value::Null, DISCONNECTED, why)).await;
+    }
+    // Jobs still queued will never be written: close the queue (a later hand-over then fails
+    // at once) and say so, so no issue stays "queued" for good.
+    pushes.close();
+    while let Ok(job) = pushes.try_recv() {
+        let outcome = ChannelPush::Failed {
+            reason: "the session ended before the line was written".to_owned(),
+        };
+        channel::record(&deps, client, &job.id, &outcome);
     }
     reader.abort();
     locked(&deps.core.connections).remove(&conn);
@@ -146,24 +166,38 @@ async fn hello<W: AsyncWrite + Unpin>(
 
 /// The `initialize` result (MCP 2025-03-26, "Lifecycle"): the requested version when this server
 /// speaks it, else the preferred one; the tools capability; the server's name and version.
-pub(crate) fn initialize_result(params: Option<&Value>) -> Value {
+pub(crate) fn initialize_result(params: Option<&Value>, channel: bool) -> Value {
     let asked = params
         .and_then(|p| p.get("protocolVersion"))
         .and_then(Value::as_str);
     let version = asked
         .filter(|v| PROTOCOL_VERSIONS.contains(v))
         .unwrap_or(PREFERRED_VERSION);
+    let mut capabilities = json!({
+        "tools": {"listChanged": false},
+        "prompts": {"listChanged": false},
+        "resources": {"subscribe": false, "listChanged": false},
+    });
+    let mut instructions = "Reads return the app's own values with freshness and scope; \
+        'unsupported' means the cluster or app cannot tell. Proposal tools change nothing: \
+        the user reviews and confirms each one in the app."
+        .to_owned();
+    if channel {
+        // The Claude Code channel capability (channels reference, read 2026-12-09): only for a
+        // client the user turned push on for.
+        if let Some(map) = capabilities.as_object_mut() {
+            map.insert(
+                "experimental".to_owned(),
+                json!({ channel::CAPABILITY: {} }),
+            );
+        }
+        instructions.push_str(channel::INSTRUCTIONS);
+    }
     json!({
         "protocolVersion": version,
-        "capabilities": {
-            "tools": {"listChanged": false},
-            "prompts": {"listChanged": false},
-            "resources": {"subscribe": false, "listChanged": false},
-        },
+        "capabilities": capabilities,
         "serverInfo": {"name": "KubeCortex AI", "version": env!("CARGO_PKG_VERSION")},
-        "instructions": "Reads return the app's own values with freshness and scope; \
-            'unsupported' means the cluster or app cannot tell. Proposal tools change nothing: \
-            the user reviews and confirms each one in the app.",
+        "instructions": instructions,
     })
 }
 
@@ -171,6 +205,8 @@ struct Session {
     deps: Arc<Deps>,
     client: McpClientId,
     initialized: bool,
+    /// Whether this session's `initialize` answer declared the channel capability.
+    declared: Arc<AtomicBool>,
     /// Set when the connection must close after the reply now being sent.
     close_after: bool,
     calls: JoinSet<Value>,
@@ -183,11 +219,19 @@ impl Session {
         &mut self,
         lines: &mut mpsc::Receiver<Line>,
         write: &mut W,
+        pushes: &mut mpsc::Receiver<PushJob>,
         stop: &Notify,
     ) {
         loop {
             tokio::select! {
                 () = stop.notified() => return,
+                job = pushes.recv() => {
+                    // The sender lives in the connection's entry: gone means the user ended it.
+                    let Some(job) = job else { return };
+                    if !self.push(&job, write).await {
+                        return;
+                    }
+                }
                 done = self.calls.join_next(), if !self.calls.is_empty() => {
                     let response = match done {
                         Some(Ok(response)) => {
@@ -219,6 +263,33 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Writes one channel event, or records why not. `false` when the connection is gone. The
+    /// outcome is `Written` only from the write's own result, and says so in the words of the
+    /// protocol: Claude Code does not acknowledge it (rule A1).
+    async fn push<W: AsyncWrite + Unpin>(&mut self, job: &PushJob, write: &mut W) -> bool {
+        let declared = self.declared.load(Ordering::SeqCst);
+        let prepared =
+            channel::prepare(&self.deps, self.client, declared, self.initialized, &job.id);
+        let (outcome, open) = match prepared {
+            Err(outcome) => (outcome, true),
+            Ok(line) if send(write, &line).await => (
+                ChannelPush::Written {
+                    client: self.deps.core.client_name(self.client).unwrap_or_default(),
+                    at: self.deps.clock.now(),
+                },
+                true,
+            ),
+            Ok(_) => (
+                ChannelPush::Failed {
+                    reason: "the connection closed before the line was written".to_owned(),
+                },
+                false,
+            ),
+        };
+        channel::record(&self.deps, self.client, &job.id, &outcome);
+        open
     }
 
     /// Answers one line; `None` when nothing is sent now (a notification, or a call running in
@@ -309,7 +380,12 @@ impl Session {
             "ping" => Some(jsonrpc::ok(&id, &json!({}))),
             "initialize" => {
                 self.initialized = true;
-                Some(jsonrpc::ok(&id, &initialize_result(params.as_ref())))
+                let channel = self.deps.core.channel_push(self.client);
+                self.declared.store(channel, Ordering::SeqCst);
+                Some(jsonrpc::ok(
+                    &id,
+                    &initialize_result(params.as_ref(), channel),
+                ))
             }
             _ if !self.initialized => Some(jsonrpc::error(
                 &id,

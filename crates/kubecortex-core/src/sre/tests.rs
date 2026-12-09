@@ -225,3 +225,47 @@ fn a_subject_separates_findings_about_one_anchor_object() {
         )
     );
 }
+
+/// derived: the channels reference (read 2026-12-09, `code.claude.com/docs/en/channels-reference`,
+/// "Notification format"): Claude Code does not acknowledge channel events, so a written line
+/// must outrank a failure, a failure a refusal, and a refusal a queued hand-over (which only says
+/// the session was asked).
+#[test]
+fn a_push_outcome_that_says_more_outranks_one_that_says_less() {
+    use crate::sre::ChannelPush as P;
+    let written = P::Written {
+        client: "editor".to_owned(),
+        at: std::time::UNIX_EPOCH,
+    };
+    let failed = P::Failed {
+        reason: "closed".to_owned(),
+    };
+    assert!(written.rank() > failed.rank());
+    assert!(failed.rank() > P::NoSession.rank());
+    // A queued hand-over says least: whatever the session then saw replaces it.
+    assert!(P::NoSession.rank() > P::Queued.rank());
+    assert_eq!(
+        P::Off {
+            reason: String::new()
+        }
+        .rank(),
+        P::NoSession.rank()
+    );
+}
+
+/// derived: a sent mark saved before Wave 35 has no `push` field and must still read (the book is
+/// persisted); and the push state is never written, because it describes this run's
+/// connections (docs/plans/wave-35.md, Design).
+#[test]
+fn a_sent_mark_saved_before_the_push_field_reads_and_the_push_is_never_saved() {
+    use crate::sre::{ChannelPush, SentMark};
+    let old = r#"{"at":{"secs_since_epoch":10,"nanos_since_epoch":0},"picked_up":null}"#;
+    let mark: SentMark = serde_json::from_str(old).unwrap();
+    assert_eq!(mark.push, None);
+    let with_push = SentMark {
+        push: Some(ChannelPush::Queued),
+        ..mark
+    };
+    let written = serde_json::to_string(&with_push).unwrap();
+    assert!(!written.contains("push"), "{written}");
+}

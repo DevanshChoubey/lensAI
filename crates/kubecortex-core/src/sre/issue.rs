@@ -120,6 +120,71 @@ pub struct SentMark {
     pub at: SystemTime,
     /// The first client that read it afterwards, if any.
     pub picked_up: Option<PickedUp>,
+    /// What the app knows about pushing it into a Claude Code session (Wave 35). Not saved:
+    /// it describes this run's connections, so after a restart it is `None` ("not pushed this
+    /// run"), never an old claim.
+    #[serde(skip)]
+    pub push: Option<ChannelPush>,
+}
+
+/// What the app can say about pushing a sent issue as a Claude Code channel event
+/// (`notifications/claude/channel`). Claude Code does not acknowledge channel events, and drops
+/// them silently when the session did not load the server as a channel, so there is no
+/// "delivered" and no "not supported by the client": the only evidence a tool received the
+/// issue is [`SentMark::picked_up`] (rule A1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelPush {
+    /// This platform has no MCP server to push from.
+    Unsupported {
+        /// Why.
+        reason: String,
+    },
+    /// Nothing was pushed, and why: the issue is not in the outbox, its context is not exposed,
+    /// or the app is locked.
+    Withheld {
+        /// Why.
+        reason: String,
+    },
+    /// Push is off: no client has it on, or the open sessions started before it was turned on.
+    Off {
+        /// Why.
+        reason: String,
+    },
+    /// Push is on, but no session of a client with it on is connected. The issue stays in the
+    /// outbox for the AI tool to ask for.
+    NoSession,
+    /// Handed to a session; the write has not been seen yet.
+    Queued,
+    /// The line was written to the app's connection with the client's bridge. Claude Code does
+    /// not acknowledge it, so this is not "delivered".
+    Written {
+        /// The client's registered name.
+        client: String,
+        /// When it was written.
+        at: SystemTime,
+    },
+    /// The hand-over or the write failed.
+    Failed {
+        /// Why.
+        reason: String,
+    },
+}
+
+impl ChannelPush {
+    /// How much this outcome says about a push: a written line outranks a failure, which
+    /// outranks a refusal; a queued hand-over says least, so whatever the session saw replaces it.
+    #[must_use]
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::Written { .. } => 3,
+            Self::Failed { .. } => 2,
+            Self::Unsupported { .. }
+            | Self::Withheld { .. }
+            | Self::Off { .. }
+            | Self::NoSession => 1,
+            Self::Queued => 0,
+        }
+    }
 }
 
 /// What the "What changed before" list says. A source that was not recorded is not "nothing

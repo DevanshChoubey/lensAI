@@ -406,6 +406,8 @@ mod tests_kinds;
 #[cfg(test)]
 mod tests_mcp;
 #[cfg(test)]
+mod tests_mcp_channel;
+#[cfg(test)]
 mod tests_mcp_clients;
 #[cfg(test)]
 mod tests_mcp_sre;

@@ -19,6 +19,8 @@
 pub(crate) mod args;
 pub mod bridge;
 #[cfg(any(unix, test))]
+pub(crate) mod channel;
+#[cfg(any(unix, test))]
 pub(crate) mod dispatch;
 #[cfg(any(unix, test))]
 pub(crate) mod issues;
@@ -38,6 +40,7 @@ pub(crate) mod state;
 pub(crate) mod token;
 #[cfg(any(unix, test))]
 pub(crate) mod tools;
+pub(crate) mod transport;
 
 pub use names::{MCP_NAME_MAX, check_mcp_client_name};
 pub use token::{McpToken, TokenError};
@@ -54,8 +57,9 @@ pub enum McpError {
     /// Another server already listens on the socket.
     #[error("another KubeCortex AI MCP server is already listening on that socket")]
     AlreadyRunning,
-    /// This platform has no Unix sockets.
-    #[error("the MCP server needs Unix sockets, which this platform does not have yet")]
+    /// This platform has no Unix sockets, and no other transport is built
+    /// ([`crate::Api::mcp_transport`] says why).
+    #[error("{}", transport::UNSUPPORTED_SUMMARY)]
     Unsupported,
     /// No client has that id.
     #[error("there is no MCP client with that id")]
