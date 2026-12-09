@@ -11,7 +11,6 @@ mod activity;
 mod budget;
 mod coverage;
 mod error;
-mod finding;
 mod incident;
 mod input;
 mod investigation;
@@ -28,10 +27,8 @@ pub use activity::{
 pub use budget::{Budget, BudgetScope, BudgetUse, BudgetWhich, Meter};
 pub use coverage::{Coverage, NamespaceCoverage, NamespaceResult, NotCheckedReason};
 pub use error::{NOT_BUILT, TwinError};
-pub use finding::{
-    DetectorKind, Finding, FindingFilter, FindingKey, FindingState, Reading, ReadingUnit,
-    ReadingValue, TwinFindings, TwinSeverity,
-};
+// Until the twin is deleted (Wave 31, Task 5) it reads the finding types from `sre`.
+pub(crate) use crate::sre::{FindingKey, Severity as TwinSeverity};
 pub use incident::{
     Diagnosis, Incident, IncidentId, IncidentProposal, IncidentState, NoAction, ProposalStatus,
     TimelineEntry, TimelineKind,

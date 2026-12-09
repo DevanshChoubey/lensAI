@@ -4,12 +4,13 @@ use crate::{ContextId, Freshness, ObjectRef};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
-use super::IncidentId;
+// Until the twin is deleted (Wave 31, Task 5) a finding still names the incident it belongs to.
+use crate::twin::IncidentId;
 
 /// How serious a finding or an incident is. A fixed engine table per detector, not a judgement of
 /// impact. The order is the order of urgency (`High` is the greatest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum TwinSeverity {
+pub enum Severity {
     /// A routine check's note; never opens an incident.
     Info,
     /// Worth a look.
@@ -20,7 +21,7 @@ pub enum TwinSeverity {
     High,
 }
 
-impl TwinSeverity {
+impl Severity {
     /// The word on a badge.
     pub fn label(self) -> &'static str {
         match self {
@@ -132,17 +133,17 @@ impl DetectorKind {
 
     /// The fixed severity of the detector (a product choice, Wave 8 plan "Severity"). An incident
     /// takes its findings' maximum.
-    pub fn severity(self) -> TwinSeverity {
+    pub fn severity(self) -> Severity {
         match self {
-            Self::CrashLoop | Self::RolloutStuck | Self::NodeDown => TwinSeverity::High,
+            Self::CrashLoop | Self::RolloutStuck | Self::NodeDown => Severity::High,
             Self::ImagePull
             | Self::PendingPod
             | Self::NodePressure
             | Self::ProbeFailing
             | Self::HelmReleaseStuck
-            | Self::CertificateExpiry => TwinSeverity::Medium,
-            Self::Restart | Self::OomKill | Self::EventSpike => TwinSeverity::Low,
-            Self::RiskyConfig | Self::VersionSupport | Self::PvcNearFull => TwinSeverity::Info,
+            | Self::CertificateExpiry => Severity::Medium,
+            Self::Restart | Self::OomKill | Self::EventSpike => Severity::Low,
+            Self::RiskyConfig | Self::VersionSupport | Self::PvcNearFull => Severity::Info,
         }
     }
 
@@ -257,7 +258,7 @@ pub struct Finding {
     /// The namespace, when the object has one.
     pub namespace: Option<String>,
     /// How serious (an incident takes the maximum).
-    pub severity: TwinSeverity,
+    pub severity: Severity,
     /// When the twin first saw it.
     pub first_seen: SystemTime,
     /// When the twin last saw it.
