@@ -49,6 +49,8 @@ pub struct Api {
     w7: wave7::Wave7,
     /// Replica counts seen while the app was open (Wave 11).
     scaling_history: Arc<Mutex<kubecortex_core::ReplicaRecorder>>,
+    /// What the app saw objects change while it was open (Wave 37, the History tab).
+    recorder: Arc<Mutex<crate::changes_log::ChangeRecorder>>,
     /// The MCP server (P6); off until the user starts it.
     mcp: crate::mcp::state::McpState,
     /// Repositories linked to contexts for production pull requests (A11).
@@ -102,6 +104,7 @@ impl Api {
             helm_locks: Mutex::default(),
             w7: wave7::Wave7::new(),
             scaling_history: scaling::new_history(),
+            recorder: Arc::default(),
             mcp: crate::mcp::state::McpState::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
@@ -336,6 +339,9 @@ mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
 mod esync;
+mod history;
+mod problems_view;
+pub use problems_view::ProblemReads;
 mod forwards;
 mod helm;
 mod net;

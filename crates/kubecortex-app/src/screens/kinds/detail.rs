@@ -12,7 +12,9 @@ use super::words::nav_item;
 use super::{DetailRead, RowKey};
 use crate::jobs::{self, Job};
 use crate::screens::events::{Target, link_for_object};
-use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::metrics::object_tab::{
+    OVERVIEW_HISTORY, ObjectTab, WITH_HISTORY, pane_body, pane_tabs,
+};
 use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::screens::states::{self, Tone as CardTone};
@@ -48,7 +50,7 @@ pub(super) fn show(
     key: &RowKey,
     row: Option<&KindRow>,
     (read, api): (Option<&DetailRead>, &kubecortex_api::Api),
-    metrics: Option<(&mut ObjectTab, impl FnOnce(&mut Ui))>,
+    metrics: Option<(&mut ObjectTab, Option<impl FnOnce(&mut Ui)>)>,
 ) -> Option<Event> {
     let mut event = None;
     ScrollArea::vertical()
@@ -65,10 +67,29 @@ pub(super) fn show(
             // Wave 17: workloads and claims have Overview and Metrics.
             match metrics {
                 Some((tab, draw)) => {
-                    pane_tabs(ui, &ctx.theme, tab);
-                    match tab {
-                        ObjectTab::Overview => body(ui, ctx, (read, api), &mut event),
-                        ObjectTab::Metrics => pane_body(ui, spacing, draw),
+                    let tabs: &[ObjectTab] = if draw.is_some() {
+                        &WITH_HISTORY
+                    } else {
+                        &OVERVIEW_HISTORY
+                    };
+                    pane_tabs(ui, &ctx.theme, tab, tabs);
+                    match (tab, draw) {
+                        (ObjectTab::Metrics, Some(draw)) => pane_body(ui, spacing, draw),
+                        (ObjectTab::Overview, _) | (ObjectTab::Metrics, None) => {
+                            body(ui, ctx, (read, api), &mut event);
+                        }
+                        (ObjectTab::History, _) => {
+                            if let Some(of) = key.object() {
+                                pane_body(ui, spacing, |ui| {
+                                    crate::screens::history_tab::show(
+                                        ui,
+                                        (&ctx.theme, ctx.view.zone),
+                                        api,
+                                        &of,
+                                    );
+                                });
+                            }
+                        }
                     }
                 }
                 None => body(ui, ctx, (read, api), &mut event),

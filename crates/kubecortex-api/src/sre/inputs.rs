@@ -3,9 +3,9 @@
 //! what it could read and the rest shows up on the coverage line, never as an empty list.
 
 use kubecortex_core::sre::{
-    BudgetState, CertificateStatus, ChangeEvent, DeletingObject, EventRate, Input, OomSighting,
-    OperatorCondition, ReferenceCheck, RestartBaseline, ServiceLoadBalancer, SupportEntry,
-    VolumeState, WorkloadConfig,
+    ApiServiceState, BudgetState, CertificateStatus, ChangeEvent, DeletingObject, EventRate, Input,
+    OomSighting, OperatorCondition, ReferenceCheck, RestartBaseline, ServiceLoadBalancer,
+    SupportEntry, VolumeState, WorkloadConfig,
 };
 use kubecortex_core::{ContextId, DeploymentRow, EventRow, NodeRow, PodRow, ReleaseRow};
 use std::time::SystemTime;
@@ -53,6 +53,8 @@ pub struct Inputs {
     pub budgets: Input<BudgetState>,
     /// Operator conditions (IR-8).
     pub operator_conditions: Input<OperatorCondition>,
+    /// Aggregated APIs whose `Available` condition is not true (Wave 37).
+    pub api_services: Input<ApiServiceState>,
     /// Recorded changes, for "What changed before".
     pub changes: Input<ChangeEvent>,
 }
@@ -82,6 +84,7 @@ impl Inputs {
             volumes: Input::unsupported(none()),
             budgets: Input::unsupported(none()),
             operator_conditions: Input::unsupported(none()),
+            api_services: Input::unsupported(none()),
             changes: Input::unsupported(none()),
         }
     }

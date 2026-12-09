@@ -55,6 +55,7 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 mod net;
 #[macro_use]
 mod ops;
+mod problems;
 #[macro_use]
 mod scaling;
 mod helpers;
@@ -77,6 +78,7 @@ pub use metrics_demo::{
 };
 pub use net::NetScenario;
 pub use ops::{FileScript, OpScenario, Received};
+use problems::ProblemsScenario;
 pub(crate) use row_helpers::{namespace, pod};
 pub use scaling::{ScalingScenario, mock_inputs as mock_scaling_inputs};
 pub use wave5::{ApplyBehavior, ExecScript};
@@ -239,6 +241,8 @@ pub struct Scenario {
     pub ops: OpScenario,
     /// Namespaces whose watches are refused, drop or stay silent (Wave 23).
     pub namespace_faults: BTreeMap<String, NamespaceFault>,
+    /// What the Problems reads answer (Wave 37).
+    pub problems: ProblemsScenario,
 }
 
 /// The fixed instant row ages are measured back from. Far from zero so every age subtracts.
@@ -256,6 +260,9 @@ pub struct FixtureBackend {
     ops: ops::OpState,
     /// What the External URL Test button answers (Wave 36): scripted, `None` is "not wired".
     external_test: std::sync::Arc<std::sync::Mutex<Option<kubecortex_core::ExternalTest>>>,
+    /// How many times the History recorder read the objects (Wave 37): each read is the next
+    /// scripted snapshot, the last one repeating.
+    snapshot_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl FixtureBackend {
@@ -298,6 +305,7 @@ impl FixtureBackend {
             delivery,
             ops: ops::OpState::default(),
             external_test: std::sync::Arc::default(),
+            snapshot_calls: std::sync::Arc::default(),
         }
     }
 
@@ -367,6 +375,31 @@ impl FixtureBackend {
                 if !metrics_server {
                     scenario.metrics = None;
                 }
+            }
+        }
+        Self::new(contexts)
+    }
+
+    /// The demo with the recorder unable to list Warning events (Wave 37, the History tab's
+    /// "events forbidden" state).
+    pub fn demo_with_history_events_denied() -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.problems.snapshot_events_denied = true;
+            }
+        }
+        Self::new(contexts)
+    }
+
+    /// The demo with two of the Problems checks unable to read their input (Wave 37, the mock's
+    /// `gprob=partial` state): the operator conditions and the disruption budgets.
+    pub fn demo_with_unread_problem_checks() -> Self {
+        let mut contexts = demo::contexts(Duration::from_secs(20));
+        for (info, scenario) in &mut contexts {
+            if info.id.0 == "staging-eu" {
+                scenario.problems.operator_conditions = None;
+                scenario.problems.budgets = None;
             }
         }
         Self::new(contexts)
@@ -891,6 +924,113 @@ impl ClusterBackend for FixtureBackend {
             Some(scenario) => io_wave4::node_metrics(scenario),
             None => QueryResult::Error(unknown_context_error(target(context, None, "NodeMetrics"))),
         };
+        Box::pin(async move { result })
+    }
+
+    fn object_snapshots(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        let step = self
+            .snapshot_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = match self
+            .scenario(context)
+            .map(|s| &s.problems.snapshots)
+            .and_then(|all| all.get(step).or_else(|| all.last()))
+        {
+            Some(list) => QueryResult::Value(kubecortex_core::Snapshot {
+                value: list.clone(),
+                freshness: kubecortex_core::Freshness::Snapshot {
+                    at: fixture_epoch(),
+                },
+                scope: if self
+                    .scenario(context)
+                    .is_some_and(|s| s.problems.snapshot_events_denied)
+                {
+                    kubecortex_core::ResultScope::Partial {
+                        missing: vec!["Event: the API server answered 403".to_owned()],
+                    }
+                } else {
+                    kubecortex_core::ResultScope::Complete
+                },
+            }),
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
+        };
+        Box::pin(async move { result })
+    }
+
+    fn pod_controllers(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::PodController>>> {
+        let result = problems::answer(self.scenario(context), |p| p.controllers.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn references(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        let result = problems::answer(self.scenario(context), |p| p.references.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn deleting(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::DeletingObject>>> {
+        let result = problems::answer(self.scenario(context), |p| p.deleting.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn load_balancers(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ServiceLoadBalancer>>> {
+        let result = problems::answer(self.scenario(context), |p| p.load_balancers.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn volumes(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::VolumeState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.volumes.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn budgets(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.budgets.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn api_services(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
+        let result = problems::answer(self.scenario(context), |p| p.api_services.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn operator_conditions(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::OperatorCondition>>> {
+        let result = problems::answer(self.scenario(context), |p| p.operator_conditions.as_ref());
         Box::pin(async move { result })
     }
 

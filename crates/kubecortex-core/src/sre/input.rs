@@ -252,6 +252,21 @@ pub struct OperatorCondition {
     pub false_since: SystemTime,
 }
 
+/// Wave 37: an `APIService` (an aggregated API) whose `Available` condition is not true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiServiceState {
+    /// The `APIService` name, `v1beta1.metrics.example.com`.
+    pub name: String,
+    /// The Service that backs it (`spec.service`); the row is about this object.
+    pub backing: ObjectRef,
+    /// The `Available` condition's reason, as written by the controller (untrusted text).
+    pub reason: String,
+    /// The `Available` condition's message (untrusted text).
+    pub message: String,
+    /// When `Available` became false.
+    pub false_since: SystemTime,
+}
+
 /// A container kill the engine saw (the engine's own log: a kill while the app was closed is
 /// unknown, not zero).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

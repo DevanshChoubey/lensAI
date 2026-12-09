@@ -143,6 +143,9 @@ impl PodDetailScreen {
                         });
                     });
             }
+            DetailTab::History => body(ui, page, |ui| {
+                crate::screens::history_tab::show(ui, (&view.theme, view.zone), api, &self.target);
+            }),
             DetailTab::Yaml => body(ui, page, |ui| {
                 if yaml::show(
                     ui,

@@ -254,6 +254,17 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// metrics server answers `Unsupported { reason: "no metrics server" }`, never zero usage.
     fn node_metrics(&self, context: &ContextId) -> BoxFuture<QueryResult<Vec<NodeUsage>>>;
 
+    /// Wave 37, the History recorder: the full objects of the recorded kinds (`spec`, `status`,
+    /// `managedFields`; never Secrets) and the context's Warning events, as one list. Partial
+    /// when a kind could not be listed, naming it. The default is `Unsupported`.
+    fn object_snapshots(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<(ObjectRef, serde_json::Value)>>> {
+        not_wired()
+    }
+
     /// Reads the API server's version, for example `v1.34.2`.
     fn server_version(&self, context: &ContextId) -> BoxFuture<QueryResult<String>>;
 
@@ -286,6 +297,75 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _context: &ContextId,
         _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodUsage>>> {
+        not_wired()
+    }
+
+    /// IR-5 (Wave 37): each Deployment's, `StatefulSet`'s, `DaemonSet`'s, bare pod's and Ingress's
+    /// `ConfigMap`, Secret (by name only), `ServiceAccount` and Service references, and whether
+    /// the target exists. A refused read is `Unknown`, never `Missing`. Default: `Unsupported`.
+    fn references(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        not_wired()
+    }
+
+    /// IR-6 (Wave 37): every object with `metadata.deletionTimestamp` set and its finalizer names,
+    /// for the stuck-deleting detector. Default: `Unsupported`.
+    fn deleting(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::DeletingObject>>> {
+        not_wired()
+    }
+
+    /// IR-7 (Wave 37): `LoadBalancer` Services and whether `status.loadBalancer.ingress` holds an
+    /// address. Default: `Unsupported`.
+    fn load_balancers(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ServiceLoadBalancer>>> {
+        not_wired()
+    }
+
+    /// IR-7 (Wave 37): `PersistentVolume` and `PersistentVolumeClaim` phases. Default:
+    /// `Unsupported`.
+    fn volumes(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::VolumeState>>> {
+        not_wired()
+    }
+
+    /// IR-8 (Wave 37): `PodDisruptionBudget` `disruptionsAllowed` and when it became zero.
+    /// Default: `Unsupported`.
+    fn budgets(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
+        not_wired()
+    }
+
+    /// IR-8 (Wave 37): false `Ready`-style conditions on operator custom resources. Default:
+    /// `Unsupported`.
+    fn operator_conditions(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::OperatorCondition>>> {
+        not_wired()
+    }
+
+    /// Wave 37: `APIService`s whose `Available` condition is False. Default: `Unsupported`.
+    fn api_services(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ApiServiceState>>> {
         not_wired()
     }
 

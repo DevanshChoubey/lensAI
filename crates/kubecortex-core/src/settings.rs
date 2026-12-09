@@ -384,6 +384,10 @@ pub struct Settings {
     /// The connected Git host, if any (Wave 36).
     #[serde(default)]
     pub git_host: Option<GitHostLink>,
+    /// When the user last looked at each context's Problems list, in seconds since 1970 (UTC)
+    /// (Wave 37). A problem first seen after it is New.
+    #[serde(default)]
+    pub problems_seen: BTreeMap<String, i64>,
 }
 
 fn default_update_check() -> UpdateCheck {
@@ -417,6 +421,7 @@ impl Default for Settings {
             sre_triage: SreTriageSettings::default(),
             update_check: UpdateCheck::Off,
             update_last_checked: None,
+            problems_seen: BTreeMap::new(),
             git_host: None,
         }
     }

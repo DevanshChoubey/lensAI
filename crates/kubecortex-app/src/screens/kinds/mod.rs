@@ -321,19 +321,23 @@ fn body(
         let shared: &ContentCtx<'_> = ctx;
         let (tab, tab_state, asks) = (&mut state.tab, &mut state.metrics, &mut *out);
         let created = row.and_then(|r| r.created);
-        let metrics = metrics_subject(list)
-            .zip(key.object())
-            .map(move |(subject, target)| {
-                let draw = move |ui: &mut Ui| {
-                    let open = Open {
-                        api: feeds.api,
-                        target,
-                        subject,
-                        started: subject.started(created),
-                        pods_now: None,
-                    };
-                    tab_state.show_in(ui, shared, open, asks);
-                };
+        let target = key.object();
+        let metrics = has_history(list)
+            .then_some(())
+            .and(target.clone())
+            .map(move |target| {
+                let draw = metrics_subject(list).map(|subject| {
+                    move |ui: &mut Ui| {
+                        let open = Open {
+                            api: feeds.api,
+                            target,
+                            subject,
+                            started: subject.started(created),
+                            pods_now: None,
+                        };
+                        tab_state.show_in(ui, shared, open, asks);
+                    }
+                });
                 (tab, draw)
             });
         match detail::show(ui, shared, list, &key, row, (read, feeds.api), metrics) {
@@ -345,6 +349,26 @@ fn body(
     });
     if let Some(event) = event {
         state.pane.apply(event);
+    }
+}
+
+/// The lists whose detail has a History tab (Wave 37): the kinds the recorder watches.
+fn has_history(list: KindList) -> bool {
+    match list {
+        KindList::StatefulSets
+        | KindList::DaemonSets
+        | KindList::VolumeClaims
+        | KindList::Services
+        | KindList::Ingresses
+        | KindList::ConfigMaps => true,
+        KindList::Jobs
+        | KindList::CronJobs
+        | KindList::NetworkPolicies
+        | KindList::Autoscalers
+        | KindList::Volumes
+        | KindList::StorageClasses
+        | KindList::ServiceAccounts
+        | KindList::Roles => false,
     }
 }
 

@@ -62,6 +62,15 @@ pub(super) fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
 }
 
 pub(super) fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H {
+    over_clocked(backend, buttons, size, Arc::new(TestClock::default()))
+}
+
+pub(super) fn over_clocked(
+    backend: FixtureBackend,
+    buttons: WindowButtons,
+    size: egui::Vec2,
+    clock: Arc<TestClock>,
+) -> H {
     let settings = Settings {
         window_buttons: buttons,
         ..Settings::default()
@@ -70,13 +79,8 @@ pub(super) fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         ..Services::default()
     };
-    let app = App::with_services(
-        Arc::new(backend),
-        Arc::new(TestClock::default()),
-        Arc::new(|| {}),
-        services,
-    )
-    .with_zone(ClockZone::Utc);
+    let app = App::with_services(Arc::new(backend), clock, Arc::new(|| {}), services)
+        .with_zone(ClockZone::Utc);
     harness_over(app, size)
 }
 
@@ -273,4 +277,68 @@ fn a_node_whose_pods_are_read_in_part_says_so_and_gives_a_lower_bound() {
     see(&mut h, "at least 512.0 MiB of 16.0 GiB");
     assert!(!shown(&h, "cores, 12%"));
     see(&mut h, "Not read: namespace payments (forbidden).");
+}
+
+// Wave 37, History. provenance: derived from design/mock/NOTES.md "Feature gaps" (History tab:
+// Started row, chips, a Diff per change, the By column) and from the scripted reads in
+// `fixture_backend/problems.rs` (the second read changes payments-gateway's image 6.4.2 -> 7.0.0
+// and its observedGeneration 14 -> 15, and adds a Warning event).
+#[test]
+fn the_history_tab_shows_what_was_seen_to_change_after_the_recording_started() {
+    let clock = Arc::new(TestClock::default());
+    let mut h = over_clocked(
+        FixtureBackend::demo(),
+        WindowButtons::Right,
+        TALL,
+        Arc::clone(&clock),
+    );
+    open_context(&mut h, egui::Key::Num2);
+    open(&mut h, "Deployments", "payments-gateway");
+    h.get_all_by_label("History tab")
+        .last()
+        .expect("tab")
+        .click();
+    // Nothing seen to change yet: the mock's empty state, "Nothing changed" (`ghist=empty`).
+    see(&mut h, "Nothing changed");
+    assert!(!shown(&h, "ProgressDeadlineExceeded"));
+    // Fifteen seconds on, the recorder reads again and sees the second scripted list.
+    clock.advance(20);
+    see(&mut h, "ProgressDeadlineExceeded");
+    see(
+        &mut h,
+        "Recording started: KubeCortex AI opened this context.",
+    );
+    see(&mut h, "Warning event");
+    see(&mut h, "Status");
+    see(&mut h, "Spec");
+    see(&mut h, "not recorded");
+    assert!(shown(&h, "helm"));
+}
+
+// provenance: derived from the mock's `ghist=denied` state: "Events: no access in this namespace,
+// so only spec and status changes are shown." The fixture's read says events were refused.
+#[test]
+fn a_recorder_that_could_not_list_events_says_so_and_still_shows_the_changes() {
+    let clock = Arc::new(TestClock::default());
+    let mut h = over_clocked(
+        FixtureBackend::demo_with_history_events_denied(),
+        WindowButtons::Right,
+        TALL,
+        Arc::clone(&clock),
+    );
+    open_context(&mut h, egui::Key::Num2);
+    open(&mut h, "Deployments", "payments-gateway");
+    h.get_all_by_label("History tab")
+        .last()
+        .expect("tab")
+        .click();
+    clock.advance(20);
+    see(
+        &mut h,
+        "Events: no access in this namespace, so only spec and status changes are shown.",
+    );
+    see(
+        &mut h,
+        "Recording started: KubeCortex AI opened this context.",
+    );
 }

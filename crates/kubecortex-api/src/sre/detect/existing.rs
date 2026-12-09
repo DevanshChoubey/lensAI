@@ -30,21 +30,51 @@ fn reason<T>(input: &Input<T>) -> &str {
     }
 }
 
+/// The detector a problem belongs to.
+pub(crate) fn detector_of(kind: &ProblemKind) -> D {
+    match kind {
+        ProblemKind::CrashLoop => D::CrashLoop,
+        ProblemKind::ImagePull => D::ImagePull,
+        ProblemKind::Pending { .. } => D::PendingPod,
+        ProblemKind::NodeNotReady | ProblemKind::NodeUnreachable => D::NodeDown,
+        ProblemKind::NodePressure { .. } => D::NodePressure,
+        ProblemKind::RolloutStuck
+        | ProblemKind::ReplicaFailure { .. }
+        | ProblemKind::Unavailable => D::RolloutStuck,
+    }
+}
+
+/// How long a problem must hold before it is an open finding.
+fn hold_of(kind: &ProblemKind, cx: &Cx<'_>) -> Duration {
+    match kind {
+        ProblemKind::CrashLoop
+        | ProblemKind::ImagePull
+        | ProblemKind::RolloutStuck
+        | ProblemKind::ReplicaFailure { .. } => Duration::ZERO,
+        ProblemKind::Pending { .. } => cx.th.pending_incident,
+        ProblemKind::NodeNotReady | ProblemKind::NodeUnreachable => cx.th.node_down_hold,
+        ProblemKind::NodePressure { .. } => cx.th.node_pressure_hold,
+        ProblemKind::Unavailable => cx.th.unavailable_hold,
+    }
+}
+
 /// The detector a problem belongs to and how long it must hold before it is an open finding.
 fn route(kind: &ProblemKind, cx: &Cx<'_>) -> (D, Duration) {
-    match kind {
-        ProblemKind::CrashLoop => (D::CrashLoop, Duration::ZERO),
-        ProblemKind::ImagePull => (D::ImagePull, Duration::ZERO),
-        ProblemKind::Pending { .. } => (D::PendingPod, cx.th.pending_incident),
-        ProblemKind::NodeNotReady | ProblemKind::NodeUnreachable => {
-            (D::NodeDown, cx.th.node_down_hold)
-        }
-        ProblemKind::NodePressure { .. } => (D::NodePressure, cx.th.node_pressure_hold),
-        ProblemKind::RolloutStuck | ProblemKind::ReplicaFailure { .. } => {
-            (D::RolloutStuck, Duration::ZERO)
-        }
-        ProblemKind::Unavailable => (D::RolloutStuck, cx.th.unavailable_hold),
-    }
+    (detector_of(kind), hold_of(kind, cx))
+}
+
+/// The key the finding made from `p` has: how a legacy problem row is matched to the finding that
+/// grouping puts in an issue (one implementation of both, rule C5).
+pub(crate) fn key_of(
+    context: &kubecortex_core::ContextId,
+    p: &Problem,
+) -> kubecortex_core::sre::FindingKey {
+    kubecortex_core::sre::FindingKey::for_subject(
+        context,
+        detector_of(&p.kind),
+        &p.object,
+        subject(&p.kind),
+    )
 }
 
 pub(super) fn detect(cx: &Cx<'_>, inputs: &Inputs, sink: &mut Sink) {

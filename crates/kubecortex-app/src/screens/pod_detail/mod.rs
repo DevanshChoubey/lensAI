@@ -100,6 +100,8 @@ pub enum DetailTab {
     Overview,
     /// "Now" from metrics-server and history from Prometheus (Wave 16).
     Metrics,
+    /// What the app saw the pod change while it was open (Wave 37).
+    History,
     /// The pod as YAML, read only.
     Yaml,
     /// Events about the pod.
@@ -110,9 +112,10 @@ pub enum DetailTab {
 
 impl DetailTab {
     /// Every tab, in order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Overview,
         Self::Metrics,
+        Self::History,
         Self::Yaml,
         Self::Events,
         Self::Logs,
@@ -123,6 +126,7 @@ impl DetailTab {
         match self {
             Self::Overview => "Overview",
             Self::Metrics => "Metrics",
+            Self::History => "History",
             Self::Yaml => "YAML",
             Self::Events => "Events",
             Self::Logs => "Logs",

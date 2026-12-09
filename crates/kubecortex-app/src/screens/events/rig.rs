@@ -29,7 +29,7 @@ impl Clock for FixedClock {
 
 /// Everything the screen under test needs, drawn each frame.
 pub(in crate::screens) struct Rig {
-    api: Api,
+    pub(in crate::screens) api: Api,
     watch: Option<Watch<EventRow>>,
     shell: Shell,
     contexts: Vec<ContextView>,
@@ -38,6 +38,8 @@ pub(in crate::screens) struct Rig {
     pub(in crate::screens) events: super::State,
     pub(in crate::screens) problems: crate::screens::problems::State,
     problem_result: Option<QueryResult<Vec<Problem>>>,
+    /// The grouped Problems content (Wave 37), set by a test.
+    pub(in crate::screens) problem_view: Option<QueryResult<kubecortex_api::sre::ProblemsView>>,
 }
 
 pub(in crate::screens) type H = Harness<'static, Rig>;
@@ -88,6 +90,7 @@ pub(in crate::screens) fn rig(
         events: super::State::default(),
         problems: crate::screens::problems::State::default(),
         problem_result: problems,
+        problem_view: None,
     };
     Harness::builder()
         .with_size(egui::vec2(1440.0, 900.0))
@@ -118,6 +121,7 @@ impl Rig {
             },
             problems: self.problem_result.as_ref(),
             problems_again: None,
+            problems_view: self.problem_view.as_ref(),
             kind: None,
             kind_detail: None,
             secrets: None,

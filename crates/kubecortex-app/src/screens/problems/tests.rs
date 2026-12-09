@@ -293,3 +293,196 @@ fn through_the_app_the_engines_problems_are_listed_and_there_is_no_all_clear() {
         .expect("a failing problem");
     assert!(h.query_by_label("No problems in this cluster").is_none());
 }
+
+// Wave 37: the grouped view. provenance: derived from design/mock/NOTES.md "Feature gaps" (the
+// Problems rows: "N problems on node ...", a toggle between "By cause" and "One row each", one
+// compact line for checks that could not run). The view is built by hand here; the grouping rules
+// are pinned where they are made (`kubecortex_api::sre::view`).
+mod by_cause {
+    use super::*;
+    use kubecortex_api::sre::{Cause, Member, ProblemsView, Shared, Unchecked};
+    use kubecortex_core::sre::{DetectorKind, GroupKind, WhatChanged};
+
+    fn view(causes: Vec<Cause>, unchecked: Vec<Unchecked>) -> ProblemsView {
+        ProblemsView {
+            legacy: three(),
+            found: Vec::new(),
+            causes,
+            ran: (14, 15),
+            unchecked,
+        }
+    }
+
+    fn not_recorded() -> WhatChanged {
+        WhatChanged::NotRecorded {
+            reason: "nothing records changes yet".to_owned(),
+        }
+    }
+
+    fn grouped() -> Vec<Cause> {
+        vec![
+            Cause {
+                shared: Some(Shared {
+                    kind: GroupKind::Node,
+                    subject: "node-a".to_owned(),
+                }),
+                members: vec![Member::Problem(0), Member::Problem(1)],
+                changes: not_recorded(),
+            },
+            Cause {
+                shared: None,
+                members: vec![Member::Problem(2)],
+                changes: not_recorded(),
+            },
+        ]
+    }
+
+    fn drawn(view: ProblemsView) -> H {
+        drawn_after(view, None)
+    }
+
+    /// Drawn for a user who last looked at `looked` (seconds since 1970), or for the first time.
+    fn drawn_after(view: ProblemsView, looked: Option<i64>) -> H {
+        let mut h = rig(Which::Problems, Vec::new(), Some(live(three())));
+        if let Some(at) = looked {
+            h.state()
+                .api
+                .settings_store()
+                .update(|s| {
+                    s.problems_seen.insert("lab".to_owned(), at);
+                })
+                .expect("settings are kept");
+        }
+        h.state_mut().problem_view = Some(live(view));
+        h.run_steps(4);
+        h
+    }
+
+    #[test]
+    fn rows_that_share_a_cause_sit_under_one_heading_and_the_count_is_the_views() {
+        let h = drawn(view(grouped(), Vec::new()));
+        // provenance: derived from `mock_problems-by-cause` (`gpRow`/`SCREENS.problems` in
+        // design/mock/index.html): a heading bar per cause, "<title>", "<n> problems · grouped by
+        // same node", and the summary line "<n> problems in <c> causes, worst first. ...".
+        h.get_by_label("Node node-a");
+        h.get_by_label("2 problems \u{b7} grouped by same node");
+        h.get_by_label_contains("3 problems in 2 causes, worst first.");
+        h.get_by_label("By cause");
+        h.get_by_label("One row each");
+        // A row that shares nothing is its own cause, with a heading naming its object.
+        assert_eq!(h.get_all_by_label("Node node-a").count(), 1);
+        h.get_by_label("Deployment payments/gw");
+        // No change source was read: said once, never as "nothing changed".
+        assert_eq!(
+            h.get_all_by_label_contains("What changed before each problem: not recorded")
+                .count(),
+            1
+        );
+        assert!(!has(&h, "nothing in the window"));
+    }
+
+    #[test]
+    fn one_row_each_drops_the_headings_and_keeps_every_row() {
+        let mut h = drawn(view(grouped(), Vec::new()));
+        h.get_by_label("One row each").click();
+        h.run_steps(4);
+        assert!(!has(&h, "grouped by same node"));
+        h.get_by_label("Node/node-a");
+        h.get_by_label("Pod/gw-1");
+        h.get_by_label("Deployment/gw");
+    }
+
+    #[test]
+    fn checks_that_could_not_run_are_one_compact_line_and_an_empty_list_is_not_an_all_clear() {
+        let unchecked = vec![Unchecked {
+            detector: DetectorKind::KubeletSkew,
+            why: vec!["not read yet".to_owned()],
+            ran: false,
+        }];
+        let h = drawn(view(Vec::new(), unchecked));
+        h.get_by_label_contains("1 check could not run (14 of 15 ran)");
+        h.get_by_label("No problems found in what could be read");
+        assert!(!has(&h, "nothing in them is failing or stuck"));
+    }
+
+    #[test]
+    fn with_every_check_run_an_empty_view_is_the_all_clear() {
+        let mut v = view(Vec::new(), Vec::new());
+        v.legacy.clear();
+        v.ran = (15, 15);
+        let h = drawn(v);
+        h.get_by_label("No problems in this cluster");
+    }
+
+    /// derived (rule: never a wrong number; owner fix 2026-12-09): every row sits under a heading
+    /// that counts it, so each heading's "N problem(s)" equals the rows drawn under it.
+    #[test]
+    fn every_heading_counts_exactly_the_rows_under_it() {
+        let h = drawn(view(grouped(), Vec::new()));
+        let mut heads: Vec<(f32, usize)> = h
+            .query_all_by_label_contains(" problem")
+            .filter_map(|n| {
+                use egui_kittest::kittest::NodeT as _;
+                let node = n.accesskit_node();
+                let label = node.label().or_else(|| node.value())?;
+                let count = label.split(' ').next()?.parse::<usize>().ok()?;
+                (label.contains("problem") && !label.contains(" in "))
+                    .then_some((n.rect().min.y, count))
+            })
+            .collect();
+        heads.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut rows = Vec::new();
+        for object in ["Node/node-a", "Pod/gw-1", "Deployment/gw"] {
+            rows.push(h.get_by_label(object).rect().min.y);
+        }
+        assert_eq!(heads.len(), 2, "one heading per cause: {heads:?}");
+        for (i, (y, count)) in heads.iter().enumerate() {
+            let next = heads.get(i + 1).map_or(f32::MAX, |n| n.0);
+            let under = rows.iter().filter(|r| **r > *y && **r < next).count();
+            assert_eq!(under, *count, "heading at {y}");
+        }
+        assert_eq!(rows.iter().filter(|r| **r < heads[0].0).count(), 0);
+    }
+
+    fn settle(h: &mut H) {
+        h.run_steps(4);
+    }
+
+    fn looked_at(h: &H) -> Option<i64> {
+        h.state()
+            .api
+            .settings_store()
+            .settings()
+            .problems_seen
+            .get("lab")
+            .copied()
+    }
+
+    #[test]
+    fn a_first_look_marks_nothing_new_and_keeps_the_time_for_the_next_look() {
+        // provenance: derived from `mock_problems-by-cause` (`gprob=first`): "First look at this
+        // context: nothing is marked new." and no Mark as seen button.
+        let mut h = drawn(view(grouped(), Vec::new()));
+        settle(&mut h);
+        h.get_by_label_contains("First look at this context: nothing is marked new.");
+        assert!(!has(&h, "Mark as seen"));
+        // Fixture epoch 08:00:00 UTC is 500000 h after 1970: 1_800_000_000 s.
+        assert_eq!(looked_at(&h), Some(1_800_000_000));
+    }
+
+    #[test]
+    fn a_problem_that_began_after_the_last_look_is_new_until_it_is_marked_seen() {
+        // provenance: derived from `mock_problems-by-cause`: "You last looked at 13:55. 5 new
+        // since then.", a New chip on the rows and the heading, and "Mark as seen". Here the
+        // user looked at 07:50 (10 min before the 08:00 clock): the node began 2 min ago (new),
+        // the deployment 52 min ago (not new), the pod has no known start (never new).
+        let mut h = drawn_after(view(grouped(), Vec::new()), Some(1_800_000_000 - 600));
+        h.get_by_label_contains("You last looked at 07:50. 1 new since then.");
+        assert_eq!(h.get_all_by_label("New").count(), 2);
+        h.get_by_label("Mark as seen").click();
+        settle(&mut h);
+        h.get_by_label_contains("0 new since then");
+        assert!(!has(&h, "Mark as seen"));
+        assert_eq!(looked_at(&h), Some(1_800_000_000));
+    }
+}
