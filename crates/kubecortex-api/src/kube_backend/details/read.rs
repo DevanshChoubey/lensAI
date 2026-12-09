@@ -10,6 +10,7 @@ use crate::kube_backend::kinds::common::selector_terms;
 use crate::kube_backend::kinds::failure_reason;
 use crate::kube_backend::kube_error::{CallError, call};
 use crate::kube_backend::reads::{dynamic_api, read_scoped};
+use crate::kube_backend::references;
 use futures::StreamExt;
 use futures::future::join_all;
 use futures::stream;
@@ -59,7 +60,12 @@ pub(in crate::kube_backend) fn object_details(
             Err(error) => return QueryResult::Error(*error),
         };
         let related = related(&client, &of, &object).await;
-        let (details, missing) = build(&of, &object, &related);
+        let (mut details, missing) = build(&of, &object, &related);
+        // References come after the object's own facts (Wave 37).
+        if let Some(refs) = references::pane_section(&client, &of, &object).await {
+            let at = usize::from(!details.sections.is_empty());
+            details.sections.insert(at, refs);
+        }
         let scope = if missing.is_empty() {
             ResultScope::Complete
         } else {

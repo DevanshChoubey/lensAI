@@ -5,6 +5,8 @@
 use super::{Scenario, Step, fixture_epoch};
 use crate::actions::target_of;
 use crate::kube_backend::details::{PodsRead, Related, USERS, Usage, UsersRead, build, custom};
+use crate::kube_backend::references;
+use kubecortex_core::sre::{Presence, ReferenceKind};
 use kubecortex_core::{
     Cell, ContainerDetail, ContainerState, DetailsTarget, Freshness, KindRow, NodeRow,
     ObjectDetails, ObjectRef, PodPhase, PodRow, QueryError, QueryErrorKind, QueryResult,
@@ -641,6 +643,64 @@ pub(super) fn object_details(
     }
 }
 
+/// Whether the scenario holds an object of `kind` in `namespace`, or `None` when it has no rows of
+/// that kind to say (an unscripted kind is unknown, never missing: rule A1).
+fn holds(scenario: &Scenario, kind: ReferenceKind, namespace: &str, name: &str) -> Option<bool> {
+    let wanted = match kind {
+        ReferenceKind::Secret => {
+            let found = rows(&scenario.secrets).0;
+            return (!found.is_empty()).then(|| {
+                found
+                    .iter()
+                    .any(|s| s.namespace == namespace && s.name == name)
+            });
+        }
+        // Every namespace has a `default` ServiceAccount (Kubernetes docs, "Service Accounts").
+        ReferenceKind::ServiceAccount if name == "default" => return Some(true),
+        ReferenceKind::ConfigMap => ResourceKind::ConfigMap,
+        ReferenceKind::ServiceAccount => ResourceKind::ServiceAccount,
+        ReferenceKind::Service => ResourceKind::Service,
+        ReferenceKind::StorageClass | ReferenceKind::Role => return None,
+    };
+    let steps = scenario.kinds.get(&wanted)?;
+    let found = rows(steps).0;
+    (!found.is_empty()).then(|| {
+        found
+            .iter()
+            .any(|r| r.namespace.as_deref() == Some(namespace) && r.name == name)
+    })
+}
+
+/// The References section, from what the scenario holds.
+fn references(
+    scenario: &Scenario,
+    of: &ObjectRef,
+    object: &Value,
+) -> Option<kubecortex_core::DetailsSection> {
+    if !references::has_references(of.kind) {
+        return None;
+    }
+    let namespace = of.namespace.as_deref()?;
+    let refs = references::extract(of.kind, object);
+    if refs.is_empty() {
+        return None;
+    }
+    let found = refs
+        .iter()
+        .map(|r| {
+            let presence = match holds(scenario, r.kind, namespace, &r.name) {
+                Some(true) => Presence::Found,
+                Some(false) => Presence::Missing,
+                None => Presence::Unknown {
+                    reason: "the fixture has no list of these".to_owned(),
+                },
+            };
+            ((r.kind, r.name.clone()), presence)
+        })
+        .collect();
+    Some(references::section_of(&refs, &found))
+}
+
 /// An object of a built-in kind. One with no row is an error, as a deleted object is.
 fn built_in(scenario: &Scenario, of: &ObjectRef) -> QueryResult<ObjectDetails> {
     let Some(object) = object(scenario, of) else {
@@ -650,7 +710,11 @@ fn built_in(scenario: &Scenario, of: &ObjectRef) -> QueryResult<ObjectDetails> {
             message: format!("no {} {} in the fixture", of.kind, of.name),
         });
     };
-    let (value, missing) = build(of, &object, &related(scenario, of));
+    let (mut value, missing) = build(of, &object, &related(scenario, of));
+    if let Some(refs) = references(scenario, of, &object) {
+        let at = usize::from(!value.sections.is_empty());
+        value.sections.insert(at, refs);
+    }
     QueryResult::Value(Snapshot {
         value,
         freshness: Freshness::Snapshot {
@@ -669,6 +733,40 @@ mod tests {
     use super::*;
     use kubecortex_core::{ContextId, DetailsPart};
     use std::time::Duration;
+
+    #[test]
+    fn a_deployment_of_the_demo_lists_its_references_from_what_the_scenario_holds() {
+        // provenance: derived by reading the demo's inputs (not our output): the pod template
+        // above names the ServiceAccount `default` (every namespace has one, Kubernetes docs
+        // "Service Accounts"), Secret `payments-gateway-db` (env `DB_PASSWORD`), and ConfigMap
+        // `gateway-config` twice (envFrom and a volume) and the image pull Secret `registry-pull`;
+        // the demo lists a Secret `payments-gateway-db` and a ConfigMap `gateway-config` in
+        // namespace `payments`, and `registry-pull` only in `checkout` (`demo_kinds::secrets`),
+        // so exactly that one is missing here.
+        let contexts = super::super::demo::contexts(Duration::from_secs(20));
+        let (info, scenario) = contexts
+            .iter()
+            .find(|(i, _)| i.id.0 == "staging-eu")
+            .expect("staging");
+        let of = ObjectRef {
+            context: info.id.clone(),
+            namespace: Some("payments".to_owned()),
+            kind: ResourceKind::Deployment,
+            name: "payments-gateway".to_owned(),
+        };
+        let QueryResult::Value(found) = built_in(scenario, &of) else {
+            panic!("no details");
+        };
+        let refs = found
+            .value
+            .sections
+            .iter()
+            .find(|s| s.title == "References")
+            .expect("a References section");
+        assert_eq!(refs.gist, "1 missing");
+        assert!(refs.parts.iter().any(|p| matches!(p,
+            kubecortex_core::DetailsPart::Note(n) if n.starts_with("Secret registry-pull does not exist"))));
+    }
 
     #[test]
     fn every_row_of_the_demo_has_details_and_its_pods_read_as_their_rows() {

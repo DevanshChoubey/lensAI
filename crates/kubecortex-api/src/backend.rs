@@ -289,6 +289,17 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-5 (Wave 37): each Deployment's, `StatefulSet`'s, `DaemonSet`'s, bare pod's and Ingress's
+    /// `ConfigMap`, Secret (by name only), `ServiceAccount` and Service references, and whether
+    /// the target exists. A refused read is `Unknown`, never `Missing`. Default: `Unsupported`.
+    fn references(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        not_wired()
+    }
+
     /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
     /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
     /// Default: `Unsupported`.

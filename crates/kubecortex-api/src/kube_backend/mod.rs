@@ -53,6 +53,7 @@ mod prometheus;
 mod prometheus_external;
 mod raw_watch;
 mod reads;
+pub(crate) mod references;
 mod replace;
 mod secrets;
 mod status_patch;
@@ -647,6 +648,14 @@ impl ClusterBackend for KubeBackend {
         _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<PodController>>> {
         crate::backend::not_wired()
+    }
+
+    fn references(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::ReferenceCheck>>> {
+        references::cluster_references(Arc::clone(&self.cache), context.clone(), scope)
     }
 
     fn replace_dry_run(
