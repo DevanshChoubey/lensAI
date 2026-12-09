@@ -22,6 +22,8 @@ pub mod thresholds;
 #[cfg(test)]
 mod tests_book;
 #[cfg(test)]
+mod tests_handoff;
+#[cfg(test)]
 mod tests_group;
 
 pub use book::{IssueBook, RunReport};

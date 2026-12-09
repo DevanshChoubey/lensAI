@@ -370,6 +370,14 @@ impl IssueBook {
         self.mutes.len() != before
     }
 
+    /// Test-only: dismisses without checking the state (the dismissed-and-sent case).
+    #[cfg(test)]
+    pub(crate) fn dismiss_for_test(&mut self, id: &IssueId, now: SystemTime) {
+        if let Some(i) = self.issues.get_mut(id) {
+            i.state = IssueState::Dismissed { at: now, reason: None };
+        }
+    }
+
     /// Records that the user looked at the issue.
     ///
     /// # Errors
