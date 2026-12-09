@@ -144,7 +144,7 @@ pub(super) fn preview(
     } else {
         DryRun::Accepted {
             // The mock's first sentence; `Api` adds how many fields differ.
-            summary: "The cluster accepted your edit as field manager lensai.".to_owned(),
+            summary: "The cluster accepted your edit as field manager kubecortex.".to_owned(),
         }
     };
     let server_result = matches!(dry_run, DryRun::Accepted { .. }).then(|| yaml.to_owned());
