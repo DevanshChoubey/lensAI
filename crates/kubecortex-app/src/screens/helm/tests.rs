@@ -243,15 +243,37 @@ fn without_helm_the_buttons_are_off_and_check_again_turns_them_on() {
 }
 
 #[test]
-fn no_install_chart_upgrade_or_toolbox_control_is_drawn() {
+fn no_install_chart_or_upgrade_control_is_drawn() {
     // derived: design/mock/NOTES.md "F7: no greyed-out "later" placeholders (2026-12-09)":
     // "Removed: Helm Upgrade and Install chart and their forms". Nothing plans or builds them, so
-    // the screen draws no control for them, greyed or not (rule F7); the same for the Toolbox
-    // link on the no-`helm` notice, which has no screen behind it.
+    // the screen draws no control for them, greyed or not (rule F7). The Toolbox button of the
+    // no-`helm` notice is back, with the Toolbox screen (owner, 2026-12-09: "build before
+    // merging"); it is drawn only on that notice.
     let r = selected(&HelmScenario::mock(), false);
     assert!(!r.shown("Install chart"));
     assert!(!r.shown("Upgrade"));
-    assert!(!r.shown("Toolbox"));
+    assert!(
+        !r.shown("Check again"),
+        "helm is found, so there is no notice"
+    );
+}
+
+#[test]
+fn the_no_helm_notice_has_a_toolbox_button_beside_check_again() {
+    // derived: design/mock/index.html line 1578: the notice has "Check again" and a "Toolbox"
+    // button with `data-go="toolbox"`.
+    let scenario = HelmScenario {
+        helm: HelmAvailability::Missing("Install Helm 3 and put it on PATH".to_owned()),
+        ..HelmScenario::mock()
+    };
+    let backend = FixtureBackend::demo_with_helm(&scenario);
+    let mut r = open_over(&backend, false);
+    r.select("payments-gateway");
+    r.wait_for("Check again");
+    // The sidebar's Toolbox entry is one; the notice's button is the other. (Not pressed here:
+    // the Toolbox reads this machine, and a test never does, rule E4. Opening the screen from a
+    // `Request::Open` is the generic path every link uses.)
+    assert_eq!(r.h.get_all_by_label("Toolbox").count(), 2);
 }
 
 #[test]

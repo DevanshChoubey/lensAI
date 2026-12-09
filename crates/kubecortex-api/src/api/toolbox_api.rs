@@ -14,6 +14,16 @@ impl Api {
         self
     }
 
+    /// [`Api::with_toolbox`] on an `Api` that is already built (an app under test).
+    pub fn set_toolbox(&mut self, host: Arc<dyn ToolboxHost>) {
+        self.toolbox = host;
+    }
+
+    /// [`Api::with_app_log`] on an `Api` that is already built (an app under test).
+    pub fn set_app_log(&mut self, log: Arc<crate::applog::AppLog>) {
+        self.app_log = log;
+    }
+
     /// The injection point of tests and headless renders: the log the App log screen shows
     /// (production shows [`crate::applog::global`], which the app's `tracing` layer feeds).
     #[must_use]

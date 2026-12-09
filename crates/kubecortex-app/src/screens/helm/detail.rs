@@ -259,6 +259,13 @@ fn notices(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec
                             if ui.add(Button::new("Check again")).clicked() {
                                 out.push(Request::Helm(HelmRequest::CheckAgain));
                             }
+                            // The mock's `data-go="toolbox"`: the screen that says where helm is
+                            // and can install it.
+                            if ui.add(Button::new("Toolbox")).clicked() {
+                                out.push(Request::Open(crate::screens::events::Target::Screen(
+                                    crate::shell::NavItem::Toolbox,
+                                )));
+                            }
                         });
                     },
                 );

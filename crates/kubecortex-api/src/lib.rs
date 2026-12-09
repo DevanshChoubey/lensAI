@@ -127,8 +127,8 @@ pub use terminal::{
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
 pub use toolbox::{
-    Found, Installed, PluginRow, SystemToolbox, Tool, ToolRow, ToolboxError, ToolboxHost,
-    ToolboxReport,
+    Found, InstallError, Installed, PluginRow, SearchPaths, SystemToolbox, Tool, ToolRow,
+    ToolboxError, ToolboxHost, ToolboxReport,
 };
 pub use topology::{build_graph, layout, topology_view};
 pub use web::git_host::{

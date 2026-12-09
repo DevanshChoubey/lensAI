@@ -8,6 +8,7 @@
 //! The header (title, scope chips) belongs to the app's content slot; the screens start at the
 //! freshness line.
 
+mod applog;
 mod charts;
 mod crds;
 mod deployments;
@@ -41,6 +42,7 @@ pub(crate) mod side_pane;
 mod states;
 pub(crate) mod table;
 mod terminals;
+mod toolbox;
 mod topology;
 pub(crate) use terminals::TerminalRequest;
 pub use topology::{State as TopologyState, preview as preview_topology};
@@ -244,6 +246,7 @@ pub struct Screens {
     topology: topology::State,
     helm: helm::State,
     ops: ops::State,
+    toolbox: toolbox::State,
     requests: Vec<Request>,
 }
 
@@ -418,6 +421,7 @@ impl Screens {
         self.pods.bulk.clear();
         self.namespaces.selected = None;
         self.helm.clear();
+        self.toolbox.clear();
         self.ops.clear();
     }
 
@@ -653,6 +657,21 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         topology::show(ui, ctx, &mut self.topology, feeds, &mut self.requests);
+    }
+
+    /// Draws the Toolbox screen's body (Wave 36).
+    pub(crate) fn show_toolbox(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        toolbox::show(ui, ctx, &mut self.toolbox, feeds);
+    }
+
+    /// Draws the App log screen's body (Wave 36).
+    pub(crate) fn show_applog(ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        applog::show(ui, ctx, feeds);
     }
 
     /// Draws the Terminals screen's body.

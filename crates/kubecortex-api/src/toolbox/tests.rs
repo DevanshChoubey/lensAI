@@ -11,6 +11,7 @@
 use super::*;
 use kubecortex_kube::toolbox::SearchPaths;
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::sync::Mutex;
 
 const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -83,15 +84,17 @@ fn kubeconfig(contexts: &[(&str, &str)]) -> String {
         "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: \"https://127.0.0.1:6443\"}\nusers:\n",
     );
     for (i, (_, command)) in contexts.iter().enumerate() {
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "- name: u{i}\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: {command}\n"
-        ));
+        );
     }
     text.push_str("contexts:\n");
     for (i, (name, _)) in contexts.iter().enumerate() {
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "- name: {name}\n  context: {{cluster: c, user: u{i}}}\n"
-        ));
+        );
     }
     text
 }
@@ -137,7 +140,7 @@ fn a_kubeconfig_that_cannot_be_read_is_counted_never_hidden() {
     host.kubeconfigs = vec![None, Some("{ not: [valid".to_owned())];
     let report = read(&host);
     assert_eq!(report.unreadable, 2);
-    assert!(report.plugins.is_empty());
+    assert_eq!(report.plugins.len(), 0);
 }
 
 #[test]

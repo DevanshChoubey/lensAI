@@ -28,7 +28,7 @@ pub(super) const GIT_INTRO: &str = "Production changes are proposed as pull requ
 /// What is not built, in one line.
 pub(super) const GIT_NO_DIALOG: &str = "Opening a pull request from a production change is not in this build yet; connecting a host keeps the token ready.";
 /// The token row's hint (the mock).
-pub(super) const TOKEN_HINT: &str = "A token you create on GitHub, with access to the repositories below. Kept in the system keychain only, never shown again or logged.";
+pub(super) const TOKEN_HINT: &str = "A token you create on GitHub, with access to the repositories you open pull requests in. Kept in the system keychain only, never shown again or logged.";
 
 /// A token being typed. `Debug` never prints it.
 #[derive(Default, PartialEq, Eq)]

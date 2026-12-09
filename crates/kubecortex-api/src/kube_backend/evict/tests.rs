@@ -1,5 +1,5 @@
 //! provenance: derived from the Kubernetes API-initiated eviction page
-//! (https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/: `POST
+//! (<https://kubernetes.io/docs/concepts/scheduling-eviction/api-eviction/>: `POST
 //! .../pods/<name>/eviction`; 200 OK when allowed, 429 Too Many Requests when a
 //! `PodDisruptionBudget` would be violated, 500 for a misconfigured budget, 404 for a pod that is
 //! gone) and the common `dryRun=All` parameter. This page was not re-fetched when these tests were

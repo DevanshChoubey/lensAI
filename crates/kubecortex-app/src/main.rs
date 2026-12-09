@@ -16,9 +16,23 @@ use kubecortex_app::{
 };
 
 fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+    {
+        // The console keeps the RUST_LOG filter it always had; the App log keeps INFO and above
+        // whatever RUST_LOG says, so the screen is not empty in a normal run.
+        use tracing_subscriber::{
+            Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _,
+        };
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_filter(tracing_subscriber::EnvFilter::from_default_env()),
+            )
+            .with(
+                kubecortex_app::applog_layer::AppLogLayer::new(kubecortex_api::applog::global())
+                    .with_filter(tracing_subscriber::filter::LevelFilter::INFO),
+            )
+            .init();
+    }
     kubecortex_app::tls::install_crypto_provider();
     let demo = std::env::args().any(|arg| arg == "--demo");
     if !demo {

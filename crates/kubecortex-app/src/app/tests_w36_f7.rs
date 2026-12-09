@@ -213,3 +213,199 @@ fn weekly_asks_the_feed_once_when_turned_on_and_off_asks_nothing() {
     assert_eq!(saved.update_check, kubecortex_core::UpdateCheck::Weekly);
     assert!(saved.update_last_checked.is_some());
 }
+
+// ---- Toolbox and App log (rule F7; owner, 2026-12-09: "build before merging") ----
+//
+// provenance: derived from design/mock/index.html `SCREENS.toolbox` (panels "Command-line tools"
+// with a pill and an Install button on a tool that is not installed, and "Auth plugins your
+// kubeconfigs use" with the command and its contexts) and `SCREENS.applog` (time, source, level
+// and message, newest first). The SHA-256 of `abc` is the NIST FIPS 180-2 example value, written
+// out here, not computed by the code under test. No real network: the host is a fake whose
+// downloads are a map (rule E4). Names are fictional (rule E7).
+
+use kubecortex_api::applog::{AppLog, LogLevel};
+use kubecortex_api::{InstallError, SearchPaths, Tool, ToolboxHost};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+struct Machine {
+    bin: PathBuf,
+    working_download: bool,
+    asked: Mutex<Vec<String>>,
+}
+
+impl ToolboxHost for Machine {
+    fn search_paths(&self) -> SearchPaths {
+        SearchPaths {
+            app_path: self.bin.to_string_lossy().into_owned(),
+            system_path: String::new(),
+        }
+    }
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
+    fn version_of(&self, _tool: Tool, _path: &Path) -> Option<String> {
+        Some("1.99.0".to_owned())
+    }
+    fn kubeconfigs(&self) -> Vec<Option<String>> {
+        vec![Some(
+            "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster: {server: \"https://127.0.0.1:6443\"}\nusers:\n- name: u\n  user:\n    exec:\n      apiVersion: client.authentication.k8s.io/v1\n      command: example-auth\ncontexts:\n- name: edge-lab\n  context: {cluster: c, user: u}\n"
+                .to_owned(),
+        )]
+    }
+    fn install_dir(&self) -> PathBuf {
+        self.bin.clone()
+    }
+    fn fetch(&self, url: &str) -> Result<Vec<u8>, InstallError> {
+        self.asked.lock().unwrap().push(url.to_owned());
+        if !self.working_download {
+            return Err(InstallError::Download("connection refused".to_owned()));
+        }
+        if url.ends_with("stable.txt") {
+            Ok(b"v1.99.0\n".to_vec())
+        } else if url.ends_with(".sha256") {
+            Ok(ABC_SHA256.as_bytes().to_vec())
+        } else {
+            Ok(b"abc".to_vec())
+        }
+    }
+}
+
+fn open_tool_screen(h: &mut H, name: &str) {
+    h.get_by_label(name).scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label(name).click();
+    h.run_steps(4);
+}
+
+fn machine(dir: &Dir, working_download: bool) -> Arc<Machine> {
+    Arc::new(Machine {
+        bin: dir.bin(),
+        working_download,
+        asked: Mutex::new(Vec::new()),
+    })
+}
+
+#[test]
+fn the_toolbox_lists_the_tools_and_the_auth_plugins_and_downloads_nothing_until_install() {
+    let dir = Dir::new("f7-toolbox");
+    let mut h = build(&dir, false);
+    let host = machine(&dir, true);
+    running(&mut h).api.set_toolbox(host.clone());
+    open_tool_screen(&mut h, "Toolbox");
+    wait_until(&mut h, "the panels", |h| {
+        shown(h, "Auth plugins your kubeconfigs use")
+    });
+    assert!(shown(&h, "Command-line tools"));
+    assert!(shown(&h, "kubectl") && shown(&h, "helm"));
+    assert_eq!(h.get_all_by_label("Not installed").count(), 2);
+    assert!(shown(&h, "example-auth") && shown(&h, "edge-lab"));
+    h.get_by_label("Not found");
+    // No plugin was run, so no row claims a session state.
+    assert!(!shown(&h, "Session expired") && !shown(&h, "Working"));
+    assert!(!shown(&h, "Sign in"));
+    assert!(
+        host.asked.lock().unwrap().is_empty(),
+        "reading downloads nothing"
+    );
+}
+
+#[test]
+fn install_downloads_checks_and_then_the_tool_is_found_on_the_path() {
+    let dir = Dir::new("f7-toolbox-ok");
+    let mut h = build(&dir, false);
+    let host = machine(&dir, true);
+    running(&mut h).api.set_toolbox(host.clone());
+    open_tool_screen(&mut h, "Toolbox");
+    wait_until(&mut h, "the panels", |h| shown(h, "Install kubectl"));
+    h.get_by_label("Install kubectl").click();
+    wait_until(&mut h, "kubectl found", |h| {
+        shown(h, "Installed kubectl 1.99.0 at")
+    });
+    wait_until(&mut h, "the re-read", |h| shown(h, "On PATH"));
+    assert_eq!(
+        std::fs::read(dir.bin().join(if cfg!(windows) {
+            "kubectl.exe"
+        } else {
+            "kubectl"
+        }))
+        .unwrap(),
+        b"abc"
+    );
+    assert!(!host.asked.lock().unwrap().is_empty());
+    // helm was not asked for.
+    assert!(
+        host.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|u| !u.contains("helm"))
+    );
+}
+
+#[test]
+fn a_failed_install_says_why_in_one_line_and_places_nothing() {
+    let dir = Dir::new("f7-toolbox-bad");
+    let mut h = build(&dir, false);
+    running(&mut h).api.set_toolbox(machine(&dir, false));
+    open_tool_screen(&mut h, "Toolbox");
+    wait_until(&mut h, "the panels", |h| shown(h, "Install helm"));
+    h.get_by_label("Install helm").click();
+    wait_until(&mut h, "the failure", |h| {
+        shown(
+            h,
+            "Could not install helm: download failed: connection refused. Nothing was placed.",
+        )
+    });
+    assert_eq!(std::fs::read_dir(dir.bin()).unwrap().count(), 0);
+    // The button is back: the user can try again.
+    h.get_by_label("Install helm");
+}
+
+#[test]
+fn the_app_log_shows_the_kept_lines_newest_first_with_time_source_and_level() {
+    let dir = Dir::new("f7-applog");
+    let mut h = build(&dir, false);
+    let log = Arc::new(AppLog::new());
+    // 51600 s after the epoch is 14:20:00 UTC (14 h = 50400 s, plus 20 min = 1200 s).
+    let t = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);
+    log.record(
+        t(51_600),
+        LogLevel::Info,
+        "kubecortex_api",
+        "context lab opened",
+    );
+    log.record(
+        t(51_660),
+        LogLevel::Warn,
+        "kubecortex_kube",
+        "watch pods dropped; reconnecting",
+    );
+    running(&mut h).api.set_app_log(log);
+    open_tool_screen(&mut h, "App log");
+    wait_until(&mut h, "the lines", |h| shown(h, "context lab opened"));
+    let newer = h.get_by_label_contains("watch pods dropped").rect();
+    let older = h.get_by_label_contains("context lab opened").rect();
+    assert!(
+        newer.top() < older.top(),
+        "newest first: {newer:?} {older:?}"
+    );
+    h.get_by_label("14:20:00");
+    h.get_by_label("14:21:00");
+    h.get_by_label("WARN");
+    h.get_by_label("INFO");
+    h.get_by_label("kubecortex_kube");
+}
+
+#[test]
+fn a_quiet_run_says_nothing_was_logged_instead_of_inventing_lines() {
+    let dir = Dir::new("f7-applog-empty");
+    let mut h = build(&dir, false);
+    running(&mut h).api.set_app_log(Arc::new(AppLog::new()));
+    open_tool_screen(&mut h, "App log");
+    wait_until(&mut h, "the note", |h| {
+        shown(h, "Nothing has been logged in this run yet.")
+    });
+}

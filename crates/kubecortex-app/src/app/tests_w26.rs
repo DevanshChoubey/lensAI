@@ -46,6 +46,11 @@ impl Dir {
     pub(super) fn run(&self) -> PathBuf {
         self.0.join("run")
     }
+
+    /// The temp dir's `bin` folder (made empty with the dir).
+    pub(super) fn bin(&self) -> PathBuf {
+        self.0.join("bin")
+    }
 }
 
 impl Drop for Dir {

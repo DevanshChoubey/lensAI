@@ -498,6 +498,27 @@ impl PodDetailScreen {
         }
     }
 
+    /// The Edit button (key Y): opens this pod's YAML in the editor.
+    fn edit_button(
+        &self,
+        ui: &mut Ui,
+        p: &theme::Palette,
+        reading: bool,
+        events: &mut Vec<PodDetailEvent>,
+    ) {
+        let icon = theme::icons::PENCIL_SIMPLE;
+        if action(ui, p, icon, "Edit", Some("Y"), false, !reading)
+            .on_hover_text(if reading {
+                AVAILABLE_ONCE_READ
+            } else {
+                "Edit this pod's YAML"
+            })
+            .clicked()
+        {
+            events.push(PodDetailEvent::Edit(self.target.clone()));
+        }
+    }
+
     /// The actions. Logs, Shell, Forward, Edit, Ask in AI CLI, Evict and Delete are real. Shell, Ask in AI CLI and Delete are off on a
     /// production context with the A11 reason (rule A11; the UI decides nothing itself).
     ///
@@ -517,23 +538,19 @@ impl PodDetailScreen {
         // While the pod is being read for the first time the buttons are real and disabled (Wave
         // 18, owner decision 4): nothing shifts when the read lands.
         let reading = matches!(self.pod.state, ReadState::Pending);
-        let wait = Some(AVAILABLE_ONCE_READ.to_owned());
-        let shell_off = if reading {
-            wait.clone()
-        } else {
-            refusal_for(api, &self.target.context, ChangeKind::PodExec)
+        let off = |kind| {
+            if reading {
+                Some(AVAILABLE_ONCE_READ.to_owned())
+            } else {
+                refusal_for(api, &self.target.context, kind)
+            }
         };
+        let (shell_off, delete_off, evict_off) = (
+            off(ChangeKind::PodExec),
+            off(ChangeKind::DeletePod),
+            off(ChangeKind::Evict),
+        );
         let protected_note = refusal_for(api, &self.target.context, ChangeKind::DeletePod);
-        let delete_off = if reading {
-            wait.clone()
-        } else {
-            protected_note.clone()
-        };
-        let evict_off = if reading {
-            wait.clone()
-        } else {
-            refusal_for(api, &self.target.context, ChangeKind::Evict)
-        };
         let narrow = self.page.narrow;
         let row = |ui: &mut Ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -563,24 +580,7 @@ impl PodDetailScreen {
             {
                 events.push(PodDetailEvent::Forward(self.target.clone()));
             }
-            if action(
-                ui,
-                &p,
-                theme::icons::PENCIL_SIMPLE,
-                "Edit",
-                Some("Y"),
-                false,
-                !reading,
-            )
-            .on_hover_text(if reading {
-                AVAILABLE_ONCE_READ
-            } else {
-                "Edit this pod's YAML"
-            })
-            .clicked()
-            {
-                events.push(PodDetailEvent::Edit(self.target.clone()));
-            }
+            self.edit_button(ui, &p, reading, events);
             self.ai_button(ui, &p, (narrow, reading, protected_note.is_some()), events);
             if protected_note.is_some() && !reading {
                 return;

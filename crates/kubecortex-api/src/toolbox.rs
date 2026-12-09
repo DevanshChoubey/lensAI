@@ -9,10 +9,11 @@
 //! `install_binary`, which never leaves a half-written tool). The host (search paths, files, the
 //! network) is injected so tests use a map and a temp dir, never the real network (rule E4).
 
+pub use kubecortex_kube::toolbox::SearchPaths;
 use kubecortex_kube::toolbox::{
-    RequirementKind, SearchPaths, context_requirements, diagnose, kubecortex_bin_dir, locate,
+    RequirementKind, context_requirements, diagnose, kubecortex_bin_dir, locate,
 };
-use kubecortex_kube::toolbox_install::InstallError;
+pub use kubecortex_kube::toolbox_install::InstallError;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
