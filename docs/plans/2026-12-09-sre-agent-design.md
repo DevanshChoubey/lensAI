@@ -308,9 +308,7 @@ before list.
   as are Appearance > High contrast, Watch reconnect, Reveal all keys, and Scaling chain/Promote
   where no data exists. Git host connect (GitHub), update checks and KEDA Pause are built.
 - History is kept for the app session only; live path checks are blocked while Offline is on.
-- **Names:** the mock now says field manager `kubecortex` and branch prefix `kubecortex/`. The
-  code still uses field manager `lensai` (`kube_backend/patch_actions.rs`, `kubecortex-kube`
-  `manifest.rs`); renaming it changes server-side apply ownership of fields the app already wrote,
-  so the wave that renames it must handle the old manager (take ownership on the next edit, or
-  report the conflict per A5), with a test.
+- **Names:** the mock says field manager `kubecortex` and branch prefix `kubecortex/`. Wave 36
+  renamed the field manager (`docs/plans/wave-36-fm.md`): a conflict whose only manager is the old
+  `lensai` is taken over by the apply after the preview says so; any other manager is reported.
 

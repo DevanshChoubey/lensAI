@@ -68,7 +68,7 @@ fn an_accepted_edit_shows_its_checks_and_one_change_then_applies() {
     // The mock's sentence, with the count in the plain form the engine computes.
     assert!(
         plan.effect().ends_with(
-            "The object is replaced as you edited it, as field manager lensai, only if it is \
+            "The object is replaced as you edited it, as field manager kubecortex, only if it is \
              still at resourceVersion 884213."
         ),
         "{}",
@@ -362,7 +362,7 @@ const SECRET_YAML_REFUSAL: &str = "A Secret's YAML holds its values, so it is ne
 #[test]
 fn the_dry_run_is_worded_as_the_mock_with_the_number_of_changed_fields() {
     // provenance: observed in design/mock/index.html SCREENS.yaml, `ok`: "The cluster accepted
-    // your edit as field manager lensai. Compared with the object now, 1 field changes;
+    // your edit as field manager kubecortex. Compared with the object now, 1 field changes;
     // nothing else moves." Two fields (derived: the plural of the same sentence) is "2 fields
     // change". The count is the plan's own, so the screen does not count.
     let (api, _spy) = api_over_fixture(FixtureBackend::demo());
@@ -372,7 +372,7 @@ fn the_dry_run_is_worded_as_the_mock_with_the_number_of_changed_fields() {
     };
     assert_eq!(
         summary,
-        "The cluster accepted your edit as field manager lensai. Compared with the object now, \
+        "The cluster accepted your edit as field manager kubecortex. Compared with the object now, \
          1 field changes; nothing else moves."
     );
     let two = edited().replace("replicas: 3", "replicas: 5");

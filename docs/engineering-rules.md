@@ -49,6 +49,11 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
    denied); `kubecortex-app` may use them for layout and for display-only ratios, with a reason.
 9. YAML and JSON from the cluster keep unknown fields. Editing writes with server-side apply and a
    named field manager; a field is never dropped silently, and a lost field is a reported warning.
+   The field manager is `kubecortex` (`kubecortex_kube::manifest::FIELD_MANAGER`); `lensai` is the
+   name earlier versions wrote and is only ever read as such. A server-side apply conflict whose
+   only manager is `lensai` is the app's own past edit: the dry run says so in plain words and the
+   apply then forces, only in that case. A conflict with any other manager is reported (A5), never
+   forced.
 10. The MCP server only reads and proposes (the in-app assistant was removed, owner decision
     2026-12-09). A proposed change goes through the same confirmation as a human's (A4); no AI
     tool ever supplies a figure the backend did not return. On a production context (A11) a proposal ends in a pull request draft, never in a

@@ -255,7 +255,7 @@ fn effect_of(total: usize, version: &str) -> String {
         n => format!("{n} field changes"),
     };
     format!(
-        "{summary}. The object is replaced as you edited it, as field manager lensai, only if \
+        "{summary}. The object is replaced as you edited it, as field manager kubecortex, only if \
          it is still at resourceVersion {version}."
     )
 }
