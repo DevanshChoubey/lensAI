@@ -86,3 +86,113 @@ impl Default for Thresholds {
         }
     }
 }
+
+fn span(d: Duration) -> String {
+    let secs = d.as_secs();
+    let (n, unit) = if secs >= 86_400 && secs % 86_400 == 0 {
+        (secs / 86_400, "day")
+    } else if secs >= 3_600 && secs % 3_600 == 0 {
+        (secs / 3_600, "hour")
+    } else if secs >= 60 && secs % 60 == 0 {
+        (secs / 60, "minute")
+    } else {
+        (secs, "second")
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
+}
+
+impl Thresholds {
+    /// The thresholds a person can read: what each detector or the lifecycle waits for, in words,
+    /// from the values this build runs with (Settings > SRE agent shows them; they are not yet
+    /// editable, so they are not drawn as inputs).
+    pub fn rows(&self) -> Vec<(&'static str, String)> {
+        vec![
+            (
+                "Pending pod becomes a finding after",
+                span(self.pending_grace),
+            ),
+            (
+                "Pending pod becomes an issue after",
+                span(self.pending_incident),
+            ),
+            ("Node not ready, held for", span(self.node_down_hold)),
+            (
+                "Node under pressure, held for",
+                span(self.node_pressure_hold),
+            ),
+            (
+                "Deployment unavailable, held for",
+                span(self.unavailable_hold),
+            ),
+            (
+                "Container killed for memory",
+                format!("{} kills in {}", self.oom_kills, span(self.oom_window)),
+            ),
+            (
+                "Probe failing",
+                format!(
+                    "{} events in {}",
+                    self.probe_events,
+                    span(self.probe_window)
+                ),
+            ),
+            (
+                "Helm release pending or failed, held for",
+                span(self.helm_pending),
+            ),
+            ("Certificate expiring within", span(self.certificate_window)),
+            ("Stuck deleting after", span(self.stuck_deleting)),
+            (
+                "Load balancer with no address for",
+                span(self.load_balancer),
+            ),
+            (
+                "Disruption budget allowing none for",
+                span(self.budget_blocking),
+            ),
+            (
+                "Operator condition false, held for",
+                span(self.operator_hold),
+            ),
+            (
+                "Scheduled pod not started after",
+                span(self.scheduled_grace),
+            ),
+            ("What changed before looks back", span(self.change_window)),
+            (
+                "An issue clears after findings are gone for",
+                span(self.quiet_period),
+            ),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// derived: the defaults written above (stuck deleting 10 min, certificate 30 days, change
+    /// window 15 min, quiet period 5 min, OOM 3 kills in 2 hours); the words are plain
+    /// arithmetic on them.
+    #[test]
+    fn rows_say_the_values_this_build_runs_with() {
+        let rows = Thresholds::default().rows();
+        let get = |what: &str| {
+            rows.iter()
+                .find(|(l, _)| *l == what)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(get("Stuck deleting after"), Some("10 minutes"));
+        assert_eq!(get("Certificate expiring within"), Some("30 days"));
+        assert_eq!(get("What changed before looks back"), Some("15 minutes"));
+        assert_eq!(
+            get("An issue clears after findings are gone for"),
+            Some("5 minutes")
+        );
+        assert_eq!(
+            get("Container killed for memory"),
+            Some("3 kills in 2 hours")
+        );
+        assert_eq!(get("Node not ready, held for"), Some("1 minute"));
+    }
+}

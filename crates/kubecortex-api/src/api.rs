@@ -61,6 +61,8 @@ pub struct Api {
     secret_items: Arc<dyn crate::external::secrets::Items>,
     /// The SRE agent's triage command runner (Wave 33).
     sre_triage: Arc<crate::sre::TriageService>,
+    /// The SRE agent's state and store (Wave 34).
+    sre_agent: sre_agent::SreAgent,
     /// The update check and the Git host token (Wave 36).
     web: web_hosts::WebState,
     /// The machine the Toolbox reads and installs on (Wave 36).
@@ -106,6 +108,7 @@ impl Api {
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
+            sre_agent: sre_agent::SreAgent::default(),
             web: web_hosts::WebState::real(),
             toolbox: Arc::new(crate::toolbox::SystemToolbox),
             app_log: crate::applog::global(),
@@ -326,6 +329,9 @@ pub use mcp::{McpPlan, McpPlanKind, McpReview, McpToolInfo};
 pub use mcp_clients::McpRevoked;
 #[cfg(any(unix, test))]
 pub(crate) use mcp_reads::read_more;
+pub use sre_agent::{
+    CoverageGap, SreAgentStatus, SreCoverage, SreMuteError, SreRun, needs_attention,
+};
 mod delivery_watch;
 pub use delivery_watch::MappedWatch;
 mod derived;
@@ -335,6 +341,7 @@ mod helm;
 mod net;
 mod production;
 mod scaling;
+mod sre_agent;
 mod terminals;
 mod triage;
 pub use derived::ProblemSources;
@@ -429,6 +436,8 @@ mod tests_reveal;
 mod tests_scaling;
 #[cfg(test)]
 mod tests_several;
+#[cfg(test)]
+mod tests_sre_agent;
 #[cfg(test)]
 mod tests_streams;
 #[cfg(test)]

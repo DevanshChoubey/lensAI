@@ -18,6 +18,12 @@ pub struct Services {
     pub toolbox: Option<Arc<dyn kubecortex_api::ToolboxHost>>,
     /// The log the App log shows. Without one, the process-wide log the `tracing` layer feeds.
     pub app_log: Option<Arc<kubecortex_api::applog::AppLog>>,
+    /// The runner of the SRE agent's triage command (Wave 34). Without one, the process's own
+    /// environment and `PATH`; tests and headless renders pass one with a fixed `PATH`, so no real
+    /// AI command is found or run.
+    pub sre_triage: Option<Arc<kubecortex_api::sre::TriageService>>,
+    /// Where the SRE agent's issues and state are kept. Without one nothing is kept.
+    pub sre_dir: Option<std::path::PathBuf>,
 }
 
 impl Services {
@@ -36,6 +42,12 @@ impl Services {
         }
         if let Some(log) = self.app_log {
             api = api.with_app_log(log);
+        }
+        if let Some(service) = self.sre_triage {
+            api = api.with_sre_triage(service);
+        }
+        if let Some(dir) = self.sre_dir {
+            api = api.with_sre_dir(&dir);
         }
         api
     }
