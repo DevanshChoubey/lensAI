@@ -137,9 +137,21 @@ fn route(r: &RouteFacts) -> Vec<PathHop> {
         format!("{}: Programmed is False", r.gateway),
         format!("Not known: {} has no Programmed condition", r.gateway),
     );
-    let accepted = r.accepted.unwrap_or(false);
-    let resolved = r.resolved.unwrap_or(false);
-    let route = if r.accepted.is_none() || r.resolved.is_none() {
+    // A condition that is False is a fact whatever the other says; a missing one is not read as
+    // False, so with none False it leaves the hop not known.
+    let conditions = [(r.accepted, "Accepted"), (r.resolved, "ResolvedRefs")];
+    let false_ones: Vec<&str> = conditions
+        .iter()
+        .filter(|(state, _)| *state == Some(false))
+        .map(|(_, name)| *name)
+        .collect();
+    let route = if !false_ones.is_empty() {
+        hop(
+            "Route",
+            HopState::Broken,
+            format!("{}: {} is False", r.route, false_ones.join(" and ")),
+        )
+    } else if conditions.iter().any(|(state, _)| state.is_none()) {
         hop(
             "Route",
             HopState::Unknown,
@@ -148,7 +160,7 @@ fn route(r: &RouteFacts) -> Vec<PathHop> {
                 r.route
             ),
         )
-    } else if accepted && resolved {
+    } else {
         hop(
             "Route",
             HopState::Passes,
@@ -156,17 +168,6 @@ fn route(r: &RouteFacts) -> Vec<PathHop> {
                 "{}: Accepted and ResolvedRefs are True. {}",
                 r.route, r.rule
             ),
-        )
-    } else {
-        let bad: Vec<&str> = [(accepted, "Accepted"), (resolved, "ResolvedRefs")]
-            .iter()
-            .filter(|(ok, _)| !ok)
-            .map(|(_, n)| *n)
-            .collect();
-        hop(
-            "Route",
-            HopState::Broken,
-            format!("{}: {} is False", r.route, bad.join(" and ")),
         )
     };
     vec![gateway, route]

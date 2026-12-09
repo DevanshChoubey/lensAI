@@ -342,3 +342,31 @@ fn the_live_checks_may_call_the_ingress_host_and_the_service_port_the_rule_names
     gone.service = Read::Value(None);
     assert_eq!(work_out(&gone).call.proxy, None);
 }
+
+#[test]
+fn a_route_with_one_condition_false_is_broken_even_when_the_other_is_missing() {
+    // derived K4: a condition that is False is a fact, whatever the other one says; only when no
+    // condition is False and one is missing is the hop not known.
+    let route = |accepted: Option<bool>, resolved: Option<bool>| RouteFacts {
+        gateway: "Gateway edge in ingress".to_owned(),
+        programmed: Some(true),
+        route: "HTTPRoute pay in payments".to_owned(),
+        accepted,
+        resolved,
+        rule: "Rule /pay goes to gateway port 80".to_owned(),
+        port: Some(PortRef::Number(80)),
+    };
+    let mut i = inputs(&[true]);
+    i.start = Start::Route(route(Some(false), None));
+    let r = work_out(&i);
+    assert_eq!(r.verdict(), PathVerdict::BrokenAt(1));
+    assert_eq!(
+        r.hops.get(1).map(|h| h.text.as_str()),
+        Some("HTTPRoute pay in payments: Accepted is False")
+    );
+    i.start = Start::Route(route(None, Some(false)));
+    assert_eq!(work_out(&i).verdict(), PathVerdict::BrokenAt(1));
+    // One True and one missing stays not known.
+    i.start = Start::Route(route(Some(true), None));
+    assert_eq!(work_out(&i).verdict(), PathVerdict::UnknownAt(1));
+}
