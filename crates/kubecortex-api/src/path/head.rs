@@ -1,0 +1,198 @@
+//! The first hops: the Ingress rule and address, the Gateway and route, or the named sender.
+
+use super::facts::{
+    IngressBackend, IngressFacts, PathInputs, Peer, PolicyFacts, PortRef, RouteFacts, Sender,
+    Start,
+};
+use super::selector::{Labels, Selector};
+use kubecortex_core::{HopState, PathHop, PathSource};
+
+fn hop(title: &str, state: HopState, text: impl Into<String>) -> PathHop {
+    PathHop {
+        title: title.to_owned(),
+        state,
+        text: text.into(),
+        note: None,
+    }
+}
+
+/// The port the first hops ask the Service for, when they name one.
+pub(super) fn wanted_port(start: &Start) -> Option<PortRef> {
+    match start {
+        Start::Ingress(i) => match &i.backend {
+            Some(IngressBackend::Service { port, .. }) => Some(port.clone()),
+            Some(IngressBackend::Resource(_)) | None => None,
+        },
+        Start::Route(r) => r.port.clone(),
+        Start::Service => None,
+    }
+}
+
+pub(super) fn hops(input: &PathInputs, partial: &mut Vec<String>) -> Vec<PathHop> {
+    match &input.start {
+        Start::Ingress(i) => ingress(i, partial),
+        Start::Route(r) => route(r),
+        Start::Service => match &input.sender {
+            Sender::Pods(p) => vec![hop("From", HopState::Passes, p.label.clone())],
+            Sender::Unknown(_) | Sender::None => Vec::new(),
+        },
+    }
+}
+
+fn ingress(i: &IngressFacts, partial: &mut Vec<String>) -> Vec<PathHop> {
+    if i.rules > 1 {
+        partial.push(format!(
+            "The Ingress has {} rules; this path follows the first",
+            i.rules
+        ));
+    }
+    let rule = match &i.backend {
+        Some(IngressBackend::Service { name, port }) => {
+            let host = if i.host.is_empty() { "any host" } else { &i.host };
+            hop(
+                "Rule",
+                HopState::Passes,
+                format!(
+                    "{host} {} goes to Service {name} port {}",
+                    i.path,
+                    port.describe()
+                ),
+            )
+        }
+        Some(IngressBackend::Resource(kind)) => hop(
+            "Rule",
+            HopState::Unknown,
+            format!("Not known: the backend is a {kind} resource, not a Service, and KubeCortex AI does not follow it"),
+        ),
+        None => hop(
+            "Rule",
+            HopState::Broken,
+            "The Ingress has no rule and no default backend, so it sends nothing anywhere",
+        ),
+    };
+    let address = if i.address.is_empty() {
+        hop(
+            "Address",
+            HopState::Broken,
+            "No address: the ingress controller has not written one",
+        )
+    } else {
+        hop(
+            "Address",
+            HopState::Passes,
+            format!("{}, written by the ingress controller", i.address.join(", ")),
+        )
+    };
+    vec![rule, address]
+}
+
+fn cond(title: &str, found: Option<bool>, ok: String, bad: String, unknown: String) -> PathHop {
+    match found {
+        Some(true) => hop(title, HopState::Passes, ok),
+        Some(false) => hop(title, HopState::Broken, bad),
+        None => hop(title, HopState::Unknown, unknown),
+    }
+}
+
+fn route(r: &RouteFacts) -> Vec<PathHop> {
+    let gateway = cond(
+        "Gateway",
+        r.programmed,
+        format!("{}: Programmed is True", r.gateway),
+        format!("{}: Programmed is False", r.gateway),
+        format!("Not known: {} has no Programmed condition", r.gateway),
+    );
+    let accepted = r.accepted.unwrap_or(false);
+    let resolved = r.resolved.unwrap_or(false);
+    let route = if r.accepted.is_none() || r.resolved.is_none() {
+        hop(
+            "Route",
+            HopState::Unknown,
+            format!("Not known: {} lacks an Accepted or ResolvedRefs condition", r.route),
+        )
+    } else if accepted && resolved {
+        hop(
+            "Route",
+            HopState::Passes,
+            format!("{}: Accepted and ResolvedRefs are True. {}", r.route, r.rule),
+        )
+    } else {
+        let bad: Vec<&str> = [(accepted, "Accepted"), (resolved, "ResolvedRefs")]
+            .iter()
+            .filter(|(ok, _)| !ok)
+            .map(|(_, n)| *n)
+            .collect();
+        hop(
+            "Route",
+            HopState::Broken,
+            format!("{}: {} is False", r.route, bad.join(" and ")),
+        )
+    };
+    vec![gateway, route]
+}
+
+/// The one-pod-group senders a policy names by `matchLabels`: each pod peer with a label selector
+/// in the policy's own namespace, or in a namespace named by `kubernetes.io/metadata.name`.
+#[must_use]
+pub fn peer_sources(policies: &[PolicyFacts], namespace: &str) -> Vec<PathSource> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for policy in policies.iter().filter(|p| p.ingress) {
+        for rule in &policy.rules {
+            for peer in &rule.from {
+                let (ns, selector) = match peer {
+                    Peer::Pods(s) => (Some(namespace.to_owned()), s),
+                    Peer::Namespaces(n, Some(s)) => (named_namespace(n), s),
+                    Peer::Namespaces(_, None) | Peer::IpBlock(_) => continue,
+                };
+                let Some(ns) = ns else { continue };
+                if selector.match_labels.is_empty() || !selector.expressions.is_empty() {
+                    continue;
+                }
+                let key = peer_key(&ns, &selector.match_labels);
+                let label = format!("From pods {} in {ns}", selector.describe());
+                if !found.iter().any(|(k, _)| *k == key) {
+                    found.push((key, label));
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+        .into_iter()
+        .map(|(key, label)| PathSource { label, key })
+        .collect()
+}
+
+fn named_namespace(selector: &Selector) -> Option<String> {
+    if !selector.expressions.is_empty() || selector.match_labels.len() != 1 {
+        return None;
+    }
+    selector
+        .match_labels
+        .get("kubernetes.io/metadata.name")
+        .cloned()
+}
+
+fn peer_key(namespace: &str, labels: &Labels) -> String {
+    let pairs: Vec<String> = labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    format!("pods|{namespace}|{}", pairs.join(","))
+}
+
+/// A source key back into its namespace and labels; `None` for a key that is not one of ours.
+#[must_use]
+pub fn resolve_peer_key(key: &str) -> Option<(String, Labels)> {
+    let mut parts = key.splitn(3, '|');
+    if parts.next()? != "pods" {
+        return None;
+    }
+    let namespace = parts.next()?.to_owned();
+    let labels = parts
+        .next()?
+        .split(',')
+        .map(|p| {
+            let (k, v) = p.split_once('=')?;
+            Some((k.to_owned(), v.to_owned()))
+        })
+        .collect::<Option<Labels>>()?;
+    Some((namespace, labels))
+}

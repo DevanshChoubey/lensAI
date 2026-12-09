@@ -38,6 +38,7 @@ mod object_details;
 mod object_op;
 mod operators;
 mod overview;
+mod path;
 mod pod_detail;
 mod problems;
 mod quantity;
@@ -118,6 +119,10 @@ pub use nodes::{
     NodeCondition, NodePressure, NodeReady, NodeRow, NodeTaint, TaintEffect, pods_per_node,
 };
 pub use object::{ObjectRef, ResourceKind};
+pub use path::{
+    HopState, LiveCheck, LiveOutcome, LiveReport, LiveRefusal, LiveRow, LiveState, LiveVia,
+    PathHop, PathReport, PathSource, PathVerdict,
+};
 pub use object_details::{
     ContainerSpec, CustomRef, DetailsFact, DetailsPart, DetailsPod, DetailsPods, DetailsSection,
     DetailsTarget, DetailsValue, ObjectDetails, ResourceShare, ShareUnit, pod_status_is_failing,

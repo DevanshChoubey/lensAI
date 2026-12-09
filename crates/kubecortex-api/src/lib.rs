@@ -37,6 +37,7 @@ mod metrics;
 mod node_shell;
 #[macro_use]
 mod ops;
+pub mod path;
 mod pods_usage;
 mod production;
 mod reads;
