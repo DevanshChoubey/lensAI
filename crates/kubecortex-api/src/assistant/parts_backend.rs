@@ -3,9 +3,9 @@
 //! names, so a test can count what a turn does to a backend and script what the model asks for.
 
 use super::AssistantParts;
-use super::reads::{LiveReads, ReadDeps};
-use super::turn::{ErrorSlot, ReadSource};
+use super::turn::ErrorSlot;
 use crate::backend::ClusterBackend;
+use crate::reads::{LiveReads, ReadDeps, ReadSource};
 use kubecortex_core::Clock;
 use kubecortex_llm::Provider;
 use std::sync::Arc;

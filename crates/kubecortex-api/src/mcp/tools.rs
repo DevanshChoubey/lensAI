@@ -2,7 +2,7 @@
 //! Nothing here writes to a cluster, reveals a value or runs a command (rules A4, A10, D7): a
 //! proposal tool only records a request the user then reviews in the app.
 
-use crate::assistant::ReadTool;
+use crate::reads::ReadTool;
 use serde_json::{Map, Value, json};
 
 /// Reads beyond the assistant's thirteen, each through the backend read a screen makes.

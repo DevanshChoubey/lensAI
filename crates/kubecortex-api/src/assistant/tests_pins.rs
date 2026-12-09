@@ -8,7 +8,7 @@ const FILES: [(&str, &str); 16] = [
     ("assistant/cite.rs", include_str!("cite.rs")),
     ("assistant/fixture.rs", include_str!("fixture.rs")),
     ("assistant/key.rs", include_str!("key.rs")),
-    ("assistant/mask.rs", include_str!("mask.rs")),
+    ("reads/mask.rs", include_str!("../reads/mask.rs")),
     ("assistant/provider/mod.rs", include_str!("provider/mod.rs")),
     (
         "assistant/provider/models.rs",
@@ -22,12 +22,15 @@ const FILES: [(&str, &str); 16] = [
         "assistant/provider/stream.rs",
         include_str!("provider/stream.rs"),
     ),
-    ("assistant/reads.rs", include_str!("reads.rs")),
-    ("assistant/reads_rows.rs", include_str!("reads_rows.rs")),
-    ("assistant/tools.rs", include_str!("tools.rs")),
+    ("reads/live.rs", include_str!("../reads/live.rs")),
+    (
+        "reads/reads_rows.rs",
+        include_str!("../reads/reads_rows.rs"),
+    ),
+    ("reads/tools.rs", include_str!("../reads/tools.rs")),
     ("assistant/turn.rs", include_str!("turn.rs")),
     ("assistant/vault.rs", include_str!("vault.rs")),
-    ("assistant/view.rs", include_str!("view.rs")),
+    ("reads/view.rs", include_str!("../reads/view.rs")),
     ("api/wave7.rs", include_str!("../api/wave7.rs")),
 ];
 

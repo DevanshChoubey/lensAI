@@ -12,9 +12,9 @@ use super::token::McpToken;
 #[cfg(any(unix, test))]
 use crate::actions::ContextGate;
 #[cfg(any(unix, test))]
-use crate::assistant::LiveReads;
-#[cfg(any(unix, test))]
 use crate::backend::{ClusterBackend, Repaint};
+#[cfg(any(unix, test))]
+use crate::reads::LiveReads;
 #[cfg(any(unix, test))]
 use crate::settings::SettingsStore;
 #[cfg(any(unix, test))]

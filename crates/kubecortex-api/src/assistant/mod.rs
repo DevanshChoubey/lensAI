@@ -10,51 +10,27 @@ mod cite;
 #[cfg(any(test, feature = "fixtures"))]
 mod fixture;
 mod key;
-mod mask;
 mod parts_backend;
 mod provider;
-mod reads;
-mod reads_rows;
-mod tools;
 mod turn;
 mod vault;
-mod view;
 
 #[cfg(test)]
-mod tests_mask;
-#[cfg(test)]
-mod tests_metrics_fence;
-#[cfg(test)]
 mod tests_pins;
-#[cfg(test)]
-mod tests_reads;
 #[cfg(test)]
 mod tests_titles;
 #[cfg(test)]
 mod tests_turn_guard;
 
-pub use cite::ReadLog;
 #[cfg(feature = "fixtures")]
 pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
-#[cfg(any(unix, test))]
-pub(crate) use mask::MASK;
-pub(crate) use mask::mask_lines;
 pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
-pub(crate) use reads::{LiveReads, ReadDeps, failure};
-// Used only by the MCP session's reads, which run over the Unix socket (and in tests).
-#[cfg(any(unix, test))]
-pub(crate) use reads::{UNSUPPORTED, first_result};
-#[cfg(any(unix, test))]
-pub(crate) use reads_rows::free_text;
-pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
-pub(crate) use turn::{
-    Done, ErrorSlot, ReadOutput, ReadSource, TurnInput, TurnShared, drive, provider_error,
-};
+pub(crate) use turn::{Done, ErrorSlot, TurnInput, TurnShared, drive, provider_error};
 pub use vault::{KeyError, KeyVault};
-pub use view::{KeyNames, LogView, ReadResult, render};
 
+use crate::reads::ReadSource;
 use kubecortex_llm::Provider;
 use std::sync::Arc;
 
@@ -72,7 +48,7 @@ impl Default for AssistantParts {
         Self {
             provider: None,
             errors: ErrorSlot::default(),
-            reads: Arc::new(reads::LiveReads::default()),
+            reads: Arc::new(crate::reads::LiveReads::default()),
             host: None,
         }
     }

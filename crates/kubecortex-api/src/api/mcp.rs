@@ -9,14 +9,14 @@ use super::wave7::{ProposalReview, bind_revision};
 use super::{Api, Ticket};
 use crate::actions::{ActionPlan, Confirmation};
 use crate::apply::ApplyPlan;
-use crate::assistant::failure;
-#[cfg(any(unix, test))]
-use crate::assistant::{LiveReads, ReadDeps, ReadSource};
 use crate::helm::HelmPlan;
 #[cfg(any(unix, test))]
 use crate::mcp::state::Deps;
 use crate::mcp::state::{Core, locked};
 use crate::mcp::{McpError, McpToken, server};
+use crate::reads::failure;
+#[cfg(any(unix, test))]
+use crate::reads::{LiveReads, ReadDeps, ReadSource};
 use kubecortex_core::{
     ActionOutcome, ApplyOutcome, ContextId, HelmOutcome, McpActivity, McpChange, McpClientId,
     McpClientRow, McpIndicator, McpOutcome, McpProposal, McpProposalState, Origin, ProposalId,

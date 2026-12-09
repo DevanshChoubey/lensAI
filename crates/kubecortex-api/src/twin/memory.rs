@@ -2,7 +2,7 @@
 //! masking list and a hit is refused (not stored), Forget leaves a tombstone with the key only.
 
 use super::data::TwinData;
-use crate::assistant::mask_lines;
+use crate::reads::mask_lines;
 use kubecortex_core::{
     ActivityKind, ContextId, Fact, FactHow, IncidentId, MemoryKey, Runbook, Subject, Tombstone,
     TwinError,

@@ -182,7 +182,7 @@ impl Api {
     /// Uses `parts` as the assistant's model and reads.
     #[must_use]
     pub fn with_assistant(mut self, parts: AssistantParts) -> Self {
-        parts.reads.bind(crate::assistant::ReadDeps {
+        parts.reads.bind(crate::reads::ReadDeps {
             backend: Arc::clone(&self.backend),
             clock: Arc::clone(&self.clock),
         });

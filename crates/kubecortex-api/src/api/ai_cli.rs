@@ -9,9 +9,9 @@ use crate::ai_cli::{
     AI_CLI_NOT_ON_PRODUCTION, AiCliError, PrivateFile, StarterInput, find_on_path,
     mcp_client_config, plan_launch, scoped_kubeconfig_text, starter_prompt,
 };
-use crate::assistant::{LiveReads, ReadArgs, ReadDeps, ReadResult, ReadSource, ReadTool};
 use crate::mcp::state::Core;
 use crate::mcp::state::locked;
+use crate::reads::{LiveReads, ReadArgs, ReadDeps, ReadResult, ReadSource, ReadTool};
 use crate::terminal::{
     CleanupCell, DEFAULT_TERMINAL_BUFFER, LocalPlan, Program, SessionSetup, TerminalSession,
     run_local,
@@ -432,7 +432,7 @@ impl Api {
         let reason = match state {
             TermState::Connecting | TermState::Open => return None,
             TermState::Ended { reason, .. } => reason.clone(),
-            TermState::Failed(e) => crate::assistant::failure(e),
+            TermState::Failed(e) => crate::reads::failure(e),
             TermState::NoShell(_) => "no shell".to_owned(),
         };
         Some(AiCliError::ToolExited {
@@ -469,7 +469,7 @@ pub(crate) fn detect_on_path(
 }
 
 /// The lines of a read, those naming `about` when given; none when the read failed.
-fn rows(read: Result<crate::assistant::ReadOutput, String>, about: Option<&str>) -> Vec<String> {
+fn rows(read: Result<crate::reads::ReadOutput, String>, about: Option<&str>) -> Vec<String> {
     let Ok(out) = read else {
         return Vec::new();
     };

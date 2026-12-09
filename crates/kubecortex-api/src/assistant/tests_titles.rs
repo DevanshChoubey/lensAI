@@ -1,6 +1,6 @@
 //! Proposal titles are the engine's words, never the model's (Wave 7 close-out F2).
 
-use super::tools::{ProposalDraft, propose_def};
+use crate::reads::{ProposalDraft, propose_def};
 use kubecortex_core::{ContextId, ConversationId, ProposalId};
 use serde_json::{Value, json};
 use std::time::UNIX_EPOCH;

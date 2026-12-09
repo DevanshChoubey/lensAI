@@ -3,7 +3,7 @@
 
 use super::args::Args;
 use super::tools::ProposeTool;
-use crate::assistant::MASK;
+use crate::reads::MASK;
 use kubecortex_core::{
     Action, ContextId, DeliveryTarget, FluxResourceKind, HelmOp, McpChange, ObjectRef, RefreshKind,
     ReleaseRef, ResourceKind, RolloutAction, SyncOptions,

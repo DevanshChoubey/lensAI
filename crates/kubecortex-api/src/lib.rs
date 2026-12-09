@@ -37,6 +37,7 @@ mod node_shell;
 mod ops;
 mod pods_usage;
 mod production;
+mod reads;
 mod reveal;
 mod settings;
 mod terminal;
@@ -62,9 +63,8 @@ pub use api::{
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use assistant::{
-    ApiKey, AssistantInput, AssistantParts, HttpProvider, KeyError, KeyNames, KeyVault, LogView,
-    PROPOSE_TOOL, ProviderBuildError, ProviderConfig, ReadArgs, ReadLog, ReadResult, ReadTool,
-    TurnPoll, TurnTicket, render,
+    ApiKey, AssistantInput, AssistantParts, HttpProvider, KeyError, KeyVault, ProviderBuildError,
+    ProviderConfig, TurnPoll, TurnTicket,
 };
 #[cfg(feature = "fixtures")]
 pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
@@ -115,6 +115,7 @@ pub use production::{
     ProductionDraft, ProductionFlagError, ProductionVerdict, SourceCandidate, change_of_proposal,
     find_source,
 };
+pub use reads::{KeyNames, LogView, PROPOSE_TOOL, ReadArgs, ReadLog, ReadResult, ReadTool, render};
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{
     APP_ID_DIR_NAME, CONFIG_DIR_NAME, DirMigration, DirOutcome, LEGACY_CONFIG_DIR_NAME,

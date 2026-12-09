@@ -7,11 +7,10 @@
 //! 2026-11-29), not from `FixtureBackend`: wiring reads to the screens' data is A7 work. Nothing
 //! in the table is a real credential or host.
 
-use super::tools::ReadTool;
-use super::turn::{ErrorSlot, ReadOutput, ReadSource};
-use super::view::{KeyNames, LogView, ReadResult};
+use super::turn::ErrorSlot;
 use crate::backend::BoxFuture;
 use crate::fixture_backend::fixture_epoch;
+use crate::reads::{KeyNames, LogView, ReadOutput, ReadResult, ReadSource, ReadTool};
 use async_trait::async_trait;
 use kubecortex_core::{
     AssistantError, ContextId, Freshness, ObjectRef, ReleaseRef, ResourceKind, ResultScope,
@@ -193,7 +192,7 @@ fn text(reply: &str) -> StreamItem {
 }
 
 fn propose(id: &str, args: Value) -> StreamItem {
-    call(id, super::tools::PROPOSE_TOOL, args)
+    call(id, crate::reads::PROPOSE_TOOL, args)
 }
 
 const TOOL_USE: StreamItem = StreamItem::Done(StopReason::ToolUse);
@@ -716,7 +715,7 @@ impl ReadSource for FixtureReads {
     fn read(
         &self,
         tool: ReadTool,
-        args: super::tools::ReadArgs,
+        args: crate::reads::ReadArgs,
         context: ContextId,
     ) -> BoxFuture<Result<ReadOutput, String>> {
         let this = FixtureReads {

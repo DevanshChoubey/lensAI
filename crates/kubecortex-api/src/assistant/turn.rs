@@ -10,13 +10,14 @@
 //!
 //! Limits: 24 rounds, 12 tool calls and 3 proposals per turn; a read adds at most 16 KiB.
 
-use super::cite::{ReadLog, build_answer};
-use super::tools::{PROPOSE_TOOL, ProposalDraft, ReadArgs, ReadTool, all_defs};
-use super::view::{ReadResult, render};
-use crate::backend::{BoxFuture, Repaint};
+use super::cite::build_answer;
+use crate::backend::Repaint;
+use crate::reads::render;
+use crate::reads::{PROPOSE_TOOL, ProposalDraft, all_defs};
+use crate::reads::{ReadArgs, ReadLog, ReadSource, ReadTool};
 use kubecortex_core::{
-    Answer, AssistantError, Clock, ContextId, ConversationId, Freshness, ObjectRef, Proposal,
-    ProposalId, ReadState, ReadStep, ReleaseRef, ResultScope, SourceTarget,
+    Answer, AssistantError, Clock, ContextId, ConversationId, ObjectRef, Proposal, ProposalId,
+    ReadState, ReadStep, ReleaseRef, SourceTarget,
 };
 use kubecortex_llm::{LlmError, Provider, StopReason, StreamItem, ToolOutcome, Turn};
 use std::collections::BTreeMap;
@@ -73,31 +74,6 @@ impl AssistantInput {
             }
         }
     }
-}
-
-/// One read's result with what the citation needs.
-pub(crate) struct ReadOutput {
-    pub result: ReadResult,
-    pub target: SourceTarget,
-    pub label: String,
-    pub freshness: Freshness,
-    pub scope: ResultScope,
-    /// For a Helm release: the revision it was at, so a rollback can be bound to it.
-    pub revision: Option<i64>,
-}
-
-/// Runs a read through the code a screen uses (rule C5). The real source is `reads::LiveReads`.
-pub(crate) trait ReadSource: Send + Sync {
-    /// Gives the source what it reads through. Called once by `Api::with_assistant`; sources that
-    /// do not read the backend (the fixture's) ignore it.
-    fn bind(&self, _deps: super::reads::ReadDeps) {}
-
-    fn read(
-        &self,
-        tool: ReadTool,
-        args: ReadArgs,
-        context: ContextId,
-    ) -> BoxFuture<Result<ReadOutput, String>>;
 }
 
 type Finished = Result<Done, AssistantError>;
