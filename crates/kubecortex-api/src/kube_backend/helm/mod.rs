@@ -36,6 +36,7 @@ mod tests_diff;
 mod tests_list;
 #[cfg(test)]
 mod tests_run;
+mod upgrade_read;
 mod values;
 
 use super::classify::query_error;
@@ -57,6 +58,7 @@ pub(super) use mask::has_userinfo;
 use rows::{RawRevision, entry_of, newest_row, row_of, summary};
 use std::sync::{Arc, Once};
 use store::ReadFail;
+pub(super) use upgrade_read::helm_manifests;
 
 /// Removes scoped kubeconfigs an earlier run left behind (an app that quit while `helm` ran).
 /// Done once per process; KubeCortex only removes files older than an hour.

@@ -1138,6 +1138,30 @@ impl ClusterBackend for FixtureBackend {
         Box::pin(async move { result })
     }
 
+    fn helm_manifests(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::ReleaseObjects>>> {
+        let result = problems::answer(self.scenario(context), |p| p.helm_manifests.as_ref());
+        Box::pin(async move { result })
+    }
+
+    /// The kubelet versions are the ones the nodes list shows (its last full list), so the Nodes
+    /// screen and the Upgrade check cannot disagree.
+    fn kubelet_versions(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::NodeKubelet>>> {
+        let result = match self.scenario(context) {
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
+            Some(scenario) => problems::kubelets_of(&scenario.nodes),
+        };
+        Box::pin(async move { result })
+    }
+
     fn api_services(
         &self,
         context: &ContextId,

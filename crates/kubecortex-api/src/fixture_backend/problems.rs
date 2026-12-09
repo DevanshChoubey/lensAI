@@ -9,7 +9,9 @@ use kubecortex_core::sre::{
     BudgetState, DeletingObject, OperatorCondition, OperatorKind, PodController, Presence,
     ReferenceCheck, ReferenceKind, ServiceLoadBalancer, VolumePhase, VolumeState,
 };
-use kubecortex_core::{ContextId, ObjectRef, QueryResult, ResourceKind};
+use kubecortex_core::{
+    ContextId, ManifestObject, ObjectRef, QueryResult, ReleaseObjects, ReleaseRef, ResourceKind,
+};
 use std::time::{Duration, SystemTime};
 
 /// What a context answers to the Problems reads. `None` is unsupported ("not scripted").
@@ -38,6 +40,8 @@ pub struct ProblemsScenario {
     pub operator_conditions: Option<Vec<OperatorCondition>>,
     /// Aggregated APIs that are not available.
     pub api_services: Option<Vec<kubecortex_core::sre::ApiServiceState>>,
+    /// The objects of each Helm release's newest stored manifest (Wave 39, Upgrade check).
+    pub helm_manifests: Option<Vec<kubecortex_core::ReleaseObjects>>,
 }
 
 fn staging() -> ContextId {
@@ -265,6 +269,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             message: "Service monitoring/metrics-adapter has no ready endpoints".to_owned(),
             false_since: ago(35 * MIN),
         }]),
+        helm_manifests: Some(helm_manifests()),
         operator_conditions: Some(vec![OperatorCondition {
             operator: OperatorKind::CertManager,
             anchor: of(ResourceKind::Namespace, None, "monitoring"),
@@ -273,6 +278,85 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             reason: "IssuerNotFound".to_owned(),
             false_since: ago(125 * MIN),
         }]),
+    }
+}
+
+fn manifest_object(api_version: &str, kind: &str, name: &str) -> ManifestObject {
+    ManifestObject {
+        api_version: api_version.to_owned(),
+        kind: kind.to_owned(),
+        name: name.to_owned(),
+        namespace: Some("ledger-sync".to_owned()),
+    }
+}
+
+/// Two releases' newest stored manifests. Fictional objects on API versions that appear in the
+/// Kubernetes deprecation guide (`autoscaling/v2beta2` HorizontalPodAutoscaler, removed in
+/// v1.26; `batch/v1beta1` CronJob, removed in v1.25), beside current ones.
+fn helm_manifests() -> Vec<ReleaseObjects> {
+    let release = |name: &str, revision, objects| ReleaseObjects {
+        release: ReleaseRef {
+            context: staging(),
+            namespace: "ledger-sync".to_owned(),
+            name: name.to_owned(),
+        },
+        revision,
+        objects,
+    };
+    vec![
+        release(
+            "ledger-sync",
+            3,
+            vec![
+                manifest_object("apps/v1", "Deployment", "ledger-sync-api"),
+                manifest_object(
+                    "autoscaling/v2beta2",
+                    "HorizontalPodAutoscaler",
+                    "ledger-sync-api",
+                ),
+                manifest_object("v1", "Service", "ledger-sync-api"),
+            ],
+        ),
+        release(
+            "ledger-reports",
+            7,
+            vec![manifest_object(
+                "batch/v1beta1",
+                "CronJob",
+                "nightly-report",
+            )],
+        ),
+    ]
+}
+
+/// The kubelet versions of the nodes' last full list.
+pub(super) fn kubelets_of(
+    steps: &[super::Step<kubecortex_core::NodeRow>],
+) -> QueryResult<Vec<kubecortex_core::NodeKubelet>> {
+    let last = steps.iter().rev().find_map(|s| {
+        if let super::Step::Rows(rows, _) = s {
+            Some(rows)
+        } else {
+            None
+        }
+    });
+    match last {
+        Some(rows) => QueryResult::Value(kubecortex_core::Snapshot {
+            value: rows
+                .iter()
+                .map(|n| kubecortex_core::NodeKubelet {
+                    name: n.name.clone(),
+                    kubelet_version: n.kubelet_version.clone(),
+                })
+                .collect(),
+            freshness: kubecortex_core::Freshness::Snapshot {
+                at: fixture_epoch(),
+            },
+            scope: kubecortex_core::ResultScope::Complete,
+        }),
+        None => QueryResult::Unsupported {
+            reason: "the fixture has no node list for this context".to_owned(),
+        },
     }
 }
 

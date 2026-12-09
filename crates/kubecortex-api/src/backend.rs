@@ -394,6 +394,27 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-11 (Wave 39): the `apiVersion`, kind and name of every object in the stored manifest of
+    /// each Helm release's newest revision, for the Upgrade check. Nothing else of a manifest is
+    /// returned. A release whose manifest cannot be read is named in the result's `Partial`
+    /// scope, never skipped. Default: `Unsupported`.
+    fn helm_manifests(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::ReleaseObjects>>> {
+        not_wired()
+    }
+
+    /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
+    /// Default: `Unsupported`.
+    fn kubelet_versions(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::NodeKubelet>>> {
+        not_wired()
+    }
+
     /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
     /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
     /// Default: `Unsupported`.

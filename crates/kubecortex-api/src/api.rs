@@ -340,6 +340,8 @@ mod history;
 mod path;
 mod problems_view;
 pub use problems_view::ProblemReads;
+mod upgrade;
+pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
 mod net;
@@ -452,6 +454,8 @@ mod tests_traffic;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests_triage;
+#[cfg(test)]
+mod tests_upgrade;
 #[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]
