@@ -340,6 +340,7 @@ mod history;
 mod path;
 mod problems_view;
 pub use problems_view::ProblemReads;
+mod checks;
 mod upgrade;
 pub use upgrade::UpgradeReads;
 mod forwards;

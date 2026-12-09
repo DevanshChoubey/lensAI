@@ -27,6 +27,7 @@ mod convert;
 mod custom;
 #[macro_use]
 mod delivery;
+mod check_reads;
 mod deployments;
 pub(crate) mod details;
 mod drain;
@@ -722,6 +723,14 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
         problem_reads::budgets(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn check_inputs(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
+        check_reads::check_inputs(Arc::clone(&self.cache), context.clone(), scope)
     }
 
     fn helm_manifests(

@@ -56,6 +56,7 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 mod net;
 #[macro_use]
 mod ops;
+mod checks;
 mod problems;
 #[macro_use]
 mod scaling;
@@ -1135,6 +1136,29 @@ impl ClusterBackend for FixtureBackend {
         _scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
         let result = problems::answer(self.scenario(context), |p| p.budgets.as_ref());
+        Box::pin(async move { result })
+    }
+
+    fn check_inputs(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
+        let result = match self
+            .scenario(context)
+            .and_then(|s| s.problems.check_inputs.clone())
+        {
+            Some(inputs) => QueryResult::Value(kubecortex_core::Snapshot {
+                value: inputs,
+                freshness: kubecortex_core::Freshness::Snapshot {
+                    at: fixture_epoch(),
+                },
+                scope: kubecortex_core::ResultScope::Complete,
+            }),
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
+        };
         Box::pin(async move { result })
     }
 

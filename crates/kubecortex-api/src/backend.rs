@@ -406,6 +406,19 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-13 (Wave 39): the facts the Best practice checks run on: each Deployment's,
+    /// `StatefulSet`'s and `DaemonSet`'s pod template (only the fields the checks name) and the
+    /// disruption budgets' selectors. A kind that cannot be listed is named in a `Partial` scope;
+    /// an unreadable budget list is carried in the value and makes only that check unsupported.
+    /// Default: `Unsupported`.
+    fn check_inputs(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(

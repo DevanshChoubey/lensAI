@@ -12,6 +12,7 @@ mod age;
 mod apply;
 mod assistant;
 mod cells;
+mod checks;
 mod context;
 mod context_display;
 mod custom;
@@ -74,6 +75,11 @@ pub use assistant::{
     ProviderLabel, ReadState, ReadStep, SetupStep, Source, SourceId, SourceKind, SourceTarget,
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
+pub use checks::{
+    BudgetSelector, CheckFinding, CheckGroup, CheckId, CheckInputs, CheckReport, CheckRow,
+    CheckSkips, CheckStatus, CheckedKind, ContainerFacts, LabelSelector, Requirement,
+    WorkloadChecks, WorkloadFacts, WorkloadId, run_checks,
+};
 pub use context::{ContextId, ContextInfo};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};

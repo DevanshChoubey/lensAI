@@ -364,6 +364,10 @@ pub struct Settings {
     /// (Wave 37). A problem first seen after it is New.
     #[serde(default)]
     pub problems_seen: BTreeMap<String, i64>,
+    /// Best practice skips per context (Wave 39): keys `check:Kind:namespace/name`, sorted. Kept
+    /// here only; nothing is written to the cluster.
+    #[serde(default)]
+    pub check_skips: BTreeMap<String, Vec<String>>,
 }
 
 fn default_update_check() -> UpdateCheck {
@@ -398,6 +402,7 @@ impl Default for Settings {
             update_check: UpdateCheck::Off,
             update_last_checked: None,
             problems_seen: BTreeMap::new(),
+            check_skips: BTreeMap::new(),
             git_host: None,
         }
     }

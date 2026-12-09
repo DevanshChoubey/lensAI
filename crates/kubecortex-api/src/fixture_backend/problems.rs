@@ -42,6 +42,8 @@ pub struct ProblemsScenario {
     pub api_services: Option<Vec<kubecortex_core::sre::ApiServiceState>>,
     /// The objects of each Helm release's newest stored manifest (Wave 39, Upgrade check).
     pub helm_manifests: Option<Vec<kubecortex_core::ReleaseObjects>>,
+    /// The Best practice inputs (Wave 39).
+    pub check_inputs: Option<kubecortex_core::CheckInputs>,
 }
 
 fn staging() -> ContextId {
@@ -256,12 +258,20 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             ),
             phase: VolumePhase::Lost,
         }]),
-        budgets: Some(vec![BudgetState {
-            anchor: of(ResourceKind::Namespace, None, "ledger-sync"),
-            budget: "ledger-cache".to_owned(),
-            disruptions_allowed: 0,
-            blocked_since: Some(ago(6 * DAY)),
-        }]),
+        budgets: Some(vec![
+            BudgetState {
+                anchor: of(ResourceKind::Namespace, None, "checkout"),
+                budget: "checkout-api".to_owned(),
+                disruptions_allowed: 1,
+                blocked_since: None,
+            },
+            BudgetState {
+                anchor: of(ResourceKind::Namespace, None, "ledger-sync"),
+                budget: "ledger-cache".to_owned(),
+                disruptions_allowed: 0,
+                blocked_since: Some(ago(6 * DAY)),
+            },
+        ]),
         api_services: Some(vec![kubecortex_core::sre::ApiServiceState {
             name: "v1beta1.metrics.example.com".to_owned(),
             backing: of(ResourceKind::Service, Some("monitoring"), "metrics-adapter"),
@@ -270,6 +280,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             false_since: ago(35 * MIN),
         }]),
         helm_manifests: Some(helm_manifests()),
+        check_inputs: Some(super::checks::staging_eu()),
         operator_conditions: Some(vec![OperatorCondition {
             operator: OperatorKind::CertManager,
             anchor: of(ResourceKind::Namespace, None, "monitoring"),
