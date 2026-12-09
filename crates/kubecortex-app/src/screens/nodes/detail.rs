@@ -9,7 +9,7 @@ use super::words::{
     status_label, status_tone, taint_text, taint_tone, version_text,
 };
 use super::{RowKey, list};
-use crate::screens::metrics::object_tab::{ObjectTab, pane_body, pane_tabs};
+use crate::screens::metrics::object_tab::{OVERVIEW_METRICS, ObjectTab, pane_body, pane_tabs};
 use crate::screens::object_details;
 use crate::screens::pill::pill;
 use crate::shell::ContentCtx;
@@ -53,7 +53,7 @@ pub(super) fn show(
             match row {
                 Some(row) => {
                     head(ui, ctx, row, &mut event);
-                    pane_tabs(ui, &ctx.theme, tab);
+                    pane_tabs(ui, &ctx.theme, tab, &OVERVIEW_METRICS);
                     match tab {
                         ObjectTab::Overview => {
                             facts(ui, ctx, row, counts);
@@ -69,6 +69,10 @@ pub(super) fn show(
                             object_details::show_in(ui, ctx, &of.context, &read);
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
+                        // Not a tab of a node (no such button); nodes are not recorded.
+                        ObjectTab::History => pane_body(ui, spacing, |ui| {
+                            ui.label("Changes to nodes are not recorded.");
+                        }),
                     }
                 }
                 None => gone(ui, &ctx.theme, key, &mut event),

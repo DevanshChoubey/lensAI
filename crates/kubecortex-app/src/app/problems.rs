@@ -12,6 +12,9 @@ use std::time::{Duration, SystemTime};
 /// How often the one-shot reads behind the detectors are made again.
 const READ_EVERY: Duration = Duration::from_secs(30);
 
+/// How often the History recorder reads the objects again.
+const RECORD_EVERY: Duration = Duration::from_secs(15);
+
 /// The view and the inputs it was worked out from (watch generation, time step, reads).
 pub(super) type ViewCache = ((u64, u64, u64), Option<QueryResult<ProblemsView>>);
 
@@ -21,6 +24,9 @@ pub(super) type ViewCache = ((u64, u64, u64), Option<QueryResult<ProblemsView>>)
 pub(super) struct ViewState {
     context: Option<ContextId>,
     ticket: Option<Ticket<ProblemReads>>,
+    /// The History recorder's read in flight, and when the last one was asked.
+    record: Option<Ticket<()>>,
+    recorded_at: Option<SystemTime>,
     read: Option<(ProblemReads, SystemTime)>,
     /// Bumped when a read arrives, so the view is worked out again.
     generation: u64,
@@ -143,6 +149,24 @@ impl Running {
                 }
                 TicketPoll::Lost => state.ticket = None,
             }
+        }
+        if let Some(ticket) = &mut state.record
+            && !matches!(ticket.poll(), TicketPoll::Pending)
+        {
+            state.record = None;
+        }
+        let record_due = state
+            .recorded_at
+            .is_none_or(|at| now.duration_since(at).is_ok_and(|d| d >= RECORD_EVERY));
+        if state.record.is_none() && record_due {
+            state.recorded_at = Some(now);
+            state.record = Some(self.api.record_changes(
+                context,
+                &match &self.scope {
+                    NamespaceScope::One(ns) => ReadScope::One(ns.clone()),
+                    NamespaceScope::All | NamespaceScope::Several(_) => ReadScope::All,
+                },
+            ));
         }
         let due = state
             .read

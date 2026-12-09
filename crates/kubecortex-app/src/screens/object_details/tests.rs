@@ -62,6 +62,15 @@ pub(super) fn staging(buttons: WindowButtons, size: egui::Vec2) -> H {
 }
 
 pub(super) fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::Vec2) -> H {
+    over_clocked(backend, buttons, size, Arc::new(TestClock::default()))
+}
+
+pub(super) fn over_clocked(
+    backend: FixtureBackend,
+    buttons: WindowButtons,
+    size: egui::Vec2,
+    clock: Arc<TestClock>,
+) -> H {
     let settings = Settings {
         window_buttons: buttons,
         ..Settings::default()
@@ -70,13 +79,8 @@ pub(super) fn over(backend: FixtureBackend, buttons: WindowButtons, size: egui::
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         ..Services::default()
     };
-    let app = App::with_services(
-        Arc::new(backend),
-        Arc::new(TestClock::default()),
-        Arc::new(|| {}),
-        services,
-    )
-    .with_zone(ClockZone::Utc);
+    let app = App::with_services(Arc::new(backend), clock, Arc::new(|| {}), services)
+        .with_zone(ClockZone::Utc);
     harness_over(app, size)
 }
 
@@ -273,4 +277,35 @@ fn a_node_whose_pods_are_read_in_part_says_so_and_gives_a_lower_bound() {
     see(&mut h, "at least 512.0 MiB of 16.0 GiB");
     assert!(!shown(&h, "cores, 12%"));
     see(&mut h, "Not read: namespace payments (forbidden).");
+}
+
+// Wave 37, History. provenance: derived from design/mock/NOTES.md "Feature gaps" (History tab:
+// Started row, chips, a Diff per change, the By column) and from the scripted reads in
+// `fixture_backend/problems.rs` (the second read changes payments-gateway's image 6.4.2 -> 7.0.0
+// and its observedGeneration 14 -> 15, and adds a Warning event).
+#[test]
+fn the_history_tab_shows_what_was_seen_to_change_after_the_recording_started() {
+    let clock = Arc::new(TestClock::default());
+    let mut h = over_clocked(
+        FixtureBackend::demo(),
+        WindowButtons::Right,
+        TALL,
+        Arc::clone(&clock),
+    );
+    open_context(&mut h, egui::Key::Num2);
+    open(&mut h, "Deployments", "payments-gateway");
+    h.get_all_by_label("History tab").last().expect("tab").click();
+    see(
+        &mut h,
+        "Recording started: KubeCortex AI opened this context.",
+    );
+    assert!(!shown(&h, "ProgressDeadlineExceeded"));
+    // Fifteen seconds on, the recorder reads again and sees the second scripted list.
+    clock.advance(20);
+    see(&mut h, "ProgressDeadlineExceeded");
+    see(&mut h, "Warning event");
+    see(&mut h, "Status");
+    see(&mut h, "Spec");
+    see(&mut h, "not recorded");
+    assert!(shown(&h, "helm"));
 }
