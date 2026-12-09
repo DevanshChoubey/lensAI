@@ -4,9 +4,6 @@ use crate::{ContextId, Freshness, ObjectRef};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
-// Until the twin is deleted (Wave 31, Task 5) a finding still names the incident it belongs to.
-use crate::twin::IncidentId;
-
 /// How serious a finding or an incident is. A fixed engine table per detector, not a judgement of
 /// impact. The order is the order of urgency (`High` is the greatest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -271,8 +268,6 @@ pub struct Finding {
     pub readings: Vec<Reading>,
     /// Where it is in its life.
     pub state: FindingState,
-    /// The incident it belongs to, once one is opened.
-    pub incident: Option<IncidentId>,
 }
 
 /// Which findings to list.

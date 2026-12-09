@@ -21,10 +21,9 @@ use crate::{
 };
 use kubecortex_core::esync::{DataEntry, EsoKind, EsoVersion, ExternalSecretForm, PolicyChoice};
 use kubecortex_core::{
-    Action, ActionOutcome, ActivityFilter, ActivityKind, ApplyOutcome, ContextId, FluxResourceKind,
-    GatedPatchTarget, HelmOp, McpChange, ObjectRef, QueryError, QueryErrorKind, QueryResult,
-    ReleaseRef, ResourceKind, RolloutAction, Settings, SyncOptions, TermSize, TermState,
-    TerminalKind,
+    Action, ActionOutcome, ApplyOutcome, ContextId, FluxResourceKind, GatedPatchTarget, HelmOp,
+    McpChange, ObjectRef, QueryError, QueryErrorKind, QueryResult, ReleaseRef, ResourceKind,
+    RolloutAction, Settings, SyncOptions, TermSize, TermState, TerminalKind,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -376,25 +375,12 @@ fn turning_production_off_needs_the_exact_name_and_is_recorded() {
         );
         assert!(api.is_production(&prod), "a wrong name changes nothing");
     }
-    let did = ActivityFilter {
-        kind: Some(ActivityKind::Did),
-        incident: None,
-    };
-    let before = api.twin_activity(&did).len();
     api.turn_off_production(&prod, "prod-payments").unwrap();
     assert!(
         !api.is_production(&prod),
         "both the mark and Settings cleared"
     );
     assert!(!store.is_protected("prod-payments"));
-    let entries = api.twin_activity(&did);
-    assert_eq!(entries.len(), before + 1);
-    assert!(
-        entries
-            .iter()
-            .any(|e| e.context == prod && e.text.contains("production")),
-        "{entries:?}"
-    );
     assert_eq!(
         api.turn_off_production(&prod, "prod-payments"),
         Err(ProductionFlagError::NotProduction { context: prod })
@@ -577,11 +563,6 @@ fn set_protected_false_does_not_clear_production_without_the_typed_name() {
     let marked = ctx("staging-eu");
     let listed = ctx("prod-payments");
     api.set_protected(&marked, true).unwrap();
-    let did = ActivityFilter {
-        kind: Some(ActivityKind::Did),
-        incident: None,
-    };
-    let before = api.twin_activity(&did).len();
     for context in [&marked, &listed] {
         assert_eq!(
             api.set_protected(context, false),
@@ -592,11 +573,6 @@ fn set_protected_false_does_not_clear_production_without_the_typed_name() {
         assert!(api.is_production(context), "{context} stays production");
     }
     assert!(store.is_protected("prod-payments"));
-    assert_eq!(
-        api.twin_activity(&did).len(),
-        before,
-        "nothing was recorded"
-    );
     // Clearing a flag that is not on is not a change, so it is not refused.
     assert_eq!(api.set_protected(&ctx("dev-local"), false), Ok(()));
     // The typed-name path still turns it off.

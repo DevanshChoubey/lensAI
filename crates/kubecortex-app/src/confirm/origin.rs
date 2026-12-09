@@ -21,7 +21,6 @@ pub(super) fn line(ui: &mut Ui, theme: &Theme, origin: Origin) {
             );
         }
         // An MCP plan names its client in the box above the target instead (`mcp::origin_box`).
-        // The twin is removed (Wave 31); its variant goes with the engine in Task 5.
-        Origin::User | Origin::Mcp { .. } | Origin::Twin { .. } => {}
+        Origin::User | Origin::Mcp { .. } => {}
     }
 }

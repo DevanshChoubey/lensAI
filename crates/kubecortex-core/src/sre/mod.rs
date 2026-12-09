@@ -4,6 +4,7 @@
 //! serialisable, and nothing here holds a Secret value (rule D7).
 
 mod finding;
+mod input;
 #[cfg(test)]
 mod tests;
 
@@ -11,3 +12,4 @@ pub use finding::{
     DetectorKind, Finding, FindingFilter, FindingKey, FindingState, Reading, ReadingUnit,
     ReadingValue, Severity, TwinFindings,
 };
+pub use input::{CertificateStatus, PodController, PodUsage, WorkloadConfig};

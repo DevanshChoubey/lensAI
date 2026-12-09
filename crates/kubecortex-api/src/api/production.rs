@@ -9,8 +9,8 @@ use crate::production::{
     ProductionVerdict, find_source,
 };
 use kubecortex_core::{
-    ActivityKind, ContextId, McpChange, ObjectMarks, ObjectRef, PullRequestDraft, QueryError,
-    QueryResult, Subject, Target, TrackingKnowledge,
+    ContextId, McpChange, ObjectMarks, ObjectRef, PullRequestDraft, QueryError, QueryResult,
+    Target, TrackingKnowledge,
 };
 use std::sync::Arc;
 
@@ -188,18 +188,10 @@ impl Api {
             store.clear_protected(context.as_str())?;
         }
         self.gate.set_protected(context, false);
-        crate::twin::locked(&self.tw.data).note(
-            self.clock.now(),
-            Subject::Local,
-            ActivityKind::Did,
-            context,
-            None,
-            format!(
-                "Turned off production on {context} (typed name confirmed): changes there no \
-                 longer need a pull request (A11)"
-            ),
-        );
-        self.tw.persist();
+        // Wave 31 removed the twin's activity list, which held this record. It is a log line
+        // until the SRE agent's own record exists (rule A11 names the typed name; the context
+        // name is not a secret).
+        tracing::info!(%context, "production turned off with the typed name (A11)");
         (self.repaint)();
         Ok(())
     }

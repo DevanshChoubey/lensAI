@@ -27,7 +27,7 @@ pub use fixture::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use key::ApiKey;
 pub use provider::{HttpProvider, ProviderBuildError, ProviderConfig};
 pub use turn::{AssistantInput, TurnPoll, TurnTicket};
-pub(crate) use turn::{Done, ErrorSlot, TurnInput, TurnShared, drive, provider_error};
+pub(crate) use turn::{ErrorSlot, TurnInput, TurnShared, drive, provider_error};
 pub use vault::{KeyError, KeyVault};
 
 use crate::reads::ReadSource;

@@ -363,60 +363,6 @@ impl Api {
         })
     }
 
-    /// What an investigation by the twin needs to talk to the model: the same parts a send uses,
-    /// with an engine-written prompt. Only `twin_investigate` calls this, on a user's press
-    /// (rule D6). `Err` says why nothing can be sent; nothing was contacted.
-    pub(super) fn twin_turn_input(
-        &self,
-        context: &ContextId,
-        conversation: ConversationId,
-        prompt: String,
-    ) -> Result<TurnInput, AssistantError> {
-        if self.gate.is_locked() {
-            return Err(AssistantError::Locked);
-        }
-        let provider = self
-            .w7
-            .assistant
-            .provider
-            .clone()
-            .ok_or(AssistantError::NoProvider)?;
-        let settings = self.w7.settings.settings();
-        let host = self
-            .w7
-            .assistant
-            .host
-            .clone()
-            .or_else(|| provider_label(&settings.assistant).map(|l| l.host))
-            .unwrap_or_default();
-        Ok(TurnInput {
-            provider,
-            errors: Arc::clone(&self.w7.assistant.errors),
-            reads: Arc::clone(&self.w7.assistant.reads),
-            context: context.clone(),
-            conversation,
-            history: Vec::new(),
-            prompt,
-            logs_allowed: settings.logs_for(context.as_str()) != LogsToModel::Off,
-            host,
-            clock: Arc::clone(&self.clock),
-            repaint: Arc::clone(&self.repaint),
-            proposal_ids: Arc::clone(&self.w7.proposal_ids),
-        })
-    }
-
-    /// Whether a model is set up and a provider is behind it.
-    pub(super) fn model_ready(&self) -> bool {
-        self.w7.assistant.provider.is_some()
-            && matches!(self.assistant_status(), AssistantStatus::Ready { .. })
-    }
-
-    /// A fresh proposal id, from the counter the assistant uses (ids are unique in the app run).
-    #[cfg(any(test, feature = "fixtures"))]
-    pub(super) fn next_proposal_id(&self) -> ProposalId {
-        ProposalId(self.w7.proposal_ids.fetch_add(1, Ordering::SeqCst))
-    }
-
     /// The proposal id counter the assistant uses, shared with the MCP server so ids are unique
     /// in the app run.
     #[cfg(any(unix, test))]
@@ -619,7 +565,6 @@ impl Api {
             shared.cancel(AssistantError::Locked);
         }
         drop(state);
-        self.twin_abort_all(&AssistantError::Locked);
         *locked(&self.w7.lock)
     }
 

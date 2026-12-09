@@ -358,7 +358,6 @@ impl Api {
             clock: Arc::clone(&self.clock),
             gate: Arc::clone(&self.gate),
             proposal_ids: self.proposal_counter(),
-            twin: Arc::clone(&self.tw.data),
             settings: self.settings_store(),
             reads,
             repaint: Arc::clone(&self.repaint),

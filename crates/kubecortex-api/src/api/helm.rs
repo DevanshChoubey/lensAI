@@ -141,14 +141,6 @@ impl Api {
         let gate = Arc::clone(&self.gate);
         let backend = Arc::clone(&self.backend);
         let lock = self.helm_lock(plan.release());
-        let recorder = self.twin_recorder(
-            plan.origin(),
-            kubecortex_core::BoundTo {
-                context: plan.release().context.clone(),
-                namespace: Some(plan.release().namespace.clone()),
-                version: Some(plan.bound_revision().to_string()),
-            },
-        );
         self.spawn_ticket(span, async move {
             let refusal = gate_refusal_named(
                 &plan.release().context,
@@ -166,11 +158,7 @@ impl Api {
                 return HelmOutcome::Cancelled { reason };
             }
             let _held = lock.lock().await;
-            let outcome = run_locked(backend.as_ref(), &plan).await;
-            if let Some(recorder) = recorder {
-                recorder.record(&crate::twin::Ended::from(&outcome));
-            }
-            outcome
+            run_locked(backend.as_ref(), &plan).await
         })
     }
 

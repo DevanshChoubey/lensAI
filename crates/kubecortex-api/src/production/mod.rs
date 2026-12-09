@@ -262,7 +262,7 @@ impl ChangeKind {
         }
     }
 
-    /// The kind of a proposed change (MCP, the assistant, the twin).
+    /// The kind of a proposed change (an MCP client or the assistant).
     pub fn of_change(change: &McpChange) -> Self {
         match change {
             McpChange::Cluster { action, .. } => Self::of_action(*action),
@@ -278,7 +278,7 @@ impl ChangeKind {
     }
 }
 
-/// The change an assistant or twin proposal stands for, in the form a pull request draft
+/// The change an assistant proposal stands for, in the form a pull request draft
 /// carries.
 pub fn change_of_proposal(action: ProposedAction) -> McpChange {
     match action {

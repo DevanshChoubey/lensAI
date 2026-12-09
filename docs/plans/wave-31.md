@@ -126,3 +126,8 @@ masked reads that MCP and the AI CLI handoff use and the finding types the SRE a
 | `app/tests_x2.rs`: `default_services_never_hold_the_system_keychain`, `the_system_keychain_is_chosen_only_by_name` | Keychain wiring of the assistant | 3 |
 | `screens/settings/tests.rs`: 6 tests (key never in Debug, keychain missing, saving a key, saved key, no-provider model row, logs row) | Assistant settings pane | 3 |
 | `app/tests_w28.rs`: `the_twin_link_counts_the_engines_open_incidents`; `shell/tests_w28.rs`: `the_twin_count_is_the_engines_and_red_only_when_one_is_high` | Twin link and count in the sidebar | 4 |
+| `kubecortex-api/src/api/tests_twin.rs` (7) | Twin start, pause, investigation start and review through `Api` | 5 |
+| `kubecortex-api/src/api/tests_twin_engine.rs` (16) | Twin engine through `Api`: ticks, detectors, incidents, proposal review | 5 |
+| `kubecortex-api/src/api/tests_twin_store.rs` (5) | Twin store: schema version, saved state | 5 |
+| `kubecortex-api/src/twin/tests.rs` (20) | Twin detectors, incidents, memory, policy, budgets, investigations | 5 |
+| `kubecortex-core/src/twin/tests.rs` (1: `only_paused_and_not_started_are_idle`) | `TwinBadge::is_idle` | 5 |

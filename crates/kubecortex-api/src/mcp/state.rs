@@ -321,7 +321,6 @@ pub(crate) struct Deps {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) gate: Arc<ContextGate>,
     pub(crate) proposal_ids: Arc<AtomicU64>,
-    pub(crate) twin: Arc<Mutex<crate::twin::TwinData>>,
     pub(crate) settings: Arc<SettingsStore>,
     pub(crate) reads: Arc<LiveReads>,
     pub(crate) repaint: Repaint,

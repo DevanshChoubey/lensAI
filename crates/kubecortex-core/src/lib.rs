@@ -51,7 +51,6 @@ mod settings;
 pub mod sre;
 mod terminal;
 mod topology;
-mod twin;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -156,6 +155,10 @@ pub use settings::{
     ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
     WatchReconnect, WatchReconnectEffect, WindowButtons,
 };
+pub use sre::{
+    CertificateStatus, DetectorKind, Finding, FindingFilter, FindingKey, FindingState,
+    PodController, PodUsage, Reading, ReadingUnit, ReadingValue, TwinFindings, WorkloadConfig,
+};
 pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{
     CapNotice, CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount,
@@ -163,23 +166,6 @@ pub use topology::{
     PortRef, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph,
     TopologyInputs, TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView,
     WorkloadInput, WorkloadKind,
-};
-pub use twin::{
-    ActivityEntry, ActivityFilter, ActivityKind, ApprovalRecord, Baseline, BaselineMeasure,
-    BlockedSwitch, BoundTo, Budget, BudgetScope, BudgetUse, BudgetWhich, CertificateStatus,
-    ContextPolicy, Coverage, Decision, Diagnosis, Fact, FactHow, GapWhy, GitOpsManager, Incident,
-    IncidentId, IncidentProposal, IncidentState, Investigation, InvestigationError,
-    InvestigationState, InvestigationUse, Landing, LandingOutcome, MemoryKey, MemorySnapshot,
-    Meter, NOT_BUILT, NamespaceCoverage, NamespacePolicy, NamespaceResult, NoAction,
-    NotCheckedReason, NotifyTargets, OpenCount, PodController, PodUsage, PolicyChange,
-    ProposalStatus, RoutineCheck, RoutineState, Runbook, ShiftSummary, Subject, TimelineEntry,
-    TimelineKind, Tombstone, TwinBadge, TwinCondition, TwinError, TwinIssue, TwinPolicy, TwinRun,
-    TwinView, WatchGap, WatchRow, WatchState, WorkloadConfig,
-};
-// Until the twin is deleted (Wave 31, Task 5) its callers still name the finding types here.
-pub use sre::{
-    DetectorKind, Finding, FindingFilter, FindingKey, FindingState, Reading, ReadingUnit,
-    ReadingValue, Severity as TwinSeverity, TwinFindings,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 
