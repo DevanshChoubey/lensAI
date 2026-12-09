@@ -147,6 +147,17 @@ pub(crate) fn source_state(
                 );
             }
         }
+        MetricsSourceStatus::ExternalFailed(failure) => notice(
+            ui,
+            theme,
+            NoticeTone::Bad,
+            &format!("Can't read history from the External URL for {c}"),
+            &format!(
+                "{}. Nothing else was tried; this is not \"no data\".",
+                failure.title(false)
+            ),
+            |ui| link(ui, "Metrics source settings"),
+        ),
         MetricsSourceStatus::Off => notice(
             ui,
             theme,
