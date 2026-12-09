@@ -153,10 +153,12 @@ fn w_opens_the_sre_agent_with_no_context_open_and_off_says_so() {
     assert_eq!(running(&mut h).shell.current(), NavItem::SreAgent);
     h.get_by_label("Off. Nothing is watched and nothing is triaged.");
     assert!(!shown(&h, "Pause"), "no Pause while off");
-    assert!(
-        !shown(&h, "Turn it on in Settings"),
-        "Settings > SRE agent is not built: no button that does nothing (rule F7)"
-    );
+    // Settings > SRE agent exists since slice C (derived: the slice C brief and the mock's Off
+    // card): the button is drawn and goes there, so it is not a button that does nothing (F7).
+    h.get_by_label("Turn it on in Settings").click();
+    wait_until(&mut h, "Settings > SRE agent", |h| {
+        has_label(h, "Runs while the app is open.")
+    });
 }
 
 // derived: docs/plans/wave-34.md ("Go to finds SRE agent"; the palette lists screens).
