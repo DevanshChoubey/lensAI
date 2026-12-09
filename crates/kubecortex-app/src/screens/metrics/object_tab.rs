@@ -183,6 +183,8 @@ pub(crate) struct ObjectMetricsTab {
     /// Read again was pressed: ask the same question again, keeping what it drew.
     reread: bool,
     history: Option<History>,
+    /// A workload's Traffic section (Wave 38).
+    traffic: super::traffic::TrafficSection,
 }
 
 impl Default for ObjectMetricsTab {
@@ -194,6 +196,7 @@ impl Default for ObjectMetricsTab {
             asked: None,
             reread: false,
             history: None,
+            traffic: super::traffic::TrafficSection::default(),
         }
     }
 }
@@ -217,6 +220,7 @@ impl Clone for ObjectMetricsTab {
             asked: None,
             reread: false,
             history: None,
+            traffic: super::traffic::TrafficSection::default(),
         }
     }
 }
@@ -281,6 +285,21 @@ impl ObjectMetricsTab {
         let theme = input.theme;
         self.now_line(ui, input);
         ui.add_space(14.0);
+        if subject == Subject::Workload {
+            self.traffic.show(
+                ui,
+                &super::traffic::TrafficInput {
+                    theme,
+                    zone: input.zone,
+                    api,
+                    target: input.target,
+                    context_name: input.context_name,
+                },
+                &source,
+                events,
+            );
+            ui.add_space(14.0);
+        }
         let charts = source.can_query();
         history_title(ui, input, &source, charts);
         if charts {

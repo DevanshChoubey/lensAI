@@ -74,6 +74,9 @@ pub struct OddPod {
     pub pod: String,
     /// The figures on which it is far from the others, in table order.
     pub figures: Vec<OddFigure>,
+    /// For each of `figures`, the median of the other pods' values in the figure's own unit
+    /// (milliseconds, or parts per million).
+    pub others: Vec<i64>,
 }
 
 /// The least p95 latency, in milliseconds, by which a pod must exceed the others' median.
@@ -93,14 +96,14 @@ fn median(mut values: Vec<i64>) -> Option<i64> {
 
 /// Whether `value` is far above the median of the same figure on the other pods. Needs at least
 /// two other pods with the figure.
-fn far(others: Vec<i64>, value: Option<i64>, test: impl Fn(i64, i64) -> bool) -> bool {
+fn far(others: Vec<i64>, value: Option<i64>, test: impl Fn(i64, i64) -> bool) -> Option<i64> {
     let (Some(v), true) = (value, others.len() >= 2) else {
-        return false;
+        return None;
     };
-    median(others).is_some_and(|m| test(v, m))
+    median(others).filter(|m| test(v, *m))
 }
 
-fn figures_of(pods: &[TrafficPod], at: usize) -> Vec<OddFigure> {
+fn figures_of(pods: &[TrafficPod], at: usize) -> Vec<(OddFigure, i64)> {
     let Some(me) = pods.get(at) else {
         return Vec::new();
     };
@@ -114,20 +117,20 @@ fn figures_of(pods: &[TrafficPod], at: usize) -> Vec<OddFigure> {
     let mut found = Vec::new();
     // p95: at least 4 times the others' median and at least 100 ms above it (so 2 ms against
     // 0.4 ms is not odd).
-    if far(others(|p| p.p95), me.p95, |v, m| {
+    if let Some(m) = far(others(|p| p.p95), me.p95, |v, m| {
         v >= m.saturating_mul(P95_FACTOR) && v.saturating_sub(m) >= P95_MIN_GAP_MILLIS
     }) {
-        found.push(OddFigure::P95);
+        found.push((OddFigure::P95, m));
     }
-    if far(others(|p| p.errors), me.errors, |v, m| {
+    if let Some(m) = far(others(|p| p.errors), me.errors, |v, m| {
         v.saturating_sub(m) >= ERRORS_MIN_GAP_PPM
     }) {
-        found.push(OddFigure::Errors);
+        found.push((OddFigure::Errors, m));
     }
-    if far(others(|p| p.throttled), me.throttled, |v, m| {
+    if let Some(m) = far(others(|p| p.throttled), me.throttled, |v, m| {
         v.saturating_sub(m) >= THROTTLED_MIN_GAP_PPM
     }) {
-        found.push(OddFigure::Throttled);
+        found.push((OddFigure::Throttled, m));
     }
     found
 }
@@ -153,7 +156,8 @@ pub fn odd_pod_out(pods: &[TrafficPod]) -> Option<OddPod> {
     }
     pods.get(at).map(|p| OddPod {
         pod: p.pod.clone(),
-        figures,
+        figures: figures.iter().map(|(f, _)| *f).collect(),
+        others: figures.iter().map(|(_, m)| *m).collect(),
     })
 }
 
@@ -213,7 +217,8 @@ mod tests {
             odd,
             Some(OddPod {
                 pod: "c".to_owned(),
-                figures: vec![OddFigure::P95]
+                figures: vec![OddFigure::P95],
+                others: vec![40]
             })
         );
     }

@@ -1,0 +1,421 @@
+//! The Traffic section of a workload's Metrics tab (Wave 38, `gred` in the mock): requests, 5xx
+//! share, latency and CPU throttling as tiles, a table per pod, and the pod that stands out. All
+//! figures come from [`kubecortex_core::TrafficReport`]; a figure that cannot be read says so and
+//! that it is not zero (rule A1). One compact line, never a banner, when there is nothing to draw.
+
+use super::MetricsEvent;
+use super::words::{service_words, settings_link};
+use crate::screens::pill::{PillTone, pill};
+use crate::shell::{ClockZone, format_hms};
+use crate::theme::{self, Theme};
+use egui::{RichText, Ui};
+use kubecortex_api::{Api, Ticket, TicketPoll};
+use kubecortex_core::{
+    MetricQuery, MetricsSourceStatus, MetricsSourceView, ObjectRef, OddFigure, OddPod,
+    PrometheusEndpoint, QueryResult, TileState, TrafficPod, TrafficReport, TrafficTile,
+};
+use std::time::Duration;
+
+enum Read {
+    Pending(Ticket<QueryResult<TrafficReport>>),
+    Done(Box<QueryResult<TrafficReport>>),
+    Lost,
+}
+
+/// The section's state for the open workload. A new workload or source starts it again.
+#[derive(Default)]
+pub(crate) struct TrafficSection {
+    asked: Option<(ObjectRef, PrometheusEndpoint)>,
+    read: Option<Read>,
+}
+
+impl std::fmt::Debug for TrafficSection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrafficSection").finish_non_exhaustive()
+    }
+}
+
+/// A copy asks again: tickets are not shared.
+impl Clone for TrafficSection {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// What the section needs from the tab.
+pub(crate) struct TrafficInput<'a> {
+    pub(crate) theme: &'a Theme,
+    pub(crate) zone: ClockZone,
+    pub(crate) api: &'a Api,
+    pub(crate) target: &'a ObjectRef,
+    pub(crate) context_name: &'a str,
+}
+
+fn muted(ui: &mut Ui, theme: &Theme, text: impl Into<String>) {
+    ui.add(
+        egui::Label::new(
+            RichText::new(text.into())
+                .size(12.0)
+                .color(theme.palette.ink_3),
+        )
+        .wrap(),
+    );
+}
+
+/// The tile's label and the words under its figure.
+fn tile_words(query: MetricQuery) -> (&'static str, &'static str) {
+    match query {
+        MetricQuery::TrafficRequests => ("Requests", "last 5 min"),
+        MetricQuery::TrafficErrors => ("Errors (5xx)", "of requests"),
+        MetricQuery::LatencyP50 => ("Latency p50", "half are faster"),
+        MetricQuery::LatencyP95 => ("Latency p95", "95% are faster"),
+        MetricQuery::CpuThrottled => ("CPU throttled", "of CPU periods, 5 min"),
+        MetricQuery::CpuUsage
+        | MetricQuery::MemoryWorkingSet
+        | MetricQuery::Restarts
+        | MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite
+        | MetricQuery::PodOwners
+        | MetricQuery::CpuUsed
+        | MetricQuery::MemAvailable
+        | MetricQuery::FsFree
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => (query.wire(), ""),
+    }
+}
+
+fn shown(query: MetricQuery, value: i64) -> String {
+    query.shown().format(value)
+}
+
+/// `k7c2n` of `checkout-api-7d9f8c6b5-k7c2n`.
+fn short(pod: &str) -> &str {
+    pod.rsplit('-').next().unwrap_or(pod)
+}
+
+fn tile(ui: &mut Ui, theme: &Theme, t: &TrafficTile) {
+    let p = theme.palette;
+    let (label, under) = tile_words(t.query);
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, p.line))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(150.0);
+            ui.set_min_height(64.0);
+            ui.label(RichText::new(label).size(12.0).color(p.ink_3));
+            match &t.state {
+                TileState::Value(v) => {
+                    ui.label(
+                        RichText::new(shown(t.query, *v))
+                            .font(theme::semibold_font(20.0))
+                            .color(p.ink),
+                    );
+                    ui.label(RichText::new(under).size(11.0).color(p.ink_3));
+                }
+                TileState::NoSamples => {
+                    pill(ui, &p, PillTone::Idle, "No samples");
+                    muted(ui, theme, "Nothing was measured. This is not zero.");
+                }
+                TileState::Unsupported(_) => {
+                    pill(ui, &p, PillTone::Warn, "Unsupported");
+                    muted(
+                        ui,
+                        theme,
+                        "No request series for these pods. This is not zero.",
+                    );
+                }
+                TileState::Failed(why) => {
+                    pill(ui, &p, PillTone::Bad, "Failed");
+                    muted(ui, theme, why.clone());
+                }
+            }
+        });
+}
+
+/// p50 and p95 that are both unsupported draw as one tile, as the mock does.
+fn tiles(ui: &mut Ui, theme: &Theme, all: &[TrafficTile]) {
+    let both_latency_unsupported = |all: &[TrafficTile]| {
+        [MetricQuery::LatencyP50, MetricQuery::LatencyP95]
+            .iter()
+            .all(|q| {
+                all.iter()
+                    .any(|t| t.query == *q && matches!(t.state, TileState::Unsupported(_)))
+            })
+    };
+    let merged = both_latency_unsupported(all);
+    ui.horizontal_wrapped(|ui| {
+        for t in all {
+            if merged && t.query == MetricQuery::LatencyP50 {
+                let p = theme.palette;
+                egui::Frame::new()
+                    .stroke(egui::Stroke::new(1.0, p.line))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(150.0);
+                        ui.set_min_height(64.0);
+                        ui.label(
+                            RichText::new("Latency p50 and p95")
+                                .size(12.0)
+                                .color(p.ink_3),
+                        );
+                        pill(ui, &p, PillTone::Warn, "Unsupported");
+                        muted(
+                            ui,
+                            theme,
+                            "No request series for these pods. This is not zero.",
+                        );
+                    });
+            } else if merged && t.query == MetricQuery::LatencyP95 {
+                // Drawn with p50.
+            } else {
+                tile(ui, theme, t);
+            }
+        }
+    });
+}
+
+fn odd_line(odd: &OddPod, pods: &[TrafficPod]) -> String {
+    let me = pods.iter().find(|p| p.pod == odd.pod);
+    let parts: Vec<String> = odd
+        .figures
+        .iter()
+        .zip(&odd.others)
+        .filter_map(|(figure, others)| {
+            let (query, value) = match figure {
+                OddFigure::P95 => (MetricQuery::LatencyP95, me?.p95?),
+                OddFigure::Errors => (MetricQuery::TrafficErrors, me?.errors?),
+                OddFigure::Throttled => (MetricQuery::CpuThrottled, me?.throttled?),
+            };
+            let (mine, theirs) = (shown(query, value), shown(query, *others));
+            Some(match figure {
+                OddFigure::P95 => format!("p95 is {mine} against {theirs} on the other pods"),
+                OddFigure::Errors => format!("{mine} of its requests are 5xx against {theirs}"),
+                OddFigure::Throttled => {
+                    format!("{mine} of its CPU periods are throttled against {theirs}")
+                }
+            })
+        })
+        .collect();
+    format!("{} stands out: {}.", short(&odd.pod), parts.join("; "))
+}
+
+fn cell(ui: &mut Ui, theme: &Theme, query: MetricQuery, value: Option<i64>) {
+    let text = value.map_or_else(|| "\u{2014}".to_owned(), |v| shown(query, v));
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(RichText::new(text).color(theme.palette.ink));
+    });
+}
+
+fn table(ui: &mut Ui, theme: &Theme, report: &TrafficReport) {
+    let p = theme.palette;
+    let odd = report.odd.as_ref().map(|o| o.pod.as_str());
+    egui::Grid::new("traffic-pods")
+        .num_columns(5)
+        .striped(true)
+        .spacing([18.0, 6.0])
+        .show(ui, |ui| {
+            for h in ["Pod", "Requests", "Errors", "p95", "Throttled"] {
+                ui.label(
+                    RichText::new(h)
+                        .font(theme::semibold_font(12.0))
+                        .color(p.ink_3),
+                );
+            }
+            ui.end_row();
+            for row in &report.pods {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&row.pod).color(p.ink));
+                    if odd == Some(row.pod.as_str()) {
+                        pill(ui, &p, PillTone::Warn, "Odd one out");
+                    }
+                });
+                cell(ui, theme, MetricQuery::TrafficRequests, row.requests);
+                cell(ui, theme, MetricQuery::TrafficErrors, row.errors);
+                cell(ui, theme, MetricQuery::LatencyP95, row.p95);
+                cell(ui, theme, MetricQuery::CpuThrottled, row.throttled);
+                ui.end_row();
+            }
+            for pod in &report.silent {
+                ui.label(RichText::new(pod).color(p.ink));
+                ui.label("");
+                ui.label("");
+                ui.label("");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("No series").color(p.ink_3));
+                });
+                ui.end_row();
+            }
+        });
+}
+
+fn source_line(report: &TrafficReport, zone: ClockZone) -> String {
+    let when = report
+        .read_at
+        .map_or_else(String::new, |t| format!(", read {}", format_hms(t, zone)));
+    let no_requests = report.tiles.iter().any(|t| {
+        t.query == MetricQuery::TrafficRequests && matches!(t.state, TileState::Unsupported(_))
+    });
+    format!(
+        "From Prometheus {}, last 5 minutes{when}. Requests from istio_requests_total and \
+         istio_request_duration_milliseconds_bucket{}; throttling from \
+         container_cpu_cfs_throttled_periods_total. Errors count 5xx answers only.",
+        service_words(&report.endpoint),
+        if no_requests { " (no series)" } else { "" }
+    )
+}
+
+impl TrafficSection {
+    /// Draws the section. `source` is the context's metrics source as the tab reads it.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        input: &TrafficInput<'_>,
+        source: &MetricsSourceView,
+        events: &mut Vec<MetricsEvent>,
+    ) {
+        let theme = input.theme;
+        ui.label(
+            RichText::new("Traffic")
+                .font(theme::semibold_font(13.0))
+                .color(theme.palette.ink),
+        );
+        ui.add_space(4.0);
+        if source.checking {
+            muted(ui, theme, "Checking the metrics source\u{2026}");
+            return;
+        }
+        if !source.can_query() {
+            self.read = None;
+            self.asked = None;
+            let not_set = match source.status {
+                MetricsSourceStatus::NotChecked
+                | MetricsSourceStatus::NoneFound
+                | MetricsSourceStatus::Detected { .. }
+                | MetricsSourceStatus::Configured(_)
+                | MetricsSourceStatus::Off => true,
+                MetricsSourceStatus::Reachable { .. }
+                | MetricsSourceStatus::ProxyForbidden { .. }
+                | MetricsSourceStatus::BackendAuthRefused { .. }
+                | MetricsSourceStatus::ControlPlaneCannotReach { .. }
+                | MetricsSourceStatus::NoAnswerThroughProxy { .. }
+                | MetricsSourceStatus::Unreachable { .. }
+                | MetricsSourceStatus::ExportersMissing { .. }
+                | MetricsSourceStatus::ExternalFailed(_) => false,
+            };
+            if not_set {
+                ui.horizontal_wrapped(|ui| {
+                    muted(
+                        ui,
+                        theme,
+                        format!(
+                            "Not set: no Prometheus is set for {}, so requests, errors, latency \
+                             and throttling are not read.",
+                            input.context_name
+                        ),
+                    );
+                    if settings_link(ui, theme, "Metrics source settings") {
+                        events.push(MetricsEvent::Settings(input.target.context.clone()));
+                    }
+                });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    muted(
+                        ui,
+                        theme,
+                        format!(
+                            "Not read: the metrics source for {} is not answering, so requests, \
+                             errors, latency and throttling are not read. The History below says why.",
+                            input.context_name
+                        ),
+                    );
+                    if settings_link(ui, theme, "Metrics source settings") {
+                        events.push(MetricsEvent::Settings(input.target.context.clone()));
+                    }
+                });
+            }
+            return;
+        }
+        let Some(endpoint) = source.endpoint.clone() else {
+            return;
+        };
+        let key = (input.target.clone(), endpoint);
+        if self.asked.as_ref() != Some(&key) {
+            self.read = input.api.workload_traffic(input.target).map(Read::Pending);
+            self.asked = Some(key);
+        }
+        if let Some(Read::Pending(ticket)) = &mut self.read {
+            match ticket.poll() {
+                TicketPoll::Pending => {
+                    ui.ctx().request_repaint_after(Duration::from_millis(100));
+                }
+                TicketPoll::Ready(answer) => self.read = Some(Read::Done(Box::new(answer))),
+                TicketPoll::Lost => self.read = Some(Read::Lost),
+            }
+        }
+        match &self.read {
+            Some(Read::Done(done)) => match &**done {
+                QueryResult::Value(found) => {
+                    let report = &found.value;
+                    tiles(ui, theme, &report.tiles);
+                    ui.add_space(6.0);
+                    if let Some(odd) = &report.odd {
+                        ui.label(
+                            RichText::new(odd_line(odd, &report.pods)).color(theme.palette.warn),
+                        );
+                    }
+                    if !report.pods.is_empty() && !report.silent.is_empty() {
+                        let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();
+                        muted(
+                            ui,
+                            theme,
+                            format!(
+                                "Partial: {} of {} pods have no series ({}). The workload figures \
+                                 leave them out.",
+                                report.silent.len(),
+                                report.pods.len() + report.silent.len(),
+                                names.join(", ")
+                            ),
+                        );
+                    }
+                    if report.left_out > 0 {
+                        muted(
+                            ui,
+                            theme,
+                            format!(
+                                "{} more pods are not in the table: the source answers at most \
+                                 eight series.",
+                                report.left_out
+                            ),
+                        );
+                    }
+                    // With no sample for any pod there is no table: nothing to compare.
+                    if !report.pods.is_empty() {
+                        ui.add_space(4.0);
+                        table(ui, theme, report);
+                    }
+                    ui.add_space(6.0);
+                    muted(ui, theme, source_line(report, input.zone));
+                }
+                QueryResult::Unsupported { reason } => {
+                    muted(ui, theme, format!("Traffic: {reason} This is not zero."))
+                }
+                QueryResult::Error(e) => muted(
+                    ui,
+                    theme,
+                    format!("Traffic could not be read: {}", e.message),
+                ),
+            },
+            Some(Read::Lost) => muted(ui, theme, "The read of Traffic stopped before it answered."),
+            Some(Read::Pending(_)) | None => muted(ui, theme, "Reading Traffic\u{2026}"),
+        }
+    }
+}

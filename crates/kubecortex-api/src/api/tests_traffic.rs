@@ -110,6 +110,7 @@ fn the_tiles_are_the_workloads_own_figures_and_the_slow_throttled_pod_is_marked(
     let odd = report.odd.expect("one pod stands out");
     assert!(odd.pod.ends_with("k7c2n"));
     assert_eq!(odd.figures, [OddFigure::P95, OddFigure::Throttled]);
+    assert_eq!(odd.others, [118, 20_000]);
     assert!(report.silent.is_empty());
 }
 
