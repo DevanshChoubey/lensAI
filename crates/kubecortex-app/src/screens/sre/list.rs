@@ -102,6 +102,11 @@ fn body(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, view: &SreView
     if let Some(event) = event {
         state.pane.apply(event);
     }
+    apply_issue_presses(state, pressed);
+}
+
+/// What was pressed in the issue body: actions for the app, or one of its dialogs.
+fn apply_issue_presses(state: &mut State, pressed: Vec<Press>) {
     for press in pressed {
         match press {
             Press::Act(action) => state.actions.push(action),

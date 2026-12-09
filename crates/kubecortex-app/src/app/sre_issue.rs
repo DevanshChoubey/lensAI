@@ -20,6 +20,9 @@ use std::time::{Duration, SystemTime};
 /// The engine's threshold row that says how far What changed before looks back.
 const LOOKBACK_ROW: &str = "What changed before looks back";
 
+/// The masked brief and its withheld-line count, or why there is none.
+type BriefText = Result<(String, usize), String>;
+
 /// What the app keeps for the issue pane between frames.
 #[derive(Default)]
 pub(in crate::app) struct SreJobs {
@@ -28,7 +31,7 @@ pub(in crate::app) struct SreJobs {
     /// The last compact line, and the issue it is about.
     note: Option<(IssueId, Note)>,
     /// The brief last built, and the issue as it was then.
-    brief: Option<(Issue, Result<(String, usize), String>)>,
+    brief: Option<(Issue, BriefText)>,
 }
 
 struct Job {

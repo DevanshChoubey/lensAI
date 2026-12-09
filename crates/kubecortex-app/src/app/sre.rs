@@ -104,3 +104,7 @@ impl App {
 #[cfg(test)]
 #[path = "tests_w34_sre.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests_w34_issue.rs"]
+mod tests_issue;

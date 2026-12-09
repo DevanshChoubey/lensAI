@@ -10,6 +10,7 @@ use super::{Dialog, SreAction, SreView, State, issue_words, words};
 use crate::shell::ClockZone;
 use crate::theme::{self, Theme};
 use egui::{Align2, Color32, CornerRadius, Frame, Id, Margin, Modal, RichText, Stroke, Ui, vec2};
+use kubecortex_core::sre::{Issue, MuteRule};
 
 /// Draws the open dialog, if one is, and closes it when asked.
 pub(super) fn show(
@@ -110,36 +111,7 @@ fn issue_dialog(
             buttons(ui, "Dismiss")
         }
         Dialog::Coverage | Dialog::Triage => (true, false),
-        Dialog::Mute => {
-            title(ui, theme, "Mute this kind here?");
-            match mute {
-                Some(Ok(rule)) => {
-                    let (detector, place) = issue_words::mute_facts(rule, issue);
-                    egui::Grid::new("sre-mute-facts")
-                        .num_columns(2)
-                        .spacing([16.0, 6.0])
-                        .show(ui, |ui| {
-                            ui.label(RichText::new("Detector").size(12.0).color(p.ink_3));
-                            ui.label(RichText::new(detector).color(p.ink));
-                            ui.end_row();
-                            ui.label(RichText::new("Where").size(12.0).color(p.ink_3));
-                            ui.label(RichText::new(place).color(p.ink));
-                            ui.end_row();
-                        });
-                    wrapped(
-                        ui,
-                        p.ink_2,
-                        "From the next detection pass, findings of this kind there are not                          shown as issues until you remove the rule in Settings > SRE agent >                          Mute rules. Other detectors still report there, including the other                          detectors of this issue.",
-                    );
-                    buttons(ui, "Mute")
-                }
-                Some(Err(why)) => {
-                    wrapped(ui, p.ink_2, &format!("No rule can be made: {why}."));
-                    (ui.button("Close").clicked(), false)
-                }
-                None => (ui.button("Close").clicked(), false),
-            }
-        }
+        Dialog::Mute => mute_body(ui, theme, mute, issue),
     });
     if confirmed {
         let action = match dialog {
@@ -158,6 +130,46 @@ fn issue_dialog(
         state.dialog = None;
     } else if close {
         state.dialog = None;
+    }
+}
+
+/// The Mute dialog's facts, sentence and buttons: (cancel or close, confirm).
+fn mute_body(
+    ui: &mut Ui,
+    theme: &Theme,
+    mute: Option<&Result<MuteRule, String>>,
+    issue: &Issue,
+) -> (bool, bool) {
+    let p = theme.palette;
+    title(ui, theme, "Mute this kind here?");
+    match mute {
+        Some(Ok(rule)) => {
+            let (detector, place) = issue_words::mute_facts(rule, issue);
+            egui::Grid::new("sre-mute-facts")
+                .num_columns(2)
+                .spacing([16.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label(RichText::new("Detector").size(12.0).color(p.ink_3));
+                    ui.label(RichText::new(detector).color(p.ink));
+                    ui.end_row();
+                    ui.label(RichText::new("Where").size(12.0).color(p.ink_3));
+                    ui.label(RichText::new(place).color(p.ink));
+                    ui.end_row();
+                });
+            wrapped(
+                ui,
+                p.ink_2,
+                "From the next detection pass, findings of this kind there are not shown as \
+                 issues until you remove the rule in Settings > SRE agent > Mute rules. Other \
+                 detectors still report there, including the other detectors of this issue.",
+            );
+            buttons(ui, "Mute")
+        }
+        Some(Err(why)) => {
+            wrapped(ui, p.ink_2, &format!("No rule can be made: {why}."));
+            (ui.button("Close").clicked(), false)
+        }
+        None => (ui.button("Close").clicked(), false),
     }
 }
 

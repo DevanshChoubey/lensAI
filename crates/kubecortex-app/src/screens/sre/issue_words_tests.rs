@@ -197,7 +197,7 @@ fn readings_and_freshness() {
 fn what_changed_before_has_three_different_sentences() {
     let mut i = issue("staging-eu", "alpha", Severity::High, 120, 1);
     let nothing = changes(&i, Some("15 minutes"), Z);
-    assert!(nothing.rows.is_empty());
+    assert_eq!(nothing.rows.len(), 0);
     assert_eq!(
         nothing.sentence,
         "Nothing changed on the cited objects in the 15 minutes before 07:58:00: no rollout, \
