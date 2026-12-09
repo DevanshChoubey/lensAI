@@ -386,8 +386,8 @@ fn no_triage_command_is_one_compact_line_and_amber() {
 }
 
 // derived: docs/plans/wave-34.md item 1 and 5 (coverage only from a recorded pass, with the
-// engine's 24 detectors, not the mock's 21) + mock NOTES ("Why not 21" opens the reasons). Three
-// of the 24 detectors are scripted unsupported: 21 of 24. Esc closes the dialog before anything
+// engine's 25 detectors (Wave 37 added the APIService one to the 24 of Wave 32), not the mock's 21) + mock NOTES ("Why not 21" opens the reasons). Three
+// of the 25 detectors are scripted unsupported: 22 of 25. Esc closes the dialog before anything
 // else (the pane stays open).
 #[test]
 fn a_recorded_pass_gives_coverage_and_why_not_lists_the_gaps() {
@@ -436,7 +436,7 @@ fn a_recorded_pass_gives_coverage_and_why_not_lists_the_gaps() {
     script(&mut h, false);
     h.key_press(egui::Key::W);
     wait_until(&mut h, "coverage", |h| {
-        shown(h, "Coverage: 21 of 24 detectors run")
+        shown(h, "Coverage: 22 of 25 detectors run")
     });
     assert!(shown(
         &h,
@@ -444,7 +444,7 @@ fn a_recorded_pass_gives_coverage_and_why_not_lists_the_gaps() {
     ));
     click_row(&mut h, "alpha");
     wait_until(&mut h, "the pane", |h| has_label(h, "Close issue"));
-    h.get_by_label("Why not 24").click();
+    h.get_by_label("Why not 25").click();
     let gap = "staging-eu: Event spike did not run: no input in this fictional pass";
     wait_until(&mut h, "the dialog", |h| shown(h, gap));
     h.key_press(egui::Key::Escape);

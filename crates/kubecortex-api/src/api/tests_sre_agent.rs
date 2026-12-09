@@ -134,7 +134,7 @@ fn line(detector: DetectorKind, outcome: Outcome) -> Coverage {
 }
 
 /// derived (rule A1, mock "Why not N"): no pass, no coverage; a pass with 21 detectors run and 3
-/// unsupported says 21 of 24 with each reason; a watched context with no pass waits.
+/// unsupported says 22 of 25 with each reason; a watched context with no pass waits.
 #[test]
 fn coverage_exists_only_for_a_recorded_pass_and_names_each_gap() {
     let api = api();
@@ -181,7 +181,11 @@ fn coverage_exists_only_for_a_recorded_pass_and_names_each_gap() {
     let status = api.sre_status();
     assert_eq!(status.last_pass, Some(api.now()));
     let cov = status.coverage.unwrap();
-    assert_eq!((cov.ran, cov.of), (21, 24));
+    assert_eq!(
+        (cov.ran, cov.of),
+        (22, 25),
+        "25 detectors since Wave 37, 3 scripted unsupported"
+    );
     assert_eq!(cov.gaps.len(), 3);
     assert!(
         cov.gaps
