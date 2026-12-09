@@ -17,7 +17,7 @@ use crate::app::tests_support::{frames, running, shown};
 use crate::app::*;
 use crate::screens::DetailTab;
 use crate::screens::sre::fixture::{issue, judged};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use kubecortex_api::sre::detect::{Coverage, Detection, Outcome};
 use kubecortex_api::sre::{IssueBook, Links, Run, TriageService};
 use kubecortex_api::{FixtureBackend, SettingsStore};
@@ -446,4 +446,42 @@ fn a_recorded_pass_gives_coverage_and_why_not_lists_the_gaps() {
     h.key_press(egui::Key::Escape);
     wait_until(&mut h, "the dialog closed", |h| !shown(h, gap));
     assert!(shown(&h, "Close issue"), "Esc closed the dialog only");
+}
+
+// derived: mock NOTES nav table (`W` is a Go key; keys never fire while a text field has focus,
+// the keymap's rule for single letters): a "w" typed into Go to's field is text.
+#[test]
+fn w_typed_into_a_field_is_text() {
+    let mut h = app(None);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    frames(&mut h, 3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("w");
+    frames(&mut h, 3);
+    assert_ne!(running(&mut h).shell.current(), NavItem::SreAgent);
+    assert!(running(&mut h).palette.is_open(), "Go to stays open");
+    assert!(!shown(&h, "The SRE agent is off"));
+}
+
+// derived: mock NOTES SRE agent hints ("Rows ↑↓"): Down opens the first row in the pane, a second
+// Down the next row, Up goes back. Order by hand from the book: alpha, bravo, charlie, kilo.
+#[test]
+fn the_arrows_move_the_open_row() {
+    let mut h = on_screen();
+    h.key_press(egui::Key::ArrowDown);
+    wait_until(&mut h, "alpha open", |h| {
+        has_label(h, "Close issue")
+            && shown(h, "alpha keeps restarting, High, ")
+            && selected(h, "alpha")
+    });
+    h.key_press(egui::Key::ArrowDown);
+    wait_until(&mut h, "bravo open", |h| selected(h, "bravo"));
+    h.key_press(egui::Key::ArrowUp);
+    wait_until(&mut h, "alpha again", |h| selected(h, "alpha"));
+}
+
+/// Whether the row of `subject` is drawn selected (egui gives a selected button the toggled state).
+fn selected(h: &H, subject: &str) -> bool {
+    h.query_all_by_label_contains(&format!("{subject} keeps restarting, "))
+        .any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
 }
