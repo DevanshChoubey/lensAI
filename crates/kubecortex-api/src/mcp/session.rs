@@ -98,6 +98,15 @@ where
     if let Some(why) = farewell.get() {
         let _sent = send(&mut write, &jsonrpc::error(&Value::Null, DISCONNECTED, why)).await;
     }
+    // Jobs still queued will never be written: close the queue (a later hand-over then fails
+    // at once) and say so, so no issue stays "queued" for good.
+    pushes.close();
+    while let Ok(job) = pushes.try_recv() {
+        let outcome = ChannelPush::Failed {
+            reason: "the session ended before the line was written".to_owned(),
+        };
+        channel::record(&deps, client, &job.id, &outcome);
+    }
     reader.abort();
     locked(&deps.core.connections).remove(&conn);
     (deps.repaint)();

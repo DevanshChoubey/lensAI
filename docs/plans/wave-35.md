@@ -21,7 +21,7 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
 | Opt-in | The server must be named in `--channels` for the session. `--channels` accepts only allowlisted plugins (default: Anthropic's list; Team/Enterprise `allowedChannelPlugins` replaces it). A bare `.mcp.json` server or own plugin needs `--dangerously-load-development-channels server:<name>` (or `plugin:<name>@<marketplace>`), with a confirmation dialog; the flag is ignored under `-p` and the Agent SDK. Neither flag is in `claude --help` | read |
 | Org and auth | `channelsEnabled` org policy applies even to the dev flag (Team/Enterprise: blocked until an Owner enables it). Needs claude.ai or Console auth; not on Bedrock, Vertex-style or Foundry. | read |
 | Queueing | Events arrive only while the session is open; several arriving while Claude is busy are delivered together on the next turn | read |
-| Protocol | A channel server that negotiates MCP revision 2026-07-28 is not registered as a channel on the v2 runtime. This server speaks only 2024-11-05 and 2025-03-26 and never offers the newer one | read (mcp page, first 100k chars) |
+| Protocol | On the v2 MCP client runtime, Claude Code does not register a channel server that negotiates MCP revision 2026-07-28 (`/channels`, "Restrict which channel plugins can run"; `/mcp` repeats it, read through a summary). This server speaks only 2024-11-05 and 2025-03-26 and never offers the newer one | read |
 | Reply tool, `claude/channel/permission` | Two-way channels and permission relay exist. **Not built here**: this channel is one-way, and relay would let a channel answer tool approvals | decision |
 | Size limits | None documented for `content`. The 3,500 code-point figure is for permission relay only | read; **pending**: the real limit |
 | Transport | Claude Code spawns the channel server as a subprocess over stdio. Our bridge (`kubecortex-mcp-bridge`) is that stdio process and relays lines both ways, so a server-initiated line reaches Claude Code unchanged | read + code |
@@ -44,8 +44,9 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
 - How Claude Code escapes `meta` attribute values. We send one fixed word (the severity).
 - Claude Code's `clientInfo.name`. Nothing documents it, so the app does not infer channel support from it.
 - The `content` size limit.
-- Whether the v2 runtime's `MCP_PROTOCOL_NEGOTIATION` changes anything for a socket bridge: we never offer
-  2026-07-28, so no.
+- How Claude Code asks a stdio server for 2026-07-28 (the `/mcp` page says it asks by default on v2; not read in
+  full). Only our side is pinned: we never offer it. Whether `MCP_PROTOCOL_NEGOTIATION` matters for a bridge
+  is `pending`.
 
 ## Findings from reading the code
 
@@ -59,7 +60,9 @@ and the "Push messages with channels" section of `https://code.claude.com/docs/e
 4. Windows: `mcp_listen` is `Unsupported` today. Proof that a named pipe is not doable inside this wave's rules:
    - Tokens: `random_bytes` reads `/dev/urandom`; on other platforms `TokenError::Unsupported`. There is no
      `getrandom`/`rand` dependency, and std has no CSPRNG. No token means no authenticated client.
-   - Pipe access: a named pipe's security attributes are set through tokio's
+   - Pipe access (the `unsafe fn` is checked in tokio's source; what the default DACL allows, and the squatting
+     risk below, are recalled from Windows documentation and not verified here; the decision stands on the
+     two checked reasons alone): a named pipe's security attributes are set through tokio's
      `ServerOptions::create_with_security_attributes_raw`, which is `unsafe fn` (tokio 1.53.1,
      `net/windows/named_pipe.rs`). The default DACL is not "this user only", so there is no equivalent of the
      0700 directory plus the `peer_cred` uid check, and a squatter could create the pipe name first and receive
@@ -136,5 +139,6 @@ All five tasks. Differences from the plan above:
   first); pushing a backlog when a session connects later (owner question); a reply tool; permission relay.
 - The Windows build could not be checked here (no msvc or mingw toolchain: `ring` and `lib.exe`); the gating was
   reasoned through and CI is the check.
-- Emit-time checks are tested by handing a job straight to the session after changing the app's state; the write
-  failure path (`Failed`) has no deterministic test (a closed in-memory pipe ends the session before a job is read).
+- Emit-time checks are tested by handing a job straight to the session after changing the app's state. The write
+  failure path is tested with a stream whose writes fail on a flag; jobs left in the queue when a session ends
+  are recorded `Failed` (the drain after `run`), so nothing stays `Queued`.

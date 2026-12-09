@@ -135,9 +135,11 @@ fn the_channel_capability_is_declared_only_for_a_client_with_push_on() {
     );
 }
 
-/// derived (MCP page of the channels docs, read 2026-12-09): "a channel server that negotiates
-/// MCP protocol revision 2026-07-28 ... Claude Code doesn't register it as a channel". The server
-/// never offers it: asked for it, it answers with the preferred older revision.
+/// derived (`https://code.claude.com/docs/en/channels`, "Restrict which channel plugins can run",
+/// read 2026-12-09): on the v2 MCP client runtime Claude Code does not register a channel server
+/// that negotiates protocol revision 2026-07-28. The server never offers it: asked for it, it
+/// answers with the preferred older revision. `pending`: how Claude Code asks for it (the page
+/// says stdio servers are asked by default), so only the server's side is pinned.
 #[test]
 fn the_server_never_negotiates_revision_2026_07_28() {
     assert!(!super::super::mcp::session::PROTOCOL_VERSIONS.contains(&"2026-07-28"));
@@ -186,8 +188,8 @@ fn a_sent_issue_is_pushed_as_one_channel_event_and_only_written_is_claimed() {
         );
         assert!(value.is_string());
     }
-    // derived: wave-8.md (CrashLoop is high severity); the label is the capitalised word the
-    // handoff text itself prints ("Severity High").
+    // derived: wave-8.md (CrashLoop is high severity); the word is the badge text of the approved
+    // mock (`design/mock/index.html`, `SRE_SEV`: High, Medium, Low).
     assert_eq!(meta["severity"], "High");
     wait_until(|| matches!(push_state(&api, &id), Some(ChannelPush::Written { .. })));
     let Some(ChannelPush::Written { client, .. }) = push_state(&api, &id) else {
@@ -351,4 +353,100 @@ fn the_session_checks_again_before_it_writes() {
     // With everything as it was, the same hand-over writes.
     assert!(matches!(outcome_after(&api), ChannelPush::Written { .. }));
     assert!(pipe.recv().is_some());
+}
+
+/// A stream whose writes fail once `broken` is set, reads and earlier writes going to `inner`.
+struct BreakableWrite<W> {
+    inner: W,
+    broken: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl<W: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for BreakableWrite<W> {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+            return std::task::Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()));
+        }
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+/// derived (rule A1; docs/plans/wave-35.md, outcome table): when the write itself fails the outbox
+/// says `Failed`, never `Written`; and jobs still queued when the session ends do not stay
+/// `Queued` for good.
+#[test]
+fn a_failed_write_is_recorded_as_failed_and_nothing_stays_queued() {
+    let (api, _spy) = api_with_client();
+    api.mcp_set_exposed(&staging(), true);
+    api.mcp_set_channel_push(editor(&api), true).unwrap();
+    let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (ours, theirs) = tokio::io::duplex(1 << 20);
+    let (theirs_read, theirs_write) = tokio::io::split(theirs);
+    api.mcp_session_over(tokio::io::join(
+        theirs_read,
+        BreakableWrite {
+            inner: theirs_write,
+            broken: std::sync::Arc::clone(&broken),
+        },
+    ));
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (read, mut write) = tokio::io::split(ours);
+    let mut read = tokio::io::BufReader::new(read);
+    rt.block_on(async {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        let hello = json!({"lens_mcp_hello": 1, "token": TOKEN}).to_string();
+        let init = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26"}})
+        .to_string();
+        write
+            .write_all(format!("{hello}\n{init}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut line = String::new();
+        read.read_line(&mut line).await.unwrap();
+        assert!(line.contains("claude/channel"), "{line}");
+    });
+    let id = sent(&api, "staging-eu", "broken");
+    broken.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(api.mcp_push_issue(&id), ChannelPush::Queued);
+    // More jobs than the session will read before its write fails.
+    let sender = api.mcp.core.push_targets().1.senders.first().cloned();
+    for _ in 0..4 {
+        if let Some(sender) = &sender {
+            let _full_or_closed = sender.try_send(crate::mcp::channel::PushJob { id: id.clone() });
+        }
+    }
+    wait_until(|| matches!(push_state(&api, &id), Some(ChannelPush::Failed { .. })));
+    assert!(!matches!(
+        push_state(&api, &id),
+        Some(ChannelPush::Written { .. })
+    ));
+    // The session has ended: a new hand-over fails at once instead of waiting for nobody.
+    wait_until(|| api.mcp_clients()[0].connections == 0);
+    let again = api.mcp_push_issue(&id);
+    assert_eq!(
+        again,
+        ChannelPush::NoSession,
+        "the connection is gone: {again:?}"
+    );
 }
