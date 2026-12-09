@@ -29,6 +29,7 @@ fn endpoint() -> PrometheusEndpoint {
         port: 9090,
         flavour: PrometheusFlavour::Prometheus,
         transport: MetricsTransport::ServiceProxy,
+        external: None,
     }
 }
 

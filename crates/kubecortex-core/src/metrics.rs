@@ -10,9 +10,13 @@ use crate::ObjectRef;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod external;
 mod objects;
 mod shown;
 mod view;
+pub use external::{
+    AwsCredentials, ExternalAuth, ExternalFailure, ExternalPrometheus, ExternalTest,
+};
 pub use objects::{
     ClaimPhase, NodeNow, PodNow, PvcFacts, WorkloadNow, WorkloadPod, WorkloadResolution,
 };
@@ -536,6 +540,9 @@ pub enum MetricsTransport {
     /// A port-forward (API server to kubelet to pod), which works where the control plane cannot
     /// reach the pod network. Only used after the user chose it (owner decision 2026-12-01).
     PortForward,
+    /// An address the user typed (`PrometheusEndpoint::external` says which). Not through the
+    /// cluster at all.
+    External,
 }
 
 /// A Service that looks like it serves the Prometheus query API.
@@ -564,6 +571,10 @@ pub struct PrometheusEndpoint {
     pub flavour: PrometheusFlavour,
     /// How it is reached.
     pub transport: MetricsTransport,
+    /// The address, for [`MetricsTransport::External`]; then `namespace` and `service` are empty
+    /// and `port` is 0. `None` for an in-cluster Service.
+    #[serde(default)]
+    pub external: Option<ExternalPrometheus>,
 }
 
 /// Where a figure came from. Every figure on screen is labelled with it; sources are never merged
@@ -653,6 +664,8 @@ pub enum MetricsSourceStatus {
         /// The exporters whose series are missing, sorted.
         which: Vec<Exporter>,
     },
+    /// An External URL could not be used (Wave 36). Never `Reachable`'s absence guessed at.
+    ExternalFailed(ExternalFailure),
     /// Turned off for this context.
     Off,
 }
@@ -690,6 +703,7 @@ impl MetricsSourceStatus {
             | Self::BackendAuthRefused { .. }
             | Self::Unreachable { .. }
             | Self::ExportersMissing { .. }
+            | Self::ExternalFailed(_)
             | Self::Off => false,
         }
     }
@@ -713,6 +727,8 @@ pub enum MetricsSource {
         /// How it is reached.
         transport: MetricsTransport,
     },
+    /// An address the user typed (Wave 36).
+    External(ExternalPrometheus),
     /// No Prometheus for this context: metrics-server figures only.
     Off,
 }
@@ -734,6 +750,15 @@ impl MetricsSource {
                 port: *port,
                 flavour,
                 transport: *transport,
+                external: None,
+            }),
+            Self::External(external) => Some(PrometheusEndpoint {
+                namespace: String::new(),
+                service: String::new(),
+                port: 0,
+                flavour,
+                transport: MetricsTransport::External,
+                external: Some(external.clone()),
             }),
             Self::Auto | Self::Off => None,
         }

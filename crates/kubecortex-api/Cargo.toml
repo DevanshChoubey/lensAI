@@ -39,6 +39,9 @@ tar = "0.4"
 base64.workspace = true
 portable-pty.workspace = true
 thiserror.workspace = true
+# SigV4 signing is written by hand (Wave 36). Both are already in Cargo.lock (digest 0.11 line).
+hmac = "0.13"
+sha2 = "0.11"
 tokio.workspace = true
 tracing.workspace = true
 

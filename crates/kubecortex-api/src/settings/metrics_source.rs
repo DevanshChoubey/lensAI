@@ -8,12 +8,26 @@
 //! service = "kube-prom-prometheus"
 //! port = 9090
 //! transport = "service_proxy"  # or "port_forward", the user's one-click choice
+//!
+//! [metrics_source."prod-eu"]
+//! mode = "external"            # Wave 36: an address the user typed
+//! url = "https://prom-eu.example.com/workspaces/ws-01/"
+//! auth = "sigv4"               # "none", "bearer", "basic" or "sigv4"
+//! user = "metrics-reader"      # basic only
+//! region = "eu-west-1"         # sigv4 only
+//! aws_profile = "metrics-reader"       # sigv4: a named profile, or
+//! aws_access_key_id = "EXAMPLEKEYID"   # sigv4: keys (the secret is in the keychain)
 //! ```
+//!
+//! Tokens, passwords and secret keys are never written here (rule D7).
 //!
 //! An entry this build cannot read is a [`SettingsIssue`] and the context stays on Auto (rule A1:
 //! never a guess). The spellings are part of the file format and never change.
 
-use kubecortex_core::{MetricsSource, MetricsTransport, SettingsIssue};
+use kubecortex_core::{
+    AwsCredentials, ExternalAuth, ExternalPrometheus, MetricsSource, MetricsTransport,
+    SettingsIssue,
+};
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table, value};
 
@@ -24,6 +38,7 @@ fn transport_key(transport: MetricsTransport) -> &'static str {
     match transport {
         MetricsTransport::ServiceProxy => "service_proxy",
         MetricsTransport::PortForward => "port_forward",
+        MetricsTransport::External => "external",
     }
 }
 
@@ -34,6 +49,32 @@ fn transport_from(text: &str) -> Option<MetricsTransport> {
     ]
     .into_iter()
     .find(|t| transport_key(*t) == text)
+}
+
+fn external_entry(table: &dyn toml_edit::TableLike) -> Option<ExternalPrometheus> {
+    let text = |key: &str| table.get(key).and_then(Item::as_str);
+    let url = text("url").filter(|u| crate::external::validate_url(u).is_ok())?;
+    let nonempty = |key: &str| text(key).filter(|v| !v.is_empty()).map(str::to_owned);
+    let auth = match text("auth")? {
+        "none" => ExternalAuth::None,
+        "bearer" => ExternalAuth::Bearer,
+        "basic" => ExternalAuth::Basic {
+            user: nonempty("user")?,
+        },
+        "sigv4" => ExternalAuth::SigV4 {
+            region: nonempty("region")?,
+            credentials: match (nonempty("aws_profile"), nonempty("aws_access_key_id")) {
+                (Some(name), None) => AwsCredentials::Profile { name },
+                (None, Some(access_key_id)) => AwsCredentials::Keys { access_key_id },
+                (Some(_), Some(_)) | (None, None) => return None,
+            },
+        },
+        _ => return None,
+    };
+    Some(ExternalPrometheus {
+        url: url.to_owned(),
+        auth,
+    })
 }
 
 fn entry(item: &Item) -> Option<MetricsSource> {
@@ -52,6 +93,7 @@ fn entry(item: &Item) -> Option<MetricsSource> {
                 .filter(|p| *p != 0)?,
             transport: transport_from(text("transport")?)?,
         }),
+        "external" => external_entry(table).map(MetricsSource::External),
         _ => None,
     }
 }
@@ -86,6 +128,31 @@ fn item_for(source: &MetricsSource) -> Option<Item> {
         MetricsSource::Auto => return None,
         MetricsSource::Off => {
             table.insert("mode", value("off"));
+        }
+        MetricsSource::External(external) => {
+            table.insert("mode", value("external"));
+            table.insert("url", value(external.url.as_str()));
+            table.insert("auth", value(external.auth.kind()));
+            match &external.auth {
+                ExternalAuth::None | ExternalAuth::Bearer => {}
+                ExternalAuth::Basic { user } => {
+                    table.insert("user", value(user.as_str()));
+                }
+                ExternalAuth::SigV4 {
+                    region,
+                    credentials,
+                } => {
+                    table.insert("region", value(region.as_str()));
+                    match credentials {
+                        AwsCredentials::Profile { name } => {
+                            table.insert("aws_profile", value(name.as_str()));
+                        }
+                        AwsCredentials::Keys { access_key_id } => {
+                            table.insert("aws_access_key_id", value(access_key_id.as_str()));
+                        }
+                    }
+                }
+            }
         }
         MetricsSource::InCluster {
             namespace,

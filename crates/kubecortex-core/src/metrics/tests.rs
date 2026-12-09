@@ -126,6 +126,7 @@ fn port_forward_is_offered_only_where_the_owner_decided() {
         port: 9090,
         flavour: PrometheusFlavour::Prometheus,
         transport: MetricsTransport::ServiceProxy,
+        external: None,
     };
     let every = [
         MetricsSourceStatus::NotChecked,
@@ -203,6 +204,7 @@ fn the_port_forward_choice_is_stored_for_the_context() {
         port: 9090,
         flavour: PrometheusFlavour::Prometheus,
         transport: MetricsTransport::ServiceProxy,
+        external: None,
     };
     assert_eq!(MetricsSource::default(), MetricsSource::Auto);
     assert_eq!(MetricsTransport::default(), MetricsTransport::ServiceProxy);
