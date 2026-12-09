@@ -154,8 +154,8 @@ pub use secrets::{SecretKey, SecretRow, SecretValue, zero_in_place};
 pub use settings::{
     AppliedSettings, AssistantSettings, Density, GitHostLink, LockAfter, LogsToModel,
     PODS_COLUMN_WIDTHS, ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings,
-    SettingsIssue, TextSize, Theme, UpdateCheck, WatchReconnect, WatchReconnectEffect,
-    WindowButtons,
+    SettingsIssue, SreTriageSettings, TextSize, Theme, TriagePreset, UpdateCheck, WatchReconnect,
+    WatchReconnectEffect, WindowButtons,
 };
 pub use sre::{
     CertificateStatus, DetectorKind, Finding, FindingFilter, FindingKey, FindingState,

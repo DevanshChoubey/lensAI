@@ -14,7 +14,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// The schema every file is written with.
-pub const SCHEMA_VERSION: u32 = 1;
+/// Version 2 adds `triage` and `explain` to issues (Wave 33). Version 1 files read as they are
+/// (the new fields default), and the next write makes them version 2, which an older build
+/// refuses instead of silently dropping the new fields.
+pub const SCHEMA_VERSION: u32 = 2;
+
+/// The oldest schema this build still reads.
+const OLDEST_READABLE: u32 = 1;
 
 const ISSUES: &str = "sre-issues.json";
 const AGENT: &str = "sre-agent.json";
@@ -157,7 +163,7 @@ impl SreStore {
             block(self, "is not valid, so it was not used".to_owned());
             return T::default();
         };
-        if schema_version != SCHEMA_VERSION {
+        if !(OLDEST_READABLE..=SCHEMA_VERSION).contains(&schema_version) {
             block(
                 self,
                 format!(
@@ -319,6 +325,76 @@ mod tests {
         let (_again, loaded) = SreStore::open(dir.path()).unwrap();
         assert_eq!(loaded.agent, state);
         assert_eq!(loaded.book.mutes(), book.mutes());
+    }
+
+    /// derived (Wave 33 plan): a version 1 file (no triage or explain fields) is read, and the
+    /// next write is version 2; version 3 is a newer build's file and is refused.
+    #[test]
+    fn a_version_one_file_reads_and_the_next_write_is_version_two() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(ISSUES),
+            r#"{"schema_version":1,"items":{"issues":[],"mutes":[]}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join(AGENT),
+            r#"{"schema_version":3,"items":{"running":true}}"#,
+        )
+        .unwrap();
+        let (store, loaded) = SreStore::open(dir.path()).unwrap();
+        assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+        assert_eq!(loaded.problems[0].0, AGENT);
+        store.save_book(&IssueBook::default()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(ISSUES)).unwrap();
+        assert!(text.contains("\"schema_version\":2"), "{text}");
+    }
+
+    /// derived: a triage verdict and kept answers are there again after a restart.
+    #[test]
+    fn triage_and_answers_survive_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _) = SreStore::open(dir.path()).unwrap();
+        let mut issue = crate::sre::triage::tests_brief::issue();
+        issue.triage = None;
+        issue.explain.clear();
+        let id = issue.id.clone();
+        let mut book = IssueBook::from_parts(vec![issue], vec![]);
+        let basis = book.get(&id).unwrap().basis();
+        let at = std::time::UNIX_EPOCH;
+        book.set_triage(
+            &id,
+            kubecortex_core::sre::Triage {
+                result: kubecortex_core::sre::TriageResult::Verdict {
+                    verdict: kubecortex_core::sre::TriageVerdict::CanWait,
+                    reason: "r".to_owned(),
+                },
+                by: "Codex".to_owned(),
+                at,
+                basis,
+            },
+        )
+        .unwrap();
+        book.add_explain(
+            &id,
+            kubecortex_core::sre::ExplainAnswer {
+                question: "q".to_owned(),
+                text: "a".to_owned(),
+                by: "Codex".to_owned(),
+                at,
+            },
+        )
+        .unwrap();
+        store.save_book(&book).unwrap();
+        let (_s, loaded) = SreStore::open(dir.path()).unwrap();
+        // derived (Wave 35, `SentMark::push`): a push outcome describes this run's connections
+        // and is never saved, so it comes back as `None`; everything else survives as written.
+        let mut expected = book.get(&id).cloned();
+        if let Some(sent) = expected.as_mut().and_then(|i| i.sent.as_mut()) {
+            assert!(sent.push.is_some(), "the fixture carries a push outcome");
+            sent.push = None;
+        }
+        assert_eq!(loaded.book.get(&id).cloned(), expected);
     }
 
     /// derived (rule A1): an unreadable file is reported and survives every later write; a newer

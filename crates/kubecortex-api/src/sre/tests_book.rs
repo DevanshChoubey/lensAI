@@ -335,6 +335,58 @@ fn new_since_you_last_looked() {
     assert_eq!(issue.new_findings(), 1);
 }
 
+/// derived (Wave 33): an issue keeps at most 20 "Explain more" answers, oldest dropped first;
+/// a missing id is `NotFound`; the rail badge counts open issues judged `NeedsAttention` only.
+#[test]
+fn explain_answers_are_capped_and_the_badge_counts_open_needs_attention() {
+    use super::book::MAX_EXPLAIN_ANSWERS;
+    use kubecortex_core::sre::{ExplainAnswer, Triage, TriageResult, TriageVerdict};
+    let mut book = IssueBook::from_parts(vec![crate::sre::triage::tests_brief::issue()], vec![]);
+    let id = book.issues()[0].id.clone();
+    let now = std::time::UNIX_EPOCH;
+    for n in 0..(MAX_EXPLAIN_ANSWERS + 3) {
+        book.add_explain(
+            &id,
+            ExplainAnswer {
+                question: format!("q{n}"),
+                text: String::new(),
+                by: "x".to_owned(),
+                at: now,
+            },
+        )
+        .unwrap();
+    }
+    let kept = &book.get(&id).unwrap().explain;
+    assert_eq!(kept.len(), MAX_EXPLAIN_ANSWERS);
+    assert_eq!(kept[0].question, "q3");
+    assert!(matches!(
+        book.add_explain(&IssueId("nope".to_owned()), kept[0].clone()),
+        Err(BookError::NotFound { .. })
+    ));
+    let basis = book.get(&id).unwrap().basis();
+    let triage = |verdict| Triage {
+        result: TriageResult::Verdict {
+            verdict,
+            reason: "r".to_owned(),
+        },
+        by: "x".to_owned(),
+        at: now,
+        basis: basis.clone(),
+    };
+    book.set_triage(&id, triage(TriageVerdict::CanWait))
+        .unwrap();
+    assert_eq!(book.needs_attention_count(), 0);
+    book.set_triage(&id, triage(TriageVerdict::NeedsAttention))
+        .unwrap();
+    assert_eq!(book.needs_attention_count(), 1);
+    book.dismiss(&id, None, now).unwrap();
+    assert_eq!(
+        book.needs_attention_count(),
+        0,
+        "dismissed issues are not counted"
+    );
+}
+
 /// derived (docs/plans/wave-35.md, Design): a push is recorded only for an issue in the outbox; a
 /// new attempt replaces the last outcome; among a session's results a written line is kept over a
 /// later failure and a failure over a queued hand-over.

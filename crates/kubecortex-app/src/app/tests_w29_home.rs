@@ -18,7 +18,7 @@
 use super::tests::{TestClock, harness_over, wait_until};
 use super::*;
 use crate::shell::NavItem;
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{Harness, kittest::NodeT as _, kittest::Queryable};
 use kubecortex_api::FixtureBackend;
 use std::time::Duration;
 
@@ -69,8 +69,25 @@ fn count_shown(h: &H, n: u32, label: &str) -> bool {
         .is_some()
 }
 
+/// Waits for the Delivery home and for every listing it reads to answer. The heading draws
+/// before the listings do, and a listing still on its way shows "Reading … for this context."
+/// (`screens/ops/delivery.rs`, `Gap::Waiting`), never a count, so reading the cards before that
+/// line is gone races the data on a slow runner.
+fn wait_for_home(h: &mut H) {
+    wait_until(h, "the home", |h| shown(h, "Needs attention"));
+    wait_until(h, "every listing the home reads", |h| {
+        !h.query_all_by_label_contains(" for this context.")
+            .any(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.starts_with("Reading "))
+            })
+    });
+}
+
 /// Clicks the count `n` `label`.
 fn click_count(h: &mut H, n: u32, label: &str) {
+    wait_until(h, "the count", |h| count_shown(h, n, label));
     h.query_all_by_label_contains(&format!("{n}\n{label}"))
         .next()
         .expect("the count")
@@ -82,7 +99,14 @@ fn click_count(h: &mut H, n: u32, label: &str) {
 fn the_cards_show_the_counts_worked_out_by_hand() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
+    // Wait for what is read below: each card's first count (a card still on its way draws
+    // nothing to count yet, so an absence of "Reading" lines alone can pass too early).
+    wait_until(&mut h, "the cards", |h| {
+        count_shown(h, 7, "Applications")
+            && count_shown(h, 7, "Objects")
+            && count_shown(h, 1, "Rollouts")
+    });
     // Argo CD: 7 Applications, 3 out of sync, 1 degraded, no failed sync.
     assert!(count_shown(&h, 7, "Applications"));
     assert!(count_shown(&h, 3, "Out of sync"));
@@ -102,11 +126,11 @@ fn the_cards_show_the_counts_worked_out_by_hand() {
 fn a_count_click_opens_the_gitops_list_or_the_rollouts() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
     click_count(&mut h, 3, "Out of sync");
     assert_eq!(h.state().current_nav(), Some(NavItem::ArgoApps));
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
     click_count(&mut h, 1, "Rollouts");
     assert_eq!(h.state().current_nav(), Some(NavItem::Rollouts));
 }
@@ -115,7 +139,10 @@ fn a_count_click_opens_the_gitops_list_or_the_rollouts() {
 fn needs_attention_lists_the_flagged_rows_worst_first() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
+    wait_until(&mut h, "the attention lines", |h| {
+        shown(h, "Out of sync with Git")
+    });
     // Four lines in all: infra (Apply failed), search (Degraded), legacy-api (Missing) and
     // checkout (out of sync). Nothing else is flagged: the rest are settled, suspended or unknown.
     assert!(shown(&h, "Apply failed"));
@@ -129,7 +156,7 @@ fn needs_attention_lists_the_flagged_rows_worst_first() {
 fn an_attention_object_opens_its_side_pane() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
     // The panel's heading is drawn before its rows have arrived, so wait for the link itself.
     wait_until(&mut h, "the object link", |h| {
         h.query_all_by_label("Application search").next().is_some()
@@ -152,7 +179,10 @@ fn the_flux_sources_strip_shows_every_kind_and_counts_the_failing_source() {
     // `ledger-charts` (Ready True). One source fails, so the Flux card counts "1 Sources failing".
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
+    wait_until(&mut h, "the sources strip", |h| {
+        shown(h, "flux-system") && count_shown(h, 1, "Sources failing")
+    });
     assert!(shown(&h, "flux-system"));
     assert!(shown(&h, "storefront"));
     assert!(shown(&h, "metrics"));
@@ -202,7 +232,7 @@ fn the_cards_drop_the_found_chip_the_open_buttons_and_the_top_line() {
     // there is no "Open" button and no "Found" chip, and no line about the CRDs above the cards.
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
     assert!(!shown(&h, "Found"), "no Found chip");
     assert!(!shown(&h, "Open Argo CD"));
     assert!(!shown(&h, "Open Flux"));
@@ -216,7 +246,10 @@ fn the_flux_sources_show_times_not_revisions_and_the_activity_offers_view_all() 
     // kind and its last change in words. Recent activity ends in "View all" (the mock's `w29dall`).
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
-    wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    wait_for_home(&mut h);
+    wait_until(&mut h, "the sources and the activity", |h| {
+        shown(h, "GitRepository") && shown(h, "View all")
+    });
     assert!(!shown(&h, "sha1"), "no raw revision text");
     assert!(shown(&h, "GitRepository"), "the kind, in words");
     assert!(shown(&h, "View all"));

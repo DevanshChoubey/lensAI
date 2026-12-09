@@ -8,6 +8,7 @@ mod input;
 mod issue;
 #[cfg(test)]
 mod tests;
+mod triage;
 
 pub use finding::{
     DetectorKind, Finding, FindingFilter, FindingKey, FindingState, Reading, ReadingUnit,
@@ -23,3 +24,4 @@ pub use issue::{
     ChannelPush, GroupKind, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp, SentMark,
     SnoozeFor, WhatChanged,
 };
+pub use triage::{ExplainAnswer, Triage, TriageBasis, TriageNeed, TriageResult, TriageVerdict};

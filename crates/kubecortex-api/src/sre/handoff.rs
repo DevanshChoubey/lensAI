@@ -11,7 +11,9 @@
 )]
 
 use super::book::IssueBook;
-use kubecortex_core::sre::{Finding, Issue, IssueState, ReadingUnit, ReadingValue, WhatChanged};
+use kubecortex_core::sre::{
+    Finding, Issue, IssueState, ReadingUnit, ReadingValue, TriageResult, WhatChanged,
+};
 use kubecortex_core::{ContextId, Freshness};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
@@ -62,9 +64,10 @@ fn reading_text(value: &ReadingValue, unit: ReadingUnit) -> String {
     }
 }
 
-/// The handoff text for `issue`.
-pub fn handoff_text(issue: &Issue) -> String {
-    let mut lines = vec![
+/// The first lines of an issue's facts: identity, severity, state, times and the shared cause.
+/// Shared by the handoff and the triage brief, so there is one list of what an AI may be told.
+pub(super) fn header_lines(issue: &Issue) -> Vec<String> {
+    vec![
         format!("KubeCortex issue: {}", issue.title),
         format!(
             "Severity {}; {}; context {}{}",
@@ -77,11 +80,17 @@ pub fn handoff_text(issue: &Issue) -> String {
                 .map_or(String::new(), |ns| format!(", namespace {ns}")),
         ),
         format!(
-            "First seen {}; last seen {}. Triage: not triaged.",
+            "First seen {}; last seen {}.",
             when(issue.first_seen),
             when(issue.last_seen)
         ),
         format!("The findings share a cause: {}.", issue.kind.why()),
+    ]
+}
+
+/// The evidence and What-changed-before lines, from the issue's findings and change list only.
+pub(super) fn body_lines(issue: &Issue) -> Vec<String> {
+    let mut lines = vec![
         String::new(),
         "Evidence (read by the app's detectors):".to_owned(),
     ];
@@ -124,18 +133,115 @@ pub fn handoff_text(issue: &Issue) -> String {
             lines.push(format!("- not recorded: {reason}"));
         }
     }
-    lines.push(String::new());
-    lines.push(HANDOFF_CLOSING.to_owned());
-    let masked = crate::reads::mask_lines(&lines);
+    lines
+}
+
+/// Whether a line must not leave the app even after masking: it names a kubeconfig or a
+/// service-account token path, or holds an environment assignment (`NAME=value`). Masking
+/// (`reads::mask`) knows credentials by key name only, so this is the second, fail-closed check
+/// (design, "What a brief may contain": never env var values, never kubeconfig paths).
+fn must_withhold(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("kubeconfig")
+        || lower.contains(".kube/")
+        || lower.contains(".kube\\")
+        || lower.contains("/var/run/secrets/")
+    {
+        return true;
+    }
+    line.split_whitespace().any(|word| {
+        word.split_once('=').is_some_and(|(name, _)| {
+            name.len() >= 3
+                && name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        })
+    })
+}
+
+/// Masks `lines` and withholds the ones [`must_withhold`] names; the text, with a closing note
+/// when anything was withheld, and how many lines were.
+pub(super) fn finish(lines: &[String]) -> (String, usize) {
+    // One entry may hold several lines (a reading with a newline in it): mask them as lines, so
+    // a PEM block or a credential on the next line is seen as one.
+    let flat: Vec<&str> = lines.iter().flat_map(|l| l.split('\n')).collect();
+    let kept: Vec<String> = flat
+        .iter()
+        .filter(|l| !must_withhold(l))
+        .map(|l| (*l).to_owned())
+        .collect();
+    let dropped = flat.len().saturating_sub(kept.len());
+    let masked = crate::reads::mask_lines(&kept);
+    let withheld = dropped.saturating_add(masked.withheld);
     let mut text = masked.lines.join("\n");
-    if masked.withheld > 0 {
+    if withheld > 0 {
         let _written = write!(
             text,
-            "\n({} line(s) withheld: they looked like credentials.)",
-            masked.withheld
+            "\n({withheld} line(s) withheld: they looked like credentials.)"
         );
     }
-    text
+    (text, withheld)
+}
+
+/// How much of each kept answer the handoff carries.
+const ANSWER_MAX_CHARS: usize = 2000;
+
+/// The lines about the triage verdict, in the command's words and labelled as such.
+fn triage_lines(issue: &Issue) -> Vec<String> {
+    match &issue.triage {
+        None => vec!["Triage: not triaged.".to_owned()],
+        Some(t) => match &t.result {
+            TriageResult::Verdict { verdict, reason } => vec![format!(
+                "Triage: {}. {} said: {reason} (a judgement of whether it matters, not a reading of the cluster.)",
+                verdict.label(),
+                t.by
+            )],
+            TriageResult::NotTriaged { reason } => {
+                vec![format!("Triage: not triaged ({reason}).")]
+            }
+        },
+    }
+}
+
+/// The kept "Explain more" answers, each labelled as the command's words.
+fn explain_lines(issue: &Issue) -> Vec<String> {
+    if issue.explain.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        String::new(),
+        "Questions the user asked, answered by their triage command (its words, not readings of the cluster):"
+            .to_owned(),
+    ];
+    for a in &issue.explain {
+        lines.push(format!(
+            "Q: {}",
+            a.question.split_whitespace().collect::<Vec<_>>().join(" ")
+        ));
+        let answer: String = a.text.chars().take(ANSWER_MAX_CHARS).collect();
+        let mut first = true;
+        for line in answer.lines() {
+            lines.push(if first {
+                format!("A ({}): {line}", a.by)
+            } else {
+                format!("  {line}")
+            });
+            first = false;
+        }
+    }
+    lines
+}
+
+/// The handoff text for `issue`.
+pub fn handoff_text(issue: &Issue) -> String {
+    let mut lines = header_lines(issue);
+    lines.extend(triage_lines(issue));
+    lines.extend(body_lines(issue));
+    lines.extend(explain_lines(issue));
+    lines.push(String::new());
+    lines.push(HANDOFF_CLOSING.to_owned());
+    finish(&lines).0
 }
 
 fn finding_json(f: &Finding) -> Value {
@@ -191,7 +297,7 @@ pub fn issue_json(issue: &Issue) -> Value {
     if let Some(map) = v.as_object_mut() {
         map.insert("shared_cause".to_owned(), json!(issue.kind.why()));
         map.insert("last_seen_ms".to_owned(), json!(millis(issue.last_seen)));
-        map.insert("triage".to_owned(), json!("not triaged"));
+        map.insert("triage".to_owned(), json!(triage_word(issue)));
         map.insert(
             "evidence".to_owned(),
             Value::Array(issue.findings.iter().map(finding_json).collect()),
@@ -204,6 +310,19 @@ pub fn issue_json(issue: &Issue) -> Value {
         map.insert("handoff".to_owned(), json!(handoff_text(issue)));
     }
     v
+}
+
+/// The triage line of [`issue_json`]: a plain sentence, so the JSON keys stay as they were.
+fn triage_word(issue: &Issue) -> String {
+    match &issue.triage {
+        None => "not triaged".to_owned(),
+        Some(t) => match &t.result {
+            TriageResult::Verdict { verdict, reason } => {
+                format!("{} (the words of {}: {reason})", verdict.label(), t.by)
+            }
+            TriageResult::NotTriaged { reason } => format!("not triaged ({reason})"),
+        },
+    }
 }
 
 fn changes_json(changes: &WhatChanged) -> Value {
