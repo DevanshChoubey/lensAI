@@ -45,6 +45,7 @@ mod io_wave4;
 mod metrics;
 mod metrics_demo;
 mod metrics_demo_objects;
+mod metrics_demo_traffic;
 mod metrics_range;
 mod metrics_scenarios;
 #[cfg(test)]

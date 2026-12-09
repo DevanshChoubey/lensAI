@@ -52,6 +52,7 @@ mod settings;
 pub mod sre;
 mod terminal;
 mod topology;
+mod traffic;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -173,6 +174,9 @@ pub use topology::{
     PortRef, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph,
     TopologyInputs, TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView,
     WorkloadInput, WorkloadKind,
+};
+pub use traffic::{
+    OddFigure, OddPod, TileState, TrafficPod, TrafficReport, TrafficTile, odd_pod_out,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

@@ -364,6 +364,7 @@ mod metrics_cache;
 mod metrics_external;
 mod metrics_objects;
 mod toolbox_api;
+mod traffic;
 mod web_hosts;
 pub use metrics::{NO_POD_FS, POD_CHARTS, POD_IO_CHARTS, PodHistory, TAB_QUERIES};
 pub use metrics_cache::{Fetched, MAX_IN_FLIGHT};
@@ -372,6 +373,7 @@ pub use metrics_objects::{
     NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, PVC_CHARTS, WORKLOAD_CHARTS,
     no_pod_owner_reason,
 };
+pub use traffic::TRAFFIC_TILES;
 pub use web_hosts::{UPDATE_INTERVAL_SECS, update_due};
 mod nav_counts;
 mod ops;
@@ -445,6 +447,8 @@ mod tests_several;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_traffic;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests_triage;

@@ -237,7 +237,10 @@ fn node_exporter_series_must_carry_a_node_label() {
         let required = required_series(query);
         match required.exporter {
             Exporter::NodeExporter => assert_eq!(required.labels, ["node"]),
-            Exporter::Cadvisor | Exporter::KubeStateMetrics | Exporter::Kubelet => {
+            Exporter::Cadvisor
+            | Exporter::KubeStateMetrics
+            | Exporter::Kubelet
+            | Exporter::IstioProxy => {
                 assert!(required.labels.is_empty(), "{query:?}");
             }
         }
@@ -369,7 +372,8 @@ fn checkout_owners(owners: &[&str]) -> WorkloadOwners {
 
 #[test]
 fn every_query_reads_its_metric_for_workload_targets_or_is_refused_by_name() {
-    // Wave 17 (decision 21): only CPU, memory, restarts and pod owners have a workload form.
+    // Wave 17 (decision 21): only CPU, memory, restarts and pod owners have a workload form;
+    // Wave 38 adds the five Traffic queries.
     let owners = checkout_owners(&["checkout-api-7d9f8c6b5"]);
     for query in MetricQuery::ALL {
         for target in [
@@ -381,7 +385,12 @@ fn every_query_reads_its_metric_for_workload_targets_or_is_refused_by_name() {
                 MetricQuery::CpuUsage
                 | MetricQuery::MemoryWorkingSet
                 | MetricQuery::Restarts
-                | MetricQuery::PodOwners => {
+                | MetricQuery::PodOwners
+                | MetricQuery::TrafficRequests
+                | MetricQuery::TrafficErrors
+                | MetricQuery::LatencyP50
+                | MetricQuery::LatencyP95
+                | MetricQuery::CpuThrottled => {
                     let text = result.unwrap();
                     assert!(text.contains(required_series(query).metric), "{text}");
                     assert!(text.contains("kube_pod_owner{"), "{text}");
@@ -549,4 +558,72 @@ fn node_exporter_without_a_node_label_is_told_apart_from_not_scraped() {
             which: vec![Exporter::KubeStateMetrics, Exporter::NodeExporter],
         })
     );
+}
+
+#[test]
+fn traffic_queries_are_the_derived_ratios_and_quantiles_over_the_owner_join() {
+    // Derived by hand from Istio's standard metrics (reporter="destination", response_code,
+    // le) and the owner join of decision 21; window 300 s. provenance: `pending` for the metric
+    // names until recorded from a real mesh. Errors: 5xx numerator (or 0 * all when no 5xx series)
+    // over (all > 0), so a pod with no requests has no share.
+    let owners = checkout_owners(&["checkout-api-7d9f8c6b5"]);
+    let join = r#"* on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_owner{namespace="shop",owner_kind="ReplicaSet",owner_name=~"^(checkout-api-7d9f8c6b5)$"})"#;
+    let mesh = r#"{reporter="destination",namespace="shop"}"#;
+    let total = MetricTarget::WorkloadTotal(owners.clone());
+    let all = format!("sum (rate(istio_requests_total{mesh}[300s]) {join})");
+    assert_eq!(
+        promql(MetricQuery::TrafficRequests, &total, MetricRange::Hour1),
+        Ok(all.clone())
+    );
+    let bad = format!(
+        r#"sum (rate(istio_requests_total{{reporter="destination",namespace="shop",response_code=~"5.."}}[300s]) {join})"#
+    );
+    assert_eq!(
+        promql(MetricQuery::TrafficErrors, &total, MetricRange::Hour1),
+        Ok(format!("({bad} or 0 * {all}) / ({all} > 0)"))
+    );
+    assert_eq!(
+        promql(MetricQuery::LatencyP95, &total, MetricRange::Hour1),
+        Ok(format!(
+            "histogram_quantile(0.95, sum by (le) (rate(istio_request_duration_milliseconds_bucket{mesh}[300s]) {join}))"
+        ))
+    );
+    // Per pod: grouped by pod (and le for a quantile).
+    let pods = MetricTarget::WorkloadPods(owners);
+    assert_eq!(
+        promql(MetricQuery::LatencyP50, &pods, MetricRange::Hour1),
+        Ok(format!(
+            "histogram_quantile(0.5, sum by (pod, le) (rate(istio_request_duration_milliseconds_bucket{mesh}[300s]) {join}))"
+        ))
+    );
+    let c = r#",container!="",container!="POD""#;
+    let throttled = format!(
+        r#"sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{{namespace="shop"{c}}}[300s]) {join})"#
+    );
+    let periods = format!(
+        r#"sum by (pod) (rate(container_cpu_cfs_periods_total{{namespace="shop"{c}}}[300s]) {join})"#
+    );
+    assert_eq!(
+        promql(MetricQuery::CpuThrottled, &pods, MetricRange::Hour1),
+        Ok(format!("{throttled} / ({periods} > 0)"))
+    );
+}
+
+#[test]
+fn traffic_queries_are_for_workloads_only() {
+    let pod = MetricTarget::Pod(object(ResourceKind::Pod, Some("shop"), "checkout-api-1"));
+    for query in [
+        MetricQuery::TrafficRequests,
+        MetricQuery::TrafficErrors,
+        MetricQuery::LatencyP50,
+        MetricQuery::LatencyP95,
+        MetricQuery::CpuThrottled,
+    ] {
+        assert_eq!(
+            promql(query, &pod, MetricRange::Hour1),
+            Err(QueryRefusal::WorkloadsOnly {
+                query: query.wire()
+            })
+        );
+    }
 }

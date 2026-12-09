@@ -71,6 +71,12 @@ pub enum QueryRefusal {
         /// The query's wire name.
         query: &'static str,
     },
+    /// The query is read only for a workload (Wave 38 Traffic), not for one pod.
+    #[error("{query} is asked for a workload, not for one pod")]
+    WorkloadsOnly {
+        /// The query's wire name.
+        query: &'static str,
+    },
     /// The workload has no owners to match: an empty regex is never sent.
     #[error("the workload has no owners to match")]
     NoOwners,
@@ -97,6 +103,11 @@ pub fn required_series(query: MetricQuery) -> RequiredSeries {
         MetricQuery::PodCount => ("kube_pod_info", &[]),
         MetricQuery::VolumeUsedBytes => ("kubelet_volume_stats_used_bytes", &[]),
         MetricQuery::VolumeCapacityBytes => ("kubelet_volume_stats_capacity_bytes", &[]),
+        MetricQuery::TrafficRequests | MetricQuery::TrafficErrors => ("istio_requests_total", &[]),
+        MetricQuery::LatencyP50 | MetricQuery::LatencyP95 => {
+            ("istio_request_duration_milliseconds_bucket", &[])
+        }
+        MetricQuery::CpuThrottled => ("container_cpu_cfs_throttled_periods_total", &[]),
     };
     RequiredSeries {
         metric,
@@ -282,7 +293,12 @@ pub fn promql_by_pod(
         | MetricQuery::PodOwners
         | MetricQuery::PodCount
         | MetricQuery::VolumeUsedBytes
-        | MetricQuery::VolumeCapacityBytes => None,
+        | MetricQuery::VolumeCapacityBytes
+        | MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled => None,
     }
 }
 
@@ -329,6 +345,15 @@ fn pod_query(
         | MetricQuery::PodCount
         | MetricQuery::VolumeUsedBytes
         | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Pod)),
+        MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled => {
+            return Err(QueryRefusal::WorkloadsOnly {
+                query: query.wire(),
+            });
+        }
     })
 }
 
@@ -361,7 +386,12 @@ fn node_query(
         | MetricQuery::PodFsWrite
         | MetricQuery::PodOwners
         | MetricQuery::VolumeUsedBytes
-        | MetricQuery::VolumeCapacityBytes => return Err(scope_mismatch(query, MetricScope::Node)),
+        | MetricQuery::VolumeCapacityBytes
+        | MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled => return Err(scope_mismatch(query, MetricScope::Node)),
     })
 }
 
@@ -389,6 +419,13 @@ fn workload_query(
             let by = if total { "" } else { " by (pod)" };
             return Ok(format!("count{by} ({owner})"));
         }
+        MetricQuery::TrafficRequests
+        | MetricQuery::TrafficErrors
+        | MetricQuery::LatencyP50
+        | MetricQuery::LatencyP95
+        | MetricQuery::CpuThrottled => {
+            return traffic_query(query, &sel, &owner, total, window);
+        }
         MetricQuery::OomKills
         | MetricQuery::LastTerminatedReason
         | MetricQuery::NetRx
@@ -412,6 +449,72 @@ fn workload_query(
     Ok(format!(
         "sum{by} ({inner} * on (namespace, pod) group_left () {owner})"
     ))
+}
+
+/// The Traffic section's queries (Wave 38), over the workload's pods joined to `kube_pod_owner`
+/// like the others. Provenance `pending`: Istio's standard metric names and labels
+/// (`reporter="destination"`, `response_code`, `le`) are from its documentation, not yet from a
+/// recording. A ratio divides by `(... > 0)` so a pod with no requests has no share, not a NaN; the
+/// 5xx numerator falls back to `0 * all` so no 5xx series reads as 0, not as missing.
+fn traffic_query(
+    query: MetricQuery,
+    sel: &str,
+    owner: &str,
+    total: bool,
+    window: u64,
+) -> Result<String, QueryRefusal> {
+    let c = CADVISOR_CONTAINERS;
+    let by = if total { "" } else { " by (pod)" };
+    let join = format!("* on (namespace, pod) group_left () {owner}");
+    let mesh = format!(r#"{{reporter="destination",{sel}}}"#);
+    let all = format!("sum{by} (rate(istio_requests_total{mesh}[{window}s]) {join})");
+    let quantile = |q: &str| {
+        let le = if total { "le" } else { "pod, le" };
+        format!(
+            "histogram_quantile({q}, sum by ({le}) (rate(istio_request_duration_milliseconds_bucket{mesh}[{window}s]) {join}))"
+        )
+    };
+    Ok(match query {
+        MetricQuery::TrafficRequests => all,
+        MetricQuery::TrafficErrors => {
+            let bad = format!(
+                r#"sum{by} (rate(istio_requests_total{{reporter="destination",{sel},response_code=~"5.."}}[{window}s]) {join})"#
+            );
+            format!("({bad} or 0 * {all}) / ({all} > 0)")
+        }
+        MetricQuery::LatencyP50 => quantile("0.5"),
+        MetricQuery::LatencyP95 => quantile("0.95"),
+        MetricQuery::CpuThrottled => {
+            let sum = |m: &str| format!("sum{by} (rate({m}{{{sel}{c}}}[{window}s]) {join})");
+            format!(
+                "{} / ({} > 0)",
+                sum("container_cpu_cfs_throttled_periods_total"),
+                sum("container_cpu_cfs_periods_total")
+            )
+        }
+        MetricQuery::CpuUsage
+        | MetricQuery::MemoryWorkingSet
+        | MetricQuery::Restarts
+        | MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite
+        | MetricQuery::PodOwners
+        | MetricQuery::CpuUsed
+        | MetricQuery::MemAvailable
+        | MetricQuery::FsFree
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => {
+            return Err(QueryRefusal::NotForWorkloads {
+                query: query.wire(),
+            });
+        }
+    })
 }
 
 /// The series `queries` need, grouped by the labels they must carry, names sorted.

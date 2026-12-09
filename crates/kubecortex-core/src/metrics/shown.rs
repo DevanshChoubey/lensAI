@@ -27,6 +27,14 @@ pub enum ShownUnit {
     KibPerSecond,
     /// A count as is.
     Count,
+    /// Thousandths of a request per second as `12.4/s`, whole from 10 on (Wave 38), rounded up so
+    /// a request rate is never shown as nothing.
+    PerSecond,
+    /// Parts per million as a percentage, `0.4%`, whole from 10% on, rounded up so a share above
+    /// zero is never shown as `0%` (Wave 38).
+    Percent,
+    /// Milliseconds as `38 ms`, and seconds with tenths from 1000 ms on: `1.9 s`, rounded up.
+    Latency,
 }
 
 impl ShownUnit {
@@ -42,6 +50,31 @@ impl ShownUnit {
             Self::GibTenthsDown => tenths(floor_div(v.saturating_mul(10), GIB)),
             Self::KibPerSecond => ceil_div(v, KIB).to_string(),
             Self::Count => value.to_string(),
+            Self::PerSecond => {
+                let t = ceil_div(v, 100);
+                if t >= 1000 {
+                    format!("{}/s", ceil_div(v, 1000))
+                } else {
+                    format!("{}/s", tenths(t))
+                }
+            }
+            Self::Percent => {
+                let t = ceil_div(v, 1000);
+                if t >= 100 {
+                    format!("{}%", ceil_div(v, 10_000))
+                } else if t == 0 {
+                    "0%".to_owned()
+                } else {
+                    format!("{}%", tenths(t))
+                }
+            }
+            Self::Latency => {
+                if v < 1000 {
+                    format!("{value} ms")
+                } else {
+                    format!("{} s", tenths(ceil_div(v, 100)))
+                }
+            }
         }
     }
 
@@ -50,7 +83,9 @@ impl ShownUnit {
     #[must_use]
     pub fn suffix(self) -> Option<&'static str> {
         match self {
-            Self::Millicores | Self::Count => None,
+            Self::Millicores | Self::Count | Self::PerSecond | Self::Percent | Self::Latency => {
+                None
+            }
             Self::MibUp | Self::MibDown => Some("MiB"),
             Self::GibTenthsUp | Self::GibTenthsDown => Some("GiB"),
             Self::KibPerSecond => Some("KiB/s"),
@@ -71,7 +106,7 @@ impl ShownUnit {
     #[must_use]
     pub fn grain(self) -> i64 {
         match self {
-            Self::Millicores | Self::Count => 1,
+            Self::Millicores | Self::Count | Self::PerSecond | Self::Percent | Self::Latency => 1,
             Self::MibUp | Self::MibDown => 1024 * 1024,
             // A tenth of a GiB is not a whole number of bytes; ticks use whole GiB steps.
             Self::GibTenthsUp | Self::GibTenthsDown => 1024 * 1024 * 1024,
@@ -133,6 +168,34 @@ mod tests {
         assert_eq!(ShownUnit::KibPerSecond.figure(429_057), "420");
         assert_eq!(ShownUnit::Millicores.format(205), "205m");
         assert_eq!(ShownUnit::Count.format(52), "52");
+    }
+
+    #[test]
+    fn traffic_figures_round_up_and_never_show_a_nonzero_value_as_zero() {
+        // Derived: PerSecond takes thousandths. 12_400 -> 124 tenths -> "12.4/s"; 12_401 rounds
+        // up to 125 tenths -> "12.5/s"; 1 milli/s (0.001/s) is above zero -> "0.1/s"; from 100/s
+        // whole, rounded up: 182_000 -> "182/s", 182_001 -> "183/s"; 99_950 -> tenths 1000 is
+        // 100.0/s, shown whole "100/s".
+        assert_eq!(ShownUnit::PerSecond.format(12_400), "12.4/s");
+        assert_eq!(ShownUnit::PerSecond.format(12_401), "12.5/s");
+        assert_eq!(ShownUnit::PerSecond.format(1), "0.1/s");
+        assert_eq!(ShownUnit::PerSecond.format(0), "0.0/s");
+        assert_eq!(ShownUnit::PerSecond.format(182_000), "182/s");
+        assert_eq!(ShownUnit::PerSecond.format(182_001), "183/s");
+        assert_eq!(ShownUnit::PerSecond.format(99_950), "100/s");
+        // Percent takes parts per million. 4_000 ppm = 0.4% -> "0.4%"; 1 ppm is above zero ->
+        // "0.1%"; 0 -> "0%"; 110_000 ppm = 11% -> "11%"; 99_999 ppm rounds up to 100 tenths = "10%".
+        assert_eq!(ShownUnit::Percent.format(4_000), "0.4%");
+        assert_eq!(ShownUnit::Percent.format(1), "0.1%");
+        assert_eq!(ShownUnit::Percent.format(0), "0%");
+        assert_eq!(ShownUnit::Percent.format(110_000), "11%");
+        assert_eq!(ShownUnit::Percent.format(99_999), "10%");
+        // Latency takes milliseconds: below a second as is, from 1000 ms seconds with tenths up.
+        assert_eq!(ShownUnit::Latency.format(640), "640 ms");
+        assert_eq!(ShownUnit::Latency.format(999), "999 ms");
+        assert_eq!(ShownUnit::Latency.format(1_000), "1.0 s");
+        assert_eq!(ShownUnit::Latency.format(1_901), "2.0 s");
+        assert_eq!(ShownUnit::Latency.format(2_100), "2.1 s");
     }
 
     #[test]

@@ -212,6 +212,7 @@ impl PromScenario {
             unlabelled: Vec::new(),
             node_series: node_series(),
             pvc_series: pvc_series(),
+            traffic_totals: BTreeMap::new(),
             pod_owner: pod_owner(),
             workloads: workloads(),
             claims: claims(),
