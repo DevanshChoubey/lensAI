@@ -118,7 +118,6 @@ pub(super) fn build(dir: &Dir, protected: bool) -> H {
     let clock = Arc::new(TestClock::default());
     let services = Services {
         settings: Some(Arc::new(SettingsStore::in_memory(Settings::default()))),
-        vault: Some(kubecortex_api::KeyVault::memory()),
         ..Services::default()
     };
     let mut app = App::with_services(

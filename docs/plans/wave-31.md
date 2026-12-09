@@ -117,3 +117,22 @@ masked reads that MCP and the AI CLI handoff use and the finding types the SRE a
 
 | File | Feature it covered | Task |
 |---|---|---|
+| `kubecortex-app/src/screens/assistant/tests.rs` (17 tests) | Assistant panel: answer and proposal cards, setup and error states, conversations menu, contract line | 3 |
+| `kubecortex-app/src/app/tests_h7_assistant.rs` (4) | Reviewing an assistant proposal in the normal confirmation dialog | 3 |
+| `kubecortex-app/src/app/tests_d6_assistant.rs` (3) | What the app sends to the model (frames, load models, test connection, ask why) | 3 |
+| `kubecortex-app/src/screens/panel_size/tests.rs` (5) | Resizing and expanding the assistant side panel (the panel was its only user) | 3 |
+| `app/tests_wave7.rs`: 8 tests (assistant icons, Ctrl+I, no-provider setup, palette entries, locking drops the conversation, ask-why x2) | Assistant entry points | 3 |
+| `app/tests_w21_isolation.rs`: 4 tests (assistant review after a switch, proposal from another context, assistant confirmation with its context, sending again) | Assistant per-context isolation (the lock and context-switch isolation tests for confirmations were rewritten, not deleted) | 3 |
+| `app/tests_x2.rs`: `default_services_never_hold_the_system_keychain`, `the_system_keychain_is_chosen_only_by_name` | Keychain wiring of the assistant | 3 |
+| `screens/settings/tests.rs`: 6 tests (key never in Debug, keychain missing, saving a key, saved key, no-provider model row, logs row) | Assistant settings pane | 3 |
+| `app/tests_w28.rs`: `the_twin_link_counts_the_engines_open_incidents`; `shell/tests_w28.rs`: `the_twin_count_is_the_engines_and_red_only_when_one_is_high` | Twin link and count in the sidebar | 4 |
+| `kubecortex-api/src/api/tests_twin.rs` (7) | Twin start, pause, investigation start and review through `Api` | 5 |
+| `kubecortex-api/src/api/tests_twin_engine.rs` (16) | Twin engine through `Api`: ticks, detectors, incidents, proposal review | 5 |
+| `kubecortex-api/src/api/tests_twin_store.rs` (5) | Twin store: schema version, saved state | 5 |
+| `kubecortex-api/src/twin/tests.rs` (20) | Twin detectors, incidents, memory, policy, budgets, investigations | 5 |
+| `kubecortex-core/src/twin/tests.rs` (1: `only_paused_and_not_started_are_idle`) | `TwinBadge::is_idle` | 5 |
+| `kubecortex-api/src/api/tests_wave7.rs`: 20 tests (model contact, answers and citations, provider failures, key fragments, injection, protected-context logs, proposal review, status and keychain states, conversations); `a_rollback_is_offered_only_at_the_revision_the_assistant_read` kept as `..._the_proposal_read`, the three lock tests kept | The assistant turn and its `Api` calls | 6 |
+| `kubecortex-api/src/assistant/{cite,key,vault,provider/status,provider/tests,tests_pins,tests_titles,tests_turn_guard}.rs` (5, 3, 8, 4, 15, 2, 2, 1) | Citations, key handling, keychain vault, provider status and streaming, proposal titles, stopped-turn guard, the assistant's D6 and source pins. The A4/A10 pin is carried to `reads/tests_pins.rs`; the D6 provider-contact pin has no feature left | 6 |
+| `kubecortex-api/tests/assistant_{budget,canary,cannot_confirm,d6,found,injection,logs,reads}.rs` (4, 6, 12, 3, 5, 7, 9, 6) and `tests/assistant_common/` | The scripted-model suites over the real reads. Their read-level assertions that outlive the assistant moved: the 200-line tail and the credential on a very long or split line are `reads/tests_reads.rs` tests; masking forms are in `reads/tests_mask.rs`. The tool-result 16 KiB cap and the budgets belonged to the assistant's turn. `assistant_found.rs` held known-defect tests of the assistant engine | 6 |
+| `kubecortex-api/src/reads/tests_metrics_fence.rs`: `no_assistant_tool_takes_free_promql` (replaced by `no_read_takes_free_promql`; `no_mcp_tool_takes_free_promql` kept) | The assistant's model-facing tool schemas | 6 |
+| `kubecortex-llm/src/{agent_loop,anthropic,client,gemini,history,invoker,openai,types}.rs` (22, 14, 10, 14, 5, 8, 15, 1) | The LLM provider transport crate, deleted whole | 6 |

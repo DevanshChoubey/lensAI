@@ -9,7 +9,7 @@ use super::*;
 use crate::skeleton::{self, Motion};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use kubecortex_api::{FixtureBackend, KeyVault, SettingsStore, Step};
+use kubecortex_api::{FixtureBackend, SettingsStore, Step};
 use kubecortex_core::{ReduceMotion, Settings};
 use std::time::Duration;
 
@@ -24,7 +24,6 @@ fn with(settings: Settings, backend: FixtureBackend) -> (H, Arc<SettingsStore>, 
         Arc::new(|| {}),
         Services {
             settings: Some(store.clone()),
-            vault: Some(KeyVault::memory()),
             ..Services::default()
         },
     );

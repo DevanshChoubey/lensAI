@@ -130,6 +130,10 @@ fn an_attention_object_opens_its_side_pane() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
     wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    // The panel's heading is drawn before its rows have arrived, so wait for the link itself.
+    wait_until(&mut h, "the object link", |h| {
+        h.query_all_by_label("Application search").next().is_some()
+    });
     h.query_all_by_label("Application search")
         .next()
         .expect("the object link")

@@ -15,7 +15,6 @@ mod actions;
 mod ai_cli;
 mod api;
 mod apply;
-mod assistant;
 mod external;
 #[macro_use]
 mod backend_delivery;
@@ -38,13 +37,13 @@ mod node_shell;
 mod ops;
 mod pods_usage;
 mod production;
+mod reads;
 mod reveal;
 mod settings;
 mod terminal;
 #[cfg(all(test, unix))]
 mod test_program;
 mod topology;
-mod twin;
 mod workload_logs;
 
 pub use actions::{ActionPlan, Confirmation};
@@ -62,13 +61,6 @@ pub use api::{
     no_pod_owner_reason, nodes_not_ready, pods_not_ready,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
-pub use assistant::{
-    ApiKey, AssistantInput, AssistantParts, HttpProvider, KeyError, KeyNames, KeyVault, LogView,
-    PROPOSE_TOOL, ProviderBuildError, ProviderConfig, ReadArgs, ReadLog, ReadResult, ReadTool,
-    TurnPoll, TurnTicket, render,
-};
-#[cfg(feature = "fixtures")]
-pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 pub use esync::EsyncCreatePlan;
 pub use external::{ExternalSecret, OfflineGate};
@@ -87,6 +79,7 @@ pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};
 pub use helm::{HelmPlan, RevealedValues, ValuesPlan};
 pub use kube_backend::KubeBackend;
 pub use kubeconfig::kubeconfig_paths;
+pub use kubecortex_capability::audit::AuditSink;
 pub use lock::{Authenticator, SignInOutcome, SignInProof, UnavailableAuthenticator};
 #[cfg(feature = "fixtures")]
 pub use lock::{FixtureAuthenticator, FixtureSignIn};
@@ -117,10 +110,11 @@ pub use production::{
     ProductionDraft, ProductionFlagError, ProductionVerdict, SourceCandidate, change_of_proposal,
     find_source,
 };
+pub use reads::{KeyNames, LogView, ReadArgs, ReadLog, ReadResult, ReadTool, render};
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{
     APP_ID_DIR_NAME, CONFIG_DIR_NAME, DirMigration, DirOutcome, LEGACY_CONFIG_DIR_NAME,
-    SettingsError, SettingsStore, migrate_dir, migrate_renamed_dirs, settings_path,
+    SettingsError, SettingsStore, migrate_dir, migrate_renamed_dirs, open_audit_log, settings_path,
 };
 pub use terminal::{
     DEFAULT_TERMINAL_BUFFER, ExecCommand, ExecError, ExecRequest, LocalEnv, LocalTerminalConfig,
@@ -130,11 +124,6 @@ pub use terminal::{
 /// The connection a backend carries to a pod for a port forward.
 pub use tokio::net::TcpStream as ForwardStream;
 pub use topology::{build_graph, layout, topology_view};
-#[cfg(feature = "fixtures")]
-pub use twin::TwinSeed;
-pub use twin::{
-    InvestigationPoll, InvestigationTicket, Loaded, SCHEMA_VERSION, TwinStore, TwinTick,
-};
 
 pub use pods_usage::{NoUsage, PodsUsage};
 pub use workload_logs::{

@@ -3,7 +3,7 @@
 //! they were, and one marker under the History header says a read is in flight and how old the
 //! shown data is. If the re-read is lost the charts still stay, under a notice that says so.
 
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::settings::widgets::{self, Tone};
 use crate::shell::{ClockZone, SLOW_CONNECT, format_hms};
 use crate::theme::{self, Theme};

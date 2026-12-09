@@ -67,48 +67,6 @@ pub struct Frame {
     pub counts: Vec<(NavItem, NavCount)>,
 }
 
-/// The SRE twin link's count, as `Api::twin_status` gave it (rule C5: the shell counts nothing).
-/// The link itself waits for the twin screen (PR 56 review); the count's rules are kept for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TwinCount {
-    /// Open incidents and how many of them are high severity.
-    pub open: kubecortex_core::OpenCount,
-    /// The twin is not running (not started this session, or paused): the stored incidents are
-    /// still counted, but never drawn red (the mock's `idleTw()`).
-    pub idle: bool,
-}
-
-impl TwinCount {
-    /// The count `Api::twin_status` reports: its open incidents, idle unless the twin runs.
-    pub fn of(view: &kubecortex_core::TwinView) -> Self {
-        let idle = match view.run {
-            kubecortex_core::TwinRun::Running => false,
-            kubecortex_core::TwinRun::NotStarted | kubecortex_core::TwinRun::Paused => true,
-        };
-        Self {
-            open: view.open,
-            idle,
-        }
-    }
-
-    /// Whether the figure is drawn red: an open incident is high severity and the twin runs
-    /// (Wave 28: "red when an incident is high severity").
-    pub const fn is_bad(&self) -> bool {
-        self.open.high > 0 && !self.idle
-    }
-
-    /// The tooltip and accessible name: "6 open incidents, 1 high severity".
-    pub fn words(&self) -> String {
-        let total = self.open.total;
-        let noun = if total == 1 { "incident" } else { "incidents" };
-        let idle = if self.idle { ", twin not running" } else { "" };
-        match self.open.high {
-            0 => format!("{total} open {noun}{idle}"),
-            high => format!("{total} open {noun}, {high} high severity{idle}"),
-        }
-    }
-}
-
 fn frame_id() -> Id {
     Id::new("shell-chrome-frame")
 }

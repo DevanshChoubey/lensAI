@@ -169,7 +169,6 @@ Press **?** in the app to see the full list for your build. The main keys are:
 | **Ctrl+K** | Go to: screens, pods, deployments and contexts. Type `>` for commands |
 | **?** | Keyboard map |
 | **Ctrl+J** | Show or hide the terminal dock |
-| **Ctrl+I** | Assistant |
 | **Ctrl+,** | Settings |
 | **Ctrl+Shift+L** | Switch theme |
 | **Ctrl+L** | Lock the app |
@@ -201,8 +200,7 @@ KubeCortex AI does not change a cluster without your confirmation.
 - Edit YAML replaces the object only if it is still the version you read.
 - Helm rollback and uninstall are bound to the revision shown. If the release moved, nothing runs.
 
-The same confirmation applies to the assistant and to MCP clients. Neither applies a change on its
-own.
+The same confirmation applies to MCP clients. An MCP client never applies a change on its own.
 
 ### Field manager name
 
@@ -299,7 +297,7 @@ request. This is rule A11 in [docs/engineering-rules.md](engineering-rules.md).
 - Most writes are never applied directly to a protected context. The exceptions are actions that
   ask a GitOps controller to do what Git already says: Argo CD sync, Flux reconcile, and Argo
   Rollouts promote and abort. You can run those from the UI after the usual confirmation. Through
-  the assistant or MCP they become pull request drafts, and nothing is applied.
+  MCP they become pull request drafts, and nothing is applied.
 - Any other write ends in a pull request draft against the Git source that owns the object (an Argo CD or
   Flux source, or a repository you linked to the context). If no source is known, the action is
   shown as unsupported, with the reason.
@@ -307,15 +305,19 @@ request. This is rule A11 in [docs/engineering-rules.md](engineering-rules.md).
   copying files to or from a pod, debug containers, pod and node shell, a local terminal, and the AI CLI
   handoff. Reads, such as logs and port forwarding, still work.
 - There is no override in the app.
-- To turn the mark off, type the context name. The change is recorded in the audit log.
+- To turn the mark off, type the context name. The change is recorded in the audit log (`audit.jsonl`, next to `settings.toml`). The Audit pane in Settings does not show it yet.
 
-## The assistant
+## The assistant (removed)
 
-Press **Ctrl+I** to open the assistant. It reads cluster state and proposes changes. The model is
-called only when you press a button. Each claim in an answer shows its source and that source's
-freshness. A proposal opens the normal confirmation and is marked as proposed by the assistant.
+Older versions had an in-app assistant (Ctrl+I) that asked an AI model about your cluster. It is
+gone. To use an AI tool with KubeCortex AI, use the MCP server or the AI CLI handoff (Settings >
+MCP server and CLI tools); both read through the same masked reads and only propose changes.
 
-API keys are stored in the operating system keychain.
+Older versions stored an AI API key in your operating system keychain, under the service name
+`kubecortex` (before the renames, `lensai` or `lens-oss`), account `assistant-api-key`. KubeCortex AI
+no longer reads it and does not delete it. Remove it with your keychain tool if you like. Your
+`settings.toml` may still hold `[assistant]` and `[twin]` tables from older versions; they are
+ignored and kept when the file is saved.
 
 ## Extensions
 

@@ -8,9 +8,6 @@
 //!   missing above the rows, and is never an all-clear, even when no problem was found (rule A1).
 //!   No result yet is "connecting", not "no problems".
 //! - A problem worked out from a dropped or one-off list says so in an Evidence column (rule A2).
-//! - The mock's "Ask why" button on a row is still left out. Wave 7 step 0 built the assistant and
-//!   wired the pod crash notice's button, not this one: a row names no object the assistant can
-//!   be asked about by itself (`docs/plans/wave-7.md`, "Step 0 as built"). Task E7 may add it.
 //! - A click on an object is left in [`State`] for the app, as on the Events screen.
 
 mod banner;

@@ -6,7 +6,6 @@
 //! reason (a setting the app saves but does not apply is such a control).
 
 pub(crate) mod ai;
-mod assistant_pane;
 mod cli_pane;
 mod context_external;
 mod context_pane;
@@ -29,15 +28,14 @@ mod tests_external;
 #[cfg(test)]
 mod tests_w19;
 
-use super::assistant::{NoticeTone, notice};
+use super::notice::{NoticeTone, notice};
 use crate::shell::ClockZone;
 use crate::theme::{self, Theme};
 pub(crate) use context_pane::ContextMetrics;
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
 use kubecortex_core::{
-    AppliedSettings, AssistantStatus, ContextId, Density, KeychainState, LockAfter, LockState,
-    LogsToModel, MetricsSource, PrometheusCandidate, ProviderKind, ReduceMotion, Settings,
-    SettingsIssue, TextSize, Theme as ThemeChoice,
+    AppliedSettings, ContextId, Density, LockAfter, LockState, MetricsSource, PrometheusCandidate,
+    ReduceMotion, Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
 };
 
 /// The panes, in the mock's order.
@@ -46,7 +44,6 @@ pub(crate) enum Pane {
     Appearance,
     Clusters,
     Context,
-    Assistant,
     Mcp,
     Cli,
     Agent,
@@ -60,11 +57,10 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Appearance,
         Self::Clusters,
         Self::Context,
-        Self::Assistant,
         Self::Mcp,
         Self::Cli,
         Self::Agent,
@@ -82,7 +78,6 @@ impl Pane {
             Self::Appearance => "Appearance",
             Self::Clusters => "Clusters",
             Self::Context => "This context",
-            Self::Assistant => "Assistant",
             Self::Mcp => "MCP server",
             Self::Cli => "CLI tools",
             Self::Agent => "Agent access",
@@ -102,7 +97,6 @@ impl Pane {
             Self::Appearance => ph::CIRCLE_HALF,
             Self::Clusters => ph::HARD_DRIVES,
             Self::Context => ph::SLIDERS_HORIZONTAL,
-            Self::Assistant => ph::CHAT_CIRCLE_TEXT,
             Self::Mcp => ph::PLUGS_CONNECTED,
             Self::Cli => ph::TERMINAL,
             Self::Agent => ph::SPARKLE,
@@ -121,7 +115,6 @@ impl Pane {
             Self::Appearance
             | Self::Clusters
             | Self::Context
-            | Self::Assistant
             | Self::Mcp
             | Self::Cli
             | Self::Agent
@@ -129,37 +122,6 @@ impl Pane {
             | Self::Updates => false,
             Self::Workspaces | Self::Collections | Self::Audit | Self::Backup => true,
         }
-    }
-}
-
-/// A typed key being entered. `Debug` never prints it (rule D7), so neither the screen's state
-/// nor an [`Action`] can leak it into a log.
-#[derive(PartialEq, Eq)]
-pub(crate) struct KeyText(String);
-
-impl std::fmt::Debug for KeyText {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("KeyText(..)")
-    }
-}
-
-impl KeyText {
-    fn empty() -> Self {
-        Self(String::new())
-    }
-
-    fn is_blank(&self) -> bool {
-        self.0.trim().is_empty()
-    }
-
-    /// Takes the text out and leaves the field empty.
-    fn take(&mut self) -> Self {
-        Self(std::mem::take(&mut self.0))
-    }
-
-    /// The text, to hand to the keychain.
-    pub(crate) fn into_inner(self) -> String {
-        self.0
     }
 }
 
@@ -174,9 +136,6 @@ pub(crate) enum Change {
     /// Reduce motion (Wave 18): Follow system, Reduce or Full motion.
     ReduceMotion(ReduceMotion),
     LockAfter(LockAfter),
-    Provider(ProviderKind),
-    Logs(LogsToModel),
-    LogsOnProtected(bool),
     /// Mark a context protected (production). There is no change that clears it: that is
     /// [`Action::TurnOffProduction`], with the name typed (rule A11).
     Protect(String),
@@ -187,20 +146,6 @@ pub(crate) enum Change {
 pub(crate) enum Action {
     /// Write a setting.
     Set(Change),
-    /// Write the endpoint text (on Enter or leaving the field).
-    Endpoint(String),
-    /// Write the model id.
-    Model(String),
-    /// Check the system keychain again.
-    CheckKeychain,
-    /// Save this key to the keychain. The text field is emptied at once.
-    SaveKey(KeyText),
-    /// Remove the saved key.
-    RemoveKey,
-    /// "Load models": asks the provider for its model list.
-    LoadModels,
-    /// "Test connection".
-    TestConnection,
     /// Lock now.
     Lock,
     /// Turn production off for `context`, with the text the user typed as its name (rule A11).
@@ -258,17 +203,13 @@ pub(crate) struct SettingsData {
     pub settings: Settings,
     /// What the store could not use.
     pub issues: Vec<SettingsIssue>,
-    /// The assistant's setup state.
-    pub status: AssistantStatus,
-    /// The keychain.
-    pub keychain: KeychainState,
     /// The lock.
     pub lock: LockState,
     /// The display and watch settings as the engine applies them.
     pub applied: AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: Vec<String>,
-    /// The last answer of Load models, Test connection or a failed save, in words.
+    /// The last answer of a failed save, in words.
     pub note: Option<String>,
     /// Each listed context's metrics source (Settings > Context).
     pub metrics: Vec<ContextMetrics>,
@@ -285,8 +226,6 @@ impl SettingsData {
             theme,
             settings: &self.settings,
             issues: &self.issues,
-            status: &self.status,
-            keychain: &self.keychain,
             lock: self.lock,
             applied: &self.applied,
             contexts: &self.contexts,
@@ -306,17 +245,13 @@ pub(crate) struct SettingsView<'a> {
     pub settings: &'a Settings,
     /// What the store could not use.
     pub issues: &'a [SettingsIssue],
-    /// The assistant's setup state.
-    pub status: &'a AssistantStatus,
-    /// The keychain.
-    pub keychain: &'a KeychainState,
     /// The lock.
     pub lock: LockState,
     /// The display and watch settings as the engine applies them.
     pub applied: &'a AppliedSettings,
     /// The names of the listed contexts.
     pub contexts: &'a [String],
-    /// The last answer of Load models, Test connection or a failed save, in words.
+    /// The last answer of a failed save, in words.
     pub note: Option<&'a str>,
     /// Each listed context's metrics source (Settings > Context).
     pub metrics: &'a [ContextMetrics],
@@ -330,10 +265,6 @@ pub(crate) struct SettingsView<'a> {
 #[derive(Debug)]
 pub(crate) struct SettingsScreen {
     pane: Pane,
-    endpoint: Option<String>,
-    key: KeyText,
-    replacing: bool,
-    model: Option<String>,
     turning_off: Option<production::TurnOff>,
     /// The context Settings > Context shows (the first listed when `None`).
     context: Option<String>,
@@ -365,10 +296,6 @@ impl SettingsScreen {
     pub(crate) fn new(pane: Pane) -> Self {
         Self {
             pane,
-            endpoint: None,
-            key: KeyText::empty(),
-            replacing: false,
-            model: None,
             turning_off: None,
             context: None,
             picking: None,
@@ -465,7 +392,6 @@ impl SettingsScreen {
                         Pane::Appearance
                         | Pane::Clusters
                         | Pane::Context
-                        | Pane::Assistant
                         | Pane::Cli
                         | Pane::Agent
                         | Pane::Collections
@@ -507,7 +433,6 @@ impl SettingsScreen {
                 panes::clusters(ui, view);
             }
             Pane::Context => context_pane::show(self, ui, view, actions),
-            Pane::Assistant => assistant_pane::show(self, ui, view, actions),
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),
             Pane::Updates => panes::updates(ui, view),

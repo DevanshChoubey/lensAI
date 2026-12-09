@@ -4,7 +4,7 @@
 //! cut by list items and marked partial, never silently.
 
 use super::limits::RESULT_BYTES_CAP;
-use crate::assistant::{failure, free_text};
+use crate::reads::{failure, free_text};
 use kubecortex_core::{Clock, Freshness, McpCallResult, QueryResult, ResultScope, Snapshot};
 use serde::Serialize;
 use serde_json::{Value, json};

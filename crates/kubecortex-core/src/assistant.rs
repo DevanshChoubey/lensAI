@@ -336,12 +336,6 @@ pub enum Origin {
         /// The proposal.
         proposal: ProposalId,
     },
-    /// A proposal of the twin, made from an incident the user asked it to investigate. Review
-    /// still needs the user to confirm (rules A10, D6).
-    Twin {
-        /// The incident.
-        incident: crate::IncidentId,
-    },
     /// A proposal of an MCP client (decision P6). Review still needs the user to confirm
     /// (rules A4, A10); `Api::mcp_client_name` gives the dialog its "MCP client `<name>`".
     Mcp {

@@ -15,6 +15,24 @@ const LENSAI_CONFIG_DIR_NAME: &str = "lensai";
 const LEGACY_DIR_NAMES: [&str; 2] = [LENSAI_CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME];
 const FILE_NAME: &str = "settings.toml";
 
+/// The audit log (`audit.jsonl`, append-only, 0600, capped at 5 MB with one rotation) beside the
+/// settings file at `settings_file`, so the record of turning production off (rule A11) stays on
+/// the machine with the setting it records. The directory is created if it is missing; the log
+/// itself fails open (a lost line is logged and never blocks a change).
+pub fn open_audit_log(
+    settings_file: &Path,
+) -> std::sync::Arc<dyn kubecortex_capability::audit::AuditSink> {
+    let path = settings_file.with_file_name("audit.jsonl");
+    if let Some(dir) = path.parent() {
+        // A directory that cannot be made shows up as the log's own "could not write" message.
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::sync::Arc::new(kubecortex_capability::audit::JsonlAuditLog::new(
+        path,
+        5 * 1024 * 1024,
+    ))
+}
+
 /// The `settings.toml` to open under `config_dir`. When `<config_dir>/kubecortex/settings.toml`
 /// does not exist and `<config_dir>/lensai/settings.toml` (else `<config_dir>/lens-oss/settings.toml`)
 /// does, the old file is copied to the new place first (with mode 0600, atomically) and kept. If

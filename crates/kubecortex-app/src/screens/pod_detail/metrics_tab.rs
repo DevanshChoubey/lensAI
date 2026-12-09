@@ -5,7 +5,6 @@
 //! chart is drawn only from an answer, and an answer that is not a value says so (rule A1).
 
 use super::{DetailView, PodDetailEvent, Read, ReadState};
-use crate::screens::assistant::{NoticeTone, notice};
 use crate::screens::charts::{self, ChartBody, ChartSpec};
 use crate::screens::metrics::MetricsEvent;
 use crate::screens::metrics::card::{CardInput, cached_notice, unanswered};
@@ -20,6 +19,7 @@ use crate::screens::metrics::words::{
     partial_notes, range_label, sampled_line_cached, share_source_lines, shared_source_note,
     source_words, ticks_for, via_words,
 };
+use crate::screens::notice::{NoticeTone, notice};
 
 /// The charts the pod tab draws, in order; the last two are pairs (rx/tx, read/write).
 const DRAWN: [MetricQuery; 5] = [

@@ -6,15 +6,15 @@
 
 use super::delivery::{application_crd, argo_crd, flux_crd, rollout_crd};
 use super::delivery_watch::map_result;
-use crate::assistant::{MASK, ReadDeps, first_result, mask_lines};
 use crate::mcp::args::Args;
 use crate::mcp::reply::Reply;
 use crate::mcp::state::Deps;
 use crate::mcp::tools::{McpTool, MoreRead};
+use crate::reads::{MASK, ReadDeps, first_result, mask_lines};
 use kubecortex_core::{
     AdmissionKind, ArgoAppDetail, ArgoAppRow, ArgoAppSetRow, ArgoProjectRow, ContextId,
-    CustomObject, FindingFilter, FluxDetail, FluxResourceKind, FluxRow, GatewayKind, ObjectRef,
-    ReadScope, ResourceKind, RolloutDetail, RolloutRow,
+    CustomObject, FluxDetail, FluxResourceKind, FluxRow, GatewayKind, ObjectRef, ReadScope,
+    ResourceKind, RolloutDetail, RolloutRow,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -120,7 +120,6 @@ async fn run(deps: &Deps, tool: MoreRead, args: &Args) -> Result<Reply, String> 
             let (kind, name) = (admission_kind(args)?, args.name()?);
             Reply::from_query(backend.get_admission(&context, kind, &name).await, clock)
         }
-        MoreRead::TwinFindings => twin_findings(deps, context),
     })
 }
 
@@ -311,25 +310,4 @@ async fn helm_release(deps: &Deps, args: &Args, context: ContextId) -> Result<Re
         |d| json!({"row": d.row, "history": d.history, "notes": "not sent: chart notes stay in the app"}),
     );
     Ok(Reply::from_query(shown, deps.clock.as_ref()))
-}
-
-fn twin_findings(deps: &Deps, context: ContextId) -> Reply {
-    let filter = FindingFilter {
-        context: Some(context),
-        detector: None,
-    };
-    let found = crate::twin::list_findings(&crate::twin::locked(&deps.twin), &filter);
-    let at = deps.clock.now();
-    let Ok(value) = serde_json::to_value(&found.findings) else {
-        return Reply::failed("the findings could not be written as JSON");
-    };
-    // A paused twin's list is the last run's: shown as a snapshot of then, never as live (A2).
-    let scope = if found.current {
-        kubecortex_core::ResultScope::Complete
-    } else {
-        kubecortex_core::ResultScope::Partial {
-            missing: vec!["the twin is not running: this is its last run's list".to_owned()],
-        }
-    };
-    Reply::shaped(value, kubecortex_core::Freshness::Snapshot { at }, scope)
 }

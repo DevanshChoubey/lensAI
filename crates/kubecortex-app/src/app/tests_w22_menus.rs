@@ -4,7 +4,7 @@
 //! Ctrl+click and middle click shortcuts). Object names are the demo fixtures'.
 
 use super::tests::wait_until;
-use super::tests_h7_assistant::{frames, running, shown};
+use super::tests_support::{frames, running, shown};
 use super::tests_w21_isolation::{H, POD, id, pods, staging};
 use super::*;
 use crate::screens::DetailTab;

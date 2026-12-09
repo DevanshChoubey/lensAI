@@ -10,7 +10,7 @@ here since (rule section G). Nothing is fetched from upstream again.
 | `kubecortex-agent` (`crates/agent`) | `kubecortex-agent-cli` | 4,279 | 5,021 |
 | `kubecortex-capability` (`crates/capability`) | `kubecortex-capability` | 5,954 | 6,138 |
 | `kubecortex-kube` (`crates/kube`) | `kubecortex-kube` | 76,351 | 78,880 |
-| `kubecortex-llm` (`crates/llm`) | `kubecortex-llm` | 3,943 | 4,027 |
+| `kubecortex-llm` (`crates/llm`) | removed in Wave 31 (with its `LICENSE-MIT`; the assistant it served is gone) | 3,943 | 4,027 |
 | `kubecortex-mcp` (`crates/mcp`) | `kubecortex-capability-mcp` | 12,540 | 13,730 |
 | `kubecortex-plugin-host` (`crates/plugin-host`) | `kubecortex-plugin-host` | 30,929 | 30,771 |
 | `kubecortex-registry` (`crates/registry`) | `kubecortex-registry` | 48,715 | 48,874 |
@@ -43,7 +43,7 @@ script (text search, so approximate). "lib" is code outside `tests/`, `*tests.rs
 | `kubecortex-capability` | 2 / 71 | 0 / 20 | 0 / 2 | 8 / 0 | 0 / 0 | 3 |
 | `kubecortex-capability-mcp` | 0 / 483 | 6 / 42 | 0 / 25 | 18 / 7 | 0 / 0 | 4 |
 | `kubecortex-kube` | 4 / 1230 | 11 / 166 | 2 / 45 | 79 / 16 | 1 / 1 | 29 |
-| `kubecortex-llm` | 0 / 20 | 0 / 2 | 0 / 13 | 5 / 3 | 0 / 0 | 1 |
+| `kubecortex-llm` (removed in Wave 31) | 0 / 20 | 0 / 2 | 0 / 13 | 5 / 3 | 0 / 0 | 1 |
 | `kubecortex-plugin-host` | 6 / 578 | 17 / 122 | 6 / 93 | 55 / 11 | 27 / 2 | 10 |
 | `kubecortex-registry` | 64 / 2351 | 30 / 61 | 13 / 43 | 50 / 17 | 3 / 2 | 27 |
 | `kubecortex-streams` | 68 / 280 | 5 / 33 | 0 / 12 | 4 / 0 | 0 / 0 | 5 |
@@ -187,3 +187,11 @@ One crate at a time, smallest first, each its own change with its tests green:
 6. Done (2026-11-30): the four crates' `chrono` uses (RFC 3339 timestamps, log spool times) moved
    to `jiff`, and the `RUSTSEC-2026-0543` ignore is dropped from `deny.toml`.
 7. Edition 2024 for each crate once it is on our lints.
+
+## Removal of `kubecortex-llm` (Wave 31, 2026-12-09)
+
+The in-app assistant was the only user of `kubecortex-llm`, so the crate was deleted with it
+(`docs/plans/wave-31.md`). Its `LICENSE-MIT` went with it; rule G3 keeps a crate's notice only
+while the crate stays, and the copied code no longer exists here. `kubecortex-api` no longer
+depends on `keyring`, `reqwest` or `async-trait` (the other crates keep their own `reqwest` and
+`async-trait`). `kubecortex-agent-cli` is still in the workspace; nothing depends on it now.

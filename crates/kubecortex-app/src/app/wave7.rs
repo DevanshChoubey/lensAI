@@ -1,10 +1,6 @@
-//! What the Wave 7 additions need from the app: the assistant panel, the Settings screen, the
-//! lock and its idle timer.
+//! What the Wave 7 additions need from the app: the Settings screen, the lock and its idle timer
+//! (the assistant panel that was here is removed, Wave 31).
 //!
-//! - The assistant panel opens on `Ctrl+I`, the top bar's icon, the palette's "Ask the
-//!   assistant" and the pod crash notice's Ask why. Opening it contacts no model. Only Send and
-//!   Ask why call `Api::assistant_send`; Load models and Test connection call the provider on the
-//!   user's click (rule D6).
 //! - Settings replaces the main screen while it is open; any sidebar entry or tab closes it. The
 //!   screen reports what the user changed and this module writes the store and calls the API.
 //! - The lock: the idle timer reads the injected `Clock` (rule C6) and the time of the last
@@ -14,21 +10,14 @@
 
 use super::wave4::Read;
 use super::{Running, current_theme};
-use crate::confirm::NotOpened;
 use crate::lock::{self, LockEvent};
-use crate::screens::assistant::{self, AssistantState, PanelEvent, PanelView};
 use crate::screens::settings::{
     Action, Change, ContextMetrics, Pane, SettingsData, SettingsScreen,
 };
-use crate::shell::NavItem;
-use crate::shell::{ClockZone, ContextView};
+use crate::shell::ContextView;
 use crate::theme::Theme;
 use egui::{Context, Ui};
-use kubecortex_api::{ApiKey, AssistantInput};
-use kubecortex_core::{
-    AssistantError, AssistantStatus, ContextId, KeychainState, LockState, LockWhy, ModelEntry,
-    ObjectRef, Settings, SourceKind, SourceTarget, TextSize, Theme as ThemeChoice,
-};
+use kubecortex_core::{ContextId, LockState, LockWhy, Settings, TextSize, Theme as ThemeChoice};
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
@@ -44,10 +33,6 @@ impl Default for LockCell {
 /// The Wave 7 state of [`Running`].
 #[derive(Default)]
 pub(super) struct Wave7 {
-    /// Whether the assistant panel is shown.
-    pub(super) assistant_open: bool,
-    /// The conversation on screen.
-    pub(super) assistant: AssistantState,
     /// The open Settings screen, if any.
     pub(super) settings: Option<SettingsScreen>,
     /// The last answer of a Settings action, in words.
@@ -56,11 +41,6 @@ pub(super) struct Wave7 {
     pub(super) lock: LockCell,
     /// The sign-in the lock screen asked for.
     unlock: Read<LockState>,
-    models: Read<Result<Vec<ModelEntry>, AssistantError>>,
-    test: Read<Result<(), AssistantError>>,
-    keychain: Read<KeychainState>,
-    saved: Read<Result<KeychainState, kubecortex_api::KeyError>>,
-    keychain_asked: bool,
     /// The External URL form's open tickets (Wave 36).
     pub(super) external: super::external_url::ExternalTickets,
     /// The time of the last keyboard or pointer input, on the app clock.
@@ -75,22 +55,17 @@ pub(super) struct Wave7 {
 /// What the Wave 7 parts draw this frame, taken before the frame's borrows begin.
 pub(super) struct Frame {
     theme: Theme,
-    status: AssistantStatus,
-    open: Option<ContextView>,
     settings: Option<SettingsData>,
-    zone: ClockZone,
 }
 
-/// What the assistant panel and Settings asked for while they were drawn.
+/// What Settings asked for while it was drawn.
 #[derive(Default)]
 pub(super) struct Out {
-    panel: Vec<PanelEvent>,
     settings: Vec<Action>,
 }
 
 impl Wave7 {
-    /// Draws the assistant panel at the right of the main sheet, then Settings in place of the
-    /// screen (`screen` is not run while Settings is open).
+    /// Draws Settings in place of the screen (`screen` is not run while Settings is open).
     pub(super) fn draw(
         &mut self,
         ui: &mut Ui,
@@ -98,53 +73,10 @@ impl Wave7 {
         out: &mut Out,
         screen: impl FnOnce(&mut Ui),
     ) {
-        if self.assistant_open {
-            let theme = frame.theme;
-            let state = &mut self.assistant;
-            let room = ui.available_width();
-            let width = crate::screens::panel_size::width(
-                ui.ctx(),
-                assistant::PANEL_KEY,
-                assistant::WIDTH,
-                room,
-            );
-            let shown = egui::Panel::right("assistant-panel")
-                .exact_size(width)
-                .resizable(false)
-                .show_separator_line(true)
-                .frame(assistant::panel_frame(&theme))
-                .show(ui, |ui| {
-                    let view = PanelView {
-                        theme: &theme,
-                        status: &frame.status,
-                        context: frame.open.as_ref().map(|c| assistant::OpenContext {
-                            id: &c.id,
-                            name: &c.name,
-                        }),
-                        zone: frame.zone,
-                    };
-                    out.panel = assistant::show(ui, state, &view);
-                    assistant::apply_local(state, &mut out.panel);
-                });
-            crate::screens::panel_size::handle(
-                ui,
-                &theme,
-                assistant::PANEL_KEY,
-                shown.response.rect,
-                room,
-            );
-        }
         if let (Some(settings), Some(data)) = (self.settings.as_mut(), frame.settings.as_ref()) {
             out.settings = settings.show(ui, &data.view(&frame.theme));
         } else {
-            // The panel took its width from `ui`; the screen draws in what is left, in a child
-            // ui: a right panel does not narrow its top-down parent.
-            let area = ui.available_rect_before_wrap();
-            ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-                // Keep what the screen paints out from under the panel.
-                ui.set_clip_rect(area.intersect(ui.clip_rect()));
-                screen(ui);
-            });
+            screen(ui);
         }
     }
 }
@@ -163,24 +95,17 @@ impl Running {
             .collect();
         Frame {
             theme: current_theme(ui),
-            status: self.api.assistant_status(),
-            open: views
-                .iter()
-                .find(|v| Some(&v.id) == self.current.as_ref())
-                .cloned(),
             settings: self.settings_data(names, metrics),
-            zone: self.zone,
         }
     }
 
-    /// Carries out what the panel and Settings asked for.
+    /// Carries out what Settings asked for.
     pub(super) fn apply_w7(&mut self, out: Out) {
-        self.apply_panel(out.panel);
         self.apply_settings(out.settings);
     }
 
-    /// The start-of-frame Wave 7 step: the lock and its idle timer, the running turn, the tickets
-    /// of Settings actions and the theme setting.
+    /// The start-of-frame Wave 7 step: the lock and its idle timer, the theme setting
+    /// and the display settings.
     pub(super) fn w7_step(&mut self, ui: &Ui, now: SystemTime) {
         let ctx = ui.ctx();
         let input = ctx.input(|i| !i.events.is_empty() || i.pointer.is_moving());
@@ -197,10 +122,6 @@ impl Running {
         if was_locked && !self.w7.lock.0.is_locked() {
             self.w7.last_input = Some(now);
         }
-        if self.w7.assistant.poll() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        }
-        self.open_reviewed();
         self.poll_settings_tickets(ctx);
         self.apply_theme_setting(ctx);
         self.apply_display_settings(ctx);
@@ -232,7 +153,6 @@ impl Running {
 
     /// Drops what must not stay on screen once the window is locked.
     fn on_locked(&mut self, now: SystemTime) {
-        self.w7.assistant.clear();
         self.w5.edit = None;
         self.w6.values = super::helm_values::HelmValues::default();
         self.confirm.observe_reveals(None, false, now);
@@ -293,7 +213,6 @@ impl Running {
     pub(super) fn w7_key(&mut self, key: crate::keymap::Action) {
         use crate::keymap::Action as Key;
         match key {
-            Key::ToggleAssistant => self.toggle_assistant(),
             Key::Lock => self.lock_now(),
             Key::OpenSettings => self.open_settings(),
             Key::OpenPalette
@@ -321,25 +240,10 @@ impl Running {
         }
     }
 
-    /// The start of the Wave 7 part of a frame: asks the keychain once on the Assistant pane, then
-    /// draws the lock screen when locked. Returns true when the frame ends here.
+    /// The start of the Wave 7 part of a frame: draws the lock screen when locked. Returns true
+    /// when the frame ends here.
     pub(super) fn w7_gate(&mut self, ui: &mut Ui) -> bool {
-        self.ask_keychain_once();
-        if self.lock_screen(ui) {
-            return true;
-        }
-        self.shell.set_assistant_open(self.w7.assistant_open);
-        false
-    }
-
-    /// Shows or hides the assistant panel.
-    pub(super) fn toggle_assistant(&mut self) {
-        self.w7.assistant_open = !self.w7.assistant_open;
-    }
-
-    /// Shows the assistant panel. Contacts nothing.
-    pub(super) fn open_assistant(&mut self) {
-        self.w7.assistant_open = true;
+        self.lock_screen(ui)
     }
 
     /// Opens Settings on its first pane, or the one it was on.
@@ -354,154 +258,6 @@ impl Running {
         self.w7.settings = None;
     }
 
-    /// The pod crash notice's Ask why: the engine writes the question and sends it, now. The
-    /// panel opens first; with no model set up it shows the setup notice and nothing is sent.
-    pub(super) fn ask_why(&mut self, target: ObjectRef) {
-        self.w7.assistant_open = true;
-        if self.w7.assistant.running() || !self.assistant_ready() {
-            return;
-        }
-        let context = target.context.clone();
-        let shown = format!("Ask why: {} {}", target.kind, target.name);
-        let input = AssistantInput::AskWhy(target);
-        let ticket = self.api.assistant_send(
-            self.w7.assistant.conversation_on(&context),
-            &context,
-            input.clone(),
-        );
-        let now = self.clock.now();
-        self.w7.assistant.begin(shown, input, &context, ticket, now);
-    }
-
-    fn assistant_ready(&self) -> bool {
-        matches!(self.api.assistant_status(), AssistantStatus::Ready { .. })
-    }
-
-    fn send_message(&mut self, text: String) {
-        if let Some(context) = self.current.clone() {
-            self.send_message_on(&context, text);
-        }
-    }
-
-    fn send_message_on(&mut self, context: &kubecortex_core::ContextId, text: String) {
-        if self.w7.assistant.running() || !self.assistant_ready() {
-            return;
-        }
-        let conversation = self.w7.assistant.conversation_on(context);
-        let input = AssistantInput::Message(text.clone());
-        let ticket = self
-            .api
-            .assistant_send(conversation, context, input.clone());
-        let now = self.clock.now();
-        self.w7.assistant.begin(text, input, context, ticket, now);
-    }
-
-    /// Sends the last question again, on the context it was asked on (the user pressed "Send
-    /// again", "Ask again" or "Read again").
-    fn resend(&mut self) {
-        let Some(input) = self.w7.assistant.last_input() else {
-            return;
-        };
-        match input {
-            // On the conversation's own context, whichever one is on show: a question asked of one
-            // cluster is never put to another.
-            AssistantInput::Message(text) => {
-                if let Some(context) = self.w7.assistant.selected_context().cloned() {
-                    self.send_message_on(&context, text);
-                }
-            }
-            AssistantInput::AskWhy(target) => self.ask_why(target),
-        }
-    }
-
-    /// Asks the engine to prepare a proposal for the dialog. The user pressed "Review and
-    /// confirm"; the engine reads the object again and runs the dry run, and nothing runs until
-    /// the dialog's own confirm (rules A4, A10).
-    fn review_proposal(&mut self, proposal: &kubecortex_core::Proposal) {
-        let Some(current) = self.current.clone() else {
-            return;
-        };
-        let ticket = self.api.review_proposal(proposal, &current);
-        self.w7.assistant.begin_review(proposal.id, ticket);
-    }
-
-    /// Puts a reviewed proposal's plan in the confirmation dialog.
-    fn open_reviewed(&mut self) {
-        while let Some(opened) = self.w7.assistant.take_opened() {
-            let assistant::Opened {
-                proposal,
-                conversation,
-                review,
-            } = opened;
-            // The review was asked for on another context (the answer came after a switch): its
-            // confirmation was cancelled with that switch and does not open over this one (A5).
-            if self.w7.assistant.context_of(conversation) != self.current.as_ref() {
-                self.w7.assistant.review_not_opened(
-                    conversation,
-                    proposal,
-                    "The cluster changed before the review finished. Nothing ran; review it again \
-                     on its own cluster.",
-                );
-                continue;
-            }
-            if let Err(why) = self.confirm.request_review(review) {
-                let text = match why {
-                    NotOpened::Busy => "Another confirmation is open. Close it and review again.",
-                    NotOpened::NoPlan => "The review did not prepare a change. Nothing ran.",
-                };
-                self.w7
-                    .assistant
-                    .review_not_opened(conversation, proposal, text);
-            }
-        }
-    }
-
-    /// Shows a source the user clicked in the app: switches to its context, then the screen that
-    /// lists it.
-    fn open_source(&mut self, kind: SourceKind, target: &SourceTarget) {
-        let (context, object) = match target {
-            SourceTarget::Object(o) => (&o.context, Some(o)),
-            SourceTarget::Release(r) => (&r.context, None),
-            SourceTarget::Namespace { context, .. } | SourceTarget::Context(context) => {
-                (context, None)
-            }
-        };
-        self.open_context(context.clone());
-        if let Some(o) = object
-            && let Some(namespace) = &o.namespace
-            && matches!(kind, SourceKind::Pods | SourceKind::Logs)
-        {
-            self.shell.go(NavItem::Pods);
-            self.screens.select_pod(namespace, &o.name);
-            self.open_pod_page(namespace, &o.name);
-            return;
-        }
-        self.go(nav_of(kind));
-    }
-
-    /// Carries out what the panel asked for.
-    pub(super) fn apply_panel(&mut self, events: Vec<PanelEvent>) {
-        for event in events {
-            match event {
-                PanelEvent::Close => self.w7.assistant_open = false,
-                PanelEvent::OpenSettings => {
-                    self.open_settings();
-                    if let Some(screen) = self.w7.settings.as_mut() {
-                        screen.set_pane(Pane::Assistant);
-                    }
-                }
-                PanelEvent::Send(text) => self.send_message(text),
-                PanelEvent::Resend => self.resend(),
-                PanelEvent::Stop => self.w7.assistant.stop(),
-                PanelEvent::Review(proposal) => self.review_proposal(&proposal),
-                PanelEvent::SwitchContext(id) => self.open_context(id),
-                PanelEvent::OpenSource(kind, target) => self.open_source(kind, &target),
-                // Taken by the panel itself (`assistant::apply_local`); nothing reaches here.
-                PanelEvent::Dismiss(_) => {}
-            }
-        }
-    }
-
     /// What the Settings screen shows this frame, or `None` when it is closed.
     pub(super) fn settings_data(
         &self,
@@ -513,8 +269,6 @@ impl Running {
         Some(SettingsData {
             settings: store.settings(),
             issues: store.issues(),
-            status: self.api.assistant_status(),
-            keychain: self.api.keychain_state(),
             lock: self.w7.lock.0,
             applied: self.api.applied_settings(),
             contexts,
@@ -525,40 +279,11 @@ impl Running {
         })
     }
 
-    /// The first time the Assistant pane is shown, asks the system keychain whether it is there:
-    /// the user opened the pane, which is the user action that allows it (rule D6).
-    pub(super) fn ask_keychain_once(&mut self) {
-        let on_pane = self
-            .w7
-            .settings
-            .as_ref()
-            .is_some_and(|s| s.pane() == Pane::Assistant);
-        if on_pane && !self.w7.keychain_asked {
-            self.w7.keychain_asked = true;
-            self.w7.keychain.ticket = Some(self.api.check_keychain());
-        }
-    }
-
     /// Carries out what Settings asked for.
     pub(super) fn apply_settings(&mut self, actions: Vec<Action>) {
         for action in actions {
             match action {
                 Action::Set(change) => self.apply_change(&change),
-                Action::Endpoint(text) => {
-                    self.write(|s| s.assistant.endpoint = non_empty(&text));
-                }
-                Action::Model(text) => {
-                    self.write(|s| s.assistant.model = non_empty(&text));
-                }
-                Action::CheckKeychain => self.w7.keychain.ticket = Some(self.api.check_keychain()),
-                Action::SaveKey(text) => {
-                    if let Some(key) = ApiKey::new(text.into_inner()) {
-                        self.w7.saved.ticket = Some(self.api.save_key(key));
-                    }
-                }
-                Action::RemoveKey => self.w7.saved.ticket = Some(self.api.remove_key()),
-                Action::LoadModels => self.w7.models.ticket = Some(self.api.assistant_models()),
-                Action::TestConnection => self.w7.test.ticket = Some(self.api.assistant_test()),
                 Action::Lock => self.lock_now(),
                 Action::TurnOffProduction { context, typed } => {
                     self.turn_off_production(&context, &typed);
@@ -639,9 +364,6 @@ impl Running {
             Change::CompactRows(v) => self.write(|s| s.compact_rows = *v),
             Change::ReduceMotion(v) => self.write(|s| s.reduce_motion = *v),
             Change::LockAfter(v) => self.write(|s| s.lock_after = *v),
-            Change::Provider(v) => self.write(|s| s.assistant.provider = Some(*v)),
-            Change::Logs(v) => self.write(|s| s.assistant.logs = *v),
-            Change::LogsOnProtected(v) => self.write(|s| s.assistant.logs_on_protected = *v),
             Change::Protect(name) => {
                 let id = ContextId(name.clone());
                 self.write(|s| {
@@ -669,47 +391,8 @@ impl Running {
         }
     }
 
+    /// Polls the External URL form's tickets (Wave 36).
     fn poll_settings_tickets(&mut self, ctx: &Context) {
-        let lost = [
-            self.w7.keychain.poll(),
-            self.w7.models.poll(),
-            self.w7.test.poll(),
-            self.w7.saved.poll(),
-        ];
-        if lost.contains(&true) {
-            self.w7.note = Some("The request stopped before it answered.".to_owned());
-        }
-        if self.w7.keychain.ticket.is_some()
-            || self.w7.models.ticket.is_some()
-            || self.w7.test.ticket.is_some()
-            || self.w7.saved.ticket.is_some()
-        {
-            ctx.request_repaint();
-        }
-        if let Some(result) = self.w7.models.result.take() {
-            self.w7.note = Some(match result {
-                Ok(models) => format!(
-                    "{} models: {}",
-                    models.len(),
-                    models
-                        .iter()
-                        .map(|m| m.label.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                Err(error) => error.to_string(),
-            });
-        }
-        if let Some(result) = self.w7.test.result.take() {
-            self.w7.note = Some(match result {
-                Ok(()) => "Connected.".to_owned(),
-                Err(error) => error.to_string(),
-            });
-        }
-        if let Some(Err(error)) = self.w7.saved.result.take() {
-            self.w7.note = Some(error.to_string());
-        }
-        self.w7.keychain.result = None;
         self.poll_external();
         if self.w7.external.busy() {
             ctx.request_repaint();
@@ -765,27 +448,6 @@ impl Running {
             }
         }
     }
-}
-
-/// The screen that lists what a source kind read.
-fn nav_of(kind: SourceKind) -> NavItem {
-    match kind {
-        SourceKind::Pods | SourceKind::Logs => NavItem::Pods,
-        SourceKind::Workload => NavItem::Deployments,
-        SourceKind::Node => NavItem::Nodes,
-        SourceKind::Events => NavItem::Events,
-        SourceKind::HelmRelease | SourceKind::HelmChanges => NavItem::HelmReleases,
-        SourceKind::NetworkPolicies => NavItem::NetworkPolicies,
-        SourceKind::Topology => NavItem::Topology,
-        SourceKind::Problems => NavItem::Problems,
-        SourceKind::SecretKeys => NavItem::Secrets,
-        SourceKind::ConfigKeys => NavItem::ConfigMaps,
-    }
-}
-
-fn non_empty(text: &str) -> Option<String> {
-    let t = text.trim();
-    (!t.is_empty()).then(|| t.to_owned())
 }
 
 /// The egui zoom factor for a text size: the mock's `html[data-text="small"] body{zoom:.92}` and

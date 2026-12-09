@@ -13,8 +13,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Grid, Label, Layout, Margin, RichText, Sense, Stroke, Ui,
 };
 use kubecortex_core::{
-    ConditionStatus, ContainerDetail, ContainerState, ObjectRef, PodCondition, PodDetail,
-    ResourceKind, age_since,
+    ConditionStatus, ContainerDetail, ContainerState, ObjectRef, PodCondition, PodDetail, age_since,
 };
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -36,7 +35,7 @@ pub(super) fn show(
     };
     let detail = &snapshot.value;
     let whole = object_details::read(ui.ctx(), api, view.now, target);
-    crash_notices(ui, view, detail, events);
+    crash_notices(ui, view, detail);
     section(ui, &view.theme, "Status", |ui| {
         status(ui, view, detail, target);
     });
@@ -97,16 +96,9 @@ fn crash_of(container: &ContainerDetail) -> Option<Crash<'_>> {
     })
 }
 
-/// `.notice.bad` above Status for each crashing container, with the mock's "Ask why" button
-/// (Wave 7). The button only reports [`PodDetailEvent::AskWhy`]; the app opens the assistant and
-/// sends the question, which is the user action that contacts the model (rule D6). The mock's
-/// last log line is not built.
-fn crash_notices(
-    ui: &mut Ui,
-    view: &DetailView<'_>,
-    detail: &PodDetail,
-    events: &mut Vec<PodDetailEvent>,
-) {
+/// `.notice.bad` above Status for each crashing container. The mock's last log line is not
+/// built.
+fn crash_notices(ui: &mut Ui, view: &DetailView<'_>, detail: &PodDetail) {
     let theme = &view.theme;
     let p = theme.palette;
     for crash in detail.containers.iter().filter_map(crash_of) {
@@ -136,16 +128,6 @@ fn crash_notices(
                                 .color(p.ink),
                         );
                         ui.label(RichText::new(body.join(", ")).color(p.ink));
-                        if let Some(context) = view.context
-                            && ui.button("Ask why").clicked()
-                        {
-                            events.push(PodDetailEvent::AskWhy(ObjectRef {
-                                context: context.id.clone(),
-                                namespace: Some(detail.row.namespace.clone()),
-                                kind: ResourceKind::Pod,
-                                name: detail.row.name.clone(),
-                            }));
-                        }
                     });
                 });
             });

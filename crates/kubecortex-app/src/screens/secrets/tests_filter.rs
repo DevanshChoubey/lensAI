@@ -105,7 +105,7 @@ fn the_line_under_the_list_says_what_is_never_matched() {
     let r = listed();
     assert!(shown(
         &r.h,
-        "Values stay hidden until you reveal them, and they never go to logs or the assistant. \
+        "Values stay hidden until you reveal them, and they never go to logs or an AI tool. \
          The filter matches name, type and namespace only, never key names or values."
     ));
 }

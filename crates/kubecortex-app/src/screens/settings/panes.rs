@@ -1,9 +1,9 @@
-//! The built panes other than Assistant: Appearance, Clusters, Agent access, Security, Updates
+//! The built panes: Appearance, Clusters, Agent access, Security, Updates
 //! (the mock's `SET_PANES`).
 
 use super::widgets::{self, Item, LATER, Swatch, Tone, muted, row};
 use super::{Action, Change, SettingsView};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::theme::Theme;
 use crate::tick::tick;
@@ -230,7 +230,7 @@ pub(super) fn security(ui: &mut Ui, view: &SettingsView<'_>, actions: &mut Vec<A
         ui,
         theme,
         "Secret values",
-        "Hidden until revealed; never sent to the assistant.",
+        "Hidden until revealed; never sent to an AI tool.",
         |ui| {
             let items = [
                 Item {

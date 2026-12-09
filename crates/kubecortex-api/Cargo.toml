@@ -21,13 +21,10 @@ kubecortex-kube.workspace = true
 # The `KUBECORTEX_*` variables with their pre-rename `LENSAI_*` fallback (the MCP bridge token).
 kubecortex-capability = { path = "../kubecortex-capability" }
 kubecortex-streams = { path = "../kubecortex-streams" }
-kubecortex-llm.workspace = true
-kubecortex-agent-cli.workspace = true
 keyring.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 toml_edit.workspace = true
-async-trait.workspace = true
 serde_json.workspace = true
 jiff.workspace = true
 futures.workspace = true

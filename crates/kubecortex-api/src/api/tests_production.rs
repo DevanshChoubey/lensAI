@@ -21,10 +21,9 @@ use crate::{
 };
 use kubecortex_core::esync::{DataEntry, EsoKind, EsoVersion, ExternalSecretForm, PolicyChoice};
 use kubecortex_core::{
-    Action, ActionOutcome, ActivityFilter, ActivityKind, ApplyOutcome, ContextId, FluxResourceKind,
-    GatedPatchTarget, HelmOp, McpChange, ObjectRef, QueryError, QueryErrorKind, QueryResult,
-    ReleaseRef, ResourceKind, RolloutAction, Settings, SyncOptions, TermSize, TermState,
-    TerminalKind,
+    Action, ActionOutcome, ApplyOutcome, ContextId, FluxResourceKind, GatedPatchTarget, HelmOp,
+    McpChange, ObjectRef, QueryError, QueryErrorKind, QueryResult, ReleaseRef, ResourceKind,
+    RolloutAction, Settings, SyncOptions, TermSize, TermState, TerminalKind,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -358,9 +357,25 @@ fn the_gate_tells_the_screens_what_to_offer() {
     );
 }
 
+/// Collects the audit records an `Api` writes, so a test can read them.
+#[derive(Default)]
+struct AuditSpy(std::sync::Mutex<Vec<kubecortex_capability::audit::AuditRecord>>);
+
+impl kubecortex_capability::audit::AuditSink for AuditSpy {
+    fn record(&self, rec: kubecortex_capability::audit::AuditRecord) {
+        self.0.lock().unwrap().push(rec);
+    }
+}
+
 #[test]
 fn turning_production_off_needs_the_exact_name_and_is_recorded() {
+    // provenance: derived from rule A11 ("turning the production flag off needs the context name
+    // typed and is recorded in Audit"): a wrong name records nothing; the exact name appends one
+    // record naming the context, the action and who did it. Restored in Wave 31 against the
+    // capability audit log after the twin's activity list it was first checked on was removed.
     let (api, _) = api_with(&ActionBehavior::Accept, vec![]);
+    let spy = Arc::new(AuditSpy::default());
+    let api = api.with_audit(spy.clone());
     let mut settings = Settings::default();
     settings.protected.insert("prod-payments".to_owned());
     let store = Arc::new(SettingsStore::in_memory(settings));
@@ -376,25 +391,26 @@ fn turning_production_off_needs_the_exact_name_and_is_recorded() {
         );
         assert!(api.is_production(&prod), "a wrong name changes nothing");
     }
-    let did = ActivityFilter {
-        kind: Some(ActivityKind::Did),
-        incident: None,
-    };
-    let before = api.twin_activity(&did).len();
+    assert!(
+        spy.0.lock().unwrap().is_empty(),
+        "a refusal records nothing"
+    );
     api.turn_off_production(&prod, "prod-payments").unwrap();
     assert!(
         !api.is_production(&prod),
         "both the mark and Settings cleared"
     );
     assert!(!store.is_protected("prod-payments"));
-    let entries = api.twin_activity(&did);
-    assert_eq!(entries.len(), before + 1);
-    assert!(
-        entries
-            .iter()
-            .any(|e| e.context == prod && e.text.contains("production")),
-        "{entries:?}"
-    );
+    {
+        let records = spy.0.lock().unwrap();
+        assert_eq!(records.len(), 1, "{records:?}");
+        let rec = &records[0];
+        assert_eq!(rec.tool, "production flag turned off");
+        assert_eq!(rec.cluster.as_deref(), Some("prod-payments"));
+        assert_eq!(rec.args["by"], "user, typed context name");
+        assert_eq!(rec.outcome, kubecortex_capability::audit::OUTCOME_OK);
+        assert_eq!(rec.source, kubecortex_capability::audit::Source::Ui);
+    }
     assert_eq!(
         api.turn_off_production(&prod, "prod-payments"),
         Err(ProductionFlagError::NotProduction { context: prod })
@@ -573,15 +589,13 @@ fn set_protected_false_does_not_clear_production_without_the_typed_name() {
     let mut settings = Settings::default();
     settings.protected.insert("prod-payments".to_owned());
     let store = Arc::new(SettingsStore::in_memory(settings));
-    let api = api.with_settings(Arc::clone(&store));
+    let spy = Arc::new(AuditSpy::default());
+    let api = api
+        .with_settings(Arc::clone(&store))
+        .with_audit(spy.clone());
     let marked = ctx("staging-eu");
     let listed = ctx("prod-payments");
     api.set_protected(&marked, true).unwrap();
-    let did = ActivityFilter {
-        kind: Some(ActivityKind::Did),
-        incident: None,
-    };
-    let before = api.twin_activity(&did).len();
     for context in [&marked, &listed] {
         assert_eq!(
             api.set_protected(context, false),
@@ -592,16 +606,17 @@ fn set_protected_false_does_not_clear_production_without_the_typed_name() {
         assert!(api.is_production(context), "{context} stays production");
     }
     assert!(store.is_protected("prod-payments"));
-    assert_eq!(
-        api.twin_activity(&did).len(),
-        before,
-        "nothing was recorded"
-    );
+    assert!(spy.0.lock().unwrap().is_empty(), "nothing was recorded");
     // Clearing a flag that is not on is not a change, so it is not refused.
     assert_eq!(api.set_protected(&ctx("dev-local"), false), Ok(()));
     // The typed-name path still turns it off.
     api.turn_off_production(&marked, "staging-eu").unwrap();
     assert!(!api.is_production(&marked));
+    assert_eq!(
+        spy.0.lock().unwrap().len(),
+        1,
+        "the typed-name path records"
+    );
 }
 
 #[test]

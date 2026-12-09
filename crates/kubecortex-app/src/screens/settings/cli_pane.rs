@@ -4,7 +4,7 @@
 use super::ai::{AiAction, AiData, command_of, command_text};
 use super::widgets::{self, LATER, Tone, muted, row};
 use super::{SettingsScreen, SettingsView};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::format_hms;
 use crate::theme::{self, Palette, Theme};

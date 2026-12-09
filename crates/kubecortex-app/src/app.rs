@@ -136,7 +136,7 @@ struct Running {
     w5: wave5::Wave5,
     /// The Wave 6 screens' read, watch and revealed values (see [`wave6`]).
     w6: wave6::Wave6,
-    /// The assistant panel, Settings and the lock (see [`wave7`]).
+    /// Settings and the lock (see [`wave7`]).
     w7: wave7::Wave7,
     /// The operator screens' watches, reads and snapshots (see [`wave11`]).
     w11: wave11::Wave11,
@@ -157,9 +157,9 @@ impl App {
         Self::with_services(backend, clock, repaint, Services::default())
     }
 
-    /// [`App::new`] with the Wave 7 services: the settings store, the system sign-in, the
-    /// assistant's provider parts and the key vault. A service left out is the API's default: no
-    /// settings file, no sign-in (the lock is disabled), no provider.
+    /// [`App::new`] with the Wave 7 services: the settings store, and the system sign-in.
+    /// A service left out is the API's default: no settings file, no sign-in (the lock is
+    /// disabled).
     pub fn with_services(
         backend: Arc<dyn ClusterBackend>,
         clock: Arc<dyn Clock>,
@@ -525,10 +525,6 @@ impl Running {
                 true
             }
             Request::Forward(target) => self.open_forward(&target),
-            Request::AskWhy(target) => {
-                self.ask_why(target);
-                true
-            }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
             Request::Ops(request) => self.ops_request(request),
@@ -614,7 +610,6 @@ impl Running {
                 self.close_settings();
             }
             ShellEvent::Reconnect => self.reconnect(),
-            ShellEvent::AssistantToggled => self.toggle_assistant(),
             ShellEvent::SettingsRequested => self.open_settings(),
             ShellEvent::ThemeToggled => toggle_theme(ui),
             ShellEvent::DockToggled => self.toggle_dock(),
@@ -732,11 +727,9 @@ mod test_access;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
-mod tests_d6_assistant;
-#[cfg(test)]
-mod tests_h7_assistant;
-#[cfg(test)]
 mod tests_h7_found;
+#[cfg(test)]
+mod tests_support;
 #[cfg(test)]
 mod tests_terminals;
 #[cfg(test)]

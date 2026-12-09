@@ -48,9 +48,9 @@ mod scaling;
 mod scope;
 mod secrets;
 mod settings;
+pub mod sre;
 mod terminal;
 mod topology;
-mod twin;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -156,6 +156,10 @@ pub use settings::{
     ProviderKind, ReduceMotion, RevealMode, SettingValue, Settings, SettingsIssue, TextSize, Theme,
     WatchReconnect, WatchReconnectEffect, WindowButtons,
 };
+pub use sre::{
+    CertificateStatus, DetectorKind, Finding, FindingFilter, FindingKey, FindingState,
+    PodController, PodUsage, Reading, ReadingUnit, ReadingValue, TwinFindings, WorkloadConfig,
+};
 pub use terminal::{NoShell, NodeShellPod, TermSize, TermState, TerminalKind};
 pub use topology::{
     CapNotice, CardLines, EdgeSource, EdgeStyle, EndpointsInput, EnvHostRef, HiddenCount,
@@ -163,19 +167,6 @@ pub use topology::{
     PortRef, Readiness, ServiceInput, TOPOLOGY_NODE_CAP, TopologyEdge, TopologyGraph,
     TopologyInputs, TopologyLayout, TopologyNode, TopologyOutcome, TopologySummary, TopologyView,
     WorkloadInput, WorkloadKind,
-};
-pub use twin::{
-    ActivityEntry, ActivityFilter, ActivityKind, ApprovalRecord, Baseline, BaselineMeasure,
-    BlockedSwitch, BoundTo, Budget, BudgetScope, BudgetUse, BudgetWhich, CertificateStatus,
-    ContextPolicy, Coverage, Decision, DetectorKind, Diagnosis, Fact, FactHow, Finding,
-    FindingFilter, FindingKey, FindingState, GapWhy, GitOpsManager, Incident, IncidentId,
-    IncidentProposal, IncidentState, Investigation, InvestigationError, InvestigationState,
-    InvestigationUse, Landing, LandingOutcome, MemoryKey, MemorySnapshot, Meter, NOT_BUILT,
-    NamespaceCoverage, NamespacePolicy, NamespaceResult, NoAction, NotCheckedReason, NotifyTargets,
-    OpenCount, PodController, PodUsage, PolicyChange, ProposalStatus, Reading, ReadingUnit,
-    ReadingValue, RoutineCheck, RoutineState, Runbook, ShiftSummary, Subject, TimelineEntry,
-    TimelineKind, Tombstone, TwinBadge, TwinCondition, TwinError, TwinFindings, TwinIssue,
-    TwinPolicy, TwinRun, TwinSeverity, TwinView, WatchGap, WatchRow, WatchState, WorkloadConfig,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

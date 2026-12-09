@@ -10,7 +10,7 @@ use super::ai::{AiAction, AiData, McpTab, TokenMade};
 use super::mcp_tokens::{self, RevokeAnswer};
 use super::widgets::{self, Tone, muted, row};
 use super::{SettingsScreen, SettingsView};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::pill::{PillTone, pill};
 use crate::shell::format_hms;
 use crate::theme::{self, Theme};

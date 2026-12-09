@@ -114,8 +114,6 @@ impl Running {
         chrome::Frame {
             settings_open: self.w7.settings.is_some(),
             counts,
-            // The SRE twin link's count (Wave 28): `Api::twin_status` reads the twin's memory
-            // and contacts nothing (rule D6); stored incidents count before Start, grey.
         }
     }
 

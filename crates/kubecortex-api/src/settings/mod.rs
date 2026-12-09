@@ -12,7 +12,7 @@ mod migrate;
 mod pods_columns;
 mod rename_dirs;
 
-pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, settings_path};
+pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, open_audit_log, settings_path};
 pub use rename_dirs::{
     APP_ID_DIR_NAME, DirMigration, DirOutcome, migrate_dir, migrate_renamed_dirs,
 };

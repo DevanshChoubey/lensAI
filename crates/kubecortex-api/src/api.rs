@@ -47,8 +47,6 @@ pub struct Api {
         Mutex<std::collections::BTreeMap<kubecortex_core::ReleaseRef, Arc<tokio::sync::Mutex<()>>>>,
     /// The assistant, settings and lock (Wave 7).
     w7: wave7::Wave7,
-    /// The SRE twin (Wave 8).
-    tw: crate::twin::TwinState,
     /// Replica counts seen while the app was open (Wave 11).
     scaling_history: Arc<Mutex<kubecortex_core::ReplicaRecorder>>,
     /// The MCP server (P6); off until the user starts it.
@@ -93,7 +91,6 @@ impl Api {
             forward_recheck: crate::forward::DEFAULT_FORWARD_RECHECK,
             helm_locks: Mutex::default(),
             w7: wave7::Wave7::new(),
-            tw: crate::twin::TwinState::new(),
             scaling_history: scaling::new_history(),
             mcp: crate::mcp::state::McpState::default(),
             production_repos: crate::production::LinkedRepos::default(),
@@ -329,7 +326,6 @@ mod scaling;
 mod terminals;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
-mod twin;
 mod wave7;
 pub use wave7::ProposalReview;
 mod details;
@@ -417,12 +413,6 @@ mod tests_several;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
-#[cfg(test)]
-mod tests_twin;
-#[cfg(test)]
-mod tests_twin_engine;
-#[cfg(test)]
-mod tests_twin_store;
 #[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]

@@ -12,9 +12,9 @@ use super::token::McpToken;
 #[cfg(any(unix, test))]
 use crate::actions::ContextGate;
 #[cfg(any(unix, test))]
-use crate::assistant::LiveReads;
-#[cfg(any(unix, test))]
 use crate::backend::{ClusterBackend, Repaint};
+#[cfg(any(unix, test))]
+use crate::reads::LiveReads;
 #[cfg(any(unix, test))]
 use crate::settings::SettingsStore;
 #[cfg(any(unix, test))]
@@ -321,7 +321,6 @@ pub(crate) struct Deps {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) gate: Arc<ContextGate>,
     pub(crate) proposal_ids: Arc<AtomicU64>,
-    pub(crate) twin: Arc<Mutex<crate::twin::TwinData>>,
     pub(crate) settings: Arc<SettingsStore>,
     pub(crate) reads: Arc<LiveReads>,
     pub(crate) repaint: Repaint,

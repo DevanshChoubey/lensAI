@@ -54,13 +54,13 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
    only manager is `lensai` is the app's own past edit: the dry run says so in plain words and the
    apply then forces, only in that case. A conflict with any other manager is reported (A5), never
    forced.
-10. The assistant and the MCP server only read and propose. A proposed change goes through the
-    same confirmation as a human's (A4); the assistant never supplies a figure the backend did
-    not return. On a production context (A11) a proposal ends in a pull request draft, never in a
+10. The MCP server only reads and proposes (the in-app assistant was removed, owner decision
+    2026-12-09). A proposed change goes through the same confirmation as a human's (A4); no AI
+    tool ever supplies a figure the backend did not return. On a production context (A11) a proposal ends in a pull request draft, never in a
     confirmation that applies it.
 11. A context flagged production is changed only through a pull request (owner decision
     2026-11-30: "we will ever have any prod env being touched without PR so let's only do PR hard
-    only"). KubeCortex AI never applies a change there, from the UI, the assistant, the twin or MCP:
+    only"). KubeCortex AI never applies a change there, from the UI or MCP:
     every write or destructive action ends in a pull request draft against the object's Git source
     (the Argo CD or Flux source that owns it, else a repository the user linked to the context, matched
     by kind, namespace and name; several matches mean the user picks, never a guess), or `Unsupported { reason }` when no source is known.
@@ -97,7 +97,7 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
 
 1. Headless crates (everything except `kubecortex-app`) never depend on egui/eframe/wgpu/winit or any UI
    crate. CI checks this with `cargo tree`.
-2. The backend crates (`kubecortex-kube`, `kubecortex-registry`, `kubecortex-llm`, `kubecortex-agent-cli` and the
+2. The backend crates (`kubecortex-kube`, `kubecortex-registry`, `kubecortex-agent-cli` and the
    crates they use, section G) are used from `kubecortex-api` only. `kubecortex-app` never depends on them; it talks to
    `kubecortex-api` and the types in `kubecortex-core`.
 3. One trait per seam: `ClusterBackend` (`kubecortex-api` ↔ the backend crates), so tests run against recorded
@@ -127,14 +127,14 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
    sequences) are untrusted input. Parsers are fuzzed (`cargo-fuzz`) and never panic, hang or
    allocate without bound.
 6. Network goes only to the API servers of contexts the user opened, the auth plugins their
-   kubeconfig names, and explicit user actions (update check, cloud AI, and pushing or opening a pull request on the Git
+   kubeconfig names, and explicit user actions (update check, and pushing or opening a pull request on the Git
    host the user connected; GitHub first, owner decision 2026-11-30). A standing choice the
-   user turns on in Settings counts as such an action: the twin's "Investigate automatically on
-   watched contexts" toggle (off by default; owner decision 2026-11-30). No telemetry. Starting
-   the app contacts no cluster until a context is opened.
+   user turns on in Settings counts as such an action. No telemetry. Starting the app contacts
+   no cluster until a context is opened, except the contexts the user set the SRE agent to
+   watch (owner decision 2026-12-09).
 7. Secrets: tokens, client keys, exec-credential output and `Secret` data never reach logs,
-   crash reports or the assistant. Secret values stay hidden until an explicit reveal. App
-   credentials (AI keys) live in the OS keychain only.
+   crash reports or an AI tool. Secret values stay hidden until an explicit reveal. App
+   credentials live in the OS keychain only.
 8. Logging and tracing use `tracing`, with spans around every request, stream, action and file
    operation. Logs never contain object contents by default.
 9. CI runs the tests on Linux (x86_64 and aarch64), Windows and macOS. Frame-time and startup
@@ -170,12 +170,16 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
    compatibility labels are fine.
 6. UI: a UI wave is not done until each mock state is rendered from the app (examples/) and
    compared side by side with the mock render; the plan records the comparison.
+7. UI: "No disabled placeholder controls. A control the app cannot perform yet is not shown; a
+   control that cannot act right now says why next to it and stays clickable to explain." The
+   wave that adds it lists every greyed control in today's app and either builds or removes it.
+   (Added with the SRE agent design, owner decision 2026-12-09.)
 
 ## G. The backend crates (imported under the MIT License)
 
 1. The Kubernetes backend is our own code. Owner decision 2026-11-30 (`docs/plans/decisions.md`):
-   "just copy code as starters rest we will build". The nine crates `kubecortex-agent-cli`,
-   `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-kube`, `kubecortex-llm`, `kubecortex-plugin-host`,
+   "just copy code as starters rest we will build". The eight crates `kubecortex-agent-cli`,
+   `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-kube`, `kubecortex-plugin-host`,
    `kubecortex-registry`, `kubecortex-sidecar-protocol` and `kubecortex-streams` were copied once from MIT-licensed
    code at rev `e46211d0010d5c68557e085e29fed3709ecf42f6` and are developed here since. There is no
    upstream pin and no git dependency, and code is not fetched from that project again. A change to

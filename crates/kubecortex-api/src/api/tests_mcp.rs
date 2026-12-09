@@ -182,6 +182,26 @@ fn initialize_negotiates_the_version_and_calls_wait_for_it() {
 }
 
 #[test]
+fn mcp_tools_list_has_no_twin_tools() {
+    // derived: Wave 31 (docs/plans/wave-31.md, Task 5): the SRE twin is removed, so no tool named
+    // for it is offered. Enumerates every tool name `tools/list` gives.
+    let (api, _spy) = api_with_client();
+    let mut pipe = Pipe::initialized(&api);
+    let list = pipe.request(2, "tools/list", &json!({}));
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert!(names.contains(&"read_pods"), "{names:?}");
+    assert!(
+        !names.iter().any(|n| n.contains("twin")),
+        "a twin tool is still offered: {names:?}"
+    );
+}
+
+#[test]
 fn a_context_the_user_did_not_expose_is_refused() {
     // derived: decision P6 as built: no context is exposed by default, and a call for one that
     // is not is refused before anything is read.

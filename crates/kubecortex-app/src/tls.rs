@@ -1,6 +1,6 @@
 //! The process-wide TLS crypto provider. `kubecortex-api`'s HTTP client is built without one (a library
 //! never picks it), so the application installs the `ring` provider once at start, before any TLS
-//! use. Without it the assistant's provider reports a typed error instead of connecting.
+//! use. Without it a provider that needs TLS reports a typed error instead of connecting.
 
 /// Installs the `ring` crypto provider as the process default if none is installed yet. Safe to
 /// call any number of times, and from any thread: a provider that is already installed (by an

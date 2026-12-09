@@ -1,4 +1,4 @@
-//! The tools at the right end of the top bar: search, the terminal, the assistant and (where the app
+//! The tools at the right end of the top bar: search, the terminal and (where the app
 //! draws them) the window buttons' pill.
 
 use super::tabs::TabAction;
@@ -6,14 +6,13 @@ use super::{bar, window_frame};
 use crate::theme::{Theme, icons};
 use egui::{Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType};
 
-/// The window buttons' pill (Linux and Windows), the assistant and terminal icons and the
-/// search button, drawn from the right edge inwards: the assistant first, so the terminal sits at
-/// its left (the mock's order).
+/// The window buttons' pill (Linux and Windows), the terminal icon and the search
+/// button, drawn from the right edge inwards.
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 pub(super) fn right_tools(
     ui: &mut Ui,
     theme: &Theme,
-    (dock_open, assistant_open): (bool, bool),
+    dock_open: bool,
     actions: &mut Vec<TabAction>,
 ) {
     ui.spacing_mut().item_spacing.x = 6.0;
@@ -21,10 +20,6 @@ pub(super) fn right_tools(
     if window_frame::buttons_at_right(ui.ctx()) {
         // `.wctl-r{margin-left:8px}`: 2 more than the tools' own gap.
         ui.add_space(2.0);
-    }
-    let assistant = (icons::SPARKLE, "Assistant (Ctrl+I)", "Assistant");
-    if tool(ui, theme, assistant, assistant_open).clicked() {
-        actions.push(TabAction::Assistant);
     }
     let terminal = (icons::TERMINAL_WINDOW, "Terminal (Ctrl+J)", "Terminal");
     if tool(ui, theme, terminal, dock_open).clicked() {
@@ -75,7 +70,7 @@ fn round_fill(ui: &Ui, theme: &Theme, rect: Rect, (hovered, pressed): (bool, boo
     );
 }
 
-/// A round tool icon in the bar (the terminal's `data-act="dock"` and the assistant's), tinted
+/// A round tool icon in the bar (the terminal's `data-act="dock"`), tinted
 /// while what it shows is open (`aria-pressed`).
 fn tool(
     ui: &mut Ui,

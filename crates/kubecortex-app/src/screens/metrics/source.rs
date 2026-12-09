@@ -3,7 +3,7 @@
 
 use super::MetricsEvent;
 use super::words::{NONE_MATCHED, service_words, settings_link};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::settings::widgets::{self, Tone};
 use crate::shell::{ClockZone, format_hms};
 use crate::theme::Theme;

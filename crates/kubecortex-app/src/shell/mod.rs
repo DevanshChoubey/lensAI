@@ -93,8 +93,6 @@ pub enum ShellEvent {
     PaletteRequested,
     /// The terminal icon in the tab bar was clicked: show or hide the dock.
     DockToggled,
-    /// The Assistant icon in the top bar was clicked: show or hide the panel.
-    AssistantToggled,
     /// Settings at the sidebar's foot, or the switcher's "Manage connections", was clicked.
     SettingsRequested,
     /// Refresh or Reconnect was asked for (a freshness line's button, the status bar, F5): the app
@@ -115,7 +113,6 @@ impl ShellEvent {
             | Self::ThemeToggled
             | Self::PaletteRequested
             | Self::DockToggled
-            | Self::AssistantToggled
             | Self::SettingsRequested => false,
         }
     }
@@ -247,7 +244,6 @@ pub struct Shell {
     problems: ProblemsBadge,
     /// Whether the terminal dock is shown, for the pressed look of the tab bar's icon.
     dock_open: bool,
-    assistant_open: bool,
     /// The sidebar is collapsed to icons (Ctrl+B, Wave 19 U21).
     sidebar: chrome::SidebarLayout,
     /// The list filters' text, per context and screen (the mock's `lfKey`): a filter never shows
@@ -290,7 +286,6 @@ impl Shell {
             reduce_motion: false,
             problems: ProblemsBadge::Nothing,
             dock_open: false,
-            assistant_open: false,
             sidebar: chrome::SidebarLayout::Full,
             filters: BTreeMap::new(),
         }
@@ -326,11 +321,6 @@ impl Shell {
     /// Tells the tab bar whether the terminal dock is shown: its icon is drawn pressed.
     pub fn set_dock_open(&mut self, open: bool) {
         self.dock_open = open;
-    }
-
-    /// Tells the shell whether the assistant panel is shown, for the tab-bar icon's pressed look.
-    pub fn set_assistant_open(&mut self, open: bool) {
-        self.assistant_open = open;
     }
 
     /// The selected screen.

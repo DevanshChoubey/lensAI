@@ -12,12 +12,11 @@
 //! for their screens, and with no context open the sidebar is shown with a "No cluster open" card
 //! and no cluster links.
 
-use super::chrome::{self, TwinCount};
+use super::chrome;
 use super::window_frame::{self, Platform};
 use super::*;
 use egui::Rect;
 use egui_kittest::{Harness, kittest::Queryable};
-use kubecortex_core::OpenCount;
 use std::time::{Duration, UNIX_EPOCH};
 
 const W: f32 = 1100.0;
@@ -177,32 +176,19 @@ fn home_and_the_sre_twin_are_hidden_until_their_screens_exist() {
     assert!(go.bottom() <= overview.top(), "{go:?} then {overview:?}");
 }
 
-// derived: Wave 28 mock: the twin link shows "its open-incident count" (`twOpen().length`), red
-// when one is high severity and the twin is not idle (`idleTw()||!...some(sev==="high")`). The
-// figure is the engine's `OpenCount` (rule C5); idle (not started, or paused) it is never red.
-// Changed after the PR 56 review: the link is not drawn until the twin screen exists (derived:
-// owner, 2026-12-06, PR 56 review), so the part that found the figure inside the drawn link is
-// gone; the count's own rules stay, for the link when it comes back.
+// Wave 31 (plan Task 4): the SRE twin is removed, so the sidebar has no "Twin" item and the W key
+// reaches no shell event. derived: docs/plans/2026-12-09-sre-agent-design.md section 7 ("Twin
+// screens ... removed") and the mock's sidebar, which has no twin link.
 #[test]
-fn the_twin_count_is_the_engines_and_red_only_when_one_is_high() {
-    let busy = TwinCount {
-        open: OpenCount { total: 6, high: 1 },
-        idle: false,
-    };
-    assert!(busy.is_bad());
-    assert_eq!(busy.words(), "6 open incidents, 1 high severity");
-    let idle = TwinCount { idle: true, ..busy };
-    assert!(!idle.is_bad());
-    assert_eq!(
-        idle.words(),
-        "6 open incidents, 1 high severity, twin not running"
-    );
-    let calm = TwinCount {
-        open: OpenCount { total: 1, high: 0 },
-        idle: false,
-    };
-    assert!(!calm.is_bad());
-    assert_eq!(calm.words(), "1 open incident");
+fn sidebar_has_no_twin_item() {
+    let mut h = harness(Rig::new());
+    for label in ["Twin", "SRE twin", "SRE agent"] {
+        assert!(h.query_by_label(label).is_none(), "{label} is drawn");
+    }
+    assert!(h.query_by_label_contains("Twin").is_none());
+    h.key_press(egui::Key::W);
+    h.run_steps(2);
+    assert!(h.state().events.is_empty(), "{:?}", h.state().events);
 }
 
 // derived: Wave 28 mock (`.nav-foot`): Settings (gear and label) at the left and Theme (icon only)
@@ -234,7 +220,8 @@ fn settings_and_theme_sit_in_a_slim_row_at_the_sidebar_bottom() {
 
 // derived: Wave 28 mock (`.wctl-r`): Minimise, Maximise, Close, in that order, 34 by 28 px each
 // with a 2 px gap, in one pill at the right end of the top bar, on the bar's row with its tools
-// (centred like the Assistant icon, the last of them, which sits left of the pill). The pill keeps
+// (centred like the Terminal icon, the last of them, which sits left of the pill; Wave 31: the
+// Assistant icon that used to sit there is gone). The pill keeps
 // the 12 px resize corner clear (`RIGHT_INSET`) and has 3 px of padding, and kittest draws inside
 // an 8 px margin, so Close ends at 1100 - 8 - 12 - 3 = 1077.
 #[test]
@@ -243,13 +230,13 @@ fn the_window_pill_sits_at_the_top_right_in_order() {
     let min = rect(&h, "Minimise");
     let max = rect(&h, "Maximise");
     let close = rect(&h, "Close");
-    let assistant = rect(&h, "Assistant");
+    let last_tool = rect(&h, "Terminal");
     for r in [min, max, close] {
         assert!((r.width() - 34.0).abs() < 0.5, "{r:?}");
         assert!((r.height() - 28.0).abs() < 0.5, "{r:?}");
         assert!(
-            (r.center().y - assistant.center().y).abs() < 0.5,
-            "{r:?} is not on the bar's row ({assistant:?})"
+            (r.center().y - last_tool.center().y).abs() < 0.5,
+            "{r:?} is not on the bar's row ({last_tool:?})"
         );
         assert!(r.top() < 60.0, "{r:?} is not at the top");
     }
@@ -262,7 +249,7 @@ fn the_window_pill_sits_at_the_top_right_in_order() {
         "{max:?} {close:?}"
     );
     assert!((close.right() - 1077.0).abs() < 0.5, "{close:?}");
-    assert!(assistant.right() <= min.left(), "{assistant:?} {min:?}");
+    assert!(last_tool.right() <= min.left(), "{last_tool:?} {min:?}");
 }
 
 // derived: Wave 28 mock (`wos=mac`): macOS keeps the system's own buttons at the top left of the

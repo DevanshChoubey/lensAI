@@ -119,10 +119,9 @@ fn problem_row(ui: &mut Ui, theme: &Theme, problem: &Problem, out: &mut Vec<Requ
     });
 }
 
-/// The row's button: Ask why, Events or Node. Pressing it is the user's action (rule D6).
+/// The row's button: Events or Node. Pressing it is the user's action (rule D6).
 fn row_button(ui: &mut Ui, problem: &Problem, out: &mut Vec<Request>) {
     let (label, request) = match row_action(&problem.kind) {
-        RowAction::AskWhy => ("Ask why", Request::AskWhy(problem.object.clone())),
         RowAction::Events => (
             "Events",
             Request::Open(Target::Screen(crate::shell::NavItem::Events)),

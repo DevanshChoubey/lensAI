@@ -1,5 +1,5 @@
 //! The one top bar and the content under it (Wave 22, Y1 to Y4): the tabs, then the namespace
-//! field and the freshness pill, then search, terminal and Assistant, and the window buttons when
+//! field and the freshness pill, then search, terminal, and the window buttons when
 //! they are set to the right. Empty bar space moves the window.
 //!
 //! Everything right of the tabs is drawn from the right edge inwards at its own width: the tools
@@ -169,12 +169,7 @@ impl Shell {
         );
         let mut actions = Vec::new();
         let mut row = from_right(ui, inner);
-        tools::right_tools(
-            &mut row,
-            theme,
-            (self.dock_open, self.assistant_open),
-            &mut actions,
-        );
+        tools::right_tools(&mut row, theme, self.dock_open, &mut actions);
         let left = row.min_rect().left();
         ui.advance_cursor_after_rect(bar);
         let now = ui.input(|i| i.time);

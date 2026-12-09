@@ -17,25 +17,19 @@ kubecortex-api = { path = "crates/kubecortex-api" }
 # and developed here since 2026-11-30 (docs/engineering-rules.md section G). Used from kubecortex-api only (C2).
 kubecortex-registry = { path = "crates/kubecortex-registry" }
 kubecortex-kube = { path = "crates/kubecortex-kube" }
-# LLM transport pieces (request builders, SSE parsers, agent loop) and the agent event types.
-kubecortex-llm = { path = "crates/kubecortex-llm" }
-kubecortex-agent-cli = { path = "crates/kubecortex-agent-cli" }
-# HTTP client for the assistant's provider transport (Wave 7 B7). Already in Cargo.lock through
-# kubecortex-llm; same features as kubecortex-llm, so nothing new is built. kubecortex-api only (C3). The crypto
+# HTTP client for the Prometheus External URL (Wave 36). kubecortex-api only (C3). The crypto
 # provider for https is installed by the binary, never by a library.
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
 # Only to ask whether a process-wide crypto provider is installed, so a missing one is a typed
 # error and not reqwest's panic (reqwest's `rustls-no-provider`). Same 0.23 line as in the lock.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
-# OS keychain for the assistant's API key (rule D7, Wave 7 O2). kubecortex-api only.
+# OS keychain for the External URL secrets (rule D7, Wave 36). kubecortex-api only.
 keyring = "4.2.0"
 # The per-user config directory for settings.toml (kubecortex-app asks, kubecortex-api reads; C6). Already in
 # Cargo.lock at 6.0.0.
 dirs = "7"
 # settings.toml read and written with comments and unknown keys kept (Wave 7 O7). kubecortex-api only.
 toml_edit = "0.25"
-# The `Provider` trait of kubecortex-llm is an async trait; the fixture provider implements it.
-async-trait = "0.1"
 serde_json = "1"
 # Time: jiff 1 (k8s-openapi 0.28 still pulls jiff 0.2 for its own types, so both are built).
 jiff = { version = "1", default-features = false, features = ["std"] }

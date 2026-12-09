@@ -8,7 +8,7 @@ use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
 };
-use kubecortex_core::{AssistantSettings, LockWhy, SettingValue, SignInAttempt};
+use kubecortex_core::{LockWhy, SignInAttempt};
 
 pub(super) struct Fixture {
     pub(super) screen: SettingsScreen,
@@ -22,10 +22,6 @@ pub(super) fn data() -> SettingsData {
     SettingsData {
         settings: Settings::default(),
         issues: Vec::new(),
-        status: AssistantStatus::NotConfigured {
-            missing: vec![SetupStep::ChooseProvider],
-        },
-        keychain: KeychainState::NoKey,
         lock: LockState::Unlocked,
         applied: Settings::default().applied(),
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
@@ -35,8 +31,6 @@ pub(super) fn data() -> SettingsData {
         ai: None,
     }
 }
-
-use kubecortex_core::SetupStep;
 
 pub(super) fn open(pane: Pane, data: SettingsData) -> H {
     let fixture = Fixture {
@@ -66,19 +60,6 @@ pub(super) fn shown(h: &H, text: &str) -> bool {
 
 pub(super) fn disabled(h: &H, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
-}
-
-#[test]
-fn the_key_never_appears_in_debug_output() {
-    // provenance: derived from rule D7 ("the key is never echoed back, logged or shown in Debug")
-    // and the plan's "ApiKey has no Debug": the typed text is held in `KeyText`, so neither the
-    // screen's state nor the action that carries it prints it.
-    let mut screen = SettingsScreen::new(Pane::Assistant);
-    screen.key = KeyText("sk-fictional-12345".to_owned());
-    assert!(!format!("{screen:?}").contains("sk-fictional"));
-    let action = Action::SaveKey(screen.key.take());
-    assert!(!format!("{action:?}").contains("sk-fictional"));
-    assert!(screen.key.is_blank(), "the field is emptied at once");
 }
 
 #[test]
@@ -222,106 +203,18 @@ fn security_with_a_sign_in_locks_and_writes_the_idle_time() {
 }
 
 #[test]
-fn the_keychain_missing_state_offers_check_again_and_no_key_field() {
-    // provenance: observed: design/mock/index.html SET_PANES.assistant with S.kc="missing".
+fn settings_nav_has_no_assistant_pane() {
+    // provenance: derived from docs/plans/2026-12-09-sre-agent-design.md section 7 ("Removed:
+    // assistant panel, its settings") and design/mock/index.html SET_PANES, which has no
+    // Assistant pane: the nav lists MCP server and CLI tools and no Assistant row.
     let mut d = data();
-    d.keychain = KeychainState::Unavailable {
-        reason: "No Secret Service is running.".to_owned(),
-    };
-    let mut h = open(Pane::Assistant, d);
-    assert!(shown(&h, "The system keychain is not available"));
-    assert!(shown(
-        &h,
-        "keeps keys nowhere else: not in memory for the session"
-    ));
-    assert!(
-        !shown(&h, "Save to the system keychain"),
-        "no key field and no Save while there is no keychain"
-    );
-    h.get_by_label("Check again").click();
-    h.run_steps(2);
-    assert_eq!(h.state().actions, vec![Action::CheckKeychain]);
-}
-
-#[test]
-fn saving_a_key_hands_it_over_once_and_never_shows_it() {
-    // provenance: derived from rule D7 and the mock's "Save to the system keychain": the field is
-    // empty after Save, the typed text appears in no label, and Save is off while it is blank.
-    let mut h = open(Pane::Assistant, data());
-    assert!(disabled(&h, "Save to the system keychain"));
-    h.state_mut().screen.key = KeyText("sk-fictional-12345".to_owned());
-    h.run_steps(2);
-    assert!(!shown(&h, "sk-fictional"), "a password field shows no text");
-    h.get_by_label("Save to the system keychain").click();
-    h.run_steps(2);
-    let actions = std::mem::take(&mut h.state_mut().actions);
-    assert_eq!(actions.len(), 1);
-    let Some(Action::SaveKey(key)) = actions.into_iter().next() else {
-        panic!("Save asks the app to save the key");
-    };
-    assert_eq!(key.into_inner(), "sk-fictional-12345");
-    assert!(h.state().screen.key.is_blank());
-    assert!(!shown(&h, "sk-fictional"));
-}
-
-#[test]
-fn a_saved_key_offers_replace_and_remove_and_names_the_provider_host() {
-    // provenance: observed: design/mock/index.html SET_PANES.assistant, the saved-key row.
-    let mut d = data();
-    d.keychain = KeychainState::KeySaved;
-    d.status = AssistantStatus::Ready {
-        provider: kubecortex_core::ProviderLabel {
-            kind: ProviderKind::Compatible,
-            host: "api.example.com".to_owned(),
-            local: false,
-        },
-        model: "example-large".to_owned(),
-        key: kubecortex_core::KeyState::InKeychain,
-    };
-    let mut h = open(Pane::Assistant, d);
-    assert!(shown(&h, "sent anywhere except api.example.com."));
-    h.get_by_label("Remove").click();
-    h.run_steps(2);
-    assert_eq!(h.state().actions, vec![Action::RemoveKey]);
-    h.get_by_label("Replace").click();
-    h.run_steps(2);
-    assert!(shown(&h, "Save to the system keychain") && shown(&h, "Cancel"));
-}
-
-#[test]
-fn with_no_provider_the_model_row_is_off_and_nothing_is_pressed() {
-    // provenance: observed: design/mock/index.html SET_PANES.assistant with S.asst="nokey".
-    let h = open(Pane::Assistant, data());
-    assert!(disabled(&h, "Load models") && disabled(&h, "Test connection"));
-    assert!(shown(
-        &h,
-        "Both buttons contact the provider. They send no cluster data."
-    ));
-    for choice in ProviderKind::ALL {
-        let node = h.get_by_label(choice.label());
-        assert!(!node.accesskit_node().is_disabled());
-    }
-}
-
-#[test]
-fn the_logs_row_names_the_protected_contexts() {
-    // provenance: observed: design/mock/index.html SET_PANES.assistant, "Also on protected
-    // contexts (" + the protected names + ")".
-    let mut d = data();
-    d.settings.protected.insert("prod-payments".to_owned());
-    d.settings.assistant = AssistantSettings {
-        provider: Some(ProviderKind::Compatible),
-        ..AssistantSettings::default()
-    };
-    let mut h = open(Pane::Assistant, d);
-    assert!(shown(&h, "Also on protected contexts (prod-payments)"));
-    h.get_by_label_contains("Also on protected contexts")
-        .click();
-    h.run_steps(2);
-    assert_eq!(
-        h.state().actions,
-        vec![Action::Set(Change::LogsOnProtected(true))]
-    );
+    d.ai = Some(ai_off());
+    let h = open(Pane::Mcp, d);
+    assert!(h.query_by_label("Assistant").is_none());
+    assert!(shown(&h, "MCP server"));
+    assert!(shown(&h, "CLI tools"));
+    let titles: Vec<_> = Pane::ALL.iter().map(|p| p.title()).collect();
+    assert!(!titles.contains(&"Assistant"), "{titles:?}");
 }
 
 #[test]

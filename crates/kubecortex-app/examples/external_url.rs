@@ -14,7 +14,7 @@
 
 use anyhow::{Context as _, Result, bail};
 use egui_kittest::{Harness, kittest::Queryable};
-use kubecortex_api::{FixtureBackend, KeyVault, SettingsStore};
+use kubecortex_api::{FixtureBackend, SettingsStore};
 use kubecortex_app::app::{App, Services};
 use kubecortex_app::shell::ClockZone;
 use kubecortex_core::{Exporter, ExternalFailure, ExternalTest, Settings, SystemClock};
@@ -56,7 +56,6 @@ fn harness(backend: &FixtureBackend) -> H {
         Arc::new(|| {}),
         Services {
             settings: Some(Arc::new(SettingsStore::in_memory(Settings::default()))),
-            vault: Some(KeyVault::memory_unavailable()),
             ..Services::default()
         },
     )

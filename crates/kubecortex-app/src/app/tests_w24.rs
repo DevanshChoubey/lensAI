@@ -5,7 +5,7 @@
 //! `W24_DLG` in `design/mock/index.html`. Names and figures are the demo fixtures'.
 
 use super::tests::{TestClock, harness_over, has_label, wait_until};
-use super::tests_h7_assistant::{frames, running, shown};
+use super::tests_support::{frames, running, shown};
 use super::tests_w21_isolation::{H, POD, id};
 use super::*;
 use crate::jobs::Job;

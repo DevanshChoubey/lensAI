@@ -6,7 +6,7 @@
 
 use super::widgets::{self, Tone, row};
 use super::{Action, Change, SettingsScreen, SettingsView};
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::tick::tick;
 use egui::{RichText, TextEdit, Ui};
 

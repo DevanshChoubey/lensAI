@@ -75,7 +75,7 @@ impl Running {
                 Key::DeleteSelected => self.delete_subject(),
                 Key::EditYaml => self.edit_selected(),
                 Key::ToggleDock => self.toggle_dock(),
-                Key::ToggleAssistant | Key::Lock | Key::OpenSettings => self.w7_key(action),
+                Key::Lock | Key::OpenSettings => self.w7_key(action),
                 Key::CloseEditor => self.close_editor(),
                 Key::Ux(action) => self.ux_key(ctx, action),
                 Key::DryRun => self.editor_dry_run(),

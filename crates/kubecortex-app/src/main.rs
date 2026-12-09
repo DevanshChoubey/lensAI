@@ -158,50 +158,41 @@ fn demo_backend() -> anyhow::Result<Arc<dyn ClusterBackend>> {
 }
 
 /// The Wave 7 services. A real run reads and writes `settings.toml` in the user's config
-/// directory, has no system sign-in (the lock ships disabled, decision O1(c)) and no provider
-/// until one is set up in Settings. `--demo` keeps its settings in memory, with the mock's
-/// protected context, a scripted sign-in and a scripted model, so the panel and the lock can be
-/// seen without an account.
+/// directory, has no system sign-in (the lock ships disabled, decision O1(c)). `--demo` keeps its settings in
+/// memory, with the mock's protected context and a scripted sign-in, so the lock can be seen
+/// without an account.
 fn services(demo: bool) -> Services {
     if demo {
         return demo_services();
     }
-    let settings = dirs::config_dir().map(|dir| {
-        // `settings_path` copies the file from the pre-rename `lens-oss/` directory once, so the
-        // protected (production) flags it holds are kept (rule A11).
-        Arc::new(kubecortex_api::SettingsStore::open(
-            &kubecortex_api::settings_path(&dir),
-        ))
-    });
+    // `settings_path` copies the file from the pre-rename `lens-oss/` directory once, so the
+    // protected (production) flags it holds are kept (rule A11). The audit log sits beside it.
+    let file = dirs::config_dir().map(|dir| kubecortex_api::settings_path(&dir));
+    let settings = file
+        .as_deref()
+        .map(|file| Arc::new(kubecortex_api::SettingsStore::open(file)));
+    let audit = file.as_deref().map(kubecortex_api::open_audit_log);
     Services {
         settings,
+        audit,
         ..Services::default()
     }
-    .with_system_keychain()
 }
 
 #[cfg(feature = "demo")]
 fn demo_services() -> Services {
-    use kubecortex_api::{
-        AssistantParts, FixtureAuthenticator, FixtureHandle, FixtureScript, FixtureSignIn,
-        KeyVault, SettingsStore,
-    };
+    use kubecortex_api::{FixtureAuthenticator, FixtureSignIn, SettingsStore};
     let mut settings = kubecortex_core::Settings::default();
     // The mock's demo data marks `prod-payments` protected, so destructive actions there ask for
-    // the typed name. A model on this machine needs no key.
+    // the typed name.
     settings.protected.insert("prod-payments".to_owned());
-    settings.assistant.provider = Some(kubecortex_core::ProviderKind::Compatible);
-    settings.assistant.endpoint = Some("http://127.0.0.1:11434/v1".to_owned());
-    settings.assistant.model = Some("example-large".to_owned());
-    let handle = FixtureHandle::new(FixtureScript::AnswerAndProposal);
     Services {
         settings: Some(Arc::new(SettingsStore::in_memory(settings))),
         authenticator: Some(Arc::new(FixtureAuthenticator::new([
             FixtureSignIn::Cancel,
             FixtureSignIn::Accept,
         ]))),
-        assistant: Some(AssistantParts::from_fixture(&handle)),
-        vault: Some(KeyVault::memory()),
+        audit: None,
     }
 }
 

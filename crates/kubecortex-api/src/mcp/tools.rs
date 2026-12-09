@@ -2,7 +2,7 @@
 //! Nothing here writes to a cluster, reveals a value or runs a command (rules A4, A10, D7): a
 //! proposal tool only records a request the user then reviews in the app.
 
-use crate::assistant::ReadTool;
+use crate::reads::ReadTool;
 use serde_json::{Map, Value, json};
 
 /// Reads beyond the assistant's thirteen, each through the backend read a screen makes.
@@ -30,7 +30,6 @@ pub(crate) enum MoreRead {
     AdmissionKinds,
     AdmissionList,
     AdmissionObject,
-    TwinFindings,
 }
 
 /// Every proposal a client can make.
@@ -69,7 +68,7 @@ pub(crate) enum McpTool {
 }
 
 impl MoreRead {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 22] = [
         Self::ListKind,
         Self::KindDetail,
         Self::Yaml,
@@ -92,7 +91,6 @@ impl MoreRead {
         Self::AdmissionKinds,
         Self::AdmissionList,
         Self::AdmissionObject,
-        Self::TwinFindings,
     ];
 
     fn name(self) -> &'static str {
@@ -119,7 +117,6 @@ impl MoreRead {
             Self::AdmissionKinds => "read_admission_kinds",
             Self::AdmissionList => "list_admission",
             Self::AdmissionObject => "read_admission",
-            Self::TwinFindings => "read_twin_findings",
         }
     }
 
@@ -153,7 +150,6 @@ impl MoreRead {
             Self::AdmissionKinds => "Say which admission kinds are served.",
             Self::AdmissionList => "List admission webhooks or policies of one kind.",
             Self::AdmissionObject => "Read one admission webhook or policy.",
-            Self::TwinFindings => "List the SRE twin's findings, read only.",
         }
     }
 
@@ -165,8 +161,7 @@ impl MoreRead {
             | Self::ServerVersion
             | Self::ApiResources
             | Self::GatewayKinds
-            | Self::AdmissionKinds
-            | Self::TwinFindings => (&[], &[]),
+            | Self::AdmissionKinds => (&[], &[]),
             Self::HelmRelease | Self::ArgoApp | Self::Rollout | Self::ServiceRoutes => {
                 (&[namespace(), name()], &["namespace", "name"])
             }

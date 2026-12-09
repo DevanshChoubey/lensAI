@@ -3,7 +3,7 @@
 - `kubecortex-core`: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`), so other projects can reuse
   the shared types.
 - The Kubernetes backend crates `kubecortex-agent-cli`, `kubecortex-capability`, `kubecortex-capability-mcp`,
-  `kubecortex-kube`, `kubecortex-llm`, `kubecortex-plugin-host`, `kubecortex-registry`, `kubecortex-sidecar-protocol` and
+  `kubecortex-kube`, `kubecortex-plugin-host`, `kubecortex-registry`, `kubecortex-sidecar-protocol` and
   `kubecortex-streams`: MIT (each crate's `LICENSE-MIT`). They started from MIT-licensed code, imported
   at rev `e46211d` on 2026-11-30, and have been developed here since. Each crate's `LICENSE-MIT`
   keeps the copyright notice, which must stay (rule G3). The data files in `testdata/backend/` come

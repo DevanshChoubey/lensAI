@@ -168,7 +168,6 @@ impl State {
             | Action::ShowYaml
             | Action::EditYaml
             | Action::ToggleDock
-            | Action::ToggleAssistant
             | Action::Lock
             | Action::OpenSettings
             | Action::Ux(_)

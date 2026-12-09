@@ -163,7 +163,7 @@ fn ready_body(ui: &mut Ui, d: &mut RevealDialog, theme: &Theme, reaction: &mut R
         ui.label(
             RichText::new(format!(
                 ". The value of one key is shown on screen for {} seconds, then hidden again. \
-                 It is not logged or sent to the assistant.",
+                 It is not logged or sent to an AI tool.",
                 REVEAL_LIFETIME.as_secs()
             ))
             .color(p.ink),

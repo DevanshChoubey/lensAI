@@ -8,7 +8,7 @@ use super::registry::{Entry, OPEN_PER_CLIENT};
 use super::reply::{Reply, freshness_json};
 use super::state::{Deps, locked};
 use super::tools::{McpTool, ProposeTool};
-use crate::assistant::{ReadArgs, ReadOutput, ReadResult, ReadTool, UNSUPPORTED};
+use crate::reads::{ReadArgs, ReadOutput, ReadResult, ReadTool, UNSUPPORTED};
 use kubecortex_core::{
     ContextId, LogsToModel, McpCallResult, McpClientId, McpProposal, McpProposalState,
     PRODUCTION_IS_PR_ONLY, ProposalId, PullRequestDraft,
@@ -63,7 +63,7 @@ async fn assistant_read(deps: &Deps, tool: ReadTool, arguments: Option<&Value>) 
         // The same setting that keeps logs from the assistant keeps them from MCP clients.
         return Reply::refused("logs are not sent from this context (Settings, Assistant, Logs)");
     }
-    let read = crate::assistant::ReadSource::read(
+    let read = crate::reads::ReadSource::read(
         deps.reads.as_ref(),
         tool,
         ReadArgs { namespace, name },

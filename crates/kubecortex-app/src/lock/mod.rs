@@ -7,7 +7,7 @@
 //! account, and the card says so. It draws what `kubecortex-api` says (`LockState`, the last attempt)
 //! and the idle setting, and derives nothing (rule C5).
 
-use crate::screens::assistant::{NoticeTone, notice};
+use crate::screens::notice::{NoticeTone, notice};
 use crate::screens::settings::widgets::{self, BODY_LINE, SMALL_LINE, Tone};
 use crate::theme::{self, Theme};
 use egui::{Align2, CentralPanel, CornerRadius, Frame, Margin, RichText, Stroke, Ui, vec2};
@@ -23,10 +23,9 @@ pub(crate) enum LockEvent {
 }
 
 /// What the lock did and what it left running (the mock's list, in its words).
-const FACTS: [&str; 4] = [
+const FACTS: [&str; 3] = [
     "Watches, port forwards and terminals keep running. Terminal text is hidden.",
     "Confirmations that were waiting were cancelled, and revealed values were hidden.",
-    "A question the assistant was working on was stopped.",
     "Nothing can be confirmed or changed until you unlock.",
 ];
 

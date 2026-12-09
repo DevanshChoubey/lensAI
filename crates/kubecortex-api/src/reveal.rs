@@ -90,7 +90,7 @@ impl RevealPlan {
     pub fn effect(&self) -> String {
         format!(
             "Reveals key {} of secret {} in {} on {} for {} seconds. The value is shown on \
-             screen only: it is never written to a log or sent to the assistant.",
+             screen only: it is never written to a log or sent to an AI tool.",
             self.key,
             self.target.name,
             self.target.namespace.as_deref().unwrap_or("(no namespace)"),
