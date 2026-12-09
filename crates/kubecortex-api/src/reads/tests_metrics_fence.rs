@@ -1,10 +1,16 @@
-//! Wave 16 fence: no model-facing tool list in kubecortex-api reaches free `PromQL`. The assistant's
-//! tools and the MCP server's tools are checked by name and (assistant) by schema; the names in
-//! `kubecortex_llm::NEVER_MODEL_FACING` appear in neither. Provenance: `derived` from owner decision
-//! 2026-12-01 in `docs/plans/wave-16.md` (the model never writes `PromQL`).
+//! Wave 16 fence: no AI-facing tool list in kubecortex-api reaches free `PromQL`. The MCP server's
+//! tools and the reads' names are checked by name; the names in `NEVER_MODEL_FACING` appear in
+//! neither. Provenance: `derived` from owner decision 2026-12-01 in `docs/plans/wave-16.md` (a
+//! model never writes `PromQL`). Wave 31 removed the in-app assistant and its schema half of this
+//! test; the list below moved here from the removed `kubecortex-llm` crate.
 
-use super::tools::all_defs;
+use super::tools::ReadTool;
 use crate::mcp::tools::McpTool;
+
+/// Tools an AI tool is never offered (owner decision 2026-12-01, `docs/plans/wave-16.md`):
+/// metrics are asked for by a named query from a closed enum, never by `PromQL` a model wrote.
+/// `k8s.prometheusQuery` takes free `PromQL`.
+const NEVER_MODEL_FACING: &[&str] = &["k8s.prometheusQuery"];
 
 fn names_free_promql(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
@@ -12,20 +18,12 @@ fn names_free_promql(text: &str) -> bool {
 }
 
 #[test]
-fn no_assistant_tool_takes_free_promql() {
-    for def in all_defs() {
-        assert!(!names_free_promql(&def.name), "{}", def.name);
-        assert!(
-            !names_free_promql(&def.input_schema.to_string()),
-            "{}: {}",
-            def.name,
-            def.input_schema
-        );
-        assert!(
-            !kubecortex_llm::NEVER_MODEL_FACING.contains(&def.name.as_str()),
-            "{}",
-            def.name
-        );
+fn no_read_takes_free_promql() {
+    for tool in ReadTool::ALL {
+        let name = tool.name();
+        assert!(!names_free_promql(name), "{name}");
+        assert!(!names_free_promql(tool.description()), "{name}");
+        assert!(!NEVER_MODEL_FACING.contains(&name), "{name}");
     }
 }
 
@@ -34,9 +32,6 @@ fn no_mcp_tool_takes_free_promql() {
     for tool in McpTool::all() {
         let name = tool.name();
         assert!(!names_free_promql(name), "{name}");
-        assert!(
-            !kubecortex_llm::NEVER_MODEL_FACING.contains(&name),
-            "{name}"
-        );
+        assert!(!NEVER_MODEL_FACING.contains(&name), "{name}");
     }
 }

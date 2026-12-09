@@ -348,9 +348,8 @@ fn settings_turns_production_off_only_through_the_typed_name_path() {
     // provenance: derived from rule A11 ("Turning the production flag off needs the context name
     // typed and is recorded in Audit"): the Settings action carries the typed text to
     // `Api::turn_off_production`; a wrong name leaves the store, the gate and the rail lock on,
-    // the exact name clears all three and adds one activity entry.
+    // the exact name clears all three. (The activity entry the twin kept was removed in Wave 31.)
     use crate::screens::settings::Action as SettingsAction;
-    use kubecortex_core::{ActivityFilter, ActivityKind};
     let mut settings = Settings::default();
     settings.protected.insert("prod-payments".to_owned());
     let (mut h, _clock) = build(Services {
@@ -358,11 +357,6 @@ fn settings_turns_production_off_only_through_the_typed_name_path() {
         ..Services::default()
     });
     let prod = ContextId("prod-payments".to_owned());
-    let did = ActivityFilter {
-        kind: Some(ActivityKind::Did),
-        incident: None,
-    };
-    let before = running(&mut h).api.twin_activity(&did).len();
     running(&mut h).apply_settings(vec![SettingsAction::TurnOffProduction {
         context: "prod-payments".to_owned(),
         typed: "prod-payment".to_owned(),
@@ -371,7 +365,6 @@ fn settings_turns_production_off_only_through_the_typed_name_path() {
     assert!(r.api.settings_store().is_protected("prod-payments"));
     assert!(r.api.is_production(&prod));
     assert!(r.protected.contains(&prod));
-    assert_eq!(r.api.twin_activity(&did).len(), before);
     r.apply_settings(vec![SettingsAction::TurnOffProduction {
         context: "prod-payments".to_owned(),
         typed: "prod-payments".to_owned(),
@@ -379,5 +372,4 @@ fn settings_turns_production_off_only_through_the_typed_name_path() {
     assert!(!r.api.settings_store().is_protected("prod-payments"));
     assert!(!r.api.is_production(&prod));
     assert!(!r.protected.contains(&prod));
-    assert_eq!(r.api.twin_activity(&did).len(), before + 1);
 }

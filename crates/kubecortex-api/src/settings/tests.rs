@@ -143,6 +143,41 @@ fn unknown_keys_and_comments_survive_a_write() {
 }
 
 #[test]
+fn old_assistant_and_twin_keys_survive_load_and_save() {
+    // provenance: derived from O7 (unknown keys survive) and Wave 31 (the assistant and the SRE
+    // twin are removed; a file an older version wrote still loads and a save keeps its tables).
+    // The fixture is written by hand here: an `[assistant]` table with the keys that version
+    // wrote plus one this build never knew, and a `[twin]` table with a nested one.
+    let path = scratch("old-keys");
+    let old = "[appearance]\ntheme = \"dark\"\n\n[assistant]\nprovider = \"compatible\"\n\
+               endpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"example-large\"\n\
+               temperature = 0.2\n\n[twin]\nenabled = true\n\n[twin.budget]\nper_day = 40\n";
+    std::fs::write(&path, old).unwrap();
+    let store = SettingsStore::open(&path);
+    assert_eq!(store.issues(), Vec::new(), "an old file is not an error");
+    assert_eq!(store.settings().theme, Theme::Dark);
+    store.update(|s| s.density = Density::Comfortable).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    for kept in [
+        "[assistant]",
+        "provider = \"compatible\"",
+        "endpoint = \"http://127.0.0.1:11434/v1\"",
+        "model = \"example-large\"",
+        "temperature = 0.2",
+        "[twin]",
+        "enabled = true",
+        "[twin.budget]",
+        "per_day = 40",
+    ] {
+        assert!(text.contains(kept), "lost {kept:?} in {text}");
+    }
+    assert!(text.contains("density = \"comfortable\""));
+    let reopened = SettingsStore::open(&path);
+    assert_eq!(reopened.issues(), Vec::new());
+    assert_eq!(reopened.settings().density, Density::Comfortable);
+}
+
+#[test]
 fn an_unknown_value_is_an_issue_the_default_is_used_and_it_is_not_rewritten() {
     // provenance: derived from rule A1 and the module doc: never a guess, never a silent fix.
     let path = scratch("unknown");

@@ -15,7 +15,6 @@ mod actions;
 mod ai_cli;
 mod api;
 mod apply;
-mod assistant;
 #[macro_use]
 mod backend_delivery;
 mod backend;
@@ -61,12 +60,6 @@ pub use api::{
     nodes_not_ready, pods_not_ready,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
-pub use assistant::{
-    ApiKey, AssistantInput, AssistantParts, HttpProvider, KeyError, KeyVault, ProviderBuildError,
-    ProviderConfig, TurnPoll, TurnTicket,
-};
-#[cfg(feature = "fixtures")]
-pub use assistant::{FIXTURE_HOST, FixtureHandle, FixtureScript};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
 pub use esync::EsyncCreatePlan;
 #[cfg(feature = "fixtures")]
@@ -114,7 +107,7 @@ pub use production::{
     ProductionDraft, ProductionFlagError, ProductionVerdict, SourceCandidate, change_of_proposal,
     find_source,
 };
-pub use reads::{KeyNames, LogView, PROPOSE_TOOL, ReadArgs, ReadLog, ReadResult, ReadTool, render};
+pub use reads::{KeyNames, LogView, ReadArgs, ReadLog, ReadResult, ReadTool, render};
 pub use reveal::{REVEAL_LIFETIME, RevealCheck, RevealPermission, RevealPlan, Revealed};
 pub use settings::{
     APP_ID_DIR_NAME, CONFIG_DIR_NAME, DirMigration, DirOutcome, LEGACY_CONFIG_DIR_NAME,

@@ -92,7 +92,7 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
 
 1. Headless crates (everything except `kubecortex-app`) never depend on egui/eframe/wgpu/winit or any UI
    crate. CI checks this with `cargo tree`.
-2. The backend crates (`kubecortex-kube`, `kubecortex-registry`, `kubecortex-llm`, `kubecortex-agent-cli` and the
+2. The backend crates (`kubecortex-kube`, `kubecortex-registry`, `kubecortex-agent-cli` and the
    crates they use, section G) are used from `kubecortex-api` only. `kubecortex-app` never depends on them; it talks to
    `kubecortex-api` and the types in `kubecortex-core`.
 3. One trait per seam: `ClusterBackend` (`kubecortex-api` ↔ the backend crates), so tests run against recorded
@@ -173,8 +173,8 @@ Kubernetes backend crates started from MIT-licensed code and are developed here 
 ## G. The backend crates (imported under the MIT License)
 
 1. The Kubernetes backend is our own code. Owner decision 2026-11-30 (`docs/plans/decisions.md`):
-   "just copy code as starters rest we will build". The nine crates `kubecortex-agent-cli`,
-   `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-kube`, `kubecortex-llm`, `kubecortex-plugin-host`,
+   "just copy code as starters rest we will build". The eight crates `kubecortex-agent-cli`,
+   `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-kube`, `kubecortex-plugin-host`,
    `kubecortex-registry`, `kubecortex-sidecar-protocol` and `kubecortex-streams` were copied once from MIT-licensed
    code at rev `e46211d0010d5c68557e085e29fed3709ecf42f6` and are developed here since. There is no
    upstream pin and no git dependency, and code is not fetched from that project again. A change to

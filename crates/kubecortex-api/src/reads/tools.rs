@@ -1,19 +1,10 @@
-//! The tools the model may call: thirteen reads, and the pseudo-tool `propose_change` that only
-//! records a proposal. The set is closed (rule A3) and is not KubeCortex's tool list: nothing here
-//! can write to a cluster, read a Secret value or run a command (rules A4, A10, D7).
+//! The reads an AI tool may ask for: thirteen reads. The set is closed (rule A3) and is not
+//! KubeCortex's tool list: nothing here can write to a cluster, read a Secret value or run a
+//! command (rules A4, A10, D7).
 
-use kubecortex_core::{
-    ContextId, ConversationId, ObjectRef, Proposal, ProposalId, ProposalKind, ReleaseRef,
-    ResourceKind, SourceKind,
-};
-use kubecortex_llm::ToolDef;
-use serde_json::{Value, json};
-use std::time::SystemTime;
+use kubecortex_core::SourceKind;
 
-/// The name of the pseudo-tool that records a proposal.
-pub const PROPOSE_TOOL: &str = "propose_change";
-
-/// One read the model can ask for. Each runs through the same code a screen uses (rule C5).
+/// One read an AI tool can ask for. Each runs through the same code a screen uses (rule C5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReadTool {
     /// Pods of a namespace.
@@ -122,56 +113,6 @@ impl ReadTool {
             Self::ConfigKeys => "List the key names of a ConfigMap. Never a value.",
         }
     }
-
-    /// The tool as the model is offered it.
-    pub fn def(self) -> ToolDef {
-        ToolDef {
-            name: self.name().to_owned(),
-            description: self.description().to_owned(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "namespace": {"type": "string"},
-                    "name": {"type": "string"},
-                },
-                "additionalProperties": false,
-            }),
-            read_only: true,
-        }
-    }
-}
-
-/// The pseudo-tool `propose_change` as the model is offered it.
-pub(crate) fn propose_def() -> ToolDef {
-    ToolDef {
-        name: PROPOSE_TOOL.to_owned(),
-        description: "Propose one change for the user to review. Nothing runs: the user opens the \
-                      normal confirmation and decides."
-            .to_owned(),
-        input_schema: json!({
-            "type": "object",
-            "properties": {
-                "kind": {"enum": [
-                    "delete_pod", "scale", "restart", "cordon", "uncordon", "drain", "helm_rollback"
-                ]},
-                "namespace": {"type": "string"},
-                "name": {"type": "string"},
-                "replicas": {"type": "integer", "minimum": 0},
-                "to": {"type": "integer", "minimum": 1},
-                "why": {"type": "string"},
-            },
-            "required": ["kind", "name", "why"],
-            "additionalProperties": false,
-        }),
-        read_only: true,
-    }
-}
-
-/// Every tool offered on a turn: the reads, then `propose_change`.
-pub(crate) fn all_defs() -> Vec<ToolDef> {
-    let mut defs: Vec<ToolDef> = ReadTool::ALL.iter().map(|t| t.def()).collect();
-    defs.push(propose_def());
-    defs
 }
 
 /// The arguments of a read. A read is always on the conversation's context: the model cannot
@@ -182,143 +123,4 @@ pub struct ReadArgs {
     pub namespace: Option<String>,
     /// The object's name, when the read is of one object.
     pub name: Option<String>,
-}
-
-impl ReadArgs {
-    /// Reads the arguments the model sent. Anything but strings under the two known keys is
-    /// refused with the reason (rule A1).
-    ///
-    /// # Errors
-    ///
-    /// A sentence naming what was wrong.
-    pub fn parse(value: &Value) -> Result<Self, String> {
-        let Some(map) = value.as_object() else {
-            return Err("the arguments must be an object".to_owned());
-        };
-        let mut out = Self::default();
-        for (key, v) in map {
-            let text = v
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| format!("{key} must be text"))?;
-            match key.as_str() {
-                "namespace" => out.namespace = Some(text),
-                "name" => out.name = Some(text),
-                other => return Err(format!("there is no argument called {other}")),
-            }
-        }
-        Ok(out)
-    }
-}
-
-/// A proposal read from the model's arguments, before the engine gives it an id.
-pub(crate) struct ProposalDraft {
-    pub kind: ProposalKind,
-    pub namespace: Option<String>,
-    pub why: String,
-}
-
-impl ProposalDraft {
-    /// Reads and validates the arguments. The target is always on `context`.
-    pub(crate) fn parse(value: &Value, context: &ContextId) -> Result<Self, String> {
-        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
-        let number = |key: &str| value.get(key).and_then(Value::as_u64);
-        let kind = text("kind").ok_or("kind is required")?;
-        let name = text("name").ok_or("name is required")?;
-        let why = text("why").ok_or("why is required")?;
-        let namespace = text("namespace");
-        let object = |kind: ResourceKind, namespaced: bool| -> Result<ObjectRef, String> {
-            if namespaced && namespace.is_none() {
-                return Err(format!("a {kind} needs a namespace"));
-            }
-            Ok(ObjectRef {
-                context: context.clone(),
-                namespace: namespaced.then(|| namespace.clone()).flatten(),
-                kind,
-                name: name.clone(),
-            })
-        };
-        let kind = match kind.as_str() {
-            "delete_pod" => ProposalKind::DeletePod(object(ResourceKind::Pod, true)?),
-            "scale" => {
-                let replicas = number("replicas").ok_or("replicas is required")?;
-                ProposalKind::Scale {
-                    target: object(ResourceKind::Deployment, true)?,
-                    replicas: u32::try_from(replicas).map_err(|_| "replicas is too large")?,
-                }
-            }
-            "restart" => ProposalKind::Restart(object(ResourceKind::Deployment, true)?),
-            "cordon" => ProposalKind::Cordon(object(ResourceKind::Node, false)?),
-            "uncordon" => ProposalKind::Uncordon(object(ResourceKind::Node, false)?),
-            "drain" => ProposalKind::Drain(object(ResourceKind::Node, false)?),
-            "helm_rollback" => {
-                let to = number("to").ok_or("to is required")?;
-                ProposalKind::HelmRollback {
-                    release: ReleaseRef {
-                        context: context.clone(),
-                        namespace: namespace.clone().ok_or("a release needs a namespace")?,
-                        name: name.clone(),
-                    },
-                    to: i64::try_from(to).map_err(|_| "to is too large")?,
-                }
-            }
-            other => return Err(format!("{other} is not a change the assistant may propose")),
-        };
-        Ok(Self {
-            kind,
-            namespace,
-            why,
-        })
-    }
-
-    pub(crate) fn into_proposal(
-        self,
-        id: ProposalId,
-        conversation: ConversationId,
-        context: &ContextId,
-        at: SystemTime,
-    ) -> Proposal {
-        let title = title_of(&self.kind);
-        Proposal {
-            id,
-            conversation,
-            context: context.clone(),
-            namespace: self.namespace,
-            kind: self.kind,
-            title,
-            why: self.why,
-            proposed_at: at,
-        }
-    }
-}
-
-/// Keeps a target name to one printable line, so a name cannot add a second line to a title.
-fn one_line(name: &str) -> String {
-    name.chars().filter(|c| !c.is_control()).collect()
-}
-
-/// The title the engine writes for a proposal, from its closed kind and target (rule A4: the
-/// model never words what the user is asked to approve). Wording follows the mock.
-pub(crate) fn title_of(kind: &ProposalKind) -> String {
-    match kind {
-        ProposalKind::DeletePod(o) => format!("Delete pod {}", one_line(&o.name)),
-        ProposalKind::Scale { target, replicas } => {
-            let unit = if *replicas == 1 {
-                "replica"
-            } else {
-                "replicas"
-            };
-            format!(
-                "Scale deployment {} to {replicas} {unit}",
-                one_line(&target.name)
-            )
-        }
-        ProposalKind::Restart(o) => format!("Restart deployment {}", one_line(&o.name)),
-        ProposalKind::Cordon(o) => format!("Cordon node {}", one_line(&o.name)),
-        ProposalKind::Uncordon(o) => format!("Uncordon node {}", one_line(&o.name)),
-        ProposalKind::Drain(o) => format!("Drain node {}", one_line(&o.name)),
-        ProposalKind::HelmRollback { release, to } => {
-            format!("Roll back {} to revision {to}", one_line(&release.name))
-        }
-    }
 }

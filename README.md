@@ -156,7 +156,7 @@ kubecortex-core  (shared domain types: freshness, action risk, clock) is used by
 | `kubecortex-kube` | Kubernetes client layer: connect, list, watch, logs, exec, port-forward, Helm |
 | `kubecortex-registry` | Registers every backend capability and the extension inventory |
 | `kubecortex-capability`, `kubecortex-capability-mcp`, `kubecortex-streams`, `kubecortex-plugin-host`, `kubecortex-sidecar-protocol` | Capability registry and audit, its MCP bridge, streaming cores, extension host and its sidecar protocol |
-| `kubecortex-llm`, `kubecortex-agent-cli` | LLM provider transport and agent loop; agent-CLI event parsing |
+| `kubecortex-agent-cli` | Agent-CLI event parsing |
 | `kubecortex-app` | The desktop app (egui). Binary `kubecortex` |
 | `e2e` (`kubecortex-e2e`) | The live-cluster suite against a throwaway kind cluster. Its own workspace, not part of the gates |
 
@@ -236,7 +236,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 ## Licence
 
 `kubecortex-app`, `kubecortex-api` and the e2e suite are AGPL-3.0-or-later. `kubecortex-core` is MIT OR
-Apache-2.0, so other projects can reuse the shared types. The nine backend crates listed in
+Apache-2.0, so other projects can reuse the shared types. The eight backend crates listed in
 [LICENSING.md](LICENSING.md) are MIT, and each crate's `LICENSE-MIT` carries its copyright notice.
 See [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 

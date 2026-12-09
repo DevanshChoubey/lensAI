@@ -89,6 +89,72 @@ async fn pod_logs_come_back_masked_and_stamped_as_a_snapshot_taken_now() {
 }
 
 #[tokio::test]
+async fn a_log_of_300_lines_is_read_as_its_last_200_and_the_oldest_100_never_appear() {
+    // derived (ported from the removed tests/assistant_logs.rs, Wave 31): Wave 7 plan item 4 ("a
+    // pod whose log has 300 lines is read as its last 200 only (the 100 oldest never appear)").
+    // Each line carries a delimited, zero-padded marker so one marker cannot be a substring of
+    // another.
+    let owned: Vec<String> = (1..=300)
+        .map(|n| format!("seq=[{n:03}] level=info msg=ok"))
+        .collect();
+    let lines: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let reads = source(logs_of("web-1", &lines));
+    let out = read(&reads, ReadTool::PodLogs, args(Some("shop"), Some("web-1")))
+        .await
+        .unwrap_or_else(|e| panic!("read failed: {e}"));
+    let ReadResult::Logs { tail, .. } = &out.result else {
+        panic!("expected logs");
+    };
+    let text = tail.lines().collect::<Vec<_>>().join("\n");
+    for n in 1..=100 {
+        assert!(
+            !text.contains(&format!("seq=[{n:03}]")),
+            "line {n} is among the oldest 100"
+        );
+    }
+    for n in 101..=300 {
+        assert!(
+            text.contains(&format!("seq=[{n:03}]")),
+            "line {n} is among the last 200"
+        );
+    }
+    assert_eq!(text.matches("seq=[").count(), 200);
+}
+
+#[tokio::test]
+async fn a_credential_on_a_very_long_line_or_split_over_two_lines_never_shows() {
+    // derived (ported from the removed tests/assistant_logs.rs, Wave 31): Wave 7 plan item 4 ("a
+    // credential split by a long line") and rule D7. A line of 20 000
+    // characters ends in a credential; another credential has its key at the end of one line and
+    // its value on the next.
+    let long = format!("{} token=H7-CANARY-LONG-22", "a".repeat(20_000));
+    let reads = source(logs_of(
+        "web-1",
+        &[
+            "before the long line",
+            &long,
+            "after the long line",
+            "key at the end password=",
+            "H7-CANARY-SPLIT-23",
+            "last line",
+        ],
+    ));
+    let out = read(&reads, ReadTool::PodLogs, args(Some("shop"), Some("web-1")))
+        .await
+        .unwrap_or_else(|e| panic!("read failed: {e}"));
+    let ReadResult::Logs { tail, .. } = &out.result else {
+        panic!("expected logs");
+    };
+    let text = tail.lines().collect::<Vec<_>>().join("\n");
+    assert!(!text.contains("H7-CANARY-LONG-22"), "{}", text.len());
+    assert!(!text.contains("H7-CANARY-SPLIT-23"), "{text}");
+    assert!(
+        text.contains("after the long line") && text.contains("last line"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn a_pod_with_no_log_script_is_an_error_not_an_empty_log() {
     // provenance: derived from rule A1 ("never a wrong number"): an unreadable log is a typed
     // failure, not "no lines".

@@ -14,6 +14,8 @@ mod tests_mask;
 #[cfg(test)]
 mod tests_metrics_fence;
 #[cfg(test)]
+mod tests_pins;
+#[cfg(test)]
 mod tests_reads;
 
 pub(crate) use live::{LiveReads, ReadDeps, failure};
@@ -26,10 +28,7 @@ pub(crate) use mask::mask_lines;
 pub(crate) use live::{UNSUPPORTED, first_result};
 #[cfg(any(unix, test))]
 pub(crate) use reads_rows::free_text;
-#[cfg(test)]
-pub(crate) use tools::propose_def;
-pub use tools::{PROPOSE_TOOL, ReadArgs, ReadTool};
-pub(crate) use tools::{ProposalDraft, all_defs};
+pub use tools::{ReadArgs, ReadTool};
 pub use view::{KeyNames, LogView, ReadResult, render};
 
 use crate::backend::BoxFuture;
@@ -48,7 +47,7 @@ pub(crate) struct ReadOutput {
 
 /// Runs a read through the code a screen uses (rule C5). The real source is `reads::LiveReads`.
 pub(crate) trait ReadSource: Send + Sync {
-    /// Gives the source what it reads through. Called once by `Api::with_assistant`; sources that
+    /// Gives the source what it reads through. Called once by the MCP server and the AI CLI handoff when they build it; sources that
     /// do not read the backend (the fixture's) ignore it.
     fn bind(&self, _deps: ReadDeps) {}
 

@@ -38,16 +38,6 @@ impl LogView {
         }
     }
 
-    /// Lines that are fictional and already safe, for the fixture provider only.
-    #[cfg(any(test, feature = "fixtures"))]
-    pub(crate) fn fixture(container: &str, lines: &[&str]) -> Self {
-        Self {
-            container: container.to_owned(),
-            lines: lines.iter().map(|l| MaskedLine((*l).to_owned())).collect(),
-            withheld: 0,
-        }
-    }
-
     /// The masked lines.
     pub fn lines(&self) -> impl Iterator<Item = &str> {
         self.lines.iter().map(|l| l.0.as_str())
