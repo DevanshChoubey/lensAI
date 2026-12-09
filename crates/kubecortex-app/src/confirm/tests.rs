@@ -351,7 +351,10 @@ fn go_is_disabled(h: &H) -> bool {
 fn press_evict(h: &mut H) {
     if h.query_by_label("Evict\u{2026}").is_none() {
         h.get_by_label("More").click();
-        h.run_steps(3);
+        // The menu opens over the next frames; wait for its entry instead of counting frames.
+        wait(h, "the More menu's Evict entry", |h| {
+            h.query_by_label("Evict\u{2026}").is_some()
+        });
     }
     h.get_by_label("Evict\u{2026}").click();
     wait(h, "the dialog", |h| has(h, "Evict pod?"));
