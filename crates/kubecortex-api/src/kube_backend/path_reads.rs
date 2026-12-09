@@ -1,5 +1,5 @@
-//! The reads behind the Path tab (Wave 38, IR-9): the Service, its EndpointSlices and pods, the
-//! namespace's NetworkPolicies, the policy kinds the cluster serves that the app does not read, the
+//! The reads behind the Path tab (Wave 38, IR-9): the Service, its `EndpointSlices` and pods, the
+//! namespace's `NetworkPolicies`, the policy kinds the cluster serves that the app does not read, the
 //! Ingress, and a named sender's pods. Each read is a value or the reason it failed (rule A1); one
 //! failing read never hides the others. Nothing is sent to any pod or host.
 

@@ -15,6 +15,47 @@ fn hop(title: &str, state: HopState, text: impl Into<String>) -> PathHop {
     }
 }
 
+/// The ports of `service` the path is about: the wanted one, or all; or the hops saying the wanted
+/// port does not exist.
+fn chosen_ports<'a>(
+    service: &'a ServiceFacts,
+    wanted: Option<&PortRef>,
+    name: &str,
+) -> Result<Vec<&'a ServicePort>, Vec<PathHop>> {
+    let chosen: Vec<&ServicePort> = match wanted {
+        Some(w) => service
+            .ports
+            .iter()
+            .filter(|p| match w {
+                PortRef::Number(n) => p.port == *n,
+                PortRef::Name(n) => p.name.as_deref() == Some(n.as_str()),
+            })
+            .collect(),
+        None => service.ports.iter().collect(),
+    };
+    if let (Some(w), true) = (wanted, chosen.is_empty()) {
+        let have: Vec<String> = service.ports.iter().map(|p| p.port.to_string()).collect();
+        return Err(vec![
+            hop(
+                "Service",
+                HopState::Broken,
+                format!(
+                    "Service {name} has no port {} (it has {})",
+                    w.describe(),
+                    if have.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        have.join(", ")
+                    }
+                ),
+            ),
+            not_checked("Ready pods"),
+            not_checked("Network policy"),
+        ]);
+    }
+    Ok(chosen)
+}
+
 /// The hops from the Service on.
 pub(super) fn hops(
     input: &PathInputs,
@@ -59,37 +100,10 @@ pub(super) fn hops(
             hop("Network policy", HopState::NotChecked, text),
         ];
     }
-    let chosen: Vec<&ServicePort> = match wanted {
-        Some(w) => service
-            .ports
-            .iter()
-            .filter(|p| match w {
-                PortRef::Number(n) => p.port == *n,
-                PortRef::Name(n) => p.name.as_deref() == Some(n.as_str()),
-            })
-            .collect(),
-        None => service.ports.iter().collect(),
+    let chosen = match chosen_ports(service, wanted, name) {
+        Ok(chosen) => chosen,
+        Err(hops) => return hops,
     };
-    if let (Some(w), true) = (wanted, chosen.is_empty()) {
-        let have: Vec<String> = service.ports.iter().map(|p| p.port.to_string()).collect();
-        return vec![
-            hop(
-                "Service",
-                HopState::Broken,
-                format!(
-                    "Service {name} has no port {} (it has {})",
-                    w.describe(),
-                    if have.is_empty() {
-                        "none".to_owned()
-                    } else {
-                        have.join(", ")
-                    }
-                ),
-            ),
-            not_checked("Ready pods"),
-            not_checked("Network policy"),
-        ];
-    }
     let slices = match &input.slices {
         Read::Value(s) => Some(s.as_slice()),
         Read::Unread(_) => None,

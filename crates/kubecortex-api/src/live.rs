@@ -22,7 +22,7 @@ const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 /// Runs the checks that leave this computer.
 pub trait LiveProbe: Send + Sync {
     /// DNS, TCP, TLS and an HTTP GET of `https://{host}/`.
-    fn from_computer(&self, host: String) -> BoxFuture<LiveOutcome>;
+    fn check_from_computer(&self, host: String) -> BoxFuture<LiveOutcome>;
 }
 
 /// The real probe: this computer's own network.
@@ -76,7 +76,7 @@ fn tls_cause(error: &(dyn std::error::Error + 'static)) -> Option<String> {
 }
 
 impl LiveProbe for NetProbe {
-    fn from_computer(&self, host: String) -> BoxFuture<LiveOutcome> {
+    fn check_from_computer(&self, host: String) -> BoxFuture<LiveOutcome> {
         let gate = self.gate.clone();
         Box::pin(async move {
             if gate.is_on() {
@@ -375,7 +375,7 @@ impl ScriptedProbe {
 
 #[cfg(feature = "fixtures")]
 impl LiveProbe for ScriptedProbe {
-    fn from_computer(&self, host: String) -> BoxFuture<LiveOutcome> {
+    fn check_from_computer(&self, host: String) -> BoxFuture<LiveOutcome> {
         self.calls
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -494,7 +494,7 @@ mod tests {
             .enable_all()
             .build()
             .expect("runtime");
-        let out = runtime.block_on(probe.from_computer("pay.example.com".to_owned()));
+        let out = runtime.block_on(probe.check_from_computer("pay.example.com".to_owned()));
         assert_eq!(out, LiveOutcome::Refused(LiveRefusal::Offline));
     }
 }

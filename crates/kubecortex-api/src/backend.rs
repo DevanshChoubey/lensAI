@@ -312,7 +312,7 @@ pub trait ClusterBackend: Send + Sync + 'static {
     }
 
     /// IR-9 (Wave 38): the facts the Path tab works a path out from for a Service or an Ingress:
-    /// the Service, its EndpointSlices and pods, the namespace's NetworkPolicies, the policy kinds
+    /// the Service, its `EndpointSlices` and pods, the namespace's `NetworkPolicies`, the policy kinds
     /// served that the app does not read, the Ingress, and the pods of the chosen `source` (a key
     /// from the sources the last read offered). Each fact is a value or the reason it was not read.
     /// Sends nothing to any pod or host. Default: `Unsupported`.

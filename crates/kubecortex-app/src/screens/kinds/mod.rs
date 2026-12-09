@@ -350,9 +350,8 @@ fn body(
             list,
             &key,
             row,
-            (read, feeds.api),
+            (read, feeds.api, path),
             metrics,
-            path,
         ) {
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),

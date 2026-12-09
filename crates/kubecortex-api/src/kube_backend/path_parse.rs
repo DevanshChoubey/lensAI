@@ -1,5 +1,5 @@
 //! Typed API objects to the path engine's facts (Wave 38). Provenance for which fields mean what:
-//! the Kubernetes API reference for Service, EndpointSlice, Ingress and NetworkPolicy, read
+//! the Kubernetes API reference for Service, `EndpointSlice`, Ingress and `NetworkPolicy`, read
 //! 2026-12-10 (`docs/plans/wave-38.md`, K1 and K2).
 
 use crate::path::{
@@ -51,7 +51,7 @@ pub(super) fn service(s: &Service) -> ServiceFacts {
     }
 }
 
-/// An EndpointSlice. A missing `ready` is true (the API reference says consumers must treat an
+/// An `EndpointSlice`. A missing `ready` is true (the API reference says consumers must treat an
 /// unset value as ready).
 pub(super) fn slice(s: &EndpointSlice) -> SliceFacts {
     SliceFacts {
@@ -138,7 +138,7 @@ fn policy_port(p: &NetworkPolicyPort) -> PolicyPort {
     }
 }
 
-/// A NetworkPolicy. `Ingress` is among its types when `policyTypes` is empty (the API defaults it
+/// A `NetworkPolicy`. `Ingress` is among its types when `policyTypes` is empty (the API defaults it
 /// in) or lists it. An empty or missing `from` or `ports` matches everything.
 pub(super) fn policy(p: &NetworkPolicy) -> Result<PolicyFacts, String> {
     let name = p.metadata.name.clone().unwrap_or_default();

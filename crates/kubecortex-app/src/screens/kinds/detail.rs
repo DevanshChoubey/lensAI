@@ -49,9 +49,12 @@ pub(super) fn show(
     list: KindList,
     key: &RowKey,
     row: Option<&KindRow>,
-    (read, api): (Option<&DetailRead>, &kubecortex_api::Api),
+    (read, api, path): (
+        Option<&DetailRead>,
+        &kubecortex_api::Api,
+        &mut crate::screens::path_tab::PathTab,
+    ),
     metrics: Option<(&mut ObjectTab, Option<impl FnOnce(&mut Ui)>)>,
-    path: &mut crate::screens::path_tab::PathTab,
 ) -> Option<Event> {
     let mut event = None;
     ScrollArea::vertical()

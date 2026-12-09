@@ -131,7 +131,7 @@ pub struct PolicyRule {
     pub from: Vec<Peer>,
 }
 
-/// A NetworkPolicy of the Service's namespace.
+/// A `NetworkPolicy` of the Service's namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PolicyFacts {
     /// Its name.
@@ -214,7 +214,7 @@ pub struct RouteFacts {
     pub gateway: String,
     /// The Gateway's `Programmed` condition, when it has one.
     pub programmed: Option<bool>,
-    /// "HTTPRoute pay in payments".
+    /// "`HTTPRoute` pay in payments".
     pub route: String,
     /// The route's `Accepted` condition.
     pub accepted: Option<bool>,
@@ -248,11 +248,11 @@ pub struct PathInputs {
     pub service_name: String,
     /// The Service followed; `Value(None)` is "does not exist".
     pub service: Read<Option<ServiceFacts>>,
-    /// Its EndpointSlices.
+    /// Its `EndpointSlices`.
     pub slices: Read<Vec<SliceFacts>>,
     /// The pods its selector picks.
     pub pods: Read<Vec<PodFacts>>,
-    /// The NetworkPolicies of its namespace.
+    /// The `NetworkPolicies` of its namespace.
     pub policies: Read<Vec<PolicyFacts>>,
     /// Other policy kinds the cluster serves.
     pub other_policy_kinds: Read<Vec<OtherPolicyKind>>,

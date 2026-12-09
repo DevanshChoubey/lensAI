@@ -1,4 +1,4 @@
-//! Kubernetes label selectors (`matchLabels` and `matchExpressions`) as the NetworkPolicy API
+//! Kubernetes label selectors (`matchLabels` and `matchExpressions`) as the `NetworkPolicy` API
 //! defines them: every requirement must hold, and an empty selector matches everything.
 
 use std::collections::BTreeMap;

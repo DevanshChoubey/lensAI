@@ -1,6 +1,6 @@
 //! The Traffic section's read (Wave 38): five closed queries per workload, each asked for the
 //! workload as a whole and for its pods, through the same asker, cache and source as the history
-//! charts. Nothing here is free-form PromQL; the strings are in `metrics::queries`.
+//! charts. Nothing here is free-form `PromQL`; the strings are in `metrics::queries`.
 
 use super::metrics_objects::{Asker, note_read};
 use super::{Api, Ticket};
@@ -80,6 +80,68 @@ impl Api {
     }
 }
 
+/// The Traffic series are not in the tabs' probe (a cluster without a mesh is not "missing an
+/// exporter"), so they get their own: what is missing becomes that tile's `Unsupported`.
+async fn with_traffic_probe(asker: Asker) -> Asker {
+    let probe: Option<ProbeVerdict> = match asker
+        .backend
+        .prometheus_probe(
+            &asker.context,
+            asker.endpoint.clone(),
+            TRAFFIC_TILES.to_vec(),
+        )
+        .await
+    {
+        QueryResult::Value(found) => Some(found.value),
+        QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
+    };
+    Asker {
+        verdict: probe,
+        ..asker
+    }
+}
+
+/// Puts `value` in the column of `query`; the table has requests, errors, p95 and throttling.
+fn set_figure(row: &mut TrafficPod, query: MetricQuery, value: i64) {
+    let slot = match query {
+        MetricQuery::TrafficRequests => &mut row.requests,
+        MetricQuery::TrafficErrors => &mut row.errors,
+        MetricQuery::LatencyP95 => &mut row.p95,
+        MetricQuery::CpuThrottled => &mut row.throttled,
+        MetricQuery::LatencyP50
+        | MetricQuery::CpuUsage
+        | MetricQuery::MemoryWorkingSet
+        | MetricQuery::Restarts
+        | MetricQuery::OomKills
+        | MetricQuery::LastTerminatedReason
+        | MetricQuery::NetRx
+        | MetricQuery::NetTx
+        | MetricQuery::FsRead
+        | MetricQuery::FsWrite
+        | MetricQuery::PodFsRead
+        | MetricQuery::PodFsWrite
+        | MetricQuery::PodOwners
+        | MetricQuery::CpuUsed
+        | MetricQuery::MemAvailable
+        | MetricQuery::FsFree
+        | MetricQuery::PodCount
+        | MetricQuery::VolumeUsedBytes
+        | MetricQuery::VolumeCapacityBytes => return,
+    };
+    *slot = Some(value);
+}
+
+/// The resolved pods with no row, sorted.
+fn silent_pods(resolved: &[kubecortex_core::WorkloadPod], rows: &[TrafficPod]) -> Vec<String> {
+    let mut silent: Vec<String> = resolved
+        .iter()
+        .map(|p| p.name.clone())
+        .filter(|name| !rows.iter().any(|p| &p.pod == name))
+        .collect();
+    silent.sort();
+    silent
+}
+
 async fn traffic(asker: Asker, workload: ObjectRef) -> QueryResult<TrafficReport> {
     if let Some(reason) = asker
         .verdict
@@ -98,27 +160,10 @@ async fn traffic(asker: Asker, workload: ObjectRef) -> QueryResult<TrafficReport
         QueryResult::Unsupported { reason } => return QueryResult::Unsupported { reason },
         QueryResult::Error(e) => return QueryResult::Error(e),
     };
-    // The Traffic series are not in the tabs' probe (a cluster without a mesh is not "missing an
-    // exporter"), so they get their own: what is missing becomes that tile's Unsupported.
-    let probe: Option<ProbeVerdict> = match asker
-        .backend
-        .prometheus_probe(
-            &asker.context,
-            asker.endpoint.clone(),
-            TRAFFIC_TILES.to_vec(),
-        )
-        .await
-    {
-        QueryResult::Value(found) => Some(found.value),
-        QueryResult::Unsupported { .. } | QueryResult::Error(_) => None,
-    };
-    let asker = Asker {
-        verdict: probe,
-        ..asker
-    };
+    let asker = with_traffic_probe(asker).await;
     let range = MetricRange::Minutes15;
     let (mut read_at, mut cached) = (None, true);
-    let mut tiles = Vec::with_capacity(TRAFFIC_TILES.len());
+    let mut tiles = Vec::new();
     let mut rows: BTreeMap<String, TrafficPod> = BTreeMap::new();
     let mut left_out = 0;
     for query in TRAFFIC_TILES {
@@ -152,42 +197,11 @@ async fn traffic(asker: Asker, workload: ObjectRef) -> QueryResult<TrafficReport
                 pod,
                 ..TrafficPod::default()
             });
-            let slot = match query {
-                MetricQuery::TrafficRequests => &mut row.requests,
-                MetricQuery::TrafficErrors => &mut row.errors,
-                MetricQuery::LatencyP95 => &mut row.p95,
-                MetricQuery::CpuThrottled => &mut row.throttled,
-                MetricQuery::LatencyP50
-                | MetricQuery::CpuUsage
-                | MetricQuery::MemoryWorkingSet
-                | MetricQuery::Restarts
-                | MetricQuery::OomKills
-                | MetricQuery::LastTerminatedReason
-                | MetricQuery::NetRx
-                | MetricQuery::NetTx
-                | MetricQuery::FsRead
-                | MetricQuery::FsWrite
-                | MetricQuery::PodFsRead
-                | MetricQuery::PodFsWrite
-                | MetricQuery::PodOwners
-                | MetricQuery::CpuUsed
-                | MetricQuery::MemAvailable
-                | MetricQuery::FsFree
-                | MetricQuery::PodCount
-                | MetricQuery::VolumeUsedBytes
-                | MetricQuery::VolumeCapacityBytes => continue,
-            };
-            *slot = Some(value);
+            set_figure(row, query, value);
         }
     }
     let pods: Vec<TrafficPod> = rows.into_values().collect();
-    let mut silent: Vec<String> = resolution
-        .pods
-        .iter()
-        .map(|p| p.name.clone())
-        .filter(|name| !pods.iter().any(|p| &p.pod == name))
-        .collect();
-    silent.sort();
+    let silent = silent_pods(&resolution.pods, &pods);
     let odd = odd_pod_out(&pods);
     let at = read_at.unwrap_or_else(|| asker.clock.now());
     QueryResult::Value(Snapshot {

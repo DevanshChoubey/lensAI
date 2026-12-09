@@ -3,13 +3,13 @@
 //!
 //! provenance: derived. The scripted figures are in kubecortex-api's
 //! `fixture_backend/metrics_demo_traffic.rs`; the strings below are those figures shown by hand:
-//! 182_000 milli/s is "182/s"; 4_000 ppm is "0.4%"; p50 38 ms; p95 640 ms; 110_000 ppm is "11%".
-//! Per pod: 61_000 and 60_000 milli/s are "61/s" and "60/s"; 3_000, 2_000 and 8_000 ppm are
-//! "0.3%", "0.2%" and "0.8%"; p95 120, 118 and 1_900 ms are "120 ms", "118 ms" and "1.9 s";
-//! throttled 20_000, 30_000 and 310_000 ppm are "2%", "3%" and "31%" (below 10% a share has
+//! `182_000` milli/s is "182/s"; `4_000` ppm is "0.4%"; p50 38 ms; p95 640 ms; `110_000` ppm is "11%".
+//! Per pod: `61_000` and `60_000` milli/s are "61/s" and "60/s"; `3_000`, `2_000` and `8_000` ppm are
+//! "0.3%", "0.2%" and "0.8%"; p95 120, 118 and `1_900` ms are "120 ms", "118 ms" and "1.9 s";
+//! throttled `20_000`, `30_000` and `310_000` ppm are "2%", "3%" and "31%" (below 10% a share has
 //! tenths, and no ".0"). The odd pod is k7c2n: its
-//! p95 1_900 is at least 4 times the others' lower-middle median 118 and 100 ms above it, and
-//! its throttling 310_000 is 290_000 above 20_000 (at least 200_000).
+//! p95 `1_900` is at least 4 times the others' lower-middle median 118 and 100 ms above it, and
+//! its throttling `310_000` is `290_000` above `20_000` (at least `200_000`).
 
 use super::tests::{H, any, app_over, demo, off, open_metrics, used, wait_for};
 use egui_kittest::kittest::Queryable;

@@ -241,6 +241,8 @@ fn fixed(ui: &mut Ui, width: f32, right: bool, add: impl FnOnce(&mut Ui)) {
 
 const POD_COL: f32 = 380.0;
 const FIGURE_COL: f32 = 84.0;
+/// The four figure columns together.
+const FIGURES_W: f32 = 336.0;
 
 fn cell(ui: &mut Ui, theme: &Theme, query: MetricQuery, value: Option<i64>) {
     let text = value.map_or_else(|| "\u{2014}".to_owned(), |v| shown(query, v));
@@ -290,7 +292,7 @@ fn table(ui: &mut Ui, theme: &Theme, report: &TrafficReport) {
             fixed(ui, POD_COL, false, |ui| {
                 ui.label(RichText::new(pod).color(p.ink));
             });
-            fixed(ui, FIGURE_COL * 4.0, true, |ui| {
+            fixed(ui, FIGURES_W, true, |ui| {
                 ui.label(RichText::new("No series").color(p.ink_3));
             });
         });
@@ -311,6 +313,109 @@ fn source_line(report: &TrafficReport, zone: ClockZone) -> String {
         service_words(&report.endpoint),
         if no_requests { " (no series)" } else { "" }
     )
+}
+
+/// One compact line when the metrics source cannot be asked: "Not set" when there is none, and
+/// "Not read" when there is one that does not answer (its state is in the History below).
+fn unavailable(
+    ui: &mut Ui,
+    input: &TrafficInput<'_>,
+    source: &MetricsSourceView,
+    events: &mut Vec<MetricsEvent>,
+) {
+    let theme = input.theme;
+    let not_set = match source.status {
+        MetricsSourceStatus::NotChecked
+        | MetricsSourceStatus::NoneFound
+        | MetricsSourceStatus::Detected { .. }
+        | MetricsSourceStatus::Configured(_)
+        | MetricsSourceStatus::Off => true,
+        MetricsSourceStatus::Reachable { .. }
+        | MetricsSourceStatus::ProxyForbidden { .. }
+        | MetricsSourceStatus::BackendAuthRefused { .. }
+        | MetricsSourceStatus::ControlPlaneCannotReach { .. }
+        | MetricsSourceStatus::NoAnswerThroughProxy { .. }
+        | MetricsSourceStatus::Unreachable { .. }
+        | MetricsSourceStatus::ExportersMissing { .. }
+        | MetricsSourceStatus::ExternalFailed(_) => false,
+    };
+    if not_set {
+        ui.horizontal_wrapped(|ui| {
+            muted(
+                ui,
+                theme,
+                format!(
+                    "Not set: no Prometheus is set for {}, so requests, errors, latency \
+                     and throttling are not read.",
+                    input.context_name
+                ),
+            );
+            if settings_link(ui, theme, "Metrics source settings") {
+                events.push(MetricsEvent::Settings(input.target.context.clone()));
+            }
+        });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            muted(
+                ui,
+                theme,
+                format!(
+                    "Not read: the metrics source for {} is not answering, so requests, \
+                     errors, latency and throttling are not read. The History below says why.",
+                    input.context_name
+                ),
+            );
+            if settings_link(ui, theme, "Metrics source settings") {
+                events.push(MetricsEvent::Settings(input.target.context.clone()));
+            }
+        });
+    }
+}
+
+/// The tiles, the odd pod out, the partial lines, the table and the source line.
+fn report_view(ui: &mut Ui, theme: &Theme, zone: ClockZone, report: &TrafficReport) {
+    tiles(ui, theme, &report.tiles);
+    ui.add_space(6.0);
+    // As the mock draws it: with no request series there is no table to compare, and
+    // no odd pod out (the throttling tile still shows).
+    let requests_unsupported = report.tiles.iter().any(|t| {
+        t.query == MetricQuery::TrafficRequests && matches!(t.state, TileState::Unsupported(_))
+    });
+    if let Some(odd) = report.odd.as_ref().filter(|_| !requests_unsupported) {
+        ui.label(RichText::new(odd_line(odd, &report.pods)).color(theme.palette.warn));
+    }
+    if !report.pods.is_empty() && !report.silent.is_empty() {
+        let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();
+        muted(
+            ui,
+            theme,
+            format!(
+                "Partial: {} of {} pods have no series ({}). The workload figures \
+                     leave them out.",
+                report.silent.len(),
+                report.pods.len() + report.silent.len(),
+                names.join(", ")
+            ),
+        );
+    }
+    if report.left_out > 0 {
+        muted(
+            ui,
+            theme,
+            format!(
+                "{} more pods are not in the table: the source answers at most \
+                     eight series.",
+                report.left_out
+            ),
+        );
+    }
+    // With no sample for any pod there is no table: nothing to compare.
+    if !report.pods.is_empty() && !requests_unsupported {
+        ui.add_space(4.0);
+        table(ui, theme, report);
+    }
+    ui.add_space(6.0);
+    muted(ui, theme, source_line(report, zone));
 }
 
 impl TrafficSection {
@@ -336,52 +441,7 @@ impl TrafficSection {
         if !source.can_query() {
             self.read = None;
             self.asked = None;
-            let not_set = match source.status {
-                MetricsSourceStatus::NotChecked
-                | MetricsSourceStatus::NoneFound
-                | MetricsSourceStatus::Detected { .. }
-                | MetricsSourceStatus::Configured(_)
-                | MetricsSourceStatus::Off => true,
-                MetricsSourceStatus::Reachable { .. }
-                | MetricsSourceStatus::ProxyForbidden { .. }
-                | MetricsSourceStatus::BackendAuthRefused { .. }
-                | MetricsSourceStatus::ControlPlaneCannotReach { .. }
-                | MetricsSourceStatus::NoAnswerThroughProxy { .. }
-                | MetricsSourceStatus::Unreachable { .. }
-                | MetricsSourceStatus::ExportersMissing { .. }
-                | MetricsSourceStatus::ExternalFailed(_) => false,
-            };
-            if not_set {
-                ui.horizontal_wrapped(|ui| {
-                    muted(
-                        ui,
-                        theme,
-                        format!(
-                            "Not set: no Prometheus is set for {}, so requests, errors, latency \
-                             and throttling are not read.",
-                            input.context_name
-                        ),
-                    );
-                    if settings_link(ui, theme, "Metrics source settings") {
-                        events.push(MetricsEvent::Settings(input.target.context.clone()));
-                    }
-                });
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    muted(
-                        ui,
-                        theme,
-                        format!(
-                            "Not read: the metrics source for {} is not answering, so requests, \
-                             errors, latency and throttling are not read. The History below says why.",
-                            input.context_name
-                        ),
-                    );
-                    if settings_link(ui, theme, "Metrics source settings") {
-                        events.push(MetricsEvent::Settings(input.target.context.clone()));
-                    }
-                });
-            }
+            unavailable(ui, input, source, events);
             return;
         }
         let Some(endpoint) = source.endpoint.clone() else {
@@ -403,64 +463,21 @@ impl TrafficSection {
         }
         match &self.read {
             Some(Read::Done(done)) => match &**done {
-                QueryResult::Value(found) => {
-                    let report = &found.value;
-                    tiles(ui, theme, &report.tiles);
-                    ui.add_space(6.0);
-                    // As the mock draws it: with no request series there is no table to compare, and
-                    // no odd pod out (the throttling tile still shows).
-                    let requests_unsupported = report.tiles.iter().any(|t| {
-                        t.query == MetricQuery::TrafficRequests
-                            && matches!(t.state, TileState::Unsupported(_))
-                    });
-                    if let Some(odd) = report.odd.as_ref().filter(|_| !requests_unsupported) {
-                        ui.label(
-                            RichText::new(odd_line(odd, &report.pods)).color(theme.palette.warn),
-                        );
-                    }
-                    if !report.pods.is_empty() && !report.silent.is_empty() {
-                        let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();
-                        muted(
-                            ui,
-                            theme,
-                            format!(
-                                "Partial: {} of {} pods have no series ({}). The workload figures \
-                                 leave them out.",
-                                report.silent.len(),
-                                report.pods.len() + report.silent.len(),
-                                names.join(", ")
-                            ),
-                        );
-                    }
-                    if report.left_out > 0 {
-                        muted(
-                            ui,
-                            theme,
-                            format!(
-                                "{} more pods are not in the table: the source answers at most \
-                                 eight series.",
-                                report.left_out
-                            ),
-                        );
-                    }
-                    // With no sample for any pod there is no table: nothing to compare.
-                    if !report.pods.is_empty() && !requests_unsupported {
-                        ui.add_space(4.0);
-                        table(ui, theme, report);
-                    }
-                    ui.add_space(6.0);
-                    muted(ui, theme, source_line(report, input.zone));
-                }
+                QueryResult::Value(found) => report_view(ui, theme, input.zone, &found.value),
                 QueryResult::Unsupported { reason } => {
-                    muted(ui, theme, format!("Traffic: {reason} This is not zero."))
+                    muted(ui, theme, format!("Traffic: {reason} This is not zero."));
                 }
-                QueryResult::Error(e) => muted(
-                    ui,
-                    theme,
-                    format!("Traffic could not be read: {}", e.message),
-                ),
+                QueryResult::Error(e) => {
+                    muted(
+                        ui,
+                        theme,
+                        format!("Traffic could not be read: {}", e.message),
+                    );
+                }
             },
-            Some(Read::Lost) => muted(ui, theme, "The read of Traffic stopped before it answered."),
+            Some(Read::Lost) => {
+                muted(ui, theme, "The read of Traffic stopped before it answered.");
+            }
             Some(Read::Pending(_)) | None => muted(ui, theme, "Reading Traffic\u{2026}"),
         }
     }

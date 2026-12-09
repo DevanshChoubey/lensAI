@@ -148,7 +148,7 @@ pub fn odd_pod_out(pods: &[TrafficPod]) -> Option<OddPod> {
     }
     let mut odd = (0..pods.len()).filter_map(|i| {
         let figures = figures_of(pods, i);
-        (!figures.is_empty()).then(|| (i, figures))
+        (!figures.is_empty()).then_some((i, figures))
     });
     let (at, figures) = odd.next()?;
     if odd.next().is_some() {

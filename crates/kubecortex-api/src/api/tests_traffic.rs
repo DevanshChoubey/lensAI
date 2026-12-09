@@ -2,8 +2,8 @@
 //! provenance: derived. The scripted levels are in `fixture_backend/metrics_demo_traffic.rs` (the
 //! mock's `gred` figures: 182/s, 0.4%, p50 38 ms, p95 640 ms, 11% throttled; pods 61/60/61 per
 //! second, p95 120/118/1900 ms, 2/3/31% throttled); the fixture has no wobble for these series
-//! (swing 0), so the expected integers are the scripted ones, converted by hand: 182/s is 182_000
-//! thousandths, 0.4% is 4_000 parts per million, 11% is 110_000.
+//! (swing 0), so the expected integers are the scripted ones, converted by hand: 182/s is `182_000`
+//! thousandths, 0.4% is `4_000` parts per million, 11% is `110_000`.
 
 use super::Api;
 use super::test_support_free::{api_over, wait_ticket, wait_until};
@@ -41,15 +41,17 @@ fn checkout_api() -> ObjectRef {
     }
 }
 
+#[cfg(test)]
 fn read(prom: &PromScenario) -> TrafficReport {
     let api = ready(prom);
     let answer = wait_ticket(api.workload_traffic(&checkout_api()).expect("asked"));
     match answer {
         QueryResult::Value(found) => found.value,
-        other => panic!("expected a report, got {other:?}"),
+        QueryResult::Unsupported { .. } | QueryResult::Error(_) => panic!("expected a report"),
     }
 }
 
+#[cfg(test)]
 fn tile(report: &TrafficReport, query: MetricQuery) -> &TileState {
     &report
         .tiles
@@ -111,7 +113,7 @@ fn the_tiles_are_the_workloads_own_figures_and_the_slow_throttled_pod_is_marked(
     assert!(odd.pod.ends_with("k7c2n"));
     assert_eq!(odd.figures, [OddFigure::P95, OddFigure::Throttled]);
     assert_eq!(odd.others, [118, 20_000]);
-    assert!(report.silent.is_empty());
+    assert_eq!(report.silent, Vec::<String>::new());
 }
 
 #[test]
@@ -127,7 +129,9 @@ fn without_a_mesh_the_request_tiles_are_unsupported_and_throttling_is_still_read
             TileState::Unsupported(reason) => {
                 assert!(reason.contains("istio_"), "{query:?}: {reason}");
             }
-            other => panic!("{query:?}: expected Unsupported, got {other:?}"),
+            TileState::Value(_) | TileState::NoSamples | TileState::Failed(_) => {
+                panic!("{query:?}: expected Unsupported")
+            }
         }
     }
     assert_eq!(
@@ -170,7 +174,7 @@ fn a_workload_with_no_traffic_series_has_no_samples_not_zero() {
         tile(&found.value, MetricQuery::TrafficRequests),
         &TileState::NoSamples
     );
-    assert!(found.value.pods.is_empty());
+    assert_eq!(found.value.pods, Vec::new());
 }
 
 #[test]

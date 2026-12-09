@@ -1,5 +1,5 @@
-//! The NetworkPolicy prediction. Provenance: `derived` K2 (`docs/plans/wave-38.md`, the Kubernetes
-//! NetworkPolicy concepts page): isolated when a policy with Ingress selects the pod; policies add;
+//! The `NetworkPolicy` prediction. Provenance: `derived` K2 (`docs/plans/wave-38.md`, the Kubernetes
+//! `NetworkPolicy` concepts page): isolated when a policy with Ingress selects the pod; policies add;
 //! an empty `podSelector` selects all; `podSelector` alone in a peer is the policy's namespace;
 //! `namespaceSelector` alone is every pod of matching namespaces; a rule with no `ports` allows all
 //! ports. Whether the network plugin enforces is `pending` (a prediction, said so on the hop).
@@ -287,7 +287,7 @@ fn senders_are_offered_only_where_a_policy_names_a_pod_group_by_labels() {
         sources.first().map(|s| s.label.as_str()),
         Some("From pods app=checkout-api in checkout")
     );
-    let key = sources.first().map(|s| s.key.clone()).unwrap_or_default();
+    let key = sources.first().map_or_else(String::new, |s| s.key.clone());
     assert_eq!(
         resolve_peer_key(&key),
         Some(("checkout".to_owned(), labels(&[("app", "checkout-api")])))

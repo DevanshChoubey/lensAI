@@ -1,4 +1,4 @@
-//! The NetworkPolicy prediction (Wave 38, derived K2 in `docs/plans/wave-38.md`): a pod is
+//! The `NetworkPolicy` prediction (Wave 38, derived K2 in `docs/plans/wave-38.md`): a pod is
 //! isolated for ingress when some policy with `Ingress` among its types selects it; then only
 //! traffic that matches a rule of some selecting policy gets in (policies add). The network
 //! plugin enforces the policies; this is read from their rules and says so.

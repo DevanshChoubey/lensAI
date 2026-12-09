@@ -213,7 +213,7 @@ pub enum LiveRefusal {
         /// What failed.
         detail: String,
     },
-    /// The object has nothing to call (an Ingress without a host, an ExternalName Service, a
+    /// The object has nothing to call (an Ingress without a host, an `ExternalName` Service, a
     /// Service with no port).
     NothingToCall {
         /// Why.

@@ -43,7 +43,7 @@ async fn route_start(
         QueryResult::Value(found) => match &found.value.body {
             GatewayBody::Route { parents, .. } => {
                 let first = parents.first();
-                let conditions = first.map(|p| p.conditions.as_slice()).unwrap_or_default();
+                let conditions = first.map_or(&[][..], |p| p.conditions.as_slice());
                 (
                     condition(conditions, "Accepted"),
                     condition(conditions, "ResolvedRefs"),
@@ -74,8 +74,7 @@ async fn route_start(
             };
             let section = g
                 .section
-                .map(|s| format!(", listener {s}"))
-                .unwrap_or_default();
+                .map_or_else(String::new, |s| format!(", listener {s}"));
             (format!("Gateway {name} in {ns}{section}"), programmed)
         }
         None => ("Gateway (not named by the route's status)".to_owned(), None),
@@ -194,7 +193,9 @@ impl Api {
         let clock = Arc::clone(&self.clock);
         self.spawn_ticket(span, async move {
             let outcome = match (via, target) {
-                (LiveVia::ThisComputer, LiveTarget::Host(host)) => probe.from_computer(host).await,
+                (LiveVia::ThisComputer, LiveTarget::Host(host)) => {
+                    probe.check_from_computer(host).await
+                }
                 (LiveVia::ApiProxy, LiveTarget::Service(service, port)) => {
                     let answer = backend.service_proxy(&service, port.clone()).await;
                     proxy_outcome(&answer, &service.name, &port)

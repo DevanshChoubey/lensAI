@@ -126,7 +126,7 @@ impl PathTab {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         let mut reread = false;
-        let mut picked: Option<Option<String>> = None;
+        let mut picked: Option<String> = None;
         let mut call = None;
         match &self.read {
             Some(Read::Done(done)) => match &**done {
@@ -159,7 +159,7 @@ impl PathTab {
                 "The read of the path stopped before it answered.",
             ),
             Some(Read::Pending(_)) | None => {
-                muted(ui, theme, "Reading the objects on this path\u{2026}")
+                muted(ui, theme, "Reading the objects on this path\u{2026}");
             }
         }
         if let Some(call) = call {
@@ -169,7 +169,7 @@ impl PathTab {
             }
         }
         if let Some(source) = picked {
-            self.source = source;
+            self.source = Some(source);
             self.read = None;
         } else if reread {
             self.read = None;
@@ -256,7 +256,9 @@ impl PathTab {
                     LiveVia::ApiProxy => "The check through the proxy stopped before it answered.",
                 },
             ),
-            Some(Live::Done(report)) => live_result(ui, (theme, zone), report, &of.namespace),
+            Some(Live::Done(report)) => {
+                live_result(ui, (theme, zone), report, of.namespace.as_deref());
+            }
         }
         run
     }
@@ -269,7 +271,7 @@ fn hops_section(
     zone: ClockZone,
     report: &PathReport,
     reread: &mut bool,
-) -> Option<Option<String>> {
+) -> Option<String> {
     let p = theme.palette;
     let mut picked = None;
     if !report.sources.is_empty() {
@@ -282,7 +284,7 @@ fn hops_section(
                     .clicked()
                     && !on
                 {
-                    picked = Some(Some(s.key.clone()));
+                    picked = Some(s.key.clone());
                 }
             }
         });
@@ -325,16 +327,14 @@ fn verdict_line(ui: &mut Ui, theme: &Theme, report: &PathReport) {
         report
             .hops
             .get(i)
-            .map(|h| format!(" {}", sentence(&h.text)))
-            .unwrap_or_default()
+            .map_or_else(String::new, |h| format!(" {}", sentence(&h.text)))
     };
     let (ink, icon, lead, rest) = match report.verdict() {
         PathVerdict::BrokenAt(i) => {
             let title = report
                 .hops
                 .get(i)
-                .map(|h| h.title.to_lowercase())
-                .unwrap_or_default();
+                .map_or_else(String::new, |h| h.title.to_lowercase());
             (
                 p.bad,
                 egui_phosphor::regular::X_CIRCLE,
@@ -455,38 +455,10 @@ fn live_result(
     ui: &mut Ui,
     (theme, zone): (&Theme, ClockZone),
     report: &LiveReport,
-    ns: &Option<String>,
+    ns: Option<&str>,
 ) {
-    let p = theme.palette;
-    let ns = ns.as_deref().unwrap_or("this namespace");
     match &report.outcome {
-        LiveOutcome::Refused(why) => {
-            let (line, detail) = match why {
-                LiveRefusal::Offline => (
-                    "Offline is on: nothing is sent from this computer.".to_owned(),
-                    None,
-                ),
-                LiveRefusal::ProxyForbidden { detail } => (
-                    "Can't run through the proxy: no permission.".to_owned(),
-                    Some(format!(
-                        "Your account may not use services/proxy in {ns} (the API server answered 403): {detail}"
-                    )),
-                ),
-                LiveRefusal::ProxyUnavailable { detail } => (
-                    "Can't run through the proxy.".to_owned(),
-                    Some(detail.clone()),
-                ),
-                LiveRefusal::NothingToCall { reason } => (reason.clone(), None),
-            };
-            ui.label(
-                RichText::new(sanitize_log_text(line))
-                    .font(theme::semibold_font(13.0))
-                    .color(p.warn),
-            );
-            if let Some(d) = detail {
-                muted(ui, theme, sanitize_log_text(d));
-            }
-        }
+        LiveOutcome::Refused(why) => refusal(ui, theme, why, ns.unwrap_or("this namespace")),
         LiveOutcome::Ran { rows } => {
             let (from, scope) = match report.via {
                 LiveVia::ThisComputer => (
@@ -503,47 +475,82 @@ fn live_result(
                 theme,
                 format!("Ran {from} at {}. {scope}", format_hms(report.at, zone)),
             );
-            let detail_w = detail_width(ui.available_width());
-            let head = |ui: &mut Ui, w: f32, text: &str| {
-                cell(ui, w, |ui| {
-                    ui.label(
-                        RichText::new(text)
-                            .font(theme::semibold_font(12.0))
-                            .color(p.ink_3),
-                    );
-                });
-            };
-            ui.horizontal(|ui| {
-                head(ui, CHECK_W, "Check");
-                head(ui, RESULT_W, "Result");
-                head(ui, detail_w, "Detail");
-                head(ui, TOOK_W, "Took");
-            });
-            ui.separator();
-            for r in rows {
-                ui.horizontal_top(|ui| {
-                    cell(ui, CHECK_W, |ui| {
-                        ui.label(r.check.label());
-                    });
-                    cell(ui, RESULT_W, |ui| {
-                        pill(ui, &p, live_tone(r.state), r.state.label());
-                    });
-                    cell(ui, detail_w, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(sanitize_log_text(r.detail.clone())).color(p.ink_2),
-                            )
-                            .wrap(),
-                        );
-                    });
-                    cell(ui, TOOK_W, |ui| {
-                        ui.label(
-                            r.took_millis
-                                .map_or_else(|| "\u{2014}".to_owned(), |m| format!("{m} ms")),
-                        );
-                    });
-                });
-            }
+            rows_table(ui, theme, rows);
         }
+    }
+}
+
+/// One compact line for a check that could not run, and the reason under it.
+fn refusal(ui: &mut Ui, theme: &Theme, why: &LiveRefusal, ns: &str) {
+    let (line, detail) = match why {
+        LiveRefusal::Offline => (
+            "Offline is on: nothing is sent from this computer.".to_owned(),
+            None,
+        ),
+        LiveRefusal::ProxyForbidden { detail } => (
+            "Can't run through the proxy: no permission.".to_owned(),
+            Some(format!(
+                "Your account may not use services/proxy in {ns} (the API server answered 403): {detail}"
+            )),
+        ),
+        LiveRefusal::ProxyUnavailable { detail } => (
+            "Can't run through the proxy.".to_owned(),
+            Some(detail.clone()),
+        ),
+        LiveRefusal::NothingToCall { reason } => (reason.clone(), None),
+    };
+    ui.label(
+        RichText::new(sanitize_log_text(line))
+            .font(theme::semibold_font(13.0))
+            .color(theme.palette.warn),
+    );
+    if let Some(d) = detail {
+        muted(ui, theme, sanitize_log_text(d));
+    }
+}
+
+/// The result table: Check, Result, Detail, Took.
+fn rows_table(ui: &mut Ui, theme: &Theme, rows: &[kubecortex_core::LiveRow]) {
+    let p = theme.palette;
+    let detail_w = detail_width(ui.available_width());
+    let head = |ui: &mut Ui, w: f32, text: &str| {
+        cell(ui, w, |ui| {
+            ui.label(
+                RichText::new(text)
+                    .font(theme::semibold_font(12.0))
+                    .color(p.ink_3),
+            );
+        });
+    };
+    ui.horizontal(|ui| {
+        head(ui, CHECK_W, "Check");
+        head(ui, RESULT_W, "Result");
+        head(ui, detail_w, "Detail");
+        head(ui, TOOK_W, "Took");
+    });
+    ui.separator();
+    for r in rows {
+        ui.horizontal_top(|ui| {
+            cell(ui, CHECK_W, |ui| {
+                ui.label(r.check.label());
+            });
+            cell(ui, RESULT_W, |ui| {
+                pill(ui, &p, live_tone(r.state), r.state.label());
+            });
+            cell(ui, detail_w, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(sanitize_log_text(r.detail.clone())).color(p.ink_2),
+                    )
+                    .wrap(),
+                );
+            });
+            cell(ui, TOOK_W, |ui| {
+                ui.label(
+                    r.took_millis
+                        .map_or_else(|| "\u{2014}".to_owned(), |m| format!("{m} ms")),
+                );
+            });
+        });
     }
 }
