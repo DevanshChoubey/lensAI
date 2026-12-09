@@ -37,6 +37,7 @@ mod pill;
 mod pod_detail;
 mod pods;
 mod problems;
+pub(crate) use problems::set_issues as set_problem_issues;
 mod secrets;
 pub(crate) mod settings;
 pub(crate) mod side_pane;

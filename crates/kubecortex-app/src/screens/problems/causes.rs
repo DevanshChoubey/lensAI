@@ -9,8 +9,10 @@ use crate::screens::target_link;
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 use kubecortex_api::sre::{Cause, Member, ProblemsView, Word, why_of};
+use kubecortex_core::sre::IssueId;
 use kubecortex_core::sre::{DetectorKind, GroupKind, WhatChanged};
-use kubecortex_core::{age_since, sanitize_log_text};
+use kubecortex_core::{ObjectRef, age_since, sanitize_log_text};
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 /// Which view of the same rows is drawn.
@@ -54,7 +56,46 @@ fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
 const SEVERITY: f32 = 104.0;
 const OBJECT: f32 = 300.0;
 const SINCE: f32 = 80.0;
-const ACTION: f32 = 96.0;
+/// Room for "Open issue" and "AI CLI" side by side.
+const ACTION: f32 = 190.0;
+
+fn issues_id() -> egui::Id {
+    egui::Id::new("problems-open-issues")
+}
+
+/// Says, for this frame, which rows' objects an open SRE issue cites and which issue (the app
+/// asks `Api::sre_issue_for` for each row's object). A row whose object is not here has no
+/// "Open issue" (rule F7).
+pub(crate) fn set_issues(ctx: &egui::Context, issues: BTreeMap<ObjectRef, IssueId>) {
+    ctx.data_mut(|d| d.insert_temp(issues_id(), issues));
+}
+
+/// The open issue citing `object`, as the app said this frame.
+fn issue_of(ctx: &egui::Context, object: &ObjectRef) -> Option<IssueId> {
+    ctx.data(|d| d.get_temp::<BTreeMap<ObjectRef, IssueId>>(issues_id()))
+        .and_then(|issues| issues.get(object).cloned())
+}
+
+/// The row's "Open issue" (the mock's `data-act="openissue"`): drawn only when an open issue
+/// cites the row's object; a press asks the app to open that issue's page.
+fn open_issue_button(ui: &mut Ui, ctx: &ContentCtx<'_>, object: &ObjectRef) {
+    let Some(id) = issue_of(ui.ctx(), object) else {
+        return;
+    };
+    let p = ctx.theme.palette;
+    let button = egui::Button::new(RichText::new("Open issue").color(p.ink))
+        .fill(p.sheet)
+        .stroke(egui::Stroke::new(1.0, p.line_2))
+        .corner_radius(egui::CornerRadius::same(ctx.theme.radii.m))
+        .min_size(egui::vec2(0.0, ctx.theme.spacing.control_height));
+    if ui
+        .add(button)
+        .on_hover_text("Open the SRE agent's issue about this object")
+        .clicked()
+    {
+        crate::menu::ask(ui.ctx(), crate::menu::Ask::OpenIssue(id));
+    }
+}
 
 /// Whether a problem began after the user last looked. With no time last looked (a first look at
 /// the context) nothing is new, and a problem with no known start is never called new.
@@ -266,8 +307,10 @@ fn row(
             );
             ui.label(RichText::new(text).color(p.ink_3));
         });
-        // The mock's row also has "Open issue"; this build has no issue page, so no button.
+        // "Open issue" only on a row whose object an open SRE issue cites (rule F7), then "AI
+        // CLI", in the mock's order.
         if let Some(object) = view.object(member) {
+            open_issue_button(ui, ctx, object);
             crate::jobs::ai_button(ui, &ctx.theme, object, true, true);
         }
     });

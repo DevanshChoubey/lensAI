@@ -7,7 +7,9 @@ use crate::app::{App, Mode, Running};
 use crate::screens::sre::{SreAction, SreView, words};
 use crate::shell::chrome::NavCount;
 use crate::shell::{NavItem, Screen};
+use kubecortex_core::QueryResult;
 use kubecortex_core::sre::IssueId;
+use std::collections::BTreeMap;
 
 // The issue pane's actions and runs (slice B).
 #[path = "sre_issue.rs"]
@@ -30,6 +32,7 @@ impl Running {
         }
         self.sre_poll(ctx);
         self.sre_settings_poll(ctx);
+        self.problem_issues(ctx);
         let view = if self.shell.current().screen() == Screen::SreAgent {
             let issues = self.api.sre_issues();
             let open = self
@@ -70,12 +73,37 @@ impl Running {
 
     /// Opens an issue as the SRE agent's page from anywhere in the app ("Open issue"): the screen
     /// is selected, the issue expanded, and it no longer counts as new.
-    fn open_sre_issue(&mut self, id: &IssueId) {
+    pub(in crate::app) fn open_sre_issue(&mut self, id: &IssueId) {
         self.go(NavItem::SreAgent);
         self.screens.open_sre_issue(id);
         if self.api.sre_issue(id).is_some_and(|i| i.is_new()) {
             let _gone = self.api.sre_mark_seen(id);
         }
+    }
+
+    /// Tells the Problems rows which of their objects an open SRE issue cites (the engine's
+    /// `sre_issue_for`), so only those rows draw "Open issue". Nothing while Problems is not on
+    /// show.
+    fn problem_issues(&self, ctx: &egui::Context) {
+        let mut issues = BTreeMap::new();
+        if self.shell.current().screen() == Screen::Problems
+            && let Some((_, Some(QueryResult::Value(snapshot)))) = &self.problem_view.view
+        {
+            let view = &snapshot.value;
+            for object in view
+                .causes
+                .iter()
+                .flat_map(|c| c.members.iter())
+                .filter_map(|m| view.object(*m))
+            {
+                if !issues.contains_key(object)
+                    && let Some(id) = self.api.sre_issue_for(object)
+                {
+                    issues.insert(object.clone(), id);
+                }
+            }
+        }
+        crate::screens::set_problem_issues(ctx, issues);
     }
 
     /// The sidebar entry's count: the engine's number of issues that need attention (0 while the
@@ -96,8 +124,8 @@ impl Running {
 }
 
 impl App {
-    /// "Open issue": shows the SRE agent's issue `id` as the page, wherever the app is (the Home
-    /// card and the Problems rows will call it; neither is built yet, `docs/plans/wave-34.md`).
+    /// "Open issue": shows the SRE agent's issue `id` as the page, wherever the app is (a Problems
+    /// row's "Open issue" calls it; the Home card will, once Home exists, `docs/plans/wave-34.md`).
     /// Esc goes back to the list with the issue in the pane, then closes the pane.
     pub fn open_sre_issue(&mut self, id: &IssueId) {
         match &mut self.mode {
@@ -149,3 +177,7 @@ mod tests_issue;
 #[cfg(test)]
 #[path = "tests_w34_settings.rs"]
 mod tests_settings;
+
+#[cfg(test)]
+#[path = "tests_w34_problems.rs"]
+mod tests_problems;

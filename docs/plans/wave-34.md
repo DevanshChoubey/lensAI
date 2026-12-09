@@ -38,8 +38,9 @@ plainly, per preset, what the command can see (`TriagePreset::sees`, tested):
 2. **No Home screen exists in the app** (`shell/tests_w28.rs`: Home stays hidden until its screen exists). The
    Home "Issues" card therefore has nowhere to live. **Not built; reported.** The same test file says the W key
    reaches no event and "SRE agent" is not drawn: that test is split, not loosened (below).
-3. `screens/problems/causes.rs` (Wave 37) is not on main (`git ls-tree origin/main`): the Problems "Open issue"
-   button is **skipped**, with no dead button.
+3. `screens/problems/causes.rs` (Wave 37) was not on main when this was written, so the Problems "Open issue"
+   button was skipped. After Wave 37 merged it is built: a row shows it only when `Api::sre_issue_for` names an
+   open issue citing the row's object (and the agent is not off); other rows have no button (rule F7).
 4. `Issue` has no prose summary and the engine has no "why it matters": the Summary is the engine's own words
    (title, finding count, the shared cause, first seen); "Why it matters" is the triage command's reason, shown
    with the name stored on the triage record (`Triage.by`), never the current setting.
@@ -113,4 +114,4 @@ links as `mock_*.png`. The pairs and differences are recorded in the PR.
 
 ## Not built (reported)
 
-Live collector; Home Issues card; Problems "Open issue"; Send log lines; editable thresholds; per-tool config folder.
+Live collector; Home Issues card; Send log lines; editable thresholds; per-tool config folder.

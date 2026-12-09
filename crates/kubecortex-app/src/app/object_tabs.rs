@@ -186,6 +186,7 @@ impl Running {
                 Ask::AiCli { object, problem } if open(&object) => {
                     self.open_handoff(Some(&object), problem);
                 }
+                Ask::OpenIssue(id) => self.open_sre_issue(&id),
                 Ask::Open(_)
                 | Ask::AiCli { .. }
                 | Ask::ObjectTab { .. }

@@ -268,3 +268,81 @@ fn each_preset_says_what_its_command_can_see() {
     assert!(P::Ollama.sees().contains("no tools"));
     assert!(P::Gemini.sees().contains("home folder"));
 }
+
+/// derived: docs/plans/wave-34.md (the Problems row's "Open issue", design/mock/NOTES.md nav
+/// table: "'Open issue' on a Problems or pod notice") and rule F7 (no dead button): an object
+/// leads to an issue only when that issue is Open and one of its findings is about the object.
+/// Several open issues citing it: the first by id order (rule A7). Hand-built book: `k`
+/// (dismissed) and `m`, `z` (open) cite `payments/api-1`; `m` also cites `payments/api-2`; `n`
+/// (snoozed) cites `payments/api-3`. Ids share the prefix `staging-eu|<owner code>|`, so they sort
+/// by subject: `k` < `m` < `n` < `z`. So api-1 and api-2 lead to `m`; api-3 (snoozed only), an
+/// uncited pod and api-1 on another context lead nowhere. While the agent is off its screen shows
+/// no issue (the Off state, like the badge's 0), so nothing leads anywhere.
+#[test]
+fn an_object_leads_to_the_first_open_issue_that_cites_it() {
+    use kubecortex_core::{ObjectRef, ResourceKind};
+    let pod = |context: &str, name: &str| ObjectRef {
+        context: ctx(context),
+        namespace: Some("payments".to_owned()),
+        kind: ResourceKind::Pod,
+        name: name.to_owned(),
+    };
+    let citing = |name: &str, objects: &[ObjectRef], state: IssueState| {
+        let mut i = judged(issue(), name, None);
+        let template = i.findings[0].clone();
+        i.findings = objects
+            .iter()
+            .map(|o| {
+                let mut f = template.clone();
+                f.object = o.clone();
+                f
+            })
+            .collect();
+        i.state = state;
+        i
+    };
+    let base = issue();
+    let dismissed = IssueState::Dismissed {
+        at: base.last_seen,
+        reason: None,
+    };
+    let snoozed = IssueState::Snoozed {
+        until: base.last_seen,
+    };
+    let api = api();
+    api.with_sre_issues(|b| {
+        *b = IssueBook::from_parts(
+            vec![
+                citing("z", &[pod("staging-eu", "api-1")], IssueState::Open),
+                citing("k", &[pod("staging-eu", "api-1")], dismissed),
+                citing(
+                    "m",
+                    &[pod("staging-eu", "api-1"), pod("staging-eu", "api-2")],
+                    IssueState::Open,
+                ),
+                citing("n", &[pod("staging-eu", "api-3")], snoozed),
+            ],
+            vec![],
+        );
+    });
+    let id = |n: &str| IssueId::new(&ctx("staging-eu"), GroupKind::Owner, n);
+    assert_eq!(api.sre_issue_for(&pod("staging-eu", "api-1")), None, "off");
+    api.sre_set_on(true);
+    assert_eq!(
+        api.sre_issue_for(&pod("staging-eu", "api-1")),
+        Some(id("m"))
+    );
+    assert_eq!(
+        api.sre_issue_for(&pod("staging-eu", "api-2")),
+        Some(id("m"))
+    );
+    assert_eq!(api.sre_issue_for(&pod("staging-eu", "api-3")), None);
+    assert_eq!(api.sre_issue_for(&pod("staging-eu", "web-9")), None);
+    assert_eq!(api.sre_issue_for(&pod("kind-dev", "api-1")), None);
+    api.sre_pause();
+    assert_eq!(
+        api.sre_issue_for(&pod("staging-eu", "api-1")),
+        Some(id("m")),
+        "paused: the screen still shows what the agent saw"
+    );
+}

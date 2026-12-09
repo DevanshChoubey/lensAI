@@ -12,11 +12,11 @@ use crate::mcp::state::locked;
 use crate::sre::detect::{Detection, Outcome};
 use crate::sre::persist::{AgentState, SreStore};
 use crate::sre::{BookError, Run, RunReport, Thresholds};
-use kubecortex_core::ContextId;
 use kubecortex_core::sre::{
     ChannelPush, DetectorKind, Issue, IssueId, IssueState, MuteRule, MuteScope, SnoozeFor,
     TriageVerdict,
 };
+use kubecortex_core::{ContextId, ObjectRef};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -296,6 +296,24 @@ impl Api {
     /// One issue.
     pub fn sre_issue(&self, id: &IssueId) -> Option<Issue> {
         locked(&self.mcp.core.issues).get(id).cloned()
+    }
+
+    /// The open issue that cites `object` (one of its findings is about it), for a Problems row's
+    /// "Open issue". Several open issues citing it: the first by id order, so the answer does not
+    /// depend on when each was raised (rule A7). `None` when no open issue cites it: a dismissed,
+    /// snoozed, cleared or muted issue is not offered. `None` too while the agent is off, when its
+    /// screen shows no issue (as [`Self::sre_needs_attention`] is 0), so a button never leads to
+    /// a page that cannot show it (rule F7).
+    pub fn sre_issue_for(&self, object: &ObjectRef) -> Option<IssueId> {
+        if matches!(self.sre_status().run, SreRun::Off) {
+            return None;
+        }
+        locked(&self.mcp.core.issues)
+            .issues()
+            .into_iter()
+            .filter(|i| i.state == IssueState::Open)
+            .find(|i| i.findings.iter().any(|f| f.object == *object))
+            .map(|i| i.id.clone())
     }
 
     /// How many open issues the triage command judged "needs attention", while the agent is not
