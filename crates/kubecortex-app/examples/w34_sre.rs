@@ -853,11 +853,21 @@ impl Default for Variant {
 }
 
 /// Writes an executable `/bin/sh` script.
+#[cfg(unix)]
 fn program(path: &Path, body: &str) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, format!("#!/bin/sh\n/bin/cat > /dev/null\n{body}\n"))?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())
+}
+
+/// The fake programs are shell scripts: elsewhere the example says so and renders nothing.
+#[cfg(not(unix))]
+fn program(path: &Path, _body: &str) -> Result<()> {
+    bail!(
+        "w34_sre runs only on unix: {} would be a /bin/sh script",
+        path.display()
+    )
 }
 
 fn out_dir() -> PathBuf {
@@ -1114,9 +1124,11 @@ fn lists() -> Result<()> {
     let mut h = list("list_running", &Variant::default())?;
     save(&mut h, "list_running")?;
     click(&mut h, "Show 2 hidden as noise")?;
+    wait_for(&mut h, "the noise rows", |h| has(h, "Noise, 2"))?;
     save(&mut h, "list_noise_shown")?;
     let mut h = list("list_cleared", &Variant::default())?;
     click(&mut h, "Cleared")?;
+    wait_for(&mut h, "the cleared rows", |h| has(h, "Cleared 12:40:00"))?;
     save(&mut h, "list_cleared")?;
 
     let mut paused = Variant::default();
