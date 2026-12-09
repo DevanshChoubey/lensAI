@@ -52,7 +52,7 @@ pub const PRESETS: [PresetSpec; 4] = [
             "--strict-mcp-config",
         ],
         env: &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
-        provenance: "pending: flag spellings not checked against a dated release of the CLI",
+        provenance: "observed: `claude --help`, Claude Code 2.1.258, 2026-12-09 (-p; --tools \"\" disables all built-in tools; --disallowedTools; --strict-mcp-config); env names pending",
     },
     PresetSpec {
         preset: TriagePreset::Codex,
@@ -67,7 +67,7 @@ pub const PRESETS: [PresetSpec; 4] = [
             "-",
         ],
         env: &["OPENAI_API_KEY", "CODEX_HOME"],
-        provenance: "pending: flag spellings not checked against a dated release of the CLI",
+        provenance: "observed: `codex exec --help`, codex-cli 0.153.4, 2026-12-09 (--sandbox read-only; --skip-git-repo-check; `-` reads the prompt from stdin); env names pending",
     },
     PresetSpec {
         preset: TriagePreset::Gemini,
