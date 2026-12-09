@@ -234,6 +234,62 @@ impl Default for AssistantSettings {
     }
 }
 
+setting! {
+    /// Which command runs the SRE agent's triage and Explain more (design section 3). Closed list
+    /// of presets plus `Custom`; not being set is `None` in [`SreTriageSettings::preset`].
+    TriagePreset {
+        /// Claude Code, `claude -p`, every tool disallowed.
+        ClaudeCode => ("claude-code", "Claude Code"),
+        /// Codex, `codex exec`, read-only sandbox.
+        Codex => ("codex", "Codex"),
+        /// Gemini CLI, `gemini -p`.
+        Gemini => ("gemini", "Gemini CLI"),
+        /// A local model, `ollama run <model>`.
+        Ollama => ("ollama", "Local model via ollama"),
+        /// Any program that reads text on stdin and prints an answer.
+        Custom => ("custom", "Custom command"),
+    }
+}
+
+/// The triage command's settings (`[sre_triage]` in `settings.toml`). Which command is chosen and
+/// how it is run; whether triage runs by itself is the agent's own standing choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SreTriageSettings {
+    /// The chosen preset; `None` until the user chooses (triage then says "not set").
+    pub preset: Option<TriagePreset>,
+    /// The model name for the `ollama` preset.
+    pub model: Option<String>,
+    /// The program and its arguments for `custom`, run without a shell.
+    pub custom_command: Vec<String>,
+    /// How long one run may take, in seconds.
+    pub timeout_secs: u32,
+    /// How many triage runs may start in an hour.
+    pub runs_per_hour: u32,
+}
+
+impl SreTriageSettings {
+    /// The allowed range of [`Self::timeout_secs`].
+    pub const TIMEOUT_SECS: std::ops::RangeInclusive<u32> = 5..=1800;
+    /// The allowed range of [`Self::runs_per_hour`].
+    pub const RUNS_PER_HOUR: std::ops::RangeInclusive<u32> = 1..=600;
+    /// Default run time limit, in seconds.
+    pub const DEFAULT_TIMEOUT_SECS: u32 = 120;
+    /// Default runs per hour (design section 3).
+    pub const DEFAULT_RUNS_PER_HOUR: u32 = 20;
+}
+
+impl Default for SreTriageSettings {
+    fn default() -> Self {
+        Self {
+            preset: None,
+            model: None,
+            custom_command: Vec::new(),
+            timeout_secs: Self::DEFAULT_TIMEOUT_SECS,
+            runs_per_hour: Self::DEFAULT_RUNS_PER_HOUR,
+        }
+    }
+}
+
 /// The settings document as typed values. `Default` is what a missing file means.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -272,6 +328,9 @@ pub struct Settings {
     /// the user added them. Empty until the user adds one; KubeCortex AI never adds or installs a tool.
     #[serde(default)]
     pub ai_cli_tools: Vec<crate::AiCliTool>,
+    /// The SRE agent's triage command (Wave 33).
+    #[serde(default)]
+    pub sre_triage: SreTriageSettings,
 }
 
 /// The widths a column of the Pods list can be dragged to, in points.
@@ -298,6 +357,7 @@ impl Default for Settings {
             metrics_sources: BTreeMap::new(),
             pods_columns: BTreeMap::new(),
             ai_cli_tools: Vec::new(),
+            sre_triage: SreTriageSettings::default(),
         }
     }
 }

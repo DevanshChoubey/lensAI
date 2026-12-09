@@ -260,6 +260,8 @@ impl IssueBook {
             muted_findings: 0,
             sent: None,
             changes: run.changes.clone(),
+            triage: None,
+            explain: Vec::new(),
         }
     }
 
