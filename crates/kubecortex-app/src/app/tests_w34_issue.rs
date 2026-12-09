@@ -78,6 +78,10 @@ fn echo() -> Issue {
 
 /// The app and the temp dir that holds its MCP socket and triage script.
 struct World {
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "only the unix-only tests read the temp dir")
+    )]
     dir: Dir,
     h: H,
 }
