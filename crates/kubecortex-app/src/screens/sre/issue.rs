@@ -113,29 +113,28 @@ pub(crate) fn issue_body(
     pressed
 }
 
+/// The head as the mock's `sreDetail` draws it: "Issue in <namespace> on <context>", the title,
+/// then the chips with the first seen time and the findings on the same line.
 fn head(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
     let p = &cx.theme.palette;
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(20, 14))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let (swatch, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
-                ui.painter().rect_filled(swatch, 3, cx.context.color);
-                let size = if cx.expanded { 17.0 } else { 15.0 };
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&issue.title)
-                            .font(theme::semibold_font(size))
-                            .color(p.ink),
-                    )
-                    .wrap(),
-                );
-            });
+            ui.spacing_mut().item_spacing.y = 6.0;
+            crumbs(ui, cx, issue);
+            let size = if cx.expanded { 17.0 } else { 15.0 };
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&issue.title)
+                        .font(theme::semibold_font(size))
+                        .color(p.ink),
+                )
+                .wrap(),
+            );
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                severity_chip(p, issue.severity).show(ui, issue.severity.label());
+                severity_chip(p, issue.severity)
+                    .show(ui, &format!("{} severity", issue.severity.label()));
                 let group = Group::of(issue);
                 let chip = verdict_chip(p, group).show(ui, group.label());
                 if let Some(reason) = not_triaged_reason(issue)
@@ -150,40 +149,49 @@ fn head(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
                     let (tone, words) = issue_words::sent_chip(sent);
                     Chip::of_tone(p, tone).show(ui, words);
                 }
+                ui.label(RichText::new(facts(cx, issue)).size(12.0).color(p.ink_3));
             });
-            facts(ui, cx, issue);
         });
 }
 
-fn facts(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
+/// "Issue in payments on ■ staging-eu", or "Issue, cluster-scoped, on ■ staging-eu".
+fn crumbs(ui: &mut Ui, cx: &IssueCx<'_>, issue: &Issue) {
     let p = &cx.theme.palette;
-    let mut rows = vec![
-        ("Context", cx.context.words()),
-        ("Namespace", namespace_words(issue).to_owned()),
-        (
-            "First seen",
-            format!(
-                "{} ({} ago)",
-                format_hms(issue.first_seen, cx.zone),
-                age_words(issue, cx.now)
-            ),
-        ),
-        ("Findings", findings_words(issue.findings.len())),
-    ];
-    if issue.findings.len() > 1 {
-        rows.push((
-            "Grouped",
-            format!("{}: {}", issue.kind.why(), issue.subject),
-        ));
-    }
-    egui::Grid::new(("sre-issue-facts", issue.id.as_str()))
-        .num_columns(2)
-        .spacing([16.0, 6.0])
-        .show(ui, |ui| {
-            for (key, value) in rows {
-                ui.label(RichText::new(key).size(12.0).color(p.ink_3));
-                ui.label(RichText::new(value).color(p.ink));
-                ui.end_row();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let small = |t: &str| RichText::new(t).size(12.0).color(p.ink_3);
+        let bold = |t: &str| {
+            RichText::new(t)
+                .font(theme::medium_font(12.0))
+                .color(p.ink_2)
+        };
+        match issue.namespace.as_deref() {
+            Some(ns) => {
+                ui.label(small("Issue in"));
+                ui.label(bold(ns));
             }
-        });
+            None => {
+                ui.label(small("Issue, cluster-scoped,"));
+            }
+        }
+        ui.label(small("on"));
+        let (swatch, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+        ui.painter().rect_filled(swatch, 3, cx.context.color);
+        ui.label(bold(&cx.context.words()));
+    });
+}
+
+/// "First seen 13:14:08, 52m ago · 3 findings from the same owner: Deployment payments-gateway".
+fn facts(cx: &IssueCx<'_>, issue: &Issue) -> String {
+    let grouped = if issue.findings.len() > 1 {
+        format!(" {}: {}", issue.kind.why(), issue.subject)
+    } else {
+        String::new()
+    };
+    format!(
+        "First seen {}, {} ago \u{b7} {}{grouped}",
+        format_hms(issue.first_seen, cx.zone),
+        age_words(issue, cx.now),
+        findings_words(issue.findings.len())
+    )
 }

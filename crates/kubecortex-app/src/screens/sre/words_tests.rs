@@ -195,3 +195,51 @@ fn the_store_note_is_one_line() {
         Some("The agent's files could not be read or saved: sre-issues.json is not valid JSON")
     );
 }
+
+// derived: design/mock/index.html `SRE_NT` and the list's group heading ("Not triaged, 3 · No
+// triage command set", "... · Triage automatically is off"): when no row of the Not triaged group
+// holds a triage record, the heading says why triage is not running, from the status. A shared
+// record reason (the engine's) stays as it is; Failed, LimitReached and On add nothing here (the
+// failure's reason is on the compact line; limited issues carry their own record). Hand count:
+// two issues with no record.
+#[test]
+fn the_not_triaged_heading_says_why_when_no_row_holds_a_record() {
+    use crate::screens::sre::fixture::issue;
+    use crate::screens::sre::model::{Group, GroupRows};
+    use kubecortex_core::sre::Severity;
+    let a = issue("staging-eu", "alpha", Severity::High, 60, 1);
+    let b = issue("staging-eu", "bravo", Severity::Low, 30, 1);
+    let group = GroupRows {
+        group: Group::NotTriaged,
+        rows: vec![&a, &b],
+        note: None,
+    };
+    assert_eq!(
+        group_heading(&group, &TriageStatus::NotSet),
+        "Not triaged, 2 \u{b7} no triage command set"
+    );
+    assert_eq!(
+        group_heading(&group, &TriageStatus::Off),
+        "Not triaged, 2 \u{b7} triage automatically is off"
+    );
+    for quiet in [
+        TriageStatus::On,
+        TriageStatus::Failed {
+            reason: "exit 1".to_owned(),
+        },
+        TriageStatus::LimitReached {
+            next_slot: None,
+            queued: 2,
+        },
+    ] {
+        assert_eq!(group_heading(&group, &quiet), "Not triaged, 2");
+    }
+    let shared = GroupRows {
+        note: Some("hourly limit reached".to_owned()),
+        ..group
+    };
+    assert_eq!(
+        group_heading(&shared, &TriageStatus::NotSet),
+        "Not triaged, 2 \u{b7} hourly limit reached"
+    );
+}

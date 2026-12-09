@@ -9,7 +9,7 @@ use super::issue::{
 use super::model::{self, Group, OpenList, Tab, VerdictFilter};
 use super::{Dialog, Keys, SreAction, SreView, State, words};
 use crate::screens::side_pane;
-use crate::screens::states::{Tone, card};
+use crate::screens::states::{Tone, card, card_with};
 use crate::shell::{ContentCtx, format_hms};
 use crate::theme::{self, Theme};
 use egui::{Align, Layout, RichText, Ui};
@@ -267,55 +267,113 @@ fn status_lines(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, view: &Sre
     }
 }
 
+/// The Open, Cleared, Dismissed segments' words, right to left when `rtl`.
+fn tab_items(state: &State, rtl: bool) -> Vec<(&'static str, bool)> {
+    let mut items: Vec<(&'static str, bool)> = Tab::ALL
+        .iter()
+        .map(|t| (t.label(), *t == state.filters.tab))
+        .collect();
+    if rtl {
+        items.reverse();
+    }
+    items
+}
+
+/// Draws the Open, Cleared, Dismissed segments (right to left when `rtl`) and applies a press.
+fn tab_segments(ui: &mut Ui, theme: &Theme, state: &mut State, rtl: bool) {
+    let items = tab_items(state, rtl);
+    if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items) {
+        let picked = if rtl {
+            Tab::ALL.iter().rev().nth(at)
+        } else {
+            Tab::ALL.get(at)
+        };
+        if let Some(t) = picked {
+            state.filters.tab = *t;
+        }
+    }
+}
+
+/// The width `segment` takes for `items`: each label and its padding, the gaps and the frame.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn segment_width(ui: &Ui, items: &[(&str, bool)]) -> f32 {
+    items
+        .iter()
+        .enumerate()
+        .fold(4.0, |width, (index, (label, _))| {
+            let text = ui
+                .painter()
+                .layout_no_wrap(
+                    (*label).to_owned(),
+                    egui::FontId::proportional(13.0),
+                    egui::Color32::BLACK,
+                )
+                .size()
+                .x;
+            let gap = if index == 0 { 0.0 } else { 2.0 };
+            width + text + 20.0 + gap
+        })
+}
+
 /// The context dropdown, the verdict segments (Open tab only) and the Open, Cleared, Dismissed
 /// segments.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn filter_bar(ui: &mut Ui, theme: &Theme, state: &mut State, view: &SreView) {
     let choices = model::context_choices(&view.status.watched, &view.issues);
     let before = state.filters.clone();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        let shown = state
-            .filters
-            .context
-            .as_ref()
-            .map_or("All watched contexts", ContextId::as_str)
-            .to_owned();
-        egui::ComboBox::from_id_salt("sre-context")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.filters.context, None, "All watched contexts");
-                for context in &choices {
-                    ui.selectable_value(
-                        &mut state.filters.context,
-                        Some(context.clone()),
-                        context.as_str(),
-                    );
+    // One row, which scrolls sideways beside a narrow pane: a second row would move the list
+    // further than a row's height when the pane opens, and a double click on a row would then
+    // land on another one.
+    egui::ScrollArea::horizontal()
+        .id_salt("sre-filters")
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let shown = state
+                    .filters
+                    .context
+                    .as_ref()
+                    .map_or("All watched contexts", ContextId::as_str)
+                    .to_owned();
+                egui::ComboBox::from_id_salt("sre-context")
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut state.filters.context,
+                            None,
+                            "All watched contexts",
+                        );
+                        for context in &choices {
+                            ui.selectable_value(
+                                &mut state.filters.context,
+                                Some(context.clone()),
+                                context.as_str(),
+                            );
+                        }
+                    });
+                if state.filters.tab == Tab::Open {
+                    let items: Vec<(&str, bool)> = VerdictFilter::ALL
+                        .iter()
+                        .map(|v| (v.label(), *v == state.filters.verdict))
+                        .collect();
+                    if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items)
+                        && let Some(v) = VerdictFilter::ALL.get(at)
+                    {
+                        state.filters.verdict = *v;
+                    }
+                }
+                // The Open, Cleared, Dismissed segments sit at the right when they fit, else
+                // right after the verdict segments (never drawn over them).
+                let room = ui.available_width() - 10.0;
+                if room >= segment_width(ui, &tab_items(state, true)) {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        tab_segments(ui, theme, state, true);
+                    });
+                } else {
+                    tab_segments(ui, theme, state, false);
                 }
             });
-        if state.filters.tab == Tab::Open {
-            let items: Vec<(&str, bool)> = VerdictFilter::ALL
-                .iter()
-                .map(|v| (v.label(), *v == state.filters.verdict))
-                .collect();
-            if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items)
-                && let Some(v) = VerdictFilter::ALL.get(at)
-            {
-                state.filters.verdict = *v;
-            }
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let items: Vec<(&str, bool)> = Tab::ALL
-                .iter()
-                .rev()
-                .map(|t| (t.label(), *t == state.filters.tab))
-                .collect();
-            if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items)
-                && let Some(t) = Tab::ALL.iter().rev().nth(at)
-            {
-                state.filters.tab = *t;
-            }
         });
-    });
     if state.filters != before {
         if state.filters.tab != before.tab {
             state.pane.close();
@@ -342,7 +400,11 @@ fn rows(
             } else {
                 draw::columns(ui, theme);
                 for group in &open.groups {
-                    draw::group_heading(ui, theme, &group.heading());
+                    draw::group_heading(
+                        ui,
+                        theme,
+                        &words::group_heading(group, &view.triage.status),
+                    );
                     for issue in &group.rows {
                         let words = open_row(ctx, view, issue, selected);
                         let press = draw::issue_row(ui, theme, &words, true);
@@ -515,7 +577,8 @@ fn footer(ui: &mut Ui, theme: &Theme, view: &SreView) {
 /// it is turned on.
 fn off_card(ui: &mut Ui, theme: &Theme, state: &mut State) {
     ui.add_space(12.0);
-    card(
+    let mut pressed = false;
+    card_with(
         ui,
         theme,
         Tone::Quiet,
@@ -527,14 +590,17 @@ fn off_card(ui: &mut Ui, theme: &Theme, state: &mut State) {
            needs a person. It never changes the cluster."
                 .to_owned(),
         ],
+        |ui| {
+            ui.add_space(10.0);
+            pressed = draw::primary(
+                ui,
+                theme,
+                egui_phosphor::regular::GEAR_SIX,
+                "Turn it on in Settings",
+            );
+        },
     );
-    ui.add_space(8.0);
-    if draw::primary(
-        ui,
-        theme,
-        egui_phosphor::regular::GEAR_SIX,
-        "Turn it on in Settings",
-    ) {
+    if pressed {
         state.actions.push(SreAction::OpenSettings);
         ui.ctx().request_repaint();
     }

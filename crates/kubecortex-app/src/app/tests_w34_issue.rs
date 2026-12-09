@@ -221,12 +221,14 @@ fn tap(h: &mut H, pos: egui::Pos2) {
     h.step();
 }
 
-/// The button named `name` lying below the label `under` (the pane and a dialog may share a name).
+/// The button named `name` lying below the label `under` and reaching into its column (the pane
+/// and a dialog may share a name; the pane's button can lie below the dialog's first line but to
+/// the left of the dialog).
 fn press_below(h: &mut H, under: &str, name: &str) {
-    let top = h.get_by_label_contains(under).rect().top();
+    let label = h.get_by_label_contains(under).rect();
     h.get_all_by_label(name)
         .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-        .filter(|n| n.rect().top() >= top)
+        .filter(|n| n.rect().top() >= label.top() && n.rect().right() > label.left())
         .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .unwrap_or_else(|| panic!("no {name} below {under}"))
         .click();

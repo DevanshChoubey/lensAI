@@ -201,14 +201,16 @@ fn w_stays_with_the_logs_when_they_are_on_screen() {
 // derived: hand count of the scripted book (4 open issues need attention, one of them on the
 // unwatched kind-dev) + docs/plans/wave-34.md (the badge is `sre_needs_attention`, the same
 // predicate as the list's first group, tested equal). Each heading's number equals the rows drawn
-// under it.
+// under it. The Not triaged heading says why (mock `SRE_NT`): Claude Code is chosen and
+// "Triage automatically" is off, and echo holds no triage record.
 #[test]
 fn the_badge_and_each_group_heading_count_the_rows_drawn() {
     let h = on_screen();
     h.get_by_label("4 issues need attention");
+    let not_triaged = "Not triaged, 1 \u{b7} triage automatically is off";
     assert_eq!(rows_under(&h, "Needs attention, 4", Some("Can wait, 1")), 4);
-    assert_eq!(rows_under(&h, "Can wait, 1", Some("Not triaged, 1")), 1);
-    assert_eq!(rows_under(&h, "Not triaged, 1", None), 1);
+    assert_eq!(rows_under(&h, "Can wait, 1", Some(not_triaged)), 1);
+    assert_eq!(rows_under(&h, not_triaged, None), 1);
     // Severity first, then newest: alpha (High), bravo (Medium), charlie and kilo (Low; charlie
     // is newer).
     let order: Vec<f32> = ["alpha", "bravo", "charlie", "kilo"]

@@ -73,7 +73,7 @@ impl Chip {
     /// The "new" mark (`.badge.acc`), no dot.
     fn accent(p: &Palette) -> Self {
         Self {
-            ink: p.accent_ink,
+            ink: p.accent,
             soft: p.accent_soft,
             hollow: false,
         }
@@ -83,14 +83,14 @@ impl Chip {
     fn size(self, ui: &Ui, text: &str) -> Vec2 {
         let galley =
             ui.painter()
-                .layout_no_wrap(text.to_owned(), theme::semibold_font(12.0), self.ink);
+                .layout_no_wrap(text.to_owned(), theme::medium_font(12.0), self.ink);
         vec2(galley.size().x + 7.0 + 6.0 + 6.0 + 8.0, 20.0)
     }
 
     /// Paints the chip with its left edge at `left`, centred on `y`; returns its width.
     fn paint(self, ui: &Ui, text: &str, left: f32, y: f32, dot: bool) -> f32 {
         let painter = ui.painter();
-        let galley = painter.layout_no_wrap(text.to_owned(), theme::semibold_font(12.0), self.ink);
+        let galley = painter.layout_no_wrap(text.to_owned(), theme::medium_font(12.0), self.ink);
         let dot_w = if dot { 12.0 } else { 0.0 };
         let size = vec2(galley.size().x + 7.0 + dot_w + 8.0, 20.0);
         let rect = Rect::from_min_size(pos2(left, y - size.y / 2.0), size);
@@ -349,7 +349,7 @@ fn paint_row(ui: &Ui, p: &Palette, rect: Rect, row: &RowWords<'_>, hot: bool) {
     let title_left = cols.issue + 18.0;
     let room = (cols.verdict - 12.0 - title_left).max(40.0);
     let new_w = if row.new { 40.0 } else { 0.0 };
-    let font = theme::semibold_font(13.0);
+    let font = theme::medium_font(13.0);
     let title = mid_fit(painter, row.title, &font, (room - new_w).max(20.0));
     let galley = painter.layout_no_wrap(title, font, p.ink);
     let title_w = galley.size().x;

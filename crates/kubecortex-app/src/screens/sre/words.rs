@@ -7,6 +7,7 @@
 //! status sentences) and `design/mock/index.html` `sreStatusLine`, `sreTriageLine`,
 //! `sreProblemWord` (2026-12-09).
 
+use super::model::{Group, GroupRows};
 use crate::shell::{ClockZone, LineKind, format_hms};
 use kubecortex_api::sre::triage::service::{StatusReport, TriageStatus};
 use kubecortex_api::{SreAgentStatus, SreCoverage, SreRun};
@@ -250,6 +251,26 @@ pub(crate) fn warn(
     };
     let parts: Vec<String> = paused.into_iter().chain(problem).collect();
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// A group's heading. The Not triaged group whose rows hold no triage record says why triage is
+/// not running when the status explains it (the mock's `SRE_NT`: not set, off); otherwise the
+/// group's own heading, with the reason its records share.
+pub(crate) fn group_heading(group: &GroupRows<'_>, status: &TriageStatus) -> String {
+    let unrecorded = group.group == Group::NotTriaged
+        && group.note.is_none()
+        && group.rows.iter().all(|i| i.triage.is_none());
+    let why = match status {
+        TriageStatus::NotSet => Some("no triage command set"),
+        TriageStatus::Off => Some("triage automatically is off"),
+        TriageStatus::Failed { .. } | TriageStatus::LimitReached { .. } | TriageStatus::On => None,
+    };
+    match why {
+        Some(why) if unrecorded => {
+            format!("{}, {} \u{b7} {why}", group.group.label(), group.rows.len())
+        }
+        Some(_) | None => group.heading(),
+    }
 }
 
 /// The sidebar's red count's words: "3 issues need attention".
