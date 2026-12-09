@@ -109,6 +109,8 @@ pub(crate) enum SreAction {
     Ask(IssueId, String),
     /// Stop the run on the issue (`Api::sre_cancel_triage`).
     Stop(IssueId),
+    /// Open Settings > SRE agent.
+    OpenSettings,
 }
 
 /// The dialogs of the list.

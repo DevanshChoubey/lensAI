@@ -13,6 +13,10 @@ use kubecortex_core::sre::IssueId;
 #[path = "sre_issue.rs"]
 pub(super) mod issue;
 
+// Settings > SRE agent (slice C).
+#[path = "sre_settings.rs"]
+pub(super) mod settings;
+
 impl Running {
     /// Once a frame, after the keys: carries out what the screen asked for last frame, then hands
     /// it this frame's view while it is on show.
@@ -25,6 +29,7 @@ impl Running {
             self.sre_action(action);
         }
         self.sre_poll(ctx);
+        self.sre_settings_poll(ctx);
         let view = if self.shell.current().screen() == Screen::SreAgent {
             let issues = self.api.sre_issues();
             let open = self
@@ -59,6 +64,7 @@ impl Running {
             SreAction::TriageNow(id) => self.sre_run(&id, None),
             SreAction::Ask(id, question) => self.sre_run(&id, Some(question)),
             SreAction::Stop(id) => self.api.sre_cancel_triage(Some(&id)),
+            SreAction::OpenSettings => self.open_sre_settings(),
         }
     }
 

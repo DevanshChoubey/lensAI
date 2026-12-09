@@ -10,6 +10,7 @@ use crate::screens::settings::Pane;
 use crate::screens::settings::ai::{
     AiAction, AiContext, AiData, RevokedNote, ShownToken, StoppedNote, TokenMade,
 };
+use crate::screens::settings::connect::connect_snippet;
 use crate::shell::format_hms;
 use crate::shell::mcp_indicator::{McpPress, McpView, take_press};
 use kubecortex_api::{
@@ -90,11 +91,17 @@ impl Running {
                 .collect(),
             Contexts::Loading(_) | Contexts::Failed(_) => Vec::new(),
         };
+        let clients = self.api.mcp_clients();
+        let clients_push = clients
+            .iter()
+            .filter(|c| self.api.mcp_channel_push(c.id))
+            .map(|c| c.id)
+            .collect();
         AiData {
             indicator: self.api.mcp_indicator(),
             socket,
             started: self.ai.started,
-            clients: self.api.mcp_clients(),
+            clients,
             exposed: self.api.mcp_exposed(),
             contexts,
             activity: self.api.mcp_activity(),
@@ -112,6 +119,10 @@ impl Running {
             cli_tools: self.api.ai_cli_tools(),
             detection: self.ai.detection.clone(),
             cli_note: self.ai.cli_note.clone(),
+            bridge: bridge_path(),
+            transport: Api::mcp_transport(),
+            push: clients_push,
+            started_by_agent: self.ai.mcp_started_by_agent,
         }
     }
 
@@ -146,6 +157,24 @@ impl Running {
                     .map_or(NO_TOKEN, |t| t.token.expose());
                 let config = mcp_client_config(&bridge_path(), &self.api.mcp_socket(), token);
                 self.ai.copy = Some(config);
+            }
+            AiAction::McpCopySnippet(tool) => {
+                let socket = self.api.mcp_socket();
+                let held = self.ai.shown.as_ref().filter(|t| {
+                    self.api
+                        .mcp_clients()
+                        .iter()
+                        .any(|c| c.id == t.client && c.name == tool.key())
+                });
+                let placeholder = tool.placeholder();
+                let token = held.map_or(placeholder.as_str(), |t| t.token.expose());
+                self.ai.copy = Some(connect_snippet(tool, &bridge_path(), &socket, token));
+            }
+            AiAction::McpChannelPush(client, on) => {
+                if let Err(error) = self.api.mcp_set_channel_push(client, on) {
+                    self.confirm
+                        .toast(format!("Channel push was not changed: {error}"), now);
+                }
             }
             AiAction::McpReview(id) => self.review_mcp(id),
             AiAction::CliSave(index, tool) => {
@@ -423,6 +452,11 @@ impl Running {
             exposed,
             waiting,
             zone: self.zone,
+            started_by_agent: if on {
+                self.ai.mcp_started_by_agent
+            } else {
+                None
+            },
         }
     }
 

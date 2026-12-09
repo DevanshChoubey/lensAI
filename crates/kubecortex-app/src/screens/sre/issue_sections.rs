@@ -12,6 +12,7 @@ use super::{IssueExtra, JobLook, SreAction, draw};
 use crate::theme::{self};
 use egui::{RichText, Ui};
 use kubecortex_api::SreRun;
+use kubecortex_api::sre::triage::service::TriageStatus;
 use kubecortex_core::sre::Issue;
 
 /// Draws the sections and adds what was pressed to `pressed`.
@@ -99,6 +100,17 @@ fn why(
             text(ui, cx, line);
         } else {
             draw::muted(ui, cx.theme, line);
+        }
+    }
+    if !verdict && cx.triage.status == TriageStatus::NotSet {
+        ui.add_space(4.0);
+        if draw::button(
+            ui,
+            cx.theme,
+            egui_phosphor::regular::GEAR_SIX,
+            "Choose a command",
+        ) {
+            pressed.push(Press::Act(SreAction::OpenSettings));
         }
     }
     if let Some(job) = run_here(extra, issue, false) {

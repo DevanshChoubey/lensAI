@@ -13,6 +13,8 @@ use std::time::SystemTime;
 /// The tabs of the MCP server pane (`.subtabs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum McpTab {
+    /// Connect your AI tool (Wave 34): first, as in the mock.
+    Connect,
     Server,
     Contexts,
     Tools,
@@ -42,6 +44,10 @@ pub(crate) enum AiAction {
     McpCopyToken,
     /// Copy the client config.
     McpCopyConfig,
+    /// Copy the Connect tab's setup for this tool (with the token while it is shown once).
+    McpCopySnippet(super::connect::ConnectTool),
+    /// Turn Claude Code channel push on or off for a client.
+    McpChannelPush(McpClientId, bool),
     /// Open a waiting proposal in the confirmation dialog.
     McpReview(ProposalId),
     /// Save a CLI tool: a new one (`None`) or the one at that index.
@@ -155,6 +161,15 @@ pub(crate) struct AiData {
     pub detection: Option<AiCliDetection>,
     /// Why saving the CLI tools failed, if it did.
     pub cli_note: Option<String>,
+    /// The `kubecortex-mcp-bridge` program the Connect snippets run.
+    pub bridge: PathBuf,
+    /// The server's transport on this platform, or why it has none.
+    pub transport: Result<kubecortex_api::McpTransport, kubecortex_api::TransportUnsupported>,
+    /// The clients with Claude Code channel push on.
+    pub push: Vec<McpClientId>,
+    /// When the SRE agent (turning it on, or Send to AI) started the server; `None` when the
+    /// user started it or it is off.
+    pub started_by_agent: Option<SystemTime>,
 }
 
 impl std::fmt::Debug for AiData {

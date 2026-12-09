@@ -38,6 +38,8 @@ pub(super) struct Wave5 {
     /// The SRE agent issue pane's run and notes (kept across context switches: the agent is
     /// cross-context).
     pub(super) sre: sre::issue::SreJobs,
+    /// Settings > SRE agent's Test run and notes.
+    pub(super) sre_settings: sre::settings::SreSettingsJobs,
 }
 
 impl Wave5 {

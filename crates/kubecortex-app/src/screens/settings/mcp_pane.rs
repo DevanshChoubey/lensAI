@@ -46,6 +46,9 @@ pub(super) fn show(
         McpTab::Tools => super::mcp_tabs::tools(ui, theme, data, &mut screen.mcp_propose_tools),
         McpTab::Clients => super::mcp_tabs::clients(ui, view, data, actions),
         McpTab::Activity => super::mcp_tabs::activity(ui, view, data),
+        McpTab::Connect => {
+            super::mcp_connect::show(ui, view, data, &mut screen.connect_tool, actions);
+        }
     }
     revoke(ui, screen, view, data, actions);
 }
@@ -104,13 +107,18 @@ fn card(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut Vec<A
                     McpIndicator::Listening { socket, .. } => (
                         PillTone::Ok,
                         "Running",
-                        match data.started {
-                            Some(at) => format!(
+                        match (data.started_by_agent, data.started) {
+                            (Some(at), _) => format!(
+                                "Listening on {}, this machine only. {}",
+                                socket.display(),
+                                crate::shell::mcp_indicator::by_agent_words(at, view.zone)
+                            ),
+                            (None, Some(at)) => format!(
                                 "Listening on {}, this machine only. Started by you at {}; stops when KubeCortex AI quits.",
                                 socket.display(),
                                 format_hms(at, view.zone)
                             ),
-                            None => format!(
+                            (None, None) => format!(
                                 "Listening on {}, this machine only. Stops when KubeCortex AI quits.",
                                 socket.display()
                             ),
@@ -391,6 +399,7 @@ pub(super) fn outcome_words(outcome: &McpOutcome) -> String {
 fn tabs(ui: &mut Ui, theme: &Theme, data: &AiData, screen: &mut SettingsScreen) {
     let connected = data.clients.iter().filter(|c| c.connections > 0).count();
     let labels = [
+        (McpTab::Connect, "Connect your AI tool".to_owned()),
         (McpTab::Server, "Server".to_owned()),
         (
             McpTab::Contexts,

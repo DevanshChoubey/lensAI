@@ -32,7 +32,7 @@ fn body(ui: &mut Ui, ctx: &mut ContentCtx<'_>, state: &mut State, view: &SreView
     if view.status.run == SreRun::Off {
         state.pane.close();
         above(ui, ctx, state, view);
-        off_card(ui, &ctx.theme);
+        off_card(ui, &ctx.theme, state);
         return;
     }
     state
@@ -185,6 +185,10 @@ fn above(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, view: &SreView) {
                 .color(p.ink),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if draw::button(ui, theme, egui_phosphor::regular::GEAR_SIX, "Settings") {
+                state.actions.push(SreAction::OpenSettings);
+                ui.ctx().request_repaint();
+            }
             match view.status.run {
                 SreRun::On => {
                     if draw::button(ui, theme, egui_phosphor::regular::PAUSE, "Pause") {
@@ -233,14 +237,23 @@ fn status_lines(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State, view: &Sre
         .any(|i| i.state == IssueState::Open && Group::of(i) == Group::NotTriaged);
     if let Some((line, act)) = words::triage_line(&view.status, &view.triage, not_triaged) {
         ui.add_space(6.0);
-        let buttons: Vec<String> = act
+        let mut buttons: Vec<String> = act
             .map(|act| match act {
                 words::TriageAct::Details => "Details".to_owned(),
             })
             .into_iter()
             .collect();
-        if draw::tide(ui, theme, &line, None, &buttons).is_some() {
-            state.dialog = Some(Dialog::Triage);
+        let details = buttons.len();
+        if words::triage_settings(&view.triage.status) {
+            buttons.push("Settings".to_owned());
+        }
+        match draw::tide(ui, theme, &line, None, &buttons) {
+            Some(i) if i < details => state.dialog = Some(Dialog::Triage),
+            Some(_) => {
+                state.actions.push(SreAction::OpenSettings);
+                ui.ctx().request_repaint();
+            }
+            None => {}
         }
     }
     if let Some(note) = words::store_line(&view.status.store_notes) {
@@ -498,9 +511,9 @@ fn footer(ui: &mut Ui, theme: &Theme, view: &SreView) {
     );
 }
 
-/// The Off state (`SCREENS.sre` with the agent off). Turning it on is in Settings > SRE agent,
-/// which this build does not have yet, so no button is drawn (rule F7).
-fn off_card(ui: &mut Ui, theme: &Theme) {
+/// The Off state (`SCREENS.sre` with the agent off), with the way to Settings > SRE agent, where
+/// it is turned on.
+fn off_card(ui: &mut Ui, theme: &Theme, state: &mut State) {
     ui.add_space(12.0);
     card(
         ui,
@@ -515,4 +528,14 @@ fn off_card(ui: &mut Ui, theme: &Theme) {
                 .to_owned(),
         ],
     );
+    ui.add_space(8.0);
+    if draw::primary(
+        ui,
+        theme,
+        egui_phosphor::regular::GEAR_SIX,
+        "Turn it on in Settings",
+    ) {
+        state.actions.push(SreAction::OpenSettings);
+        ui.ctx().request_repaint();
+    }
 }

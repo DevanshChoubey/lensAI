@@ -171,6 +171,15 @@ pub(crate) fn triage_line(
     }
 }
 
+/// Whether the triage line also offers Settings: when the cure is a choice made there (choose a
+/// command, turn Triage automatically on, or change a command that failed).
+pub(crate) fn triage_settings(status: &TriageStatus) -> bool {
+    match status {
+        TriageStatus::NotSet | TriageStatus::Off | TriageStatus::Failed { .. } => true,
+        TriageStatus::LimitReached { .. } | TriageStatus::On => false,
+    }
+}
+
 fn waiting(queued: usize) -> String {
     match queued {
         1 => "1 issue waits for a free run".to_owned(),
