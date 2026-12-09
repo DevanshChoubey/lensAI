@@ -107,6 +107,37 @@ impl App {
     }
 }
 
+/// The SRE agent's engine fed from outside, for the screenshots: a scripted pass and a scripted
+/// book stand in for the collector that is not built yet (`docs/plans/wave-34.md`).
+#[cfg(any(test, feature = "demo"))]
+impl App {
+    /// Records `detection` for `run` as the collector will (`Api::sre_record_pass`): the status
+    /// line then says Running and shows that pass's coverage. The run's findings go through the
+    /// book's lifecycle, so a render records its passes before [`Self::with_sre_book`]. Demo and
+    /// renders only.
+    #[must_use]
+    pub fn with_sre_pass(
+        self,
+        run: &kubecortex_api::sre::Run,
+        detection: &kubecortex_api::sre::Detection,
+    ) -> Self {
+        if let Mode::Running(running) = &self.mode {
+            let _report = running.api.sre_record_pass(run, detection);
+        }
+        self
+    }
+
+    /// Replaces the SRE agent's issues with `book` (a scripted one, fictional data). Demo and
+    /// renders only.
+    #[must_use]
+    pub fn with_sre_book(self, book: kubecortex_api::sre::IssueBook) -> Self {
+        if let Mode::Running(running) = &self.mode {
+            running.api.with_sre_issues(|b| *b = book);
+        }
+        self
+    }
+}
+
 #[cfg(test)]
 #[path = "tests_w34_sre.rs"]
 mod tests;
