@@ -135,6 +135,26 @@ fn tap(h: &mut H, pos: egui::Pos2) {
     h.step();
 }
 
+/// The row of `subject`, once it has stopped moving (the same wait as Wave 38's metrics `pick`),
+/// so a click lands on it.
+fn still_row(h: &mut H, subject: &str) -> egui::Rect {
+    let mut last = row(h, subject);
+    let mut still = 0;
+    let started = std::time::Instant::now();
+    while still < 20 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let now = row(h, subject);
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "the row of {subject} kept moving"
+        );
+    }
+    last
+}
+
 fn click_row(h: &mut H, subject: &str) {
     h.get_by_label_contains(&format!("{subject} keeps restarting, "))
         .click();
@@ -289,26 +309,19 @@ fn a_click_opens_the_pane_enter_the_page_and_esc_steps_back() {
 #[test]
 fn a_double_click_or_open_issue_shows_the_page() {
     let mut h = on_screen();
-    // The pane narrows the list (its lines wrap and the row moves down), and egui counts a double
-    // click only within 6 points of the first click: find where the row is in both layouts.
-    let before = row(&h, "bravo");
+    // The pane narrows the list (its lines wrap, the tabs go on a second row and the row moves
+    // down): open it, wait for the row to stop moving, then double click the row where it stays.
     click_row(&mut h, "bravo");
     wait_until(&mut h, "the pane", |h| has_label(h, "Close issue"));
-    let both = before.intersect(row(&h, "bravo"));
-    assert!(
-        both.is_positive(),
-        "the row is under the pointer in both layouts"
-    );
-    h.key_press(egui::Key::Escape);
-    wait_until(&mut h, "closed", |h| !has_label(h, "Close issue"));
+    let at = still_row(&mut h, "bravo");
     // Frames are 250 ms apart in the harness: widen the double click window, as the Helm screen's
     // test does, and let the earlier clicks age out.
     h.run_steps(16);
     h.ctx
         .options_mut(|o| o.input_options.max_double_click_delay = 1.0);
-    tap(&mut h, both.center());
+    tap(&mut h, at.center());
     h.step();
-    tap(&mut h, both.center());
+    tap(&mut h, at.center());
     frames(&mut h, 4);
     assert!(running(&mut h).screens.sre_expanded());
     h.key_press(egui::Key::Escape);
@@ -488,4 +501,26 @@ fn the_arrows_move_the_open_row() {
 fn selected(h: &H, subject: &str) -> bool {
     h.query_all_by_label_contains(&format!("{subject} keeps restarting, "))
         .any(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+}
+
+// derived: coordinator review of PR 75 (2026-12-10) + mock_issue_pane_r1: with the issue pane open
+// the Open, Cleared and Dismissed tabs stay reachable (on a second row under the filters).
+#[test]
+fn the_tabs_stay_reachable_beside_the_open_pane() {
+    let mut h = on_screen();
+    click_row(&mut h, "bravo");
+    wait_until(&mut h, "the pane", |h| has_label(h, "Close issue"));
+    let screen = h.ctx.content_rect();
+    let cleared = h.get_by_label("Cleared").rect();
+    assert!(
+        screen.contains_rect(cleared),
+        "Cleared is on screen, not scrolled away: {cleared:?} in {screen:?}"
+    );
+    let open = h.get_by_label("Open").rect();
+    assert!(
+        cleared.top() > open.bottom() - 1.0 || cleared.left() > open.right() - 1.0,
+        "the tabs do not overlap one another"
+    );
+    h.get_by_label("Cleared").click();
+    wait_until(&mut h, "the pane closed", |h| !has_label(h, "Close issue"));
 }

@@ -6,12 +6,12 @@
 
 use super::model::Group;
 use super::words::Line;
-use crate::shell::{LineKind, mid_fit};
+use crate::shell::LineKind;
 use crate::theme::{self, Palette, Theme};
 use egui::text::LayoutJob;
 use egui::{
-    Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, Pos2, Rect, RichText, Sense, Ui,
-    Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, Rect, RichText, Sense, Ui, Vec2,
+    WidgetInfo, WidgetType, pos2, vec2,
 };
 use kubecortex_core::sre::Severity;
 
@@ -297,7 +297,16 @@ pub(crate) fn issue_row(
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), sense);
+    // The title wraps to two lines when it does not fit; the row grows by one line then.
+    let width = ui.available_width();
+    let probe = Rect::from_min_size(ui.cursor().min, vec2(width, ROW_HEIGHT));
+    let title = title_galley(ui.painter(), p, row, &Columns::of(probe));
+    let height = if title.rows.len() > 1 {
+        ROW_HEIGHT + TITLE_LINE
+    } else {
+        ROW_HEIGHT
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
     let new = if row.new { ", new" } else { "" };
     let mut name = format!(
         "{}, {}{new}, {}, {}",
@@ -311,7 +320,7 @@ pub(crate) fn issue_row(
     }
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, row.selected, &name));
     if ui.is_rect_visible(rect) {
-        paint_row(ui, p, rect, row, response.hovered() && clickable);
+        paint_row(ui, p, rect, row, title, response.hovered() && clickable);
     }
     if let Some(reason) = row.chip.2 {
         let cols = Columns::of(rect);
@@ -328,7 +337,60 @@ pub(crate) fn issue_row(
     }
 }
 
-fn paint_row(ui: &Ui, p: &Palette, rect: Rect, row: &RowWords<'_>, hot: bool) {
+/// The height of a row whose title is on one line.
+const ROW_HEIGHT: f32 = 50.0;
+/// What a second title line adds to a row.
+const TITLE_LINE: f32 = 17.0;
+
+/// The title, wrapped to at most two lines (the second ends in an ellipsis when it still does not
+/// fit) in the room between the issue column and the verdict column, less the "new" mark.
+fn title_galley(
+    painter: &egui::Painter,
+    p: &Palette,
+    row: &RowWords<'_>,
+    cols: &Columns,
+) -> std::sync::Arc<egui::Galley> {
+    let title_left = cols.issue + 18.0;
+    let room = (cols.verdict - 12.0 - title_left).max(40.0);
+    let new_w = if row.new { 40.0 } else { 0.0 };
+    let mut job = egui::text::LayoutJob::single_section(
+        row.title.to_owned(),
+        egui::TextFormat::simple(theme::medium_font(13.0), p.ink),
+    );
+    job.wrap.max_width = (room - new_w).max(20.0);
+    job.wrap.max_rows = 2;
+    job.wrap.break_anywhere = false;
+    job.wrap.overflow_character = Some('\u{2026}');
+    painter.layout_job(job)
+}
+
+/// `text` on one line, cut at the end with an ellipsis when it does not fit `max_width`.
+fn end_fit(
+    painter: &egui::Painter,
+    p: &Palette,
+    text: &str,
+    font: FontId,
+    max_width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        egui::TextFormat::simple(font, p.ink_3),
+    );
+    job.wrap.max_width = max_width.max(20.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('\u{2026}');
+    painter.layout_job(job)
+}
+
+fn paint_row(
+    ui: &Ui,
+    p: &Palette,
+    rect: Rect,
+    row: &RowWords<'_>,
+    title: std::sync::Arc<egui::Galley>,
+    hot: bool,
+) {
     let painter = ui.painter();
     if row.selected {
         painter.rect_filled(rect, 0.0, p.sheet_3);
@@ -343,27 +405,28 @@ fn paint_row(ui: &Ui, p: &Palette, rect: Rect, row: &RowWords<'_>, hot: bool) {
     let cols = Columns::of(rect);
     let y = rect.center().y;
     severity_chip(p, row.severity).paint(ui, row.severity.label(), cols.severity, y, true);
-    let top = y - 9.0;
-    let swatch = Rect::from_center_size(pos2(cols.issue + 5.0, top), Vec2::splat(10.0));
-    painter.rect_filled(swatch, 3, row.swatch);
     let title_left = cols.issue + 18.0;
-    let room = (cols.verdict - 12.0 - title_left).max(40.0);
-    let new_w = if row.new { 40.0 } else { 0.0 };
-    let font = theme::medium_font(13.0);
-    let title = mid_fit(painter, row.title, &font, (room - new_w).max(20.0));
-    let galley = painter.layout_no_wrap(title, font, p.ink);
-    let title_w = galley.size().x;
-    painter.galley(pos2(title_left, top - galley.size().y / 2.0), galley, p.ink);
+    // The title block starts 8 pt down; its first line is centred 16 pt down, where a one-line
+    // title was always centred.
+    let first_line = rect.top() + 16.0;
+    let swatch = Rect::from_center_size(pos2(cols.issue + 5.0, first_line), Vec2::splat(10.0));
+    painter.rect_filled(swatch, 3, row.swatch);
+    let first_w = title.rows.first().map_or(0.0, |r| r.row.size.x);
+    painter.galley(pos2(title_left, rect.top() + 8.0), title, p.ink);
     if row.new {
-        Chip::accent(p).paint(ui, "new", title_left + title_w + 8.0, top, false);
+        Chip::accent(p).paint(ui, "new", title_left + first_w + 8.0, first_line, false);
     }
     let small = FontId::proportional(12.0);
-    let sub = mid_fit(painter, &row.sub, &small, cols.verdict - 12.0 - cols.issue);
-    painter.text(
-        Pos2::new(cols.issue, y + 10.0),
-        egui::Align2::LEFT_CENTER,
-        sub,
+    let sub = end_fit(
+        painter,
+        p,
+        &row.sub,
         small.clone(),
+        cols.verdict - 12.0 - cols.issue,
+    );
+    painter.galley(
+        pos2(cols.issue, rect.bottom() - 15.0 - sub.size().y / 2.0),
+        sub,
         p.ink_3,
     );
     row.chip.0.paint(ui, row.chip.1, cols.verdict, y, true);

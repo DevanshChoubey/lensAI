@@ -321,59 +321,53 @@ fn segment_width(ui: &Ui, items: &[(&str, bool)]) -> f32 {
 fn filter_bar(ui: &mut Ui, theme: &Theme, state: &mut State, view: &SreView) {
     let choices = model::context_choices(&view.status.watched, &view.issues);
     let before = state.filters.clone();
-    // One row, which scrolls sideways beside a narrow pane: a second row would move the list
-    // further than a row's height when the pane opens, and a double click on a row would then
-    // land on another one.
-    egui::ScrollArea::horizontal()
-        .id_salt("sre-filters")
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                let shown = state
-                    .filters
-                    .context
-                    .as_ref()
-                    .map_or("All watched contexts", ContextId::as_str)
-                    .to_owned();
-                egui::ComboBox::from_id_salt("sre-context")
-                    .selected_text(shown)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut state.filters.context,
-                            None,
-                            "All watched contexts",
-                        );
-                        for context in &choices {
-                            ui.selectable_value(
-                                &mut state.filters.context,
-                                Some(context.clone()),
-                                context.as_str(),
-                            );
-                        }
-                    });
-                if state.filters.tab == Tab::Open {
-                    let items: Vec<(&str, bool)> = VerdictFilter::ALL
-                        .iter()
-                        .map(|v| (v.label(), *v == state.filters.verdict))
-                        .collect();
-                    if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items)
-                        && let Some(v) = VerdictFilter::ALL.get(at)
-                    {
-                        state.filters.verdict = *v;
-                    }
-                }
-                // The Open, Cleared, Dismissed segments sit at the right when they fit, else
-                // right after the verdict segments (never drawn over them).
-                let room = ui.available_width() - 10.0;
-                if room >= segment_width(ui, &tab_items(state, true)) {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        tab_segments(ui, theme, state, true);
-                    });
-                } else {
-                    tab_segments(ui, theme, state, false);
+    // The Open, Cleared, Dismissed segments sit at the right of the first row when they fit; beside
+    // an open pane they go on a second row under the filters (as the mock draws it), so they stay
+    // reachable. Whether they fit is judged from the width the first row's own widgets leave.
+    let mut second_row = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let shown = state
+            .filters
+            .context
+            .as_ref()
+            .map_or("All watched contexts", ContextId::as_str)
+            .to_owned();
+        egui::ComboBox::from_id_salt("sre-context")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut state.filters.context, None, "All watched contexts");
+                for context in &choices {
+                    ui.selectable_value(
+                        &mut state.filters.context,
+                        Some(context.clone()),
+                        context.as_str(),
+                    );
                 }
             });
-        });
+        if state.filters.tab == Tab::Open {
+            let items: Vec<(&str, bool)> = VerdictFilter::ALL
+                .iter()
+                .map(|v| (v.label(), *v == state.filters.verdict))
+                .collect();
+            if let Some(at) = crate::screens::logs::widgets::segment(ui, theme, &items)
+                && let Some(v) = VerdictFilter::ALL.get(at)
+            {
+                state.filters.verdict = *v;
+            }
+        }
+        let room = ui.available_width() - 10.0;
+        if room >= segment_width(ui, &tab_items(state, true)) {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                tab_segments(ui, theme, state, true);
+            });
+        } else {
+            second_row = true;
+        }
+    });
+    if second_row {
+        ui.horizontal(|ui| tab_segments(ui, theme, state, false));
+    }
     if state.filters != before {
         if state.filters.tab != before.tab {
             state.pane.close();

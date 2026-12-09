@@ -1317,9 +1317,27 @@ fn settings() -> Result<()> {
     Ok(())
 }
 
+/// The Problems screen of staging-eu, grouped by cause, to read which rows the demo cluster has.
+fn problems_screen(name: &str, v: &Variant) -> Result<H> {
+    let mut h = harness(name, v)?;
+    click(&mut h, "Problems")?;
+    wait_for(&mut h, "the grouped rows", |h| has(h, "By cause"))?;
+    Ok(h)
+}
+
+fn problems() -> Result<()> {
+    let mut h = problems_screen("problems_open_issue", &Variant::default())?;
+    save(&mut h, "problems_open_issue")?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let only = std::env::args().nth(1);
+
     let want = |part: &str| only.as_deref().is_none_or(|o| o == part);
+    if want("problems") {
+        problems()?;
+    }
     if want("lists") {
         lists()?;
     }
