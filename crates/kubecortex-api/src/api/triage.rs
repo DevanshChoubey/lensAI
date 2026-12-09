@@ -12,9 +12,12 @@ use kubecortex_core::sre::{ExplainAnswer, IssueId};
 use std::sync::Arc;
 
 impl Api {
+    /// Runs `job` on the background runtime. With `save`, the agent's files are written after
+    /// it finishes, whatever it came to (a verdict, a kept answer, a "not triaged" reason).
     fn triage_ctx<R: Send + 'static>(
         &self,
         name: &'static str,
+        save: bool,
         job: impl for<'a> FnOnce(
             Arc<crate::sre::TriageService>,
             Ctx<'a>,
@@ -27,13 +30,18 @@ impl Api {
         let core = Arc::clone(&self.mcp.core);
         let settings = self.settings_store().settings().sre_triage;
         let clock = Arc::clone(&self.clock);
+        let saver = save.then(|| self.sre_saver());
         self.spawn_ticket(tracing::info_span!("sre_triage", call = name), async move {
             let ctx = Ctx {
                 book: &core.issues,
                 settings: &settings,
                 clock: clock.as_ref(),
             };
-            job(svc, ctx).await
+            let out = job(svc, ctx).await;
+            if let Some(saver) = saver {
+                saver.save();
+            }
+            out
         })
     }
 
@@ -41,7 +49,7 @@ impl Api {
     /// against the hourly limit; over it the issue is queued.
     pub fn sre_triage_now(&self, id: &IssueId) -> Ticket<Result<TriageReport, TriageError>> {
         let id = id.clone();
-        self.triage_ctx("now", move |svc, ctx| {
+        self.triage_ctx("now", true, move |svc, ctx| {
             Box::pin(async move { svc.triage_now(&ctx, &id).await })
         })
     }
@@ -49,7 +57,7 @@ impl Api {
     /// The automatic pass (queued issues, then new and worsened ones). Answers
     /// `TriageError::AutomaticOff` while "Triage automatically" is off.
     pub fn sre_triage_due(&self) -> Ticket<Result<DueReport, TriageError>> {
-        self.triage_ctx("due", |svc, ctx| {
+        self.triage_ctx("due", true, |svc, ctx| {
             Box::pin(async move { svc.triage_due(&ctx).await })
         })
     }
@@ -61,14 +69,14 @@ impl Api {
         question: &str,
     ) -> Ticket<Result<ExplainAnswer, TriageError>> {
         let (id, question) = (id.clone(), question.to_owned());
-        self.triage_ctx("explain", move |svc, ctx| {
+        self.triage_ctx("explain", true, move |svc, ctx| {
             Box::pin(async move { svc.explain(&ctx, &id, &question).await })
         })
     }
 
     /// Test command: one run on a fixed harmless brief, and what came back.
     pub fn sre_test_triage_command(&self) -> Ticket<Result<TestReport, TriageError>> {
-        self.triage_ctx("test", |svc, ctx| {
+        self.triage_ctx("test", false, |svc, ctx| {
             Box::pin(async move { svc.test_command(&ctx).await })
         })
     }

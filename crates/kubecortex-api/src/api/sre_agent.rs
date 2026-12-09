@@ -19,7 +19,7 @@ use kubecortex_core::sre::{
 };
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 /// What the agent is doing, as the user set it.
@@ -98,13 +98,51 @@ struct Pass {
     coverage: Vec<crate::sre::Coverage>,
 }
 
-/// The agent's own state: what the user chose, what the passes found, where it is kept.
+/// The agent's own state: what the user chose, what the passes found, where it is kept. The
+/// state, the store and the notes are shared with [`SreSaver`], so a triage ticket can save from
+/// its background task.
 #[derive(Default)]
 pub(super) struct SreAgent {
-    state: Mutex<AgentState>,
+    state: Arc<Mutex<AgentState>>,
     passes: Mutex<BTreeMap<ContextId, Pass>>,
-    store: Mutex<Option<SreStore>>,
-    notes: Mutex<Vec<String>>,
+    store: Arc<Mutex<Option<SreStore>>>,
+    notes: Arc<Mutex<Vec<String>>>,
+}
+
+/// What saving the agent's files needs, owned, so it can move into a background task (`Api` is
+/// not `Clone`): the issues, the agent's state, the store, the notes and the repaint.
+pub(super) struct SreSaver {
+    core: Arc<crate::mcp::state::Core>,
+    state: Arc<Mutex<AgentState>>,
+    store: Arc<Mutex<Option<SreStore>>>,
+    notes: Arc<Mutex<Vec<String>>>,
+    repaint: crate::Repaint,
+}
+
+impl SreSaver {
+    /// Writes the issues and the agent's state when the agent keeps a store; a failure is one
+    /// line in the notes (the files are left as they were).
+    pub(super) fn save(&self) {
+        let guard = locked(&self.store);
+        let Some(store) = guard.as_ref() else {
+            return;
+        };
+        let state = locked(&self.state).clone();
+        let saved = {
+            let book = locked(&self.core.issues);
+            store
+                .save_book(&book)
+                .and_then(|()| store.save_agent(&state))
+        };
+        let mut notes = locked(&self.notes);
+        notes.retain(|n| !n.starts_with("not saved: "));
+        if let Err(e) = saved {
+            notes.push(format!("not saved: {e}"));
+        }
+        drop(notes);
+        drop(guard);
+        (self.repaint)();
+    }
 }
 
 impl Api {
@@ -139,25 +177,19 @@ impl Api {
         self
     }
 
-    fn sre_save(&self) {
-        let guard = locked(&self.sre_agent.store);
-        let Some(store) = guard.as_ref() else {
-            return;
-        };
-        let state = locked(&self.sre_agent.state).clone();
-        let saved = {
-            let book = locked(&self.mcp.core.issues);
-            store
-                .save_book(&book)
-                .and_then(|()| store.save_agent(&state))
-        };
-        let mut notes = locked(&self.sre_agent.notes);
-        notes.retain(|n| !n.starts_with("not saved: "));
-        if let Err(e) = saved {
-            notes.push(format!("not saved: {e}"));
+    /// What saving needs, owned (for a background task).
+    pub(super) fn sre_saver(&self) -> SreSaver {
+        SreSaver {
+            core: Arc::clone(&self.mcp.core),
+            state: Arc::clone(&self.sre_agent.state),
+            store: Arc::clone(&self.sre_agent.store),
+            notes: Arc::clone(&self.sre_agent.notes),
+            repaint: Arc::clone(&self.repaint),
         }
-        drop(notes);
-        (self.repaint)();
+    }
+
+    fn sre_save(&self) {
+        self.sre_saver().save();
     }
 
     fn sre_change<R>(&self, f: impl FnOnce(&mut AgentState) -> R) -> R {
