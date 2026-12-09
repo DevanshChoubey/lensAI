@@ -186,3 +186,22 @@ fn without_unix_sockets_the_tab_says_why_and_offers_no_snippet() {
     assert!(!shown(h, "Setup for Claude Code"));
     assert!(!shown(h, "--socket"));
 }
+
+// derived: mock CSS `.set-body` (764 points at most): the seven tools, the snippet and the client
+// rows wrap inside the column.
+#[cfg(unix)]
+#[test]
+fn nothing_on_the_connect_tab_runs_past_its_column() {
+    let mut w = world("w34c-width", claude_settings(), false);
+    let h = &mut w.h;
+    let _client = running(h).api.mcp_add_named_client("claude-code").unwrap();
+    open_connect(h);
+    frames(h, 3);
+    let over = past_the_column(h, "Every AI tool below talks to KubeCortex AI");
+    assert!(over.is_empty(), "{over:#?}");
+    h.get_by_label("Other").click();
+    wait_until(h, "Other", |h| has_label(h, "Setup for Other"));
+    frames(h, 3);
+    let over = past_the_column(h, "Every AI tool below talks to KubeCortex AI");
+    assert!(over.is_empty(), "{over:#?}");
+}

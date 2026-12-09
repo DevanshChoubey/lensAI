@@ -51,7 +51,11 @@ pub(super) fn show(
             }
         });
     }
-    row(ui, theme, "Your AI tool", "", |ui| picker(ui, theme, tool));
+    // The seven tools need the pane's whole width, so the picker is not in a two-column row.
+    ui.add_space(14.0);
+    ui.label(RichText::new("Your AI tool").color(theme.palette.ink));
+    ui.add_space(6.0);
+    picker(ui, theme, tool);
     setup(ui, view, data, *tool, actions);
     gets(ui, theme, data);
     clients(ui, view, data, actions);
@@ -66,13 +70,11 @@ fn picker(ui: &mut Ui, theme: &Theme, tool: &mut ConnectTool) {
             off: None,
         })
         .collect();
-    ui.horizontal_wrapped(|ui| {
-        if let Some(t) =
-            widgets::seg_items(ui, theme, &items, None).and_then(|i| ConnectTool::ALL.get(i))
-        {
-            *tool = *t;
-        }
-    });
+    if let Some(t) =
+        widgets::seg_items(ui, theme, &items, None).and_then(|i| ConnectTool::ALL.get(i))
+    {
+        *tool = *t;
+    }
 }
 
 /// The client registered under the tool's key, if any.
@@ -194,36 +196,32 @@ fn clients(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut Ve
             );
             return;
         }
-        egui::Grid::new("mcp-connect-clients")
-            .num_columns(4)
-            .spacing([16.0, 10.0])
-            .show(ui, |ui| {
-                for c in &data.clients {
-                    ui.label(
-                        RichText::new(&c.name)
-                            .font(theme::semibold_font(13.0))
-                            .color(p.ink),
-                    );
-                    match c.connected_since {
-                        Some(at) if c.connections > 0 => pill(
-                            ui,
-                            p,
-                            PillTone::Ok,
-                            &format!("Connected since {}", format_hms(at, view.zone)),
-                        ),
-                        Some(_) | None => pill(ui, p, PillTone::Idle, "Not connected"),
-                    };
-                    ui.label(RichText::new(format!("{} calls this run", c.calls)).color(p.ink_3));
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Channel push").color(p.ink_2));
-                        let on = data.push.contains(&c.id);
-                        if let Some(on) = off_on(ui, theme, on) {
-                            actions.push(AiAction::McpChannelPush(c.id, on));
-                        }
-                    });
-                    ui.end_row();
+        for c in &data.clients {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(&c.name)
+                        .font(theme::semibold_font(13.0))
+                        .color(p.ink),
+                );
+                match c.connected_since {
+                    Some(at) if c.connections > 0 => pill(
+                        ui,
+                        p,
+                        PillTone::Ok,
+                        &format!("Connected since {}", format_hms(at, view.zone)),
+                    ),
+                    Some(_) | None => pill(ui, p, PillTone::Idle, "Not connected"),
+                };
+                ui.label(RichText::new(format!("{} calls this run", c.calls)).color(p.ink_3));
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Channel push").color(p.ink_2));
+                let on = data.push.contains(&c.id);
+                if let Some(on) = off_on(ui, theme, on) {
+                    actions.push(AiAction::McpChannelPush(c.id, on));
                 }
             });
+        }
         muted(
             ui,
             theme,

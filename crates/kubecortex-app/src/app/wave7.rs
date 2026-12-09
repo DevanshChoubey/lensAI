@@ -277,7 +277,7 @@ impl Running {
             metrics,
             zone: self.zone,
             ai: Some(self.ai_data()),
-            sre: Some(self.sre_settings_data()),
+            sre: self.sre_settings_data(),
         })
     }
 

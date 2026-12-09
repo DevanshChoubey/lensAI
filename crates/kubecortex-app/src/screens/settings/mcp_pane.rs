@@ -131,7 +131,7 @@ fn card(ui: &mut Ui, view: &SettingsView<'_>, data: &AiData, actions: &mut Vec<A
                     McpIndicator::Off => (
                         PillTone::Idle,
                         "Off",
-                        "Nothing listens. It is off until you start it, and it never starts by itself."
+                        "Nothing listens. It is off until you start it here, turn the SRE agent on or send an issue with Send to AI; it never starts by itself."
                             .to_owned(),
                     ),
                 };

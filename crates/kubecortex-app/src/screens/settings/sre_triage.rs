@@ -48,14 +48,17 @@ pub(super) fn command(
         if widgets::button(ui, theme, &label, None, Tone::Plain, None).clicked() {
             asked.push(SreSet::Test);
         }
-        ui.label(
+    });
+    ui.add(
+        egui::Label::new(
             RichText::new(
-                "Runs it once on a fixed sample brief, not on your clusters, and shows what came back.",
+                "Test runs it once on a fixed sample brief, not on your clusters, and shows what came back.",
             )
             .size(12.0)
             .color(theme.palette.ink_3),
-        );
-    });
+        )
+        .wrap(),
+    );
     test_result(ui, view, data, asked);
     muted(ui, theme, sre_words::CONTAINMENT);
 }
@@ -71,21 +74,22 @@ fn preset_row(
     let p = &theme.palette;
     let triage = &view.settings.sre_triage;
     let chosen = triage.preset == Some(preset);
-    ui.horizontal(|ui| {
-        if ui
-            .add(egui::RadioButton::new(chosen, preset.label()))
-            .clicked()
-            && !chosen
-        {
-            asked.push(SreSet::Preset(preset));
-        }
-        if let Some(line) = sre_words::preset_line(preset, triage.model.as_deref()) {
-            ui.label(RichText::new(line).monospace().size(12.0).color(p.ink_3));
-        }
-    });
+    if ui
+        .add(egui::RadioButton::new(chosen, preset.label()))
+        .clicked()
+        && !chosen
+    {
+        asked.push(SreSet::Preset(preset));
+    }
     ui.horizontal(|ui| {
         ui.add_space(24.0);
         ui.vertical(|ui| {
+            if let Some(line) = sre_words::preset_line(preset, triage.model.as_deref()) {
+                ui.add(
+                    egui::Label::new(RichText::new(line).monospace().size(12.0).color(p.ink_3))
+                        .wrap(),
+                );
+            }
             match preset {
                 TriagePreset::Ollama => model_field(ui, view, form, asked),
                 TriagePreset::Custom => custom_field(ui, view, form, asked),

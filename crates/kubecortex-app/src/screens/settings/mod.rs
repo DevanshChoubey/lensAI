@@ -479,6 +479,10 @@ impl SettingsScreen {
             self.mcp_add = None;
             self.mcp_revoke = None;
         }
+        if self.pane != Pane::SreAgent {
+            // Leaving the SRE agent pane drops what was typed and not saved.
+            self.sre_form = sre_pane::SreForm::default();
+        }
         if self.pane.is_later() {
             later::show(self.pane, ui, view.theme);
             return;

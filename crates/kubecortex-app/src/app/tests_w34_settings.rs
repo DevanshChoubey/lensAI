@@ -614,6 +614,79 @@ fn the_sre_screen_opens_its_settings_from_the_header_the_off_card_and_the_triage
     });
 }
 
+// derived: the slice C brief ("the 'Choose a command' ... actions in ... Why-it-matters, now that
+// the pane exists") + mock action `sretriage` with no command set ("choose one in Settings > SRE
+// agent").
+#[test]
+fn why_it_matters_offers_choose_a_command_when_none_is_set() {
+    use kubecortex_core::sre::Severity;
+    let mut w = world("w34s-choose", Settings::default(), false);
+    let h = &mut w.h;
+    let issue = crate::screens::sre::fixture::issue(STAGING, "echo", Severity::Medium, 20, 1);
+    let id = issue.id.clone();
+    let api = &running(h).api;
+    api.sre_set_watched(&ctx(STAGING), true);
+    api.sre_set_on(true);
+    api.with_sre_issues(|b| {
+        *b = kubecortex_api::sre::IssueBook::from_parts(vec![issue], Vec::new());
+    });
+    h.state_mut().open_sre_issue(&id);
+    wait_until(h, "Why it matters", |h| has_label(h, "Choose a command"));
+    assert!(shown(h, "Not triaged: no triage command set."));
+    h.get_by_label("Choose a command").click();
+    wait_until(h, "the pane", |h| {
+        has_label(h, "Runs while the app is open.")
+    });
+    assert_eq!(
+        running(h)
+            .w7
+            .settings
+            .as_ref()
+            .map(crate::screens::settings::SettingsScreen::pane),
+        Some(Pane::SreAgent)
+    );
+}
+
+/// The nodes drawn in the settings body that pass its 764 point column (`.set-body` max width),
+/// measured from the left of the row holding `anchor`. Above the status bar only.
+#[expect(clippy::float_arithmetic, reason = "widths in points")]
+pub(super) fn past_the_column(h: &H, anchor: &str) -> Vec<String> {
+    let start = h.get_by_label_contains(anchor).rect();
+    let right = start.left() + 764.0 + 1.0;
+    h.query_all_by_label_contains("")
+        .filter(|n| {
+            let r = n.rect();
+            r.left() >= start.left() - 1.0 && r.top() >= start.top() - 40.0 && r.bottom() < 2540.0
+        })
+        .filter(|n| n.rect().right() > right)
+        .map(|n| {
+            let node = n.accesskit_node();
+            format!(
+                "{:?} right {} > {right}",
+                node.label().or_else(|| node.value()).unwrap_or_default(),
+                n.rect().right()
+            )
+        })
+        .collect()
+}
+
+// derived: mock CSS `.set-body` (the pane's column is at most 764 points wide; every row's words
+// wrap inside it, never widen it).
+#[test]
+fn nothing_on_the_pane_runs_past_its_column() {
+    let mut w = world("w34s-width", claude_settings(), true);
+    let h = &mut w.h;
+    running(h).api.sre_mute(MuteRule {
+        context: ctx(STAGING),
+        detector: DetectorKind::CrashLoop,
+        scope: MuteScope::Owner("a-fictional-owner-with-a-rather-long-name".to_owned()),
+    });
+    open_pane(h);
+    frames(h, 3);
+    let over = past_the_column(h, "Runs while the app is open.");
+    assert!(over.is_empty(), "{over:#?}");
+}
+
 #[path = "tests_w34_connect.rs"]
 mod connect;
 

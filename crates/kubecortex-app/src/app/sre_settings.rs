@@ -26,11 +26,23 @@ pub(in crate::app) struct SreSettingsJobs {
     result: Option<(SystemTime, TestAnswer)>,
     /// Why turning the agent on did not start the MCP server.
     note: Option<String>,
+    /// The presets found on `PATH`, looked up once when the pane opens (each lookup reads every
+    /// `PATH` directory, so not every frame).
+    presets: Option<Vec<TriagePreset>>,
 }
 
 impl Running {
-    /// What Settings > SRE agent shows this frame.
-    pub(in crate::app) fn sre_settings_data(&self) -> SreData {
+    /// What Settings > SRE agent shows this frame, or `None` while another pane is open.
+    pub(in crate::app) fn sre_settings_data(&self) -> Option<SreData> {
+        let open = self
+            .w7
+            .settings
+            .as_ref()
+            .is_some_and(|s| s.pane() == Pane::SreAgent);
+        open.then(|| self.sre_pane_data())
+    }
+
+    fn sre_pane_data(&self) -> SreData {
         let status = self.api.sre_status();
         let triage = self.api.sre_triage_status();
         let listening = matches!(self.api.mcp_indicator(), McpIndicator::Listening { .. });
@@ -66,7 +78,10 @@ impl Running {
         SreData {
             line: words::status_line(&status, &triage, self.zone),
             status,
-            presets: self.api.sre_triage_presets(),
+            presets: jobs
+                .presets
+                .clone()
+                .unwrap_or_else(|| self.api.sre_triage_presets()),
             thresholds: self.api.sre_thresholds(),
             mutes: self.api.sre_mutes(),
             test,
@@ -157,9 +172,20 @@ impl Running {
         }
     }
 
-    /// Checks the Test run's ticket.
+    /// Looks the presets up when the pane opens and forgets them when it closes; checks the Test
+    /// run's ticket.
     pub(in crate::app) fn sre_settings_poll(&mut self, ctx: &egui::Context) {
+        let open = self
+            .w7
+            .settings
+            .as_ref()
+            .is_some_and(|s| s.pane() == Pane::SreAgent);
         let jobs = &mut self.w5.sre_settings;
+        match (open, jobs.presets.is_some()) {
+            (true, false) => jobs.presets = Some(self.api.sre_triage_presets()),
+            (false, true) => jobs.presets = None,
+            (true, true) | (false, false) => {}
+        }
         let Some(ticket) = jobs.test.as_mut() else {
             return;
         };

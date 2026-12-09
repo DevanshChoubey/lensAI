@@ -299,13 +299,12 @@ fn runs(
                     Err(why) => form.runs_note = Some(why),
                 }
             }
-            ui.label(
-                RichText::new(
-                    "Over the limit, issues wait as Not triaged for the next free run. Triage now still runs and counts.",
-                )
-                .color(theme.palette.ink_3),
-            );
         });
+        muted(
+            ui,
+            theme,
+            "Over the limit, issues wait as Not triaged for the next free run. Triage now still runs and counts.",
+        );
         if let Some(note) = &form.runs_note {
             compact(ui, theme, note);
         }
@@ -360,23 +359,19 @@ fn mutes(ui: &mut Ui, theme: &Theme, data: &SreData, asked: &mut Vec<SreSet>) {
                 );
                 return;
             }
-            egui::Grid::new("sre-mutes")
-                .num_columns(3)
-                .spacing([18.0, 8.0])
-                .show(ui, |ui| {
-                    for rule in &data.mutes {
-                        ui.label(
-                            RichText::new(rule.detector.label())
-                                .font(theme::semibold_font(13.0))
-                                .color(p.ink),
-                        );
-                        ui.label(RichText::new(sre_words::mute_place(rule)).color(p.ink_2));
-                        if widgets::button(ui, theme, "Remove", None, Tone::Plain, None).clicked() {
-                            asked.push(SreSet::Unmute(rule.clone()));
-                        }
-                        ui.end_row();
+            for rule in &data.mutes {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(rule.detector.label())
+                            .font(theme::semibold_font(13.0))
+                            .color(p.ink),
+                    );
+                    ui.label(RichText::new(sre_words::mute_place(rule)).color(p.ink_2));
+                    if widgets::button(ui, theme, "Remove", None, Tone::Plain, None).clicked() {
+                        asked.push(SreSet::Unmute(rule.clone()));
                     }
                 });
+            }
         },
     );
 }
