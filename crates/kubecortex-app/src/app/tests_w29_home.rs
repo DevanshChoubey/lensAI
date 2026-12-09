@@ -83,6 +83,9 @@ fn the_cards_show_the_counts_worked_out_by_hand() {
     let mut h = app(egui::Key::Num2);
     go(&mut h, "Delivery");
     wait_until(&mut h, "the home", |h| shown(h, "Needs attention"));
+    // The heading draws before the listings answer; wait for the cards' rows to arrive (the
+    // Rollouts card is the last of the three) before reading any count.
+    wait_until(&mut h, "the cards", |h| count_shown(h, 1, "Rollouts"));
     // Argo CD: 7 Applications, 3 out of sync, 1 degraded, no failed sync.
     assert!(count_shown(&h, 7, "Applications"));
     assert!(count_shown(&h, 3, "Out of sync"));
