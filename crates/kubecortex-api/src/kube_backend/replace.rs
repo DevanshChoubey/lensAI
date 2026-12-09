@@ -5,7 +5,7 @@
 //! - The edited text is sent as parsed, so no field the user left in is dropped (A9).
 //!   `metadata.resourceVersion` is set to the version the editor opened: the server refuses the
 //!   PUT with 409 `Conflict` when the stored object is at another version.
-//! - Every request carries `fieldManager=lensai` and `fieldValidation=Strict`; a dry run adds
+//! - Every request carries `fieldManager=kubecortex` and `fieldValidation=Strict`; a dry run adds
 //!   `dryRun=All`. `PostParams` of kube-core 4.2.1 has no field-validation setting, so the
 //!   parameter is appended to the request's query string.
 //! - A 409 is never retried and nothing is forced. After it the object is read again so `Api`
@@ -140,7 +140,7 @@ fn dry_run_summary(
         ));
     }
     Ok(format!(
-        "The cluster accepted your edit as field manager lensai. {} {} would be replaced as \
+        "The cluster accepted your edit as field manager kubecortex. {} {} would be replaced as \
          edited, only if it is still at resourceVersion {resource_version}.",
         target.kind, target.name
     ))
@@ -383,13 +383,13 @@ mod tests {
             real.starts_with("/apis/apps/v1/namespaces/shop/deployments/api?"),
             "{real}"
         );
-        assert!(real.contains("fieldManager=lensai"), "{real}");
+        assert!(real.contains("fieldManager=kubecortex"), "{real}");
         assert!(real.contains("fieldValidation=Strict"), "{real}");
         assert!(!real.contains("dryRun"), "{real}");
         let dry = uri(true);
         assert!(dry.contains("dryRun=All"), "{dry}");
         assert!(dry.contains("fieldValidation=Strict"), "{dry}");
-        assert!(dry.contains("fieldManager=lensai"), "{dry}");
+        assert!(dry.contains("fieldManager=kubecortex"), "{dry}");
     }
 
     #[test]

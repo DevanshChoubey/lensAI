@@ -217,7 +217,7 @@ fn worded_dry_run(dry_run: DryRun, compared: Compared, changed: usize) -> DryRun
             };
             DryRun::Accepted {
                 summary: format!(
-                    "The cluster accepted your edit as field manager lensai. Compared with the \
+                    "The cluster accepted your edit as field manager kubecortex. Compared with the \
                      object now, {how}."
                 ),
             }
