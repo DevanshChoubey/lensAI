@@ -11,11 +11,14 @@ use super::group::{Group, Links, group_findings, object_text};
 use super::thresholds::Thresholds;
 use kubecortex_core::ContextId;
 use kubecortex_core::sre::{
-    DetectorKind, Finding, FindingKey, Issue, IssueId, IssueState, MuteRule, MuteScope, PickedUp,
-    SentMark, SnoozeFor, WhatChanged,
+    DetectorKind, ExplainAnswer, Finding, FindingKey, Issue, IssueId, IssueState, MuteRule,
+    MuteScope, PickedUp, SentMark, SnoozeFor, Triage, TriageVerdict, WhatChanged,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
+
+/// How many "Explain more" answers an issue keeps.
+pub const MAX_EXPLAIN_ANSWERS: usize = 20;
 
 /// Why a user action on an issue was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -410,6 +413,44 @@ impl IssueBook {
                 reason: None,
             };
         }
+    }
+
+    /// Records a triage attempt on the issue, replacing the last one (Wave 33).
+    ///
+    /// # Errors
+    ///
+    /// [`BookError::NotFound`].
+    pub fn set_triage(&mut self, id: &IssueId, triage: Triage) -> Result<(), BookError> {
+        let issue = self.issues.get_mut(id).ok_or_else(|| BookError::NotFound {
+            id: id.as_str().to_owned(),
+        })?;
+        issue.triage = Some(triage);
+        Ok(())
+    }
+
+    /// Keeps an "Explain more" answer on the issue, oldest first; past [`MAX_EXPLAIN_ANSWERS`] the
+    /// oldest goes (Wave 33).
+    ///
+    /// # Errors
+    ///
+    /// [`BookError::NotFound`].
+    pub fn add_explain(&mut self, id: &IssueId, answer: ExplainAnswer) -> Result<(), BookError> {
+        let issue = self.issues.get_mut(id).ok_or_else(|| BookError::NotFound {
+            id: id.as_str().to_owned(),
+        })?;
+        issue.explain.push(answer);
+        let extra = issue.explain.len().saturating_sub(MAX_EXPLAIN_ANSWERS);
+        issue.explain.drain(..extra);
+        Ok(())
+    }
+
+    /// How many open issues the triage command judged `NeedsAttention`: the rail badge.
+    pub fn needs_attention_count(&self) -> usize {
+        self.issues
+            .values()
+            .filter(|i| i.state == IssueState::Open)
+            .filter(|i| i.verdict() == Some(TriageVerdict::NeedsAttention))
+            .count()
     }
 
     /// Records that the user looked at the issue.
