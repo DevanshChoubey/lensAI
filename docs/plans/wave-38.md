@@ -270,3 +270,13 @@ gred-partial, gred-nomesh, gred-noprom.
   answers is a result; the page says which path was called.
 - Traffic tiles stay untoned: the wave defines no threshold, and the app does not invent one. The only
   highlighted thing is the odd pod, whose rule is derived and tested.
+
+### Differences left after the review (all 15 pairs checked)
+
+- gpsrc-route: the mock's route passes and the policy hop is Broken; the app's demo route `web` has a
+  Gateway whose Programmed is False, so the path is Broken at hop 1 and the rest are Not checked, and no
+  proxy button is offered because the route names a port the Service does not have. The sender behind a
+  Gateway is not resolved, so the policy hop cannot be Broken there.
+- gred-partial: the mock says why a pod has no series ("its proxy is not scraped"); the app says "No series"
+  because the source does not tell the cause. Tile p95 has no warm tone (no threshold).
+- All pairs: the mock's window chrome, tab strip and the Type column differ (not part of this wave).

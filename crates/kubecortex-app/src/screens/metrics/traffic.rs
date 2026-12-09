@@ -393,6 +393,21 @@ fn unavailable(
 
 /// The tiles, the odd pod out, the partial lines, the table and the source line.
 fn report_view(ui: &mut Ui, theme: &Theme, zone: ClockZone, report: &TrafficReport) {
+    // The mock puts the partial line above the tiles.
+    if !report.pods.is_empty() && !report.silent.is_empty() {
+        let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();
+        muted(
+            ui,
+            theme,
+            format!(
+                "Partial: {} of {} pods have no series ({}). The workload figures \
+                     leave them out.",
+                report.silent.len(),
+                report.pods.len() + report.silent.len(),
+                names.join(", ")
+            ),
+        );
+    }
     tiles(ui, theme, &report.tiles);
     ui.add_space(6.0);
     // As the mock draws it: with no request series there is no table to compare, and
@@ -421,20 +436,6 @@ fn report_view(ui: &mut Ui, theme: &Theme, zone: ClockZone, report: &TrafficRepo
             );
             ui.add(egui::Label::new(job).wrap());
         });
-    }
-    if !report.pods.is_empty() && !report.silent.is_empty() {
-        let names: Vec<&str> = report.silent.iter().map(|p| short(p)).collect();
-        muted(
-            ui,
-            theme,
-            format!(
-                "Partial: {} of {} pods have no series ({}). The workload figures \
-                     leave them out.",
-                report.silent.len(),
-                report.pods.len() + report.silent.len(),
-                names.join(", ")
-            ),
-        );
     }
     if report.left_out > 0 {
         muted(
