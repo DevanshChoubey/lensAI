@@ -366,6 +366,10 @@ fn evict_opens_a_dialog_naming_the_target_the_effect_and_what_the_dry_run_said()
     let spy = Spy::new(&ActionBehavior::Accept);
     let mut h = select_pod(&spy, egui::Key::Num1);
     press_evict(&mut h);
+    // The dry run answers after the dialog opens; wait for its line before reading the dialog.
+    wait(&mut h, "the dry run", |h| {
+        has(h, "the eviction of pod api-1 would be allowed")
+    });
     h.get_by_label("Evict pod?");
     h.get_by_label_contains("Evicts pod api-1 in web on lab through the eviction API.");
     h.get_by_label_contains("PodDisruptionBudget can refuse it; then nothing happens");
@@ -386,6 +390,7 @@ fn a_refused_eviction_dry_run_shows_the_servers_reason_and_cannot_be_confirmed()
     ));
     let mut h = select_pod(&spy, egui::Key::Num1);
     press_evict(&mut h);
+    wait(&mut h, "the dry run's refusal", |h| has(h, reason));
     h.get_by_label_contains(reason);
     assert!(h.get_by_label("Evict pod").accesskit_node().is_disabled());
     assert_eq!(spy.executes(), 0);

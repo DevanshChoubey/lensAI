@@ -61,6 +61,8 @@ pub struct Api {
     metrics_cache: Arc<metrics_cache::RangeCache>,
     /// The keychain items of External URLs (Wave 36); the OS keychain, a map in tests.
     secret_items: Arc<dyn crate::external::secrets::Items>,
+    /// The SRE agent's triage command runner (Wave 33).
+    sre_triage: Arc<crate::sre::TriageService>,
     /// The update check and the Git host token (Wave 36).
     web: web_hosts::WebState,
     /// The machine the Toolbox reads and installs on (Wave 36).
@@ -106,6 +108,7 @@ impl Api {
             metrics_sources: metrics::MetricsSources::default(),
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
+            sre_triage: Arc::new(crate::sre::TriageService::from_process()),
             web: web_hosts::WebState::real(),
             toolbox: Arc::new(crate::toolbox::SystemToolbox),
             app_log: crate::applog::global(),
@@ -339,6 +342,7 @@ mod net;
 mod production;
 mod scaling;
 mod terminals;
+mod triage;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
@@ -435,6 +439,9 @@ mod tests_several;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+#[cfg(unix)]
+mod tests_triage;
 #[cfg(test)]
 mod tests_wave7;
 #[cfg(test)]

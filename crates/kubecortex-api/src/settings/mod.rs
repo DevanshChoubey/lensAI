@@ -12,6 +12,7 @@ mod migrate;
 mod pods_columns;
 mod problems_seen;
 mod rename_dirs;
+mod sre_triage;
 mod web;
 
 pub use migrate::{CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME, open_audit_log, settings_path};
@@ -311,6 +312,7 @@ fn parse(text: &str) -> State {
         metrics_source::TABLE,
         pods_columns::TABLE,
         problems_seen::TABLE,
+        sre_triage::TABLE,
         web::UPDATES,
         web::GIT_HOSTS,
     ] {
@@ -359,6 +361,7 @@ fn parse(text: &str) -> State {
         pods_columns: pods_columns::read(&doc, &mut issues),
         problems_seen: problems_seen::read(&doc, &mut issues),
         ai_cli_tools: ai_cli_tools::read(&doc, &mut issues),
+        sre_triage: sre_triage::read(&doc, &mut issues),
         update_check,
         update_last_checked,
         git_host: web::read_git_host(&doc, &mut issues),
@@ -596,6 +599,7 @@ fn write_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) -> Resul
     pods_columns::write(doc, &old.pods_columns, &new.pods_columns)?;
     problems_seen::write(doc, &old.problems_seen, &new.problems_seen)?;
     ai_cli_tools::write(doc, &old.ai_cli_tools, &new.ai_cli_tools);
+    sre_triage::write(doc, &old.sre_triage, &new.sre_triage)?;
     web::write(doc, old, new)?;
     Ok(())
 }

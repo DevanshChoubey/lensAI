@@ -2,7 +2,10 @@
 //! Pure data; the engine in `kubecortex_api::sre` makes and changes them. Every enum is closed
 //! (rule A3). Nothing here holds a Secret value (rule D7).
 
-use super::{ChangeEvent, DetectorKind, Finding, Severity};
+use super::{
+    ChangeEvent, DetectorKind, ExplainAnswer, Finding, Severity, Triage, TriageBasis, TriageNeed,
+    TriageVerdict,
+};
 use crate::{ContextId, ObjectRef};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
@@ -259,9 +262,46 @@ pub struct Issue {
     pub sent: Option<SentMark>,
     /// What changed before.
     pub changes: WhatChanged,
+    /// The last triage attempt (Wave 33); `None` when none was made. Files written before it
+    /// read as `None`.
+    #[serde(default)]
+    pub triage: Option<Triage>,
+    /// The "Explain more" answers, oldest first (Wave 33).
+    #[serde(default)]
+    pub explain: Vec<ExplainAnswer>,
 }
 
 impl Issue {
+    /// The issue as a triage brief sees it: what "worsened" is measured against.
+    pub fn basis(&self) -> TriageBasis {
+        let mut detectors: Vec<DetectorKind> = self.findings.iter().map(|f| f.detector).collect();
+        detectors.sort();
+        detectors.dedup();
+        TriageBasis {
+            severity: self.severity,
+            detectors,
+            findings: u32::try_from(self.findings.len()).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// The verdict, when the last attempt produced one.
+    pub fn verdict(&self) -> Option<TriageVerdict> {
+        match &self.triage.as_ref()?.result {
+            super::TriageResult::Verdict { verdict, .. } => Some(*verdict),
+            super::TriageResult::NotTriaged { .. } => None,
+        }
+    }
+
+    /// Whether the issue is due for triage by itself: never attempted, or worse since the last
+    /// attempt (design, "Manual triage and limits": a worsened issue is re-triaged once).
+    pub fn triage_need(&self) -> TriageNeed {
+        match &self.triage {
+            None => TriageNeed::Never,
+            Some(t) if t.basis.worsened_by(&self.basis()) => TriageNeed::Worsened,
+            Some(_) => TriageNeed::UpToDate,
+        }
+    }
+
     /// Whether the user has not looked since something happened: never seen, or a finding first
     /// seen after the last look ("new since you last looked").
     pub fn is_new(&self) -> bool {
