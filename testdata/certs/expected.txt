@@ -1,0 +1,63 @@
+=== pay-chain.pem
+$ openssl x509 -in pay-chain.pem -noout -subject -issuer -dates -ext subjectAltName; openssl x509 -in pay-chain.pem -noout -text | grep 'Public Key Algorithm\|Public-Key\|ASN1 OID\|NIST'; grep -c 'BEGIN CERTIFICATE' pay-chain.pem
+subject=CN=pay.example.com
+issuer=O=Example Org, CN=Example Issuing CA R2
+notBefore=Oct 17 00:00:00 2026 GMT
+notAfter=Jan 22 00:00:00 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:pay.example.com
+            Public Key Algorithm: rsaEncryption
+                Public-Key: (2048 bit)
+certificates in file: 2
+=== shop-chain.pem
+$ openssl x509 -in shop-chain.pem -noout -subject -issuer -dates -ext subjectAltName; openssl x509 -in shop-chain.pem -noout -text | grep 'Public Key Algorithm\|Public-Key\|ASN1 OID\|NIST'; grep -c 'BEGIN CERTIFICATE' shop-chain.pem
+subject=CN=shop.example.com
+issuer=O=Example Org, CN=Example Issuing CA R2
+notBefore=Nov 17 00:00:00 2026 GMT
+notAfter=Feb 16 00:00:00 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:shop.example.com, DNS:api.example.com, IP Address:10.0.0.7
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+certificates in file: 2
+=== checkout-leaf.pem
+$ openssl x509 -in checkout-leaf.pem -noout -subject -issuer -dates -ext subjectAltName; openssl x509 -in checkout-leaf.pem -noout -text | grep 'Public Key Algorithm\|Public-Key\|ASN1 OID\|NIST'; grep -c 'BEGIN CERTIFICATE' checkout-leaf.pem
+subject=CN=checkout-api.checkout.svc
+issuer=O=Example Org, CN=Example Root CA
+notBefore=Oct  9 00:00:00 2026 GMT
+notAfter=Apr  9 00:00:00 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:checkout-api.checkout.svc, DNS:checkout-api
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+certificates in file: 1
+=== old-chain.pem
+$ openssl x509 -in old-chain.pem -noout -subject -issuer -dates -ext subjectAltName; openssl x509 -in old-chain.pem -noout -text | grep 'Public Key Algorithm\|Public-Key\|ASN1 OID\|NIST'; grep -c 'BEGIN CERTIFICATE' old-chain.pem
+subject=CN=old.example.com
+issuer=O=Example Org, CN=Example Issuing CA R2
+notBefore=Oct 14 00:00:00 2026 GMT
+notAfter=Jan 12 00:00:00 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:old.example.com
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (384 bit)
+                ASN1 OID: secp384r1
+                NIST CURVE: P-384
+certificates in file: 2
+=== wild-chain.pem
+$ openssl x509 -in wild-chain.pem -noout -subject -issuer -dates -ext subjectAltName; openssl x509 -in wild-chain.pem -noout -text | grep 'Public Key Algorithm\|Public-Key\|ASN1 OID\|NIST'; grep -c 'BEGIN CERTIFICATE' wild-chain.pem
+subject=
+issuer=O=Example Org, CN=Example Issuing CA R2
+notBefore=Dec  1 00:00:00 2026 GMT
+notAfter=Mar  1 00:00:00 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:*.staging.example.com
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+certificates in file: 2

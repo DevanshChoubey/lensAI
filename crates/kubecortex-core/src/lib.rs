@@ -12,6 +12,7 @@ mod age;
 mod apply;
 mod assistant;
 mod cells;
+mod certs;
 mod checks;
 mod context;
 mod context_display;
@@ -76,6 +77,10 @@ pub use assistant::{
     ProviderLabel, ReadState, ReadStep, SetupStep, Source, SourceId, SourceKind, SourceTarget,
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
+pub use certs::{
+    CertError, CertRow, CertStatus, Certificate, CertificateReport, EcCurve, Expiry, IngressUse,
+    IngressUses, KeyKind, San, TlsSecretCrt, TlsSecrets, UsedBy, certificate_report, parse_pem,
+};
 pub use checks::{
     BudgetSelector, CheckFinding, CheckGroup, CheckId, CheckInputs, CheckReport, CheckRow,
     CheckSkips, CheckStatus, CheckedKind, ContainerFacts, LabelSelector, Requirement,

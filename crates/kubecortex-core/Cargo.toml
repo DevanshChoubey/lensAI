@@ -14,6 +14,10 @@ serde.workspace = true
 thiserror.workspace = true
 # `raw_value`: a JSON log line's numbers are shown as written, never parsed (rule A8).
 serde_json = { workspace = true, features = ["raw_value"] }
+# X.509 certificate parsing for the Certificates view (Wave 39b, owner decision 2026-12-10): RustCrypto
+# `x509-cert` with its `pem` feature (pulls `pem-rfc7468`, `der`, `spki`). No other parser is used; the DER
+# of a Secret is untrusted input.
+x509-cert = { version = "0.3.1", default-features = false, features = ["pem", "std"] }
 
 [dev-dependencies]
 # Already in the lockfile through kubecortex-registry's and kubecortex-plugin-host's tests (same
