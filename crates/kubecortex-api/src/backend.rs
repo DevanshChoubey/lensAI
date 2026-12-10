@@ -394,6 +394,52 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-11 (Wave 39): the `apiVersion`, kind and name of every object in the stored manifest of
+    /// each Helm release's newest revision, for the Upgrade check. Nothing else of a manifest is
+    /// returned. A release whose manifest cannot be read is named in the result's `Partial`
+    /// scope, never skipped. Default: `Unsupported`.
+    fn helm_manifests(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::ReleaseObjects>>> {
+        not_wired()
+    }
+
+    /// IR-13 (Wave 39): the facts the Best practice checks run on: each Deployment's,
+    /// `StatefulSet`'s and `DaemonSet`'s pod template (only the fields the checks name) and the
+    /// disruption budgets' selectors. A kind that cannot be listed is named in a `Partial` scope;
+    /// an unreadable budget list is carried in the value and makes only that check unsupported.
+    /// Default: `Unsupported`.
+    fn check_inputs(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
+        not_wired()
+    }
+
+    /// IR-14 (Wave 39): the hooks Helm stored with revision `revision` of `release` (name, kind,
+    /// events, weight, delete policies, last run). Only those fields leave the stored document: no
+    /// hook manifest, values or notes. A revision that is not stored or cannot be read is an error
+    /// naming it. Default: `Unsupported`.
+    fn release_hooks(
+        &self,
+        _release: &ReleaseRef,
+        _revision: i64,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReleaseHooks>> {
+        not_wired()
+    }
+
+    /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
+    /// Default: `Unsupported`.
+    fn kubelet_versions(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::NodeKubelet>>> {
+        not_wired()
+    }
+
     /// IR-3 (Wave 8): each pod's controlling workload, resolved through its `ReplicaSet`, for
     /// grouping findings. An unresolved chain is `workload: None`, never guessed from names.
     /// Default: `Unsupported`.

@@ -362,6 +362,13 @@ impl Wave6 {
         .flatten()
     }
 
+    /// Whether the demo holds this revision of the release.
+    pub(super) fn release_exists(&self, release: &ReleaseRef, revision: i64) -> bool {
+        self.stored(release)
+            .and_then(|s| s.detail())
+            .is_some_and(|d| d.history.iter().any(|h| h.revision == revision))
+    }
+
     fn missing(release: &ReleaseRef) -> QueryError {
         error(
             release,

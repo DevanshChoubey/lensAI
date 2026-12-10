@@ -105,7 +105,15 @@ fn the_helm_screen_draws_no_install_chart_or_upgrade() {
     assert!(!shown(&h, "Install chart"));
     h.get_by_label("edge-proxy").click();
     wait_until(&mut h, "the pane's buttons", |h| shown(h, "Uninstall"));
-    assert!(!shown(&h, "Install chart") && !shown(&h, "Upgrade"));
+    // Nothing starting with "Upgrade" except the sidebar's "Upgrade check" (Wave 39): a new
+    // "Upgrade release" button would still fail this.
+    assert!(!shown(&h, "Install chart"));
+    let upgrades: Vec<String> = h
+        .query_all_by_label_contains("Upgrade")
+        .filter_map(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).label())
+        .filter(|l| l.starts_with("Upgrade") && !l.starts_with("Upgrade check"))
+        .collect();
+    assert_eq!(upgrades, Vec::<String>::new());
 }
 
 #[test]

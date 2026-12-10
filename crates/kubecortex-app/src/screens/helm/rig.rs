@@ -58,6 +58,17 @@ impl Rig {
         any(&self.h, text)
     }
 
+    /// Labels on screen that start with `prefix`, other than ones that start with `except` (the
+    /// sidebar's "Upgrade check" is not a Helm control; "Upgrade release" would be).
+    pub(super) fn labels_starting(&self, prefix: &str, except: &str) -> Vec<String> {
+        use egui_kittest::kittest::NodeT as _;
+        self.h
+            .query_all_by_label_contains(prefix)
+            .filter_map(|n| n.accesskit_node().label())
+            .filter(|l| l.starts_with(prefix) && !l.starts_with(except))
+            .collect()
+    }
+
     /// Steps until `text` is on screen.
     pub(super) fn wait_for(&mut self, text: &str) {
         wait_until(&mut self.h, text, |h| any(h, text));

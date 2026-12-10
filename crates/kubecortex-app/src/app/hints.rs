@@ -201,7 +201,9 @@ impl Running {
                 | Screen::Toolbox
                 | Screen::AppLog
                 // Its bar is drawn from its own chips (`keys::sre_chips`).
-                | Screen::SreAgent,
+                | Screen::SreAgent
+                | Screen::UpgradeCheck
+                | Screen::BestPractice,
                 _,
             ) => HintOn::Home,
         }

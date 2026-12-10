@@ -166,6 +166,8 @@ fn screen(
                 Screen::Ops(screen) => screens.show_ops(ui, ctx, screen, results.feeds),
                 Screen::Toolbox => screens.show_toolbox(ui, ctx, results.feeds),
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
+                Screen::UpgradeCheck => screens.show_upgrade(ui, ctx, results.feeds),
+                Screen::BestPractice => screens.show_best_practice(ui, ctx, results.feeds),
                 // Drawn above, before the context checks.
                 Screen::SreAgent => {}
             }

@@ -16,6 +16,7 @@
 
 mod code;
 mod detail;
+mod hooks_tab;
 mod list;
 mod notices;
 mod tabs;
@@ -98,6 +99,8 @@ pub(super) enum Tab {
     History,
     Notes,
     Details,
+    /// Wave 39.
+    Hooks,
 }
 
 /// A release, named by where it lives: (namespace, name).
@@ -123,6 +126,7 @@ pub(crate) struct State {
     /// The release and revision drawn last frame: what a revealed value must match.
     shown: Option<(ReleaseRef, i64)>,
     tab: Tab,
+    hooks: hooks_tab::HooksTab,
     /// What the last run left, until dismissed.
     banner: Option<Banner>,
     /// The context the selection was made in.
@@ -405,7 +409,10 @@ fn split(
             feed,
             values,
         };
-        detail::show(ui, ctx, &inputs, &mut state.tab, out);
+        state
+            .hooks
+            .poll(feeds.api, &release, row.revision, ui.ctx());
+        detail::show(ui, ctx, &inputs, (&mut state.tab, &state.hooks), out);
     });
     if let Some(event) = event {
         state.pane.apply(event);

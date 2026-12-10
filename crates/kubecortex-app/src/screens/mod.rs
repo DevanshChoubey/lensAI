@@ -9,7 +9,9 @@
 //! freshness line.
 
 mod applog;
+mod best_practice;
 mod charts;
+mod checks_ui;
 mod crds;
 mod deployments;
 mod events;
@@ -48,6 +50,7 @@ pub(crate) mod table;
 mod terminals;
 mod toolbox;
 mod topology;
+mod upgrade;
 pub(crate) use terminals::TerminalRequest;
 pub use topology::{State as TopologyState, preview as preview_topology};
 pub(crate) mod yaml;
@@ -254,6 +257,8 @@ pub struct Screens {
     helm: helm::State,
     ops: ops::State,
     toolbox: toolbox::State,
+    upgrade: upgrade::State,
+    best_practice: best_practice::State,
     sre: sre::State,
     requests: Vec<Request>,
 }
@@ -336,7 +341,9 @@ impl Screens {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
-            | Screen::SreAgent => None,
+            | Screen::SreAgent
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => None,
         }
     }
 
@@ -362,7 +369,9 @@ impl Screens {
             | crate::shell::Screen::Terminals
             | crate::shell::Screen::Topology
             | crate::shell::Screen::Toolbox
-            | crate::shell::Screen::AppLog => {}
+            | crate::shell::Screen::AppLog
+            | crate::shell::Screen::UpgradeCheck
+            | crate::shell::Screen::BestPractice => {}
         }
     }
 
@@ -678,6 +687,26 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         toolbox::show(ui, ctx, &mut self.toolbox, feeds);
+    }
+
+    /// Draws the Best practice screen's body (Wave 39).
+    pub(crate) fn show_best_practice(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        best_practice::show(ui, ctx, &mut self.best_practice, feeds);
+    }
+
+    /// Draws the Upgrade check screen's body (Wave 39).
+    pub(crate) fn show_upgrade(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        upgrade::show(ui, ctx, &mut self.upgrade, feeds);
     }
 
     /// Draws the App log screen's body (Wave 36).

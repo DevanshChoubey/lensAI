@@ -12,6 +12,7 @@ mod age;
 mod apply;
 mod assistant;
 mod cells;
+mod checks;
 mod context;
 mod context_display;
 mod custom;
@@ -24,6 +25,7 @@ mod forward;
 mod gateway;
 mod helm;
 mod helm_history;
+mod helm_hooks;
 mod json_log;
 mod kind_detail;
 mod kinds;
@@ -53,6 +55,7 @@ pub mod sre;
 mod terminal;
 mod topology;
 mod traffic;
+mod upgrade;
 mod vt;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
@@ -73,6 +76,11 @@ pub use assistant::{
     ProviderLabel, ReadState, ReadStep, SetupStep, Source, SourceId, SourceKind, SourceTarget,
 };
 pub use cells::{Cell, CellKey, KindRow, Tone};
+pub use checks::{
+    BudgetSelector, CheckFinding, CheckGroup, CheckId, CheckInputs, CheckReport, CheckRow,
+    CheckSkips, CheckStatus, CheckedKind, ContainerFacts, LabelSelector, Requirement,
+    WorkloadChecks, WorkloadFacts, WorkloadId, run_checks,
+};
 pub use context::{ContextId, ContextInfo};
 pub use context_display::{COLOR_SLOTS, ContextDisplay, assign_color_slots, initials};
 pub use custom::{Access, ApiGroupKinds, CrdKind, CustomList};
@@ -94,6 +102,7 @@ pub use helm::{
     UnreadableRelease, release_secret_name,
 };
 pub use helm_history::UnreadableRevisions;
+pub use helm_hooks::{HookPhase, ReleaseHook, ReleaseHooks};
 pub use json_log::{JsonLog, pretty_json, read_json_log};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
@@ -177,6 +186,11 @@ pub use topology::{
 };
 pub use traffic::{
     OddFigure, OddPod, TileState, TrafficPod, TrafficReport, TrafficTile, odd_pod_out,
+};
+pub use upgrade::{
+    AggregatedRow, BudgetRow, ControlPlane, GUIDE_COVERS_THROUGH, GUIDE_SOURCE, KubeVersion,
+    ManifestObject, NodeKubelet, REMOVALS, ReleaseObjects, Removal, RemovedApis, RemovedUse,
+    SkewRow, SkewVerdict, UpgradeInputs, UpgradePart, UpgradeReport, VersionError, check_upgrade,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
 

@@ -67,14 +67,14 @@ pub(super) fn show(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
     inputs: &Inputs<'_>,
-    tab: &mut Tab,
+    (tab, hooks): (&mut Tab, &super::hooks_tab::HooksTab),
     out: &mut Vec<Request>,
 ) {
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     head(ui, ctx, inputs, out);
     notices(ui, ctx, inputs, out);
-    tabs::bar(ui, &ctx.theme, inputs, tab);
-    tabs::body(ui, ctx, inputs, *tab, out);
+    tabs::bar(ui, &ctx.theme, inputs, (tab, hooks.failed()));
+    tabs::body(ui, ctx, inputs, (*tab, hooks), out);
 }
 
 fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, inputs: &Inputs<'_>, out: &mut Vec<Request>) {

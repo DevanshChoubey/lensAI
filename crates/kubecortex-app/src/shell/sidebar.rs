@@ -34,6 +34,10 @@ pub enum NavItem {
     Events,
     /// Cluster > Problems.
     Problems,
+    /// Cluster > Upgrade check (Wave 39).
+    UpgradeCheck,
+    /// Cluster > Best practice (Wave 39).
+    BestPractice,
     /// Workloads > Pods.
     Pods,
     /// Workloads > Deployments.
@@ -126,6 +130,8 @@ impl NavItem {
             Self::Namespaces => "Namespaces",
             Self::Events => "Events",
             Self::Problems => "Problems",
+            Self::UpgradeCheck => "Upgrade check",
+            Self::BestPractice => "Best practice",
             Self::Pods => "Pods",
             Self::Deployments => "Deployments",
             Self::StatefulSets => "StatefulSets",
@@ -172,6 +178,8 @@ impl NavItem {
             Self::Namespaces => icons::FOLDERS,
             Self::Events => icons::BELL,
             Self::Problems => icons::WARNING,
+            Self::UpgradeCheck => egui_phosphor::regular::ARROW_CIRCLE_UP,
+            Self::BestPractice => egui_phosphor::regular::LIST_CHECKS,
             Self::Pods => icons::CUBE,
             Self::Deployments => icons::STACK,
             Self::StatefulSets => icons::STACK_SIMPLE,
@@ -219,6 +227,8 @@ impl NavItem {
             Self::Nodes => Screen::Nodes,
             Self::Events => Screen::Events,
             Self::Problems => Screen::Problems,
+            Self::UpgradeCheck => Screen::UpgradeCheck,
+            Self::BestPractice => Screen::BestPractice,
             Self::StatefulSets => Screen::Kind(KindList::StatefulSets),
             Self::DaemonSets => Screen::Kind(KindList::DaemonSets),
             Self::Jobs => Screen::Kind(KindList::Jobs),
@@ -270,6 +280,10 @@ pub enum Screen {
     Events,
     /// What is failing or stuck, worked out by the engine.
     Problems,
+    /// Cluster > Upgrade check (Wave 39).
+    UpgradeCheck,
+    /// Cluster > Best practice (Wave 39).
+    BestPractice,
     /// The cluster overview (a placeholder until its task lands).
     Overview,
     /// One of the fourteen generic lists, from `StatefulSets` to Roles.
@@ -306,6 +320,8 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
             NavItem::Namespaces,
             NavItem::Events,
             NavItem::Problems,
+            NavItem::UpgradeCheck,
+            NavItem::BestPractice,
         ],
     ),
     (
@@ -698,7 +714,8 @@ mod tests {
     // group (Delivery home, Argo CD applications, Flux resources, Rollouts) between Packages and
     // Custom resources, all built. The list grew by exactly those nine, and the mock's NAV by them
     // to 38 entries. Wave 36 (rule F7) first stopped drawing Toolbox and App log, which had no
-    // screen, then built both (owner, 2026-12-09: "build before merging"): the sidebar lists 38.
+    // screen, then built both (owner, 2026-12-09: "build before merging"): the sidebar lists 38. Wave 39 (design/mock/NOTES.md, Gaps) adds Upgrade check and Best practice
+    // after Problems in the Cluster group, as the mock's NAV has them: 40.
     #[test]
     fn the_built_entries_are_the_wave_1_3_4_5_6_10_and_11_screens_in_the_mocks_order() {
         let built: Vec<NavItem> = NAV_GROUPS
@@ -713,6 +730,8 @@ mod tests {
                 NavItem::Namespaces,
                 NavItem::Events,
                 NavItem::Problems,
+                NavItem::UpgradeCheck,
+                NavItem::BestPractice,
                 NavItem::Pods,
                 NavItem::Deployments,
                 NavItem::StatefulSets,
@@ -749,8 +768,10 @@ mod tests {
             ]
         );
         let total: usize = NAV_GROUPS.iter().map(|(_, items)| items.len()).sum();
-        // derived: design/mock/index.html NAV has 38 entries (counted by hand); Wave 36 builds
-        // Toolbox and App log, so all 38 are drawn and each opens a screen.
-        assert_eq!(total, 38, "the mock's NAV has 38 entries");
+        // derived: design/mock/index.html NAV has 38 entries (counted by hand) and two splices
+        // after them (`g.splice(... "upgrade" ...)` and `... "checks" ...`, Cluster group): 40.
+        // Wave 36 builds Toolbox and App log, Wave 39 the two spliced entries: all 40 are drawn
+        // and each opens a screen.
+        assert_eq!(total, 40, "the mock's NAV has 40 entries");
     }
 }

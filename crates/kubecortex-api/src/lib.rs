@@ -65,7 +65,7 @@ pub use api::{
     McpRevoked, McpToolInfo, NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory,
     OverviewSources, POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemReads,
     ProblemSources, ProposalReview, SreAgentStatus, SreCoverage, SreMuteError, SreRun, TAB_QUERIES,
-    TRAFFIC_TILES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS, WORKLOAD_CHARTS, Watch,
+    TRAFFIC_TILES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS, UpgradeReads, WORKLOAD_CHARTS, Watch,
     event_warnings, needs_attention, no_pod_owner_reason, nodes_not_ready, pods_not_ready,
     update_due,
 };

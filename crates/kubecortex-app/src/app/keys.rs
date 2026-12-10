@@ -136,7 +136,9 @@ impl Running {
             | Screen::Terminals
             | Screen::Topology
             | Screen::Toolbox
-            | Screen::AppLog => None,
+            | Screen::AppLog
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => None,
         }
     }
 

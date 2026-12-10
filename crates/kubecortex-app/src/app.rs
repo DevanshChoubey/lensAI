@@ -794,6 +794,8 @@ mod tests_w30;
 #[cfg(test)]
 mod tests_w36_f7;
 #[cfg(test)]
+mod tests_w39;
+#[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]
 mod tests_wave5;

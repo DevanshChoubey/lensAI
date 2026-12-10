@@ -193,7 +193,9 @@ impl Running {
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
-            | Screen::SreAgent => false,
+            | Screen::SreAgent
+            | Screen::UpgradeCheck
+            | Screen::BestPractice => false,
         }
     }
 

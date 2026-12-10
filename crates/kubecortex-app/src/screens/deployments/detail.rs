@@ -67,6 +67,18 @@ pub(super) fn show(
                                 conditions(ui, ctx, row);
                             }
                             object_details::show_in(ui, ctx, &of.context, &read);
+                            section(ui, &ctx.theme, |ui| {
+                                crate::screens::best_practice::section(
+                                    ui,
+                                    ctx,
+                                    api,
+                                    &kubecortex_core::WorkloadId {
+                                        kind: kubecortex_core::CheckedKind::Deployment,
+                                        namespace: key.namespace.clone(),
+                                        name: key.name.clone(),
+                                    },
+                                );
+                            });
                         }
                         ObjectTab::Metrics => pane_body(ui, spacing, metrics),
                         // Workloads have no Path tab; their tab bar never selects it.

@@ -251,7 +251,10 @@ fn no_install_chart_or_upgrade_control_is_drawn() {
     // merging"); it is drawn only on that notice.
     let r = selected(&HelmScenario::mock(), false);
     assert!(!r.shown("Install chart"));
-    assert!(!r.shown("Upgrade"));
+    assert_eq!(
+        r.labels_starting("Upgrade", "Upgrade check"),
+        Vec::<String>::new()
+    );
     assert!(
         !r.shown("Check again"),
         "helm is found, so there is no notice"
@@ -377,7 +380,10 @@ fn the_list_is_alone_until_a_release_is_picked() {
     let mut r = open(&HelmScenario::mock(), false);
     r.wait_for("payments-gateway");
     assert!(!r.shown("Close details"));
-    assert!(!r.shown("Upgrade"));
+    assert_eq!(
+        r.labels_starting("Upgrade", "Upgrade check"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

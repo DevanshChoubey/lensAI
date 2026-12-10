@@ -27,6 +27,7 @@ mod convert;
 mod custom;
 #[macro_use]
 mod delivery;
+mod check_reads;
 mod deployments;
 pub(crate) mod details;
 mod drain;
@@ -39,6 +40,7 @@ mod gateway;
 mod helm;
 mod kinds;
 mod kube_error;
+mod kubelets;
 mod logs;
 mod merge_patch;
 mod net_json;
@@ -721,6 +723,37 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<Vec<kubecortex_core::sre::BudgetState>>> {
         problem_reads::budgets(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn check_inputs(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
+        check_reads::check_inputs(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn release_hooks(
+        &self,
+        release: &kubecortex_core::ReleaseRef,
+        revision: i64,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReleaseHooks>> {
+        helm::release_hooks(Arc::clone(&self.cache), release, revision)
+    }
+
+    fn helm_manifests(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::ReleaseObjects>>> {
+        helm::helm_manifests(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn kubelet_versions(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<Vec<kubecortex_core::NodeKubelet>>> {
+        kubelets::kubelet_versions(Arc::clone(&self.cache), context.clone())
     }
 
     fn api_services(
