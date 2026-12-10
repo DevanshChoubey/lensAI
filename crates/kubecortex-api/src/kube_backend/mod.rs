@@ -72,6 +72,7 @@ mod tests_offline;
 mod tests_prometheus;
 #[cfg(test)]
 mod tests_prometheus_external;
+mod tls_reads;
 mod topology;
 mod watches;
 mod workload_owners;
@@ -731,6 +732,14 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
         check_reads::check_inputs(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn tls_certificates(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::TlsSecrets>> {
+        tls_reads::tls_certificates(Arc::clone(&self.cache), context.clone(), scope)
     }
 
     fn release_hooks(

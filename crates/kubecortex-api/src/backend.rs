@@ -431,6 +431,20 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-15 (Wave 39b): the decoded `tls.crt` of every Secret of type `kubernetes.io/tls` in
+    /// `scope`, for the Certificates view. The list asks the server for that type only, and the
+    /// answer is reduced to `tls.crt` as it is decoded: `tls.key` (which the API server sends in
+    /// the same object) and every other key are skipped, never held, logged or returned. A list
+    /// the user may not read is an error naming it (rule A1), never an empty list. Default:
+    /// `Unsupported`.
+    fn tls_certificates(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::TlsSecrets>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(
