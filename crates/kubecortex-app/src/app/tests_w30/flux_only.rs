@@ -12,6 +12,7 @@
 //! `legacy-chart` (`fixture_backend/delivery.rs`, `delivery_data.rs`), so 7 objects.
 
 use super::support::{TALL, click_containing, go, opened, shown, wait_for};
+use egui_kittest::kittest::Queryable;
 use kubecortex_api::FixtureBackend;
 use kubecortex_core::{Access, CrdSeen, OperatorFamily};
 
@@ -86,7 +87,13 @@ fn the_home_flux_count_lands_on_a_list_that_is_not_empty() {
     );
     go(&mut h, "Delivery");
     wait_for(&mut h, "Needs attention");
-    // Flux: 7 objects (the card's count, Wave 29).
+    // Flux: 7 objects (the card's count, Wave 29). The card is drawn once its count has come in;
+    // click it once it stays put.
+    crate::test_support::wait_still(&mut h, "the Flux card's 7 Objects", |h| {
+        h.query_all_by_label_contains("7\nObjects")
+            .next()
+            .map(|n| n.rect())
+    });
     click_containing(&mut h, "7\nObjects");
     wait_for(&mut h, "legacy-chart");
     for name in FLUX_NAMES {

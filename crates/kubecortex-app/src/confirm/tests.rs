@@ -329,6 +329,9 @@ fn open_pods(spy: &Arc<Spy>, key: egui::Key) -> H {
 /// Like [`open_pods`], then selects `api-1`.
 fn select_pod(spy: &Arc<Spy>, key: egui::Key) -> H {
     let mut h = open_pods(spy, key);
+    crate::test_support::wait_still(&mut h, "the row api-1", |h| {
+        h.query_by_label("api-1").map(|n| n.rect())
+    });
     h.get_by_label("api-1").click();
     h.run_steps(2);
     assert_eq!(h.state().selected_pod(), Some(("web", "api-1")));
@@ -349,6 +352,13 @@ fn go_is_disabled(h: &H) -> bool {
 /// Presses Evict on the selected pod (in the pane, or in its More menu when the pane is narrow)
 /// and waits for a plan.
 fn press_evict(h: &mut H) {
+    // The pane slides in after the row is picked: while it moves, its width (so whether Evict
+    // sits in the pane or in More) and the button's place are not final.
+    crate::test_support::wait_still(h, "the pane's Evict or More", |h| {
+        h.query_by_label("Evict\u{2026}")
+            .or_else(|| h.query_by_label("More"))
+            .map(|n| n.rect())
+    });
     if h.query_by_label("Evict\u{2026}").is_none() {
         h.get_by_label("More").click();
         // The menu opens over the next frames; wait for its entry instead of counting frames.

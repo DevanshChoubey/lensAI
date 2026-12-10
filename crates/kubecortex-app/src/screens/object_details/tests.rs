@@ -93,6 +93,10 @@ pub(super) fn heading<'a>(h: &'a H, title: &'a str) -> Option<Node<'a>> {
 pub(super) fn open(h: &mut H, title: &str, row: &str) {
     go(h, title);
     see(h, row);
+    // Rows land as their reads answer; click the row once it stays put.
+    crate::test_support::wait_still(h, row, |h| {
+        h.query_all_by_label(row).next().map(|n| n.rect())
+    });
     h.get_all_by_label(row).next().expect("the row").click();
     wait_until(h, &format!("the pane of {title} {row}"), |h| {
         shown(h, "Not set:") || shown(h, "Read 0s ago") || shown(h, "could not be read")

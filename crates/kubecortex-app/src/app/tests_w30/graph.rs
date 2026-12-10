@@ -24,6 +24,7 @@ fn checkout_page() -> H {
     );
     go(&mut h, "Argo CD applications");
     wait_until(&mut h, "the applications", |h| shown(h, "checkout"));
+    still(&mut h, "checkout");
     h.get_all_by_label("checkout")
         .next_back()
         .expect("the row")
@@ -31,6 +32,13 @@ fn checkout_page() -> H {
     h.run_steps(4);
     wait_for(&mut h, "Application in");
     h
+}
+
+/// Waits for the last widget labelled `label` to stop moving (the pane slides in after a click).
+fn still(h: &mut H, label: &str) {
+    crate::test_support::wait_still(h, label, |h| {
+        h.query_all_by_label(label).next_back().map(|n| n.rect())
+    });
 }
 
 fn drawn(h: &H) -> Option<(usize, usize)> {
@@ -50,6 +58,7 @@ fn the_graph_draws_one_connector_for_each_card_but_the_root() {
 #[test]
 fn health_the_controller_does_not_record_is_found_from_the_objects_status() {
     let mut h = checkout_page();
+    still(&mut h, "Table");
     click(&mut h, "Table");
     wait_for(&mut h, "CrashLoopBackOff, 7 restarts");
     assert!(shown(&h, "Progressing"), "the Deployment's found health");

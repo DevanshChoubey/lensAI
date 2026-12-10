@@ -28,6 +28,9 @@ pub(super) fn open_operator(h: &mut H, title: &str, row: &str) {
     go(h, title);
     see(h, row);
     h.run_steps(4);
+    crate::test_support::wait_still(h, row, |h| {
+        h.query_all_by_label(row).next_back().map(|n| n.rect())
+    });
     h.get_all_by_label(row)
         .next_back()
         .expect("the row")

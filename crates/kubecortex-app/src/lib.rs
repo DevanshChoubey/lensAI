@@ -42,4 +42,31 @@ mod test_support {
         ctx.data_mut(|d| d.insert_temp(id, true));
         false
     }
+
+    /// Steps until `at` finds the widget in the same place two frames running, so a click lands
+    /// on it: kittest clicks where the widget was last drawn, and a row or button that is still
+    /// moving (a pane sliding in, a list growing above it) takes the click somewhere else, after
+    /// which the test waits for something that never comes. The bound is the same as
+    /// `wait_until`'s; it never decides the outcome.
+    pub(crate) fn wait_still<S>(
+        h: &mut egui_kittest::Harness<'static, S>,
+        what: &str,
+        at: impl Fn(&egui_kittest::Harness<'static, S>) -> Option<egui::Rect>,
+    ) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut last = None;
+        loop {
+            h.step();
+            let now = at(h);
+            if now.is_some() && now == last {
+                return;
+            }
+            last = now;
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what} to stop moving"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
 }
