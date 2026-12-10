@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 async-trait = "0.1"
-getrandom = "0.2"
+getrandom = "0.4"
 kubecortex-capability = { path = "../kubecortex-capability" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
