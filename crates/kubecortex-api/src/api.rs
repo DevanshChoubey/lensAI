@@ -346,9 +346,11 @@ mod history;
 mod path;
 mod problems_view;
 pub use problems_view::ProblemReads;
+mod certs;
 mod checks;
 mod hooks;
 mod upgrade;
+pub use certs::CertificateReads;
 pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
@@ -409,6 +411,8 @@ mod tests_actions;
 mod tests_ai_tools;
 #[cfg(test)]
 mod tests_apply;
+#[cfg(test)]
+mod tests_certs;
 #[cfg(test)]
 mod tests_delivery;
 #[cfg(feature = "fixtures")]

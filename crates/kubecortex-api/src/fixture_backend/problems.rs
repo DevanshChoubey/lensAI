@@ -46,6 +46,8 @@ pub struct ProblemsScenario {
     pub release_hooks: Vec<kubecortex_core::ReleaseHooks>,
     /// The Best practice inputs (Wave 39).
     pub check_inputs: Option<kubecortex_core::CheckInputs>,
+    /// The `tls.crt` of the TLS Secrets (Wave 39b, Certificates).
+    pub tls_secrets: Option<kubecortex_core::TlsSecrets>,
 }
 
 fn staging() -> ContextId {
@@ -179,6 +181,13 @@ fn missing(from: ObjectRef, kind: ReferenceKind, ns: &str, name: &str) -> Refere
     }
 }
 
+fn found(from: ObjectRef, kind: ReferenceKind, ns: &str, name: &str) -> ReferenceCheck {
+    ReferenceCheck {
+        presence: Presence::Found,
+        ..missing(from, kind, ns, name)
+    }
+}
+
 /// Objects that exist but that no demo list shows.
 fn present() -> Vec<(ReferenceKind, String, String)> {
     // The database Secrets the demo's workloads read their password from (the Secrets list
@@ -224,6 +233,10 @@ fn present() -> Vec<(ReferenceKind, String, String)> {
 
 /// The demo's `staging-eu`: cart-worker points at a `ConfigMap` that is gone, and the dashboards
 /// Ingress at a Service and a TLS Secret that do not exist.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scripted scenario: a list per read"
+)]
 pub(super) fn staging_eu() -> ProblemsScenario {
     use ResourceKind::{Deployment, Ingress, PersistentVolumeClaim, Service};
     let dash = || of(Ingress, Some("monitoring"), "dashboards");
@@ -241,6 +254,19 @@ pub(super) fn staging_eu() -> ProblemsScenario {
             ),
             missing(dash(), ReferenceKind::Service, "monitoring", "dash-web"),
             missing(dash(), ReferenceKind::Secret, "monitoring", "dash-tls"),
+            // The Ingresses that use the demo's TLS Secrets (Certificates, Wave 39b).
+            found(
+                of(Ingress, Some("payments"), "payments"),
+                ReferenceKind::Secret,
+                "payments",
+                "payments-gateway-tls",
+            ),
+            found(
+                of(Ingress, Some("ingress"), "shop"),
+                ReferenceKind::Secret,
+                "ingress",
+                "edge-proxy-tls",
+            ),
         ]),
         deleting: Some(vec![DeletingObject {
             object: of(PersistentVolumeClaim, Some("ledger-sync"), "old-exports"),
@@ -283,6 +309,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
         }]),
         helm_manifests: Some(helm_manifests()),
         check_inputs: Some(super::checks::staging_eu()),
+        tls_secrets: Some(super::certs::staging_eu()),
         release_hooks: vec![ledger_sync_hooks()],
         operator_conditions: Some(vec![OperatorCondition {
             operator: OperatorKind::CertManager,

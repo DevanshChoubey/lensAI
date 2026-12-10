@@ -56,6 +56,7 @@ pub(crate) use test_hooks::payments_gateway_yaml_for_tests;
 mod net;
 #[macro_use]
 mod ops;
+mod certs;
 mod checks;
 mod problems;
 #[macro_use]
@@ -294,6 +295,8 @@ pub struct FixtureBackend {
     >,
     /// How many service-proxy calls were made: opening the tab must make none.
     proxy_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Scripted answer of the Certificates read (Wave 39b), when set.
+    tls_script: std::sync::Arc<std::sync::Mutex<Option<QueryResult<kubecortex_core::TlsSecrets>>>>,
     /// Scripted release hooks (Wave 39), by release and revision. A release the demo holds and
     /// that is not scripted has no hooks.
     hook_script: std::sync::Arc<
@@ -307,6 +310,25 @@ pub struct FixtureBackend {
 }
 
 impl FixtureBackend {
+    /// Scripts what the Certificates read answers instead of the demo's three Secrets (Wave 39b):
+    /// more Secrets, an unreadable one, a refused list. Fictional.
+    pub fn script_tls_secrets(&self, answer: QueryResult<kubecortex_core::TlsSecrets>) {
+        *self
+            .tls_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
+    }
+
+    /// The Secrets the demo's Certificates read answers with, and the extra bundles tests and
+    /// renders can add: an expired one, a SAN-only one and one that is not a certificate.
+    pub fn demo_tls_secrets() -> kubecortex_core::TlsSecrets {
+        let mut all = certs::staging_eu();
+        all.secrets.extend(certs::extra());
+        all.secrets
+            .sort_by(|a, b| (&a.namespace, &a.name).cmp(&(&b.namespace, &b.name)));
+        all
+    }
+
     /// Scripts the hooks of one revision of a release (Wave 39). Fictional.
     pub fn script_release_hooks(&self, hooks: kubecortex_core::ReleaseHooks) {
         self.hook_script
@@ -391,6 +413,7 @@ impl FixtureBackend {
             path_script: std::sync::Arc::default(),
             proxy_script: std::sync::Arc::default(),
             proxy_calls: std::sync::Arc::default(),
+            tls_script: std::sync::Arc::default(),
             hook_script: std::sync::Arc::default(),
         }
     }
@@ -1225,6 +1248,36 @@ impl ClusterBackend for FixtureBackend {
                 reason: "the fixture has no script for this read".to_owned(),
             },
         };
+        Box::pin(async move { result })
+    }
+
+    fn tls_certificates(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<kubecortex_core::TlsSecrets>> {
+        let scripted = self
+            .tls_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let result = scripted.unwrap_or_else(|| {
+            match self
+                .scenario(context)
+                .and_then(|s| s.problems.tls_secrets.clone())
+            {
+                Some(value) => QueryResult::Value(kubecortex_core::Snapshot {
+                    value,
+                    freshness: kubecortex_core::Freshness::Snapshot {
+                        at: fixture_epoch(),
+                    },
+                    scope: kubecortex_core::ResultScope::Complete,
+                }),
+                None => QueryResult::Unsupported {
+                    reason: "the fixture has no script for this read".to_owned(),
+                },
+            }
+        });
         Box::pin(async move { result })
     }
 

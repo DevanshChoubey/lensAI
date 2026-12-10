@@ -7,7 +7,7 @@
 > `#screen=checks&gskip=...`, `#ghook=...`. This wave does not touch the SRE agent screens or Settings > SRE
 > agent (Wave 34).
 
-## Feature 8 (Certificates) is stopped, not built
+## Feature 8 (Certificates) was stopped here; built in Wave 39b (see "As built: Certificates" at the end)
 
 The lock file has no X.509 parser: `pem`, `rustls-pki-types`, `rustls-webpki`, `const-oid` and `ring` do not give
 subject, issuer, SANs and dates, and DER of a Secret is untrusted input (D5), so we do not hand-write it. No
@@ -143,3 +143,54 @@ checked like the others; `replica` does not apply to it (it is "not applicable",
   where the mock shows 14, and the fixture node `ip-10-4-3-08` stays at kubelet v1.34.1 (the mock
   has v1.31.6, which feeds its skew row).
 - Renders: `crates/kubecortex-app/examples/w39_checks.rs`.
+
+## As built: Certificates (Wave 39b)
+
+Owner decision 2026-12-10: `x509-cert` (RustCrypto) with its `pem` feature, in `kubecortex-core`
+(headless; `jiff` was already there). `cargo deny check` passes. New packages in `Cargo.lock`
+(10): base64ct, der, der_derive, flagset, pem-rfc7468, spki, tls_codec, tls_codec_derive,
+x509-cert, zeroize_derive. `pem-rfc7468` comes in through `x509-cert`'s `pem` feature
+(`Certificate::load_pem_chain`); it is not a direct dependency.
+
+- Where the mock puts it: not a sidebar entry. It is an "All Secrets / Certificates" toggle on the
+  Secrets screen plus a Certificate section on TLS Secret panes (`SCREENS.secrets` with `gsec`,
+  `gCertList`, `gCertSec`, mock lines 7007 to 7048; `NAV` has no Certificates item). So no `Screen`
+  or `NavItem` was added and the sidebar tests are unchanged.
+- IR-15 `ClusterBackend::tls_certificates` (default `Unsupported`). The list asks for
+  `fieldSelector=type=kubernetes.io/tls` (Secret supports the `type` field selector: Kubernetes
+  "Field selectors" page, read 2026-12-10), so Opaque Secrets are not transferred. The API server
+  cannot return one key, so `tls.key` does cross the wire in the same object; the decoder keeps the
+  text of `tls.crt` and skips every other value unread (`kube_backend/tls_reads.rs`), and
+  `TlsSecretCrt` has no field for a key. A decode failure is reported without the server's text.
+  Tests: a sentinel `tls.key` and an Opaque sentinel never appear in the value or its `Debug`,
+  a 403 is `Forbidden` (not an empty list), the request carries the field selector.
+- Core `certs`: `parse_pem` (first certificate of the bundle is the leaf; subject CN, RFC 4514
+  subject, SANs, issuer, validity as `jiff::Timestamp` via `to_unix_duration`, key type, RSA
+  modulus bits read with `der`, chain length), `certificate_report` (sorted by `notAfter`, then the
+  unreadable by name). PEM only: raw DER is an Unsupported line. A certificate with no CN is a
+  value (SAN-only), not a failure. Years before 1970 cannot be read by `der` and are Unsupported.
+- Window: `Thresholds::certificate_window` (30 days) from the SRE `CertificateExpiry` detector,
+  with its inclusive boundary (`left > window` skips). Tint: expired is bad, inside the window is
+  warn. The detector's 3-day High line (`certificate_high`) is not used on this screen.
+- Used by: Ingresses from the IR-5 references read (`spec.tls[].secretName`); `Unknown` when that
+  read fails, never "none". A reference to a missing Secret is not counted.
+- Api: `Api::certificate_reads` (one ticket: IR-15 and IR-5) and `Api::certificate_report`. The
+  Secrets screen and the Secret pane share one read and one report (`screens/secrets/certs.rs`).
+- Tests (provenance `derived`, from `openssl x509` output saved in `testdata/certs/expected.txt`,
+  made by `testdata/certs/generate.sh`, run locally 2026-12-10): parse, expiry sort, threshold
+  boundary to the second, unparseable input, key never kept, proptest that arbitrary and damaged
+  bytes never panic.
+- Known differences from the mock (render pairs in the report): the toggle sits left, below the
+  tab bar, not in the header's right corner; no red chip at 7 days or less (the mock's 7 is not a
+  threshold the SRE detector has; expired is red, inside 30 days is amber); the Used by column
+  names Ingresses only (the mock also lists Deployments and others); the refused state says the
+  list was refused, where the mock assumes list is allowed and get is not; the unreadable state is
+  drawn from a Secret that holds text, where the mock marks `edge-proxy-tls`; the key note is a
+  line under the table, not in the summary line; the whole row of an expired or expiring
+  certificate is tinted; the IP SAN `10.0.0.7` is listed; the pane section shows the chain as "leaf
+  and N more in the bundle" and does not claim the later certificates are intermediates; the
+  fixture dates are against the fixture clock 2027-01-15, so the mock's 2026 dates differ.
+- Left for the owner: the text of rule D7 ("Secret values stay hidden until an explicit reveal")
+  does not yet name the public certificate as an exception; `docs/engineering-rules.md` was not
+  changed.
+- Renders: `crates/kubecortex-app/examples/w39b_certs.rs`.

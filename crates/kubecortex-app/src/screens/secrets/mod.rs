@@ -16,6 +16,7 @@
 //!   or `Enter` in the filter moves to the rows.
 //! - A selection, an open panel and a value belong to the context they were made in.
 
+mod certs;
 mod detail;
 mod list;
 
@@ -69,9 +70,20 @@ impl Key {
     }
 }
 
+/// What the screen shows: every Secret, or the certificates of the TLS ones (Wave 39b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum View {
+    /// The Secrets list.
+    #[default]
+    All,
+    /// The Certificates view.
+    Certificates,
+}
+
 /// What the screen remembers between frames. No value, no ticket (rule D7).
 #[derive(Debug, Clone)]
 pub(crate) struct State {
+    view: View,
     sort: Sort,
     selected: Option<Key>,
     /// The secret whose side pane is open, and whether it is expanded.
@@ -85,6 +97,7 @@ pub(crate) struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            view: View::default(),
             sort: Sort {
                 column: list::NAME,
                 descending: false,
@@ -180,6 +193,11 @@ pub(crate) fn show(
     out: &mut Vec<Request>,
 ) {
     state.enter(ctx.view.current);
+    view_toggle(ui, ctx, state);
+    if state.view == View::Certificates {
+        certs::show(ui, ctx, state, feeds, out);
+        return;
+    }
     let feed = feeds.secrets.as_ref();
     let result = feed.and_then(|feed| feed.result);
     ctx.set_reading_again(feed.and_then(|feed| feed.reading_again));
@@ -227,6 +245,36 @@ pub(crate) fn show(
             }
         }
     }
+}
+
+/// "All Secrets" and "Certificates" (the mock's `gsec` segmented control). Switching closes a
+/// pane, as the mock does.
+fn view_toggle(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &mut State) {
+    let p = ctx.theme.palette;
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Show").color(p.ink_3));
+        for (view, label) in [
+            (View::All, "All Secrets"),
+            (View::Certificates, "Certificates"),
+        ] {
+            let on = state.view == view;
+            let response = ui.add(egui::Button::new(label).selected(on));
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Button,
+                    true,
+                    on,
+                    format!("Show {label}"),
+                )
+            });
+            if response.clicked() && !on {
+                state.view = view;
+                state.pane.close();
+                state.selected = None;
+            }
+        }
+    });
+    ui.add_space(8.0);
 }
 
 /// Whether the list spans namespaces, so the filter matches the namespace too (the Wave 14 rule).
