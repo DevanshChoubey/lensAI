@@ -238,3 +238,19 @@ pub fn parse_pem(bytes: &[u8]) -> Result<Certificate, CertError> {
         chain_len: chain.len(),
     })
 }
+
+impl Certificate {
+    /// `notBefore` as a UTC date, `2026-10-17`.
+    pub fn not_before_day(&self) -> String {
+        day(self.not_before)
+    }
+
+    /// `notAfter` as a UTC date, `2027-01-22`.
+    pub fn not_after_day(&self) -> String {
+        day(self.not_after)
+    }
+}
+
+fn day(t: Timestamp) -> String {
+    jiff::tz::Offset::UTC.to_datetime(t).date().to_string()
+}

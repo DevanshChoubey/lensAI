@@ -4,6 +4,7 @@
 
 use super::parse::{Certificate, parse_pem};
 use super::{TlsSecretCrt, TlsSecrets};
+use crate::Tone;
 use jiff::Timestamp;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -34,6 +35,16 @@ pub enum Expiry {
 }
 
 impl Expiry {
+    /// How the screen tints it: an expired certificate is bad; one inside the window or not valid
+    /// yet needs a look; one with more than the window left is fine.
+    pub fn tone(self) -> Tone {
+        match self {
+            Self::Expired { .. } => Tone::Bad,
+            Self::Soon { .. } | Self::NotYetValid => Tone::Warn,
+            Self::Later { .. } => Tone::Ok,
+        }
+    }
+
     /// The words shown in the Expires column.
     pub fn label(self) -> String {
         match self {
@@ -125,6 +136,34 @@ pub struct CertificateReport {
 }
 
 impl CertificateReport {
+    /// The sentence above the list, from the counts: `3 TLS Secrets. 1 expires within 30 days.`
+    /// Expired and not-read certificates are named only when there are some.
+    pub fn summary(&self) -> String {
+        use std::fmt::Write as _;
+        let total = self.rows.len();
+        let mut text = format!(
+            "{total} TLS {}.",
+            if total == 1 { "Secret" } else { "Secrets" }
+        );
+        if self.expired > 0 {
+            let _written = write!(text, " {} expired.", self.expired);
+        }
+        let verb = if self.expiring == 1 {
+            "expires"
+        } else {
+            "expire"
+        };
+        let _written = write!(
+            text,
+            " {} {verb} within {} days.",
+            self.expiring, self.window_days
+        );
+        if self.unsupported > 0 {
+            let _written = write!(text, " {} not read.", self.unsupported);
+        }
+        text
+    }
+
     /// The row of one Secret.
     pub fn row(&self, namespace: &str, name: &str) -> Option<&CertRow> {
         self.rows

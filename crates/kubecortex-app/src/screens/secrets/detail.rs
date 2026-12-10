@@ -37,10 +37,35 @@ pub(super) fn show(
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             head(ui, ctx, key);
             facts(ui, ctx, row);
+            if row.type_ == "kubernetes.io/tls" {
+                section(ui, &ctx.theme, |ui| {
+                    super::certs::section(ui, ctx, api, key);
+                });
+            }
             keys(ui, ctx, key, row, reveal, out);
             let of = key.object();
             let read = object_details::read(ui.ctx(), api, ctx.view.now, &of);
             object_details::show_in(ui, ctx, &of.context, &read);
+        });
+}
+
+/// The panel of a TLS Secret that the Certificates view lists but the Secrets list does not show
+/// (the two are separate reads): the head and its Certificate section, no keys.
+pub(super) fn certificate_only(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    key: &Key,
+    api: &kubecortex_api::Api,
+) {
+    ScrollArea::vertical()
+        .id_salt("secret-detail")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            head(ui, ctx, key);
+            section(ui, &ctx.theme, |ui| {
+                super::certs::section(ui, ctx, api, key);
+            });
         });
 }
 

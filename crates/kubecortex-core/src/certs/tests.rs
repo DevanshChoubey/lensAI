@@ -50,6 +50,10 @@ fn an_rsa_leaf_with_an_intermediate_is_read() {
     assert_eq!(c.key, KeyKind::Rsa { bits: 2048 });
     assert_eq!(c.key.label(), "RSA 2048");
     assert_eq!(c.chain_len, 2);
+    assert_eq!(
+        (c.not_before_day().as_str(), c.not_after_day().as_str()),
+        ("2026-10-17", "2027-01-22")
+    );
 }
 
 #[test]
@@ -200,6 +204,21 @@ fn rows_run_soonest_expiry_first_then_the_unreadable_by_name() {
     );
 }
 
+#[test]
+fn the_summary_states_the_counts() {
+    // 7 secrets: 1 expired (old), 1 inside the window (pay), 2 not read.
+    let r = certificate_report(&secrets(), &nobody(), now(), window());
+    assert_eq!(
+        r.summary(),
+        "7 TLS Secrets. 1 expired. 1 expires within 30 days. 2 not read."
+    );
+    let one = TlsSecrets {
+        secrets: vec![secrets().secrets.remove(0)],
+    };
+    let r = certificate_report(&one, &nobody(), now(), window());
+    assert_eq!(r.summary(), "1 TLS Secret. 0 expire within 30 days.");
+}
+
 fn expiry_of(r: &CertificateReport, name: &str) -> Expiry {
     match &r.row("shop", name).unwrap().status {
         CertStatus::Read { expiry, .. } => *expiry,
@@ -260,6 +279,15 @@ fn the_last_second_is_valid_and_the_next_is_expired() {
         expiry_of(&end("2027-01-22T00:00:01Z"), "pay-tls").label(),
         "expired less than a day ago"
     );
+}
+
+#[test]
+fn the_tint_follows_the_state() {
+    use crate::Tone;
+    assert_eq!(Expiry::Expired { days_ago: 0 }.tone(), Tone::Bad);
+    assert_eq!(Expiry::Soon { days_left: 30 }.tone(), Tone::Warn);
+    assert_eq!(Expiry::NotYetValid.tone(), Tone::Warn);
+    assert_eq!(Expiry::Later { days_left: 31 }.tone(), Tone::Ok);
 }
 
 #[test]
