@@ -8,6 +8,8 @@ pub(crate) mod geometry;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_header;
+#[cfg(test)]
 mod tests_loading;
 #[cfg(test)]
 mod tests_w19;
@@ -215,24 +217,7 @@ pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &Cha
     let p = &theme.palette;
     card(theme).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(
-                RichText::new(spec.title)
-                    .font(theme::semibold_font(13.0))
-                    .color(p.ink),
-            );
-            ui.label(RichText::new(spec.unit_note).size(12.0).color(p.ink_3));
-            ui.with_layout(
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| match body {
-                    ChartBody::Loading { .. } => reading_bar(ui, spec.title),
-                    ChartBody::Model(model) => {
-                        ui.label(RichText::new(header_text(model)).size(12.0).color(p.ink_2));
-                    }
-                },
-            );
-        });
+        header_row(ui, p, spec, body);
         // An empty line is one the tab said once for every chart (Wave 19, U13).
         if !spec.source.is_empty() {
             ui.label(RichText::new(&spec.source).size(11.5).color(p.ink_3));
@@ -247,6 +232,61 @@ pub(crate) fn chart(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &Cha
             legend(ui, theme, model);
         }
     });
+}
+
+/// The header row: title, unit note, and the figure at the right. When the three do not fit in
+/// one row (a narrow card), the figure drops to its own line below rather than paint over the
+/// words beside it.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn header_row(ui: &mut Ui, p: &theme::Palette, spec: &ChartSpec<'_>, body: &ChartBody<'_>) {
+    const GAP: f32 = 6.0;
+    let title = RichText::new(spec.title)
+        .font(theme::semibold_font(13.0))
+        .color(p.ink);
+    let note = RichText::new(spec.unit_note).size(12.0).color(p.ink_3);
+    let figure = match body {
+        ChartBody::Loading { .. } => None,
+        ChartBody::Model(model) => {
+            Some(RichText::new(header_text(model)).size(12.0).color(p.ink_2))
+        }
+    };
+    let width_of = |ui: &Ui, text: &RichText| {
+        egui::WidgetText::from(text.clone())
+            .into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Body,
+            )
+            .size()
+            .x
+    };
+    let needed = width_of(ui, &title)
+        + width_of(ui, &note)
+        + figure.as_ref().map_or(0.0, |f| width_of(ui, f))
+        + 2.0 * GAP;
+    let stacked = needed > ui.available_width();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = GAP;
+        ui.label(title);
+        ui.label(note);
+        if stacked {
+            return;
+        }
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| match (body, figure.clone()) {
+                (ChartBody::Loading { .. }, _) => reading_bar(ui, spec.title),
+                (ChartBody::Model(_), Some(text)) => {
+                    ui.label(text);
+                }
+                (ChartBody::Model(_), None) => {}
+            },
+        );
+    });
+    if stacked && let Some(text) = figure {
+        ui.label(text);
+    }
 }
 
 /// The bar that stands where the header figure will be while the chart is read, named "reading"
