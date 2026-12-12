@@ -20,13 +20,13 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-type AppH = Harness<'static, App>;
+pub(super) type AppH = Harness<'static, App>;
 
-const MIN: Duration = Duration::from_mins(1);
+pub(super) const MIN: Duration = Duration::from_mins(1);
 /// A value that must never reach a file or the screen.
 const SENTINEL: &str = "s3cr3t-sentinel-value";
 
-struct FixedClock;
+pub(super) struct FixedClock;
 
 impl Clock for FixedClock {
     fn now(&self) -> std::time::SystemTime {
@@ -35,10 +35,10 @@ impl Clock for FixedClock {
 }
 
 /// A folder under the system's temporary one, removed when dropped (no new dependency for it).
-struct Tmp(std::path::PathBuf);
+pub(super) struct Tmp(std::path::PathBuf);
 
 impl Tmp {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("kubecortex-w40-{}-{n}", std::process::id()));
@@ -46,7 +46,7 @@ impl Tmp {
         Self(dir)
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -74,7 +74,13 @@ fn event(kind: &str, name: &str, ns: &str, ty: EventType, reason: &str, ago: Dur
     }
 }
 
-fn change(ns: &str, kind: ResourceKind, name: &str, ago: Duration, what: &str) -> StoredChange {
+pub(super) fn change(
+    ns: &str,
+    kind: ResourceKind,
+    name: &str,
+    ago: Duration,
+    what: &str,
+) -> StoredChange {
     let at = fixture_epoch().checked_sub(ago).unwrap();
     StoredChange {
         at_ms: u64::try_from(
@@ -106,7 +112,7 @@ fn write_store(dir: &Path, header: &str, rows: &[StoredChange]) {
     std::fs::write(dir.join(file_name(&lab())), text).unwrap();
 }
 
-fn header() -> String {
+pub(super) fn header() -> String {
     format!("{{\"schema_version\":{SCHEMA_VERSION}}}")
 }
 
@@ -156,7 +162,7 @@ fn rows(events: Vec<EventRow>) -> Vec<Step<EventRow>> {
 }
 
 /// Whether any node's label holds `text`; a name can be on its row and on its Diff button.
-fn has_label(h: &AppH, text: &str) -> bool {
+pub(super) fn has_label(h: &AppH, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 

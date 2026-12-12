@@ -16,8 +16,11 @@ mod pane;
 mod rows;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_pane;
 
-pub(super) use controls::{bare_picker, picker, seg};
+pub(super) use controls::{bare_picker, seg};
+use controls::{flow, picker, seg_width, text_width};
 
 use super::checks_ui::{LineTone, line};
 use super::events::Target;
@@ -229,41 +232,67 @@ fn main(
         });
 }
 
+/// The filters: namespace, kind, warnings only, range and the count, in rows that fit the list's
+/// width (beside a pane they wrap, as the mock's header does; none is dropped).
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn toolbar(ui: &mut Ui, theme: &theme::Theme, state: &mut State, view: &TimelineView) {
     let p = theme.palette;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        let mut ns: Vec<(String, String)> = vec![(String::new(), "All namespaces".to_owned())];
-        ns.extend(view.namespaces.iter().map(|n| (n.clone(), n.clone())));
-        let mut kinds: Vec<(String, String)> = vec![(String::new(), "All kinds".to_owned())];
-        kinds.extend(view.kinds.iter().map(|k| (k.clone(), k.clone())));
-        let cur_ns = state.filter.namespace.clone().unwrap_or_default();
-        if let Some(v) = picker(ui, theme, ("tl-ns", "Namespace"), &cur_ns, &ns) {
-            state.filter.namespace = (!v.is_empty()).then_some(v);
-        }
-        let cur_kind = state.filter.kind.clone().unwrap_or_default();
-        if let Some(v) = picker(ui, theme, ("tl-kind", "Kind"), &cur_kind, &kinds) {
-            state.filter.kind = (!v.is_empty()).then_some(v);
-        }
-        let mut warnings = state.filter.warnings_only;
-        seg(
-            ui,
-            theme,
-            "Show",
-            &mut warnings,
-            &[(false, "All"), (true, "Warnings only")],
-        );
-        state.filter.warnings_only = warnings;
-        let mut range = state.filter.range;
-        let options: Vec<(TimelineRange, &str)> =
-            TimelineRange::ALL.iter().map(|r| (*r, r.label())).collect();
-        seg(ui, theme, "Time range", &mut range, &options);
-        state.filter.range = range;
-        ui.label(
-            RichText::new(format!("{} of {} entries", view.rows.len(), view.in_range))
-                .color(p.ink_3),
-        );
-    });
+    let room = ui.available_width();
+    let gap = 10.0;
+    // Narrower drop-downs when the list is narrow (beside a pane).
+    let combo = if room >= 480.0 { 150.0 } else { 120.0 };
+    let ranges: Vec<(TimelineRange, &str)> =
+        TimelineRange::ALL.iter().map(|r| (*r, r.label())).collect();
+    let range_words: Vec<&str> = ranges.iter().map(|(_, w)| *w).collect();
+    let count = format!("{} of {} entries", view.rows.len(), view.in_range);
+    let widths = [
+        text_width(ui, "Namespace") + gap + combo,
+        text_width(ui, "Kind") + gap + combo,
+        seg_width(ui, &["All", "Warnings only"]),
+        seg_width(ui, &range_words),
+        text_width(ui, &count),
+    ];
+    let mut ns: Vec<(String, String)> = vec![(String::new(), "All namespaces".to_owned())];
+    ns.extend(view.namespaces.iter().map(|n| (n.clone(), n.clone())));
+    let mut kinds: Vec<(String, String)> = vec![(String::new(), "All kinds".to_owned())];
+    kinds.extend(view.kinds.iter().map(|k| (k.clone(), k.clone())));
+    for row in flow(&widths, room, gap) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for part in row {
+                match part {
+                    0 => {
+                        let cur = state.filter.namespace.clone().unwrap_or_default();
+                        let id = ("tl-ns", "Namespace");
+                        if let Some(v) = picker(ui, theme, id, &cur, (&ns, combo)) {
+                            state.filter.namespace = (!v.is_empty()).then_some(v);
+                        }
+                    }
+                    1 => {
+                        let cur = state.filter.kind.clone().unwrap_or_default();
+                        let id = ("tl-kind", "Kind");
+                        if let Some(v) = picker(ui, theme, id, &cur, (&kinds, combo)) {
+                            state.filter.kind = (!v.is_empty()).then_some(v);
+                        }
+                    }
+                    2 => {
+                        let mut warnings = state.filter.warnings_only;
+                        let options = [(false, "All"), (true, "Warnings only")];
+                        seg(ui, theme, "Show", &mut warnings, &options);
+                        state.filter.warnings_only = warnings;
+                    }
+                    3 => {
+                        let mut range = state.filter.range;
+                        seg(ui, theme, "Time range", &mut range, &ranges);
+                        state.filter.range = range;
+                    }
+                    _ => {
+                        ui.label(RichText::new(&count).color(p.ink_3));
+                    }
+                }
+            }
+        });
+    }
 }
 
 /// The one line for a saved history that cannot be used: unreadable, or from another schema.

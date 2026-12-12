@@ -14,6 +14,12 @@ use crate::screens::Request;
 
 const WHEN: f32 = 84.0;
 const OBJECT_SHARE: f32 = 0.3;
+/// The least the object column narrows to; its name wraps below that, it is not cut.
+const OBJECT_LEAST: f32 = 120.0;
+/// The least "What, and by" narrows to before the When column goes.
+const WHAT_LEAST: f32 = 160.0;
+/// Room taken by the gaps between columns.
+const GAPS: f32 = 28.0;
 
 /// A cell of fixed width, so the columns line up.
 fn fixed(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
@@ -151,14 +157,20 @@ pub(super) fn table(
     let theme = ctx.theme;
     let p = theme.palette;
     let width = ui.available_width();
-    let object_w = (width * OBJECT_SHARE).clamp(200.0, 340.0);
-    let what_w = (width - WHEN - object_w - 28.0).max(200.0);
+    // Beside a pane the columns narrow, then When goes ("1 column hidden"), as other lists do; no
+    // text runs under the pane.
+    let when = width >= WHEN + OBJECT_LEAST + WHAT_LEAST + GAPS;
+    let fixed_w = if when { WHEN + GAPS } else { GAPS / 2.0 };
+    let object_w = (width * OBJECT_SHARE).clamp(OBJECT_LEAST, 340.0);
+    let what_w = (width - fixed_w - object_w).max(WHAT_LEAST);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let head = |t: &str| RichText::new(t.to_owned()).font(theme::semibold_font(12.0)).color(p.ink_3);
-        fixed(ui, WHEN, |ui| {
-            ui.label(head("When"));
-        });
+        if when {
+            fixed(ui, WHEN, |ui| {
+                ui.label(head("When"));
+            });
+        }
         fixed(ui, object_w, |ui| {
             ui.label(head("Object"));
         });
@@ -169,7 +181,14 @@ pub(super) fn table(
     });
     ui.separator();
     for row in view.rows.iter().take(MOST_ROWS) {
-        draw_row(ui, ctx, state, row, (object_w, what_w));
+        draw_row(ui, ctx, state, row, (when, object_w, what_w));
+    }
+    if !when {
+        ui.add(
+            Label::new(RichText::new("1 column hidden").size(12.0).color(p.ink_3))
+                .selectable(false),
+        )
+        .on_hover_text("When. Close the pane or make it narrower to see it.");
     }
 }
 
@@ -178,17 +197,19 @@ fn draw_row(
     ctx: &ContentCtx<'_>,
     state: &mut State,
     row: &TimelineRow,
-    (object_w, what_w): (f32, f32),
+    (when, object_w, what_w): (bool, f32, f32),
 ) {
     let theme = ctx.theme;
     let p = theme.palette;
     let (label, tone) = chip(row);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        fixed(ui, WHEN, |ui| {
-            ui.label(RichText::new(format_hms(row.at, ctx.view.zone)).color(p.ink_2));
-            pill(ui, &p, tone, label);
-        });
+        if when {
+            fixed(ui, WHEN, |ui| {
+                ui.label(RichText::new(format_hms(row.at, ctx.view.zone)).color(p.ink_2));
+                pill(ui, &p, tone, label);
+            });
+        }
         fixed(ui, object_w, |ui| {
             let name = sanitize_log_text(row.object_name.clone());
             let r = ui.add(
@@ -198,7 +219,7 @@ fn draw_row(
                         .color(p.ink),
                 )
                 .selectable(false)
-                .truncate()
+                .wrap()
                 .sense(Sense::click()),
             );
             r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &name));
