@@ -197,7 +197,8 @@ impl Running {
             | Screen::UpgradeCheck
             | Screen::BestPractice
             | Screen::Vulnerabilities
-            | Screen::Cost => false,
+            | Screen::Cost
+            | Screen::Permissions => false,
         }
     }
 

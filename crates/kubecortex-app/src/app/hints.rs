@@ -205,7 +205,8 @@ impl Running {
                 | Screen::UpgradeCheck
                 | Screen::BestPractice
                 | Screen::Vulnerabilities
-                | Screen::Cost,
+                | Screen::Cost
+                | Screen::Permissions,
                 _,
             ) => HintOn::Home,
         }

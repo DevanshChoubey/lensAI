@@ -354,8 +354,10 @@ mod checks;
 mod hooks;
 mod insights;
 pub use insights::CostSourceView;
+mod permissions;
 mod upgrade;
 pub use certs::CertificateReads;
+pub use permissions::{AccessView, ReviewView};
 pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
@@ -368,6 +370,7 @@ mod triage;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
+mod workload_actions;
 pub use wave7::ProposalReview;
 mod details;
 mod kinds;
@@ -458,6 +461,8 @@ mod tests_overview;
 #[cfg(test)]
 mod tests_path;
 #[cfg(test)]
+mod tests_permissions;
+#[cfg(test)]
 mod tests_production;
 #[cfg(test)]
 mod tests_reveal;
@@ -482,5 +487,7 @@ mod tests_upgrade;
 mod tests_wave7;
 #[cfg(test)]
 mod tests_wave7_cd;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_workload;
 #[cfg(test)]
 mod tests_workloads;

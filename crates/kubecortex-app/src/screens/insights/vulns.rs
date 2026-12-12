@@ -14,7 +14,7 @@ use crate::theme::{self, Palette};
 use egui::{Button, CornerRadius, Frame, Margin, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use kubecortex_api::{Ticket, TicketPoll};
 use kubecortex_core::{
-    ContextId, Freshness, ImageRow, QueryResult, ReportDetail, ReportKey, VulnFinding,
+    ContextId, Freshness, QueryResult, ReportDetail, ReportKey, VulnFinding, VulnImageRow,
     VulnOverview, VulnRead, VulnSeverity, WorkloadName, sanitize_log_text, vuln_age_words,
 };
 use std::time::{Duration, SystemTime};
@@ -121,7 +121,7 @@ fn runs_in(w: &[WorkloadName]) -> String {
 }
 
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
-fn row(ui: &mut Ui, p: &Palette, r: &ImageRow, (w, selected): (&[f32], bool)) -> bool {
+fn row(ui: &mut Ui, p: &Palette, r: &VulnImageRow, (w, selected): (&[f32], bool)) -> bool {
     let fill = if selected {
         p.accent_soft
     } else {
@@ -308,7 +308,7 @@ fn summary_line(ui: &mut Ui, ctx: &ContentCtx<'_>, o: &VulnOverview, read_at: Op
     }
 }
 
-fn pane_head(ui: &mut Ui, p: &Palette, r: &ImageRow) {
+fn pane_head(ui: &mut Ui, p: &Palette, r: &VulnImageRow) {
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -350,7 +350,7 @@ fn runs_section(
     ui: &mut Ui,
     p: &Palette,
     context: &ContextId,
-    r: &ImageRow,
+    r: &VulnImageRow,
     out: &mut Vec<Request>,
 ) {
     ui.add_space(10.0);
@@ -382,7 +382,7 @@ fn runs_section(
     let _ = context;
 }
 
-fn facts(ui: &mut Ui, p: &Palette, r: &ImageRow, scanned_ns: &str) {
+fn facts(ui: &mut Ui, p: &Palette, r: &VulnImageRow, scanned_ns: &str) {
     let Some(c) = &r.counts else { return };
     ui.add_space(10.0);
     let when = r.age.map_or("at an unknown time".to_owned(), |a| {
@@ -531,7 +531,13 @@ fn heading(ui: &mut Ui, p: &Palette, text: &str) {
     );
 }
 
-fn pane(ui: &mut Ui, ctx: &ContentCtx<'_>, state: &State, r: &ImageRow, out: &mut Vec<Request>) {
+fn pane(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    state: &State,
+    r: &VulnImageRow,
+    out: &mut Vec<Request>,
+) {
     let p = ctx.theme.palette;
     let Some(context) = ctx.view.current else {
         return;

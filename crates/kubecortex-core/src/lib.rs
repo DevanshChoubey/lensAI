@@ -48,6 +48,7 @@ mod problems;
 mod quantity;
 mod query;
 mod rail_labels;
+mod rbac;
 mod rows;
 mod scaling;
 mod scope;
@@ -59,6 +60,8 @@ mod topology;
 mod traffic;
 mod upgrade;
 mod vt;
+mod workload_action;
+mod workload_words;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
 pub use admission::{
@@ -111,11 +114,11 @@ pub use helm_history::UnreadableRevisions;
 pub use helm_hooks::{HookPhase, ReleaseHook, ReleaseHooks};
 pub use insights::{
     Cents, CostAmounts, CostGroup, CostParseError, CostReply, CostRow, CostRowValue,
-    CostSourceStatus, CostTotals, CostUsage, CostWindow, ImageRef, ImageRow, NumberError,
-    OpenCostService, ProxyAccess, ReportDetail, ReportKey, ReportSummary, RunningContainer,
-    STALE_AFTER, VulnCounts, VulnFinding, VulnOverview, VulnRead, VulnSeverity, WireError,
-    WorkloadName, age_words as vuln_age_words, cores_text, gib_text, parse_allocations,
-    parse_report, parse_summaries, scaled_from_json, used_percent, vulnerability_overview,
+    CostSourceStatus, CostTotals, CostUsage, CostWindow, ImageRef, NumberError, OpenCostService,
+    ProxyAccess, ReportDetail, ReportKey, ReportSummary, RunningContainer, STALE_AFTER, VulnCounts,
+    VulnFinding, VulnImageRow, VulnOverview, VulnRead, VulnSeverity, WireError, WorkloadName,
+    age_words as vuln_age_words, cores_text, gib_text, parse_allocations, parse_report,
+    parse_summaries, scaled_from_json, used_percent, vulnerability_overview,
 };
 pub use json_log::{JsonLog, pretty_json, read_json_log};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
@@ -176,6 +179,12 @@ pub use query::{
     Target,
 };
 pub use rail_labels::{RailLabel, assign_rail_labels};
+pub use rbac::{
+    AggregatedFrom, BindingKind, Effective, Flag, FlagKind, FlagScope, GrantScope, Identity,
+    MergedRule, NonResourceRule, PolicyRule, RbacBinding, RbacKind, RbacObjects, ResourceRule,
+    RoleDef, RoleKind, RoleRef, RulesReview, ServiceAccountRef, Subject, SubjectKind, Unresolved,
+    UnresolvedWhy, UrlRule, aggregated_from, effective, find_role, flags, merge_review, role_rules,
+};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use scaling::*;
 pub use scope::{NamespaceScope, NamespaceSet, ReadScope, ScopeError};
@@ -207,6 +216,13 @@ pub use upgrade::{
     SkewRow, SkewVerdict, UpgradeInputs, UpgradePart, UpgradeReport, VersionError, check_upgrade,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
+pub use workload_action::{
+    INSTANTIATE_ANNOTATION, ImageChange, JobNameError, JobShapeError, MAX_JOB_NAME, WorkloadAction,
+    job_from_cronjob, manual_job_name,
+};
+pub use workload_words::{
+    ActionFacts, ContainerImage, ImageRow, WorkloadView, WorkloadWords, workload_words,
+};
 
 /// How current a piece of cluster state is (rule A2). Part of every query result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

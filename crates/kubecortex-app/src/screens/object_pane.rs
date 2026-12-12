@@ -35,7 +35,8 @@ impl Screens {
             | Screen::UpgradeCheck
             | Screen::BestPractice
             | Screen::Vulnerabilities
-            | Screen::Cost => {}
+            | Screen::Cost
+            | Screen::Permissions => {}
         }
     }
 
@@ -63,7 +64,8 @@ impl Screens {
             | Screen::UpgradeCheck
             | Screen::BestPractice
             | Screen::Vulnerabilities
-            | Screen::Cost => None,
+            | Screen::Cost
+            | Screen::Permissions => None,
         }
     }
 
@@ -91,7 +93,8 @@ impl Screens {
             | Screen::UpgradeCheck
             | Screen::BestPractice
             | Screen::Vulnerabilities
-            | Screen::Cost => {}
+            | Screen::Cost
+            | Screen::Permissions => {}
         }
     }
 }

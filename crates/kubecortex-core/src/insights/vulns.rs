@@ -270,7 +270,7 @@ pub enum VulnRead {
 
 /// One image of a running container.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImageRow {
+pub struct VulnImageRow {
     /// The image as shown (`name:tag`).
     pub short: String,
     /// The full reference.
@@ -293,7 +293,7 @@ pub struct ImageRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VulnOverview {
     /// One row per image of a running container, sorted by name.
-    pub rows: Vec<ImageRow>,
+    pub rows: Vec<VulnImageRow>,
     /// Images with no report.
     pub no_report: usize,
     /// Rows whose report is stale.
@@ -373,7 +373,7 @@ pub fn vulnerability_overview(
         let age = newest
             .and_then(|r| r.scanned)
             .and_then(|at| now.duration_since(at).ok());
-        rows.push(ImageRow {
+        rows.push(VulnImageRow {
             short: seen.image.short(),
             full: seen.image.full(),
             report: newest.map(|r| r.key.clone()),

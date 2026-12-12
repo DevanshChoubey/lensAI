@@ -534,6 +534,11 @@ impl Running {
                 true
             }
             Request::Forward(target) => self.open_forward(&target),
+            Request::Permissions(subject) => {
+                self.screens.show_permissions_for(subject);
+                self.go(NavItem::Permissions);
+                true
+            }
             Request::Terminal(request) => self.terminal_request(request),
             Request::Helm(request) => self.helm_request(request),
             Request::Ops(request) => self.ops_request(request),
@@ -798,7 +803,11 @@ mod tests_w39;
 #[cfg(test)]
 mod tests_w39b;
 #[cfg(test)]
+mod tests_w40_actions;
+#[cfg(test)]
 mod tests_w40_insights;
+#[cfg(test)]
+mod tests_w40_perms;
 #[cfg(test)]
 mod tests_wave11;
 #[cfg(test)]

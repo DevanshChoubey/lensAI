@@ -17,7 +17,7 @@ pub use cost::{
 pub use cost_wire::{CostParseError, parse_allocations};
 pub use money::{Cents, NumberError, scaled_from_json};
 pub use vulns::{
-    ImageRef, ImageRow, ReportKey, ReportSummary, RunningContainer, STALE_AFTER, VulnCounts,
+    ImageRef, ReportKey, ReportSummary, RunningContainer, STALE_AFTER, VulnCounts, VulnImageRow,
     VulnOverview, VulnRead, VulnSeverity, WorkloadName, age_words, vulnerability_overview,
 };
 pub use vulns_wire::{ReportDetail, VulnFinding, WireError, parse_report, parse_summaries};

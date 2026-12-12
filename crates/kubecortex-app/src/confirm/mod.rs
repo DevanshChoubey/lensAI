@@ -39,6 +39,8 @@ mod ops_bulk;
 mod ops_bulk_view;
 mod ops_show;
 mod ops_view;
+mod ops_w40;
+mod ops_w40_view;
 mod origin;
 mod reveal;
 mod reveal_view;

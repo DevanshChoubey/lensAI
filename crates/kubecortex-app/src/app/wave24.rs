@@ -9,8 +9,8 @@ use crate::shell::{Screen, TabId};
 use egui::{Context, Ui};
 use kubecortex_api::{ChangeKind, PodsUsage, ProductionVerdict, Ticket, TicketPoll, Watch};
 use kubecortex_core::{
-    Action, ContextId, GatedPatchTarget, NamespaceScope, ObjectOp, ObjectRef, QueryResult,
-    ResourceKind, TerminalKind,
+    Action, ContextId, GatedPatchTarget, McpChange, NamespaceScope, ObjectOp, ObjectRef,
+    QueryResult, ResourceKind, TerminalKind, WorkloadAction,
 };
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -183,6 +183,56 @@ impl Running {
                 self.confirm.request(&self.api, Action::DeletePod, object);
             }
             Job::Delete => self.prepare_op(ObjectOp::Delete, object.patch_target()),
+            Job::Trigger | Job::Suspend | Job::Resume | Job::SetImage => {
+                self.workload_job(job, object);
+            }
+        }
+    }
+
+    /// Wave 40: Trigger now, Suspend, Resume and Set image. On a production context a change is
+    /// a pull request draft (rule A11), never a write; Trigger is not offered there.
+    fn workload_job(&mut self, job: Job, object: ObjectRef) {
+        let target = object.patch_target();
+        let verb = job.words().trim_end_matches('\u{2026}').to_owned();
+        match job {
+            Job::Trigger => {
+                let prep = OpsPrep::Object(self.api.prepare_trigger_cronjob(target.clone()));
+                self.ask_op(&verb, "Trigger now?".to_owned(), target, prep);
+            }
+            Job::Suspend | Job::Resume => {
+                let suspend = job == Job::Suspend;
+                let action = if suspend {
+                    WorkloadAction::SuspendCronJob
+                } else {
+                    WorkloadAction::ResumeCronJob
+                };
+                let title = format!("{verb} CronJob?");
+                let start = match self
+                    .api
+                    .production_gate(&object.context, ChangeKind::of_workload(&action))
+                {
+                    ProductionVerdict::Allowed => OpsStart::Object(
+                        title,
+                        OpsPrep::Object(self.api.prepare_workload_action(action, target.clone())),
+                    ),
+                    ProductionVerdict::PullRequest => {
+                        let change = McpChange::SuspendCronJob {
+                            target: object,
+                            suspend,
+                        };
+                        let ticket = self.api.draft_pull_request(change.clone(), title);
+                        OpsStart::Draft(change, ticket)
+                    }
+                    ProductionVerdict::Unsupported { reason } => OpsStart::Refused(reason),
+                };
+                self.open_op(&verb, target, start);
+            }
+            Job::SetImage => {
+                let ticket = self.api.workload_now(&object);
+                let prep = OpsPrep::Images(object, ticket);
+                self.open_op(&verb, target, OpsStart::Prepared(prep));
+            }
+            Job::Logs | Job::Scale | Job::Restart | Job::CopyFiles | Job::Debug | Job::Delete => {}
         }
     }
 

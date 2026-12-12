@@ -482,6 +482,37 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-16 (Wave 40, Permissions): the Roles, `ClusterRoles`, `RoleBindings`,
+    /// `ClusterRoleBindings` and `ServiceAccounts` of the cluster, once. A list that cannot be read
+    /// is named in `unread` and in a `Partial` scope; when neither binding list can be read the
+    /// answer is an error that keeps its kind (403 is `Forbidden`), never an empty list (rule A1).
+    /// Default: `Unsupported`.
+    fn rbac_objects(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RbacObjects>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectRulesReview` for the current user in `namespace`, with the server's
+    /// `incomplete` and `evaluationError`. Default: `Unsupported`.
+    fn rules_review(
+        &self,
+        _context: &ContextId,
+        _namespace: String,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RulesReview>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectReview`, who the API server says the current user is (name and groups;
+    /// a server before Kubernetes 1.28 answers `NotServed`). Default: `Unsupported`.
+    fn self_identity(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::Identity>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(
@@ -646,6 +677,36 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _target: &GatedPatchTarget,
         _resource_version: &str,
         _patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        Box::pin(async {
+            ActionOutcome::Cancelled {
+                reason: "not wired yet".to_owned(),
+            }
+        })
+    }
+
+    /// Wave 40: reads `target` and asks the server for a dry run (`dryRun=All`) of a workload
+    /// action: a create of the Job for a trigger, a patch for the others. The preview carries the
+    /// version the dry run saw, which the real call is bound to (rule A5). A server that refuses
+    /// it is `Ok` with [`DryRun::Rejected`]; failing to reach it is the `Err`. Changes nothing.
+    /// Default: not wired, an error.
+    fn prepare_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        target: &GatedPatchTarget,
+    ) -> BoxFuture<Result<crate::workload::WorkloadPreview, QueryError>> {
+        let error = crate::workload::not_wired(target);
+        Box::pin(async move { Err(error) })
+    }
+
+    /// Wave 40: runs a workload action for real, as field manager `kubecortex`, bound to
+    /// `resource_version`. A moved object is [`ActionOutcome::Conflict`], never retried (rule
+    /// A5). `Api` calls it only after the gate passed. Default: `Cancelled`, nothing sent.
+    fn execute_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
     ) -> BoxFuture<ActionOutcome> {
         Box::pin(async {
             ActionOutcome::Cancelled {
