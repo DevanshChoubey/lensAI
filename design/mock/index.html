@@ -380,7 +380,7 @@ dl.facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .code{font-family:var(--mono);font-size:12px;line-height:1.7;background:var(--sheet);counter-reset:ln;margin:0;padding:8px 0}
 .code .l{display:block;padding:0 14px 0 54px;position:relative;white-space:pre}
 /* UXW12-11: the Helm diff wraps inside the 380px pane, so the changed tag at the end of a long image line is never cut off */
-.code.wrap .l,.code.prdiff .l{white-space:pre-wrap;overflow-wrap:anywhere}
+.code.wrap .l{white-space:pre-wrap;overflow-wrap:anywhere}
 .code .l::before{counter-increment:ln;content:counter(ln);position:absolute;left:0;width:38px;text-align:right;color:var(--ink-3);opacity:.7}
 .code .l.add{background:var(--ok-soft);box-shadow:inset 2px 0 0 var(--ok)} .code .l.err{background:var(--warn-soft);box-shadow:inset 2px 0 0 var(--warn)} .code .l.del{background:var(--bad-soft);box-shadow:inset 2px 0 0 var(--bad)}
 .code .k{color:var(--info)} .code .s{color:var(--ok)} .code .c{color:var(--ink-3)} .code .n{color:var(--accent)}
@@ -731,9 +731,6 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .lk-tbl td.nw{white-space:nowrap}
 .lk-tbl td.num{width:1%}
 .lk-tbl tbody tr:hover td{background:none}
-.practs{display:flex;gap:6px;flex-wrap:wrap}
-.prf{flex-wrap:wrap;justify-content:space-between;gap:8px}
-.prf-end{display:flex;gap:8px;margin-left:auto}
 .tokrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .tokrow:first-child{padding-top:0}
 .tokrow .acts{display:flex;gap:6px}
@@ -762,16 +759,6 @@ dl.facts.aprd dd{white-space:normal;overflow:visible}
 .prodbtn{display:inline-flex;flex-direction:column;align-items:flex-start;vertical-align:top;max-width:380px}
 .prodbtn .ho-h{margin-top:4px}
 .prodnote-block{padding-top:0}
-.prpr{margin-top:10px}
-.prpr label{display:block;margin:8px 0 0;font-weight:500}
-.prpr .typename{display:block;width:100%;margin-top:4px}
-.prsrc{margin-top:10px}
-.prsrc dd{word-break:break-all}
-.prpick{display:grid;gap:6px;margin-top:8px}
-.prpick .pk{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-m);cursor:pointer;font-weight:400}
-.prpick .pk .sub{display:block;color:var(--ink-3);font-size:12px}
-.prdiff{margin-top:8px}
-.prcmd{margin-top:10px}
 
 /* ---------- W18 skeleton shimmer ("the tide"): one component family for every first read ----------
    Skeletons stand in for content only while nothing has been read. Bars only: no fake names, numbers or lines.
@@ -4257,6 +4244,7 @@ function mcpActivityTab(){
   if (S.mcp==="stopped") rows.push(["14:15:02","you","server.stop","127.0.0.1:"+MCP_PORT,`<span class="st idle">Stopped, 1 client disconnected</span>`],["14:15:02",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",`<span class="st idle">Cancelled: server stopped; client told</span>`]);
   if (S.mcpprop) rows.push(["14:12:41",MCP_CLIENT,"propose.scale","staging-eu / payments / Deployment payments-gateway, 3 to 5",
     {waiting:`<span class="st warn">Waiting for you</span>`,queued:`<span class="st warn">Waiting for you</span>`,confirmed:`<span class="st ok">Confirmed 14:13:05, applied; client told</span>`,declined:`<span class="st idle">Declined by you 14:13:05; client told</span>`}[S.mcpprop], "hl"]);
+  if (S.prodpr==="mcp") rows.push(["14:12:41",MCP_CLIENT,"propose.scale","prod-payments / payments / Deployment payments-gateway, 3 to 5",`<span class="st idle">Kept as a pull request draft (production); never run here</span>`,"hl"]);
   if (S.mcp==="refused") rows.push(["14:12:30",MCP_CLIENT,"read.list","prod-payments / Pods",`<span class="st bad">Refused: context not exposed</span>`,"hl"]);
   if (S.mcp!=="off" && S.mcp!=="port") rows.push(["14:11:58",MCP_CLIENT,"read.events","staging-eu / payments, last hour",`<span class="st ok">8 events, live</span>`],
     ["14:11:40",MCP_CLIENT,"read.logs","staging-eu / payments / payments-gateway-66b4d7c8f-lm5sd, container gateway",`<span class="st ok">200 lines, credentials masked</span>`],
@@ -4507,15 +4495,20 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
 
 /* =====================================================================
    Production is PR-only (A11, owner decision 2026-11-30). A protected context gets no direct write from KubeCortex AI.
-   A write (scale, or a proposal from an MCP client) becomes a pull request draft against the Git source
-   that owns the object, found in order: the Argo CD Application or Flux Kustomization that tracks it; then a linked
-   repository (owner addition 2026-11-30) searched for a manifest or Kustomize patch that matches kind, namespace and
-   name; otherwise "No Git source" with no apply fallback. Restart, cordon, drain, evict, shells and the AI CLI are not
-   offered. Turning the flag off is in Settings > Clusters, with the name typed and an Audit entry.
-   Deep links: prodpr=scale | scale-linked | scale-pick | nosource | mcp (with mcpprop=waiting)
-   | protoff | linked | githosts. Mock keys: prodpr, prodpick.
+   Owner decision 2026-12-12: no pull-request flow. KubeCortex AI opens no pull request, makes no branch and shows no diff.
+   What each production write ends in is what the app draws:
+   - Suspend, Resume and Set image (Wave 40): the prepared-for-Git notice (the app's Stage::Drafted, ops_w40_view.rs
+     draft_block): the title and Change lines, where it goes (the Argo CD or Flux object that owns it, else a linked
+     repository, or a list to pick from), and "Nothing is applied". No Git source is one bad notice with the reason.
+     Close is the only button. Set image shows its form first, as the app does.
+   - Scale: the Scale confirmation, refused by the engine before any dry run (confirm/view.rs, Stage::Unavailable).
+   - A proposal from an MCP client: never reaches a dialog; it is kept as a draft and shows in Settings > MCP > Activity.
+   Restart, cordon, drain, evict, shells and the AI CLI are not offered. Turning the flag off is in Settings > Clusters,
+   with the name typed and an Audit entry.
+   Deep links: prodpr=draft | draft-linked | draft-pick | nosource (Set image of payments-gateway on prod-payments)
+   | scale | mcp | protoff | linked | githosts. Mock key: prodpr.
    ===================================================================== */
-Object.assign(S, {prodpr:"", prodpick:""});
+Object.assign(S, {prodpr:""});
 const PROD_NO = "Not offered on production: this changes the cluster outside Git, and production changes are PR-only.";
 const PROD_AI = "Not offered on production: your AI CLI runs with your own rights, and production changes are PR-only.";
 const PROD_AI_WHY = "Your AI CLI runs with your own rights, and production changes are PR-only.";
@@ -4526,76 +4519,54 @@ const prodOff = (label, icon) => `<button class="btn" disabled title="${PROD_NO}
 const P = (html, label, icon) => isProd(ctx()) ? prodOff(label, icon) : html;
 const prodNote = list => `<div class="dsec prodnote-block"><div class="muted">Not offered on production: ${list}. Production changes go through a pull request.</div></div>`;
 
-/* Fictional sources. Argo CD and Flux come first; then the linked repository cluster-config (order 1). */
-const PR_ARGO_PAY = {app:"payments-gateway-prod", repo:"git.example.com/platform/payments-deploy", path:"envs/prod-payments/values.yaml", rev:"3f9a1c2"};
-const PR_ARGO_LINES = [["gateway:","c"],["  image: registry.example.com/payments-gateway:7.0.0","c"],["-  replicas: 3","del"],["+  replicas: 5","add"],["  maxUnavailable: 0","c"]];
-const PR_CANDS = [
-  {path:"clusters/prod-payments/payments/payments-gateway.yaml", why:"Deployment payments-gateway in namespace payments", lines:[["spec:","c"],["-  replicas: 3","del"],["+  replicas: 5","add"],["  selector:","c"],["    matchLabels:","c"]]},
-  {path:"overlays/prod-payments/payments-gateway/replicas-patch.yaml", why:"Kustomize patch that sets replicas on Deployment payments-gateway", lines:[["- op: replace","c"],["  path: /spec/replicas","c"],["-  value: 3","del"],["+  value: 5","add"]]}];
-const PR_JOB = {
-  scale:{title:"Scale payments-gateway to 5 replicas", branch:"kubecortex/scale-payments-gateway-5",
-    body:"Changes replicas from 3 to 5 for Deployment payments/payments-gateway in prod-payments.\n\nRequested from KubeCortex AI at 14:18:40. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.",
-    argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES, cands:PR_CANDS},
-  mcp:{title:"Scale payments-gateway to 5 replicas (proposed by editor)", branch:"kubecortex/mcp-scale-payments-gateway-5",
-    body:"Proposed through MCP by editor at 14:12:41. Its words: payments-gateway has 1 of 3 replicas available; scaling to 5 adds capacity while the crash is investigated.\n\nNothing was applied to the cluster.",
-    argo:PR_ARGO_PAY, argoLines:PR_ARGO_LINES}
-};
+/* Fictional linked repositories, searched after Argo CD and Flux (Settings > Clusters). */
 const LINKS = [
   {ctx:"prod-payments", ord:1, repo:"cluster-config", url:"git.example.com/platform/cluster-config", branch:"main", clone:"~/src/cluster-config", rules:"clusters/{context}/{namespace}/", scanned:"14:19:40", n:212},
   {ctx:"prod-payments", ord:2, repo:"payments-charts", url:"git.example.com/platform/payments-charts", branch:"main", clone:"not cloned (URL only)", rules:"charts/{namespace}/", scanned:"14:19:41", n:38},
   {ctx:"staging-eu", ord:1, repo:"cluster-config", url:"git.example.com/platform/cluster-config", branch:"staging", clone:"~/src/cluster-config", rules:"clusters/{context}/{namespace}/", scanned:"14:19:40", n:212}];
 
-const prodFile = (job, src, picked) => src==="argo" ? {path:job.argo.path, lines:job.argoLines}
-  : src==="linked" ? job.cands[0] : src==="pick" ? (picked==null ? null : job.cands[picked]) : null;
-function prodSrc(job, src, file){
-  const rows = src==="argo"
-    ? [["Found by",`Argo CD app <code>${job.argo.app}</code>, tracking label on the object`],["Repository",`<code>${job.argo.repo}</code>`],["File",`<code>${file.path}</code>`],["Revision",`<code>${job.argo.rev}</code>, branch <code>main</code>`]]
-    : [["Found by",`linked repo cluster-config, matched kind/name${src==="pick"?" in 2 files; you picked this one":""}`],["Repository","<code>git.example.com/platform/cluster-config</code>, branch <code>main</code>"],["Local clone","<code>~/src/cluster-config</code>, clean at <code>8e41c0d</code>"],["File",`<code>${file.path}</code>`]];
-  return `<dl class="target prsrc">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+/* The prepared-for-Git notice: the app's Stage::Drafted (ops_view.rs words, ops_w40_view.rs draft_block, change_lines,
+   source_lines). Shared by Suspend, Resume and Set image, as in the app. o = {key, kind, ns, name, title, changes, src}
+   where src is argo | linked | pick | none (S.prodpr picks it in the mock). Nothing is applied and nothing is created. */
+const prodTarget = o => `${o.ctx}/${o.ns}/${o.name}`;
+const prodApiGroup = kind => kind==="CronJob" ? "batch" : "apps";
+function prodWhere(o){
+  const repo = LINKS[0], file = `clusters/${o.ctx}/${o.ns}/${o.name}.yaml`;
+  if (o.src==="linked") return [`Goes to ${repo.url}, file ${file}, against ${repo.branch}.`];
+  if (o.src==="pick") return ["Several places could take this change; KubeCortex AI does not choose one:",
+    `${repo.url} file ${file}`, `${repo.url} file overlays/${o.ctx}/${o.name}/patch.yaml`];
+  return [`Goes to Git through Argo CD Application ${o.app} (found by argocd.argoproj.io/tracking-id=${o.app}:${prodApiGroup(o.kind)}/${o.kind}:${o.ns}/${o.name}).`];
 }
-const prodLines = (file, cls) => [["--- a/"+file.path,"c"],["+++ b/"+file.path,"c"],...file.lines].map(([t,c])=>`<span class="l ${c}">${t.replace(/</g,"&lt;")}</span>`).join("");
-const prodDiff = file => `<pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${prodLines(file)}</pre>`;
-function prodPicker(job, picked){
-  return `<div class="notice warn" style="margin:10px 0 0"><div><div class="tt">Several files match</div>Two files in cluster-config match kind and name for payments-gateway. KubeCortex AI will not choose one: pick the file this change belongs in.</div></div>
-    <div class="prpick" role="radiogroup" aria-label="Matching file">${job.cands.map((c,i)=>`<label class="pk"><input type="radio" name="prpick" ${picked===i?"checked":""} data-act="prodpick" data-k="${i}"><span><span class="mono">${c.path}</span><span class="sub">${c.why}</span></span></label>`).join("")}</div>`;
+const prodLinesHtml = lines => lines.map(l=>`<div>${l}</div>`).join("");
+function openProdDraft(o){
+  const cx = byCtx(o.ctx), target = prodTarget(o);
+  S.pending = {key:o.key, ctx:cx.id, name:o.name, ns:o.ns, prod:true};
+  const grid = `<dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}</dd><dt>Namespace</dt><dd>${o.ns}</dd><dt>Kind</dt><dd>${o.kind}</dd><dt>Name</dt><dd style="word-break:break-all">${o.name}</dd></dl>`;
+  const body = o.src==="none"
+    ? `<div class="notice bad" style="margin:8px 0"><div>No Git source is known for ${target}: no Argo CD Application or Flux object owns it and no linked repository matches it. Production is changed only through a pull request (A11), so there is nothing to apply; link a repository to the context.</div></div>`
+    : `<div class="notice" style="margin:8px 0"><div>${prodLinesHtml([`Title: ${o.title}`, ...o.changes])}</div></div>
+      <div class="notice" style="margin:8px 0"><div>${prodLinesHtml(prodWhere(o))}</div></div>
+      <div class="muted" style="font-size:12px">Nothing is applied to ${target}. The change is prepared for Git; the delivery tool applies it once the pull request is merged.</div>`;
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--info-soft);color:var(--info)">${ic("info")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. KubeCortex AI does not apply this change; it prepares it for Git.</div></div></div>
+    <div class="dialog-b">${grid}${body}</div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Close <kbd>Esc</kbd></button></div></div>`;
+  $("#scrim").classList.add("open");
 }
-function prodBody(job, src, picked, split){
-  if (src==="none") return `<div class="notice bad" style="margin:10px 0 0"><div><div class="tt">No Git source</div>No Git source owns this object, so KubeCortex AI cannot open a pull request. Production changes are PR-only.</div></div>
-    <div class="muted" style="margin-top:8px">Checked in order: the Argo CD Applications and Flux Kustomizations that track Deployment payments-gateway (none), then the linked repositories for prod-payments (none linked). Nothing was applied. There is no apply fallback.</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" disabled title="No Git source owns this object, so KubeCortex AI cannot open a pull request. Production changes are PR-only.">${ic("git-pull-request")}Open pull request</button><button class="btn" data-act="prodlink">${ic("link")}Link a repository</button></div>`;
-  const file = prodFile(job, src, picked), local = src==="linked" || src==="pick";
-  let h = "";
-  if (src==="pick") h += prodPicker(job, picked);
-  if (file) h += prodSrc(job, src, file) + prodDiff(file)
-    + `<div class="prpr"><label>Branch<input class="typename" value="${job.branch}" aria-label="Branch name"></label><label>Pull request title<input class="typename" value="${job.title}" aria-label="Pull request title"></label><label>Pull request body<textarea class="typename ho-p" rows="4" aria-label="Pull request body">${job.body}</textarea></label></div>`;
-  if (local && file){
-    const cmds = ["cd ~/src/cluster-config", `git checkout -b ${job.branch} main`, `git add ${file.path}`, `git commit -m "${job.title} in prod-payments"`];
-    h += `<div class="muted prcmd">Create branch and commit runs these with your own git, in your clone. They change only that folder. Nothing is pushed.</div>
-      <pre class="code prdiff" style="border:1px solid var(--line);border-radius:var(--r-l);overflow:auto">${cmds.map(t=>`<span class="l">${t.replace(/"/g,"&quot;")}</span>`).join("")}</pre>`;
-  }
-  if (src==="argo") h += `<div class="muted" style="margin-top:8px">Nothing is written to the cluster. Merging the pull request is the change; Argo CD applies it at its next sync.</div>`;
-  const off = src==="pick" && picked==null;
-  let row = `<button class="btn" data-act="prodcopy" ${off?"disabled":""}>${ic("copy")}Copy patch</button>`;
-  if (local) row += `<button class="btn" data-act="prodcommit" ${off?"disabled":""}>${ic("git-branch")}Create branch and commit</button>`;
-  const gh = S.ghost==="connected";
-  row += `<button class="btn primary" ${gh?(off?"disabled":'data-act="prodopenpr"'):'disabled title="Connect a Git host in Settings to open pull requests"'}>${ic("git-pull-request")}${local?"Push and open pull request":"Open pull request"}</button>`;
-  const acts = `<div class="practs">${row}</div>`;
-  const hints = `<div class="ho-h">${off?"Choose the file first: KubeCortex AI does not pick one. ":""}${gh?`Opens a draft pull request on GitHub with your token; nothing is written to the cluster. <a class="cite" data-act="prodgithosts">Git hosts</a>`:`Connect a Git host in Settings to open pull requests. <a class="cite" data-act="prodgithosts">Git hosts</a>`}</div>`
-    + `<div class="muted" style="font-size:12px;margin-top:6px">Copy patch sends nothing and needs no credentials.</div>`;
-  return split ? {body: h + hints, acts} : h + acts + hints;
-}
-const prodHumanSrc = () => S.prodpr==="scale-linked" ? "linked" : S.prodpr==="scale-pick" ? "pick" : S.prodpr==="nosource" ? "none" : "argo";
-function openProdPr(src, mcp){
-  const cx = byCtx("prod-payments"), job = mcp ? PR_JOB.mcp : PR_JOB.scale;
-  const picked = src==="pick" && S.prodpick!=="" ? +S.prodpick : null;
-  const pbRaw = prodBody(job, src, picked, true);
-  const pb = typeof pbRaw === "string" ? {body: pbRaw, acts: ""} : pbRaw;
-  S.pending = {key:"scale", ctx:cx.id, name:"payments-gateway", ns:"payments", mcp: mcp ? MCP_CLIENT : undefined};
-  const origin = mcp ? `<div class="mcp-origin" role="note">${ic("plugs-connected")}<div><b>Proposed by ${MCP_CLIENT} through MCP</b> at 14:12:41. The file and the diff below were found by KubeCortex AI, not by the client. ${MCP_CLIENT} is told what you decide.</div></div>` : "";
-  const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>Deployment payments/payments-gateway</dd><dt>Change</dt><dd>Replicas 3 to 5</dd></dl>`;
-  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. KubeCortex AI does not apply this change; it prepares it for Git.</div></div></div>
-    <div class="dialog-b">${origin}${target}${pb.body}</div>
-    <div class="dialog-f prf">${pb.acts}<div class="prf-end"><button class="btn" data-act="cancel">${mcp?`Later <kbd>Esc</kbd>`:`Cancel <kbd>Esc</kbd>`}</button>${mcp?`<button class="btn ghost" data-act="mcpdecline">${ic("x")}Decline</button>`:""}</div></div></div>`;
+const prodSrcPicked = () => ({"draft-linked":"linked", "draft-pick":"pick", nosource:"none"})[S.prodpr] || "argo";
+/* Scale on production: the app's Scale confirmation, refused by the engine before the dry run (confirm/view.rs,
+   Stage::Unavailable, with the A11 refusal from kubecortex-api production::refusal). Nothing is drafted for Scale. */
+function openProdScale(el){
+  const cx = el?.dataset?.cx ? byCtx(el.dataset.cx) : ctx(), name = el?.dataset?.name || "payments-gateway", ns = el?.dataset?.ns || "payments";
+  S.pending = {key:"scale", ctx:cx.id, name, ns, prod:true};
+  $("#scrim").innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
+    <div class="dialog-h"><span class="dic" style="background:var(--info-soft);color:var(--info)">${ic("info")}</span><div><h2 id="cf-t" style="font-size:16px">Scale deployment?</h2><div class="muted" style="font-size:12px">This cannot be confirmed.</div></div></div>
+    <div class="dialog-b">
+      <dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${cx.color}"></span>${cx.name}</dd>
+        <dt>Namespace</dt><dd>${ns}</dd><dt>Kind</dt><dd>Deployment</dd><dt>Name</dt><dd style="word-break:break-all">${name}</dd></dl>
+      <label style="display:block;margin-top:8px">Replicas<input class="typename" value="5" aria-label="Replicas"></label>
+      <div class="notice bad" style="margin:8px 0"><div><div>This deployment cannot be confirmed: not supported: ${cx.name} is production, which is changed only through a pull request (A11): a scale is offered as a pull request draft, never applied from KubeCortex AI.</div><div>Nothing was changed.</div></div></div>
+    </div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" disabled>Scale deployment</button></div></div>`;
   $("#scrim").classList.add("open");
 }
 function openProtOff(){
@@ -4617,7 +4588,7 @@ function linkForm(){
     <label>Default branch<input class="typename" value="main" aria-label="Default branch"></label>
     <label>Local clone folder (an existing checkout)<input class="typename" value="~/src/cluster-config" aria-label="Local clone folder"></label>
     <label>Path rules, optional<input class="typename" value="clusters/{context}/{namespace}/" aria-label="Path rules"></label>
-    <div class="ho-h">KubeCortex AI reads the clone and the repository's file list. It never changes the folder by itself: a commit runs only when you press Create branch and commit, and a push only through a Git host.</div>
+    <div class="ho-h">KubeCortex AI reads the clone and the repository's file list. It never changes the folder.</div>
     <div style="display:flex;gap:6px;margin-top:10px"><button class="btn primary" data-act="linksave">Link and scan</button><button class="btn" data-act="linkcancel">Cancel</button></div></div>`;
 }
 function linkedRepoSec(){
@@ -4629,19 +4600,13 @@ function linkedRepoSec(){
 }
 function githostsPane(){
   const on = S.ghost==="connected";
-  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context. Until a host is connected, Copy patch and Create branch and commit (with a local clone) work, and Open pull request says it needs a host.</div>
+  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context.</div>
     <div class="set-row"><div>Git host<div class="hint">Pull requests go to GitHub.</div></div><div><b>GitHub</b> <span class="st ${on?"ok":"idle"}" style="margin-left:6px">${on?"Connected as you, 14:24":"Not connected"}</span></div></div>
     <div class="set-row"><div>Token<div class="hint">A token you create on GitHub, with access to the repositories below. Kept in the system keychain only, never shown again or logged.</div></div><div>${on?`<span class="mono">••••••••••••••••</span> <button class="btn" data-act="ghostremove" style="margin-left:6px">Remove</button>`:`<input class="typename" type="password" placeholder="Paste a token" aria-label="GitHub token" style="max-width:360px"> <div style="margin-top:8px"><button class="btn primary" data-act="ghostconnect">Connect</button></div>`}</div></div>
     <div class="set-row"><div>Branch prefix<div class="hint">Branches KubeCortex AI creates start with this.</div></div><div><span class="mono">kubecortex/</span></div></div>
     <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">${on?"The repositories linked under Clusters > Linked repositories.":"None until a host is connected."}</div></div>`;
 }
 const PROD_ACTS = {
-  prodopenpr: () => { closeOverlay(); toast("Draft pull request opened on GitHub. Nothing was written to the cluster; merging it is the change"); },
-  prodcopy: () => toast("Patch copied: no credentials in it. Nothing was sent anywhere"),
-  prodcommit: () => toast(`Committed on ${PR_JOB.scale.branch} in ~/src/cluster-config (local only). Nothing was pushed`),
-  prodpick: el => { S.prodpick = el.dataset.k; openProdPr("pick", !!S.pending?.mcp); },
-  prodgithosts: () => { closeOverlay(); S.setPane = "githosts"; go("settings"); },
-  prodlink: () => { closeOverlay(); S.prodpr = "linked"; S.setPane = "clusters"; go("settings"); },
   linkadd: () => { S.prodpr = "linked"; render(); },
   linkcancel: () => { S.prodpr = ""; render(); },
   linksave: () => toast("Mock: linked and scanned: 212 manifests indexed in cluster-config"),
@@ -4652,32 +4617,28 @@ const _actProd = act;
 act = function(a, el){ const h = PROD_ACTS[a]; if (h){ const r = h(el); if (r!==false) return; } return _actProd(a, el); };
 const _openConfirmProd = openConfirm;
 openConfirm = function(key, el){
-  if (el?.dataset?.mcp && S.prodpr==="mcp"){ openProdPr("argo", true); return; }
   const cx = el?.dataset?.cx ? byCtx(el.dataset.cx) : ctx();
   if (!isProd(cx)) return _openConfirmProd(key, el);
-  if (key==="scale"){ openProdPr(prodHumanSrc(), false); return; }
+  if (key==="scale"){ openProdScale(el); return; }
   if (PROD_BLOCK[key]){ toast(PROD_BLOCK[key]); return; }
   return _openConfirmProd(key, el);
 };
 function prodAfterRender(){
   const p = S.prodpr;
-  if (p==="scale") openProdPr("argo", false);
-  else if (p==="scale-linked") openProdPr("linked", false);
-  else if (p==="scale-pick") openProdPr("pick", false);
-  else if (p==="nosource") openProdPr("none", false);
-  else if (p==="mcp" && S.mcpprop==="waiting") openConfirm("scale", mcpPropEl());
+  if (p==="scale") openConfirm("scale", {dataset:{name:"payments-gateway", ns:"payments", cx:"prod-payments"}});
+  else if (["draft","draft-linked","draft-pick","nosource"].includes(p)) openConfirm("set-image", {dataset:{name:"payments-gateway", ns:"payments", kind:"Deployment", cx:"prod-payments"}});
   else if (p==="protoff") openProtOff();
 }
 const _mockbarProd = renderMockbar;
 renderMockbar = function(){
   _mockbarProd();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
-  $("#mockbar").insertAdjacentHTML("beforeend", sel("prodpr",[["","Production: none"],["scale","Production: Scale, Argo CD source"],["scale-linked","Production: Scale, linked repo and clone"],["scale-pick","Production: Scale, two files match"],["nosource","Production: no Git source"],["mcp","Production: MCP proposal as a PR"],["protoff","Production: turn the flag off"],["linked","Settings: linked repositories"],["githosts","Settings: Git hosts"]]));
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("prodpr",[["","Production: none"],["draft","Production: Set image, prepared for Git (Argo CD)"],["draft-linked","Production: Set image, linked repository"],["draft-pick","Production: Set image, several places"],["nosource","Production: Set image, no Git source"],["scale","Production: Scale (refused)"],["mcp","Production: MCP proposal kept as a draft"],["protoff","Production: turn the flag off"],["linked","Settings: linked repositories"],["githosts","Settings: Git hosts"]]));
 };
 document.addEventListener("change", e=>{ if(e.target.dataset?.mock!=="prodpr") return;
-  const v = e.target.value; S.prodpr = v; S.prodpick = "";
-  if (["scale","scale-linked","scale-pick","nosource"].includes(v)){ S.screen = "deployments"; S.ctx = "prod-payments"; S.gsel = {kind:"deployments", key:"2"}; }
-  if (v==="mcp"){ S.screen = "pods"; S.ctx = "prod-payments"; S.sel = PODS[5].name; S.mcp = "running"; S.mcpprop = "waiting"; }
+  const v = e.target.value; S.prodpr = v;
+  if (["scale","draft","draft-linked","draft-pick","nosource"].includes(v)){ S.screen = "deployments"; S.ctx = "prod-payments"; S.gsel = {kind:"deployments", key:"2"}; }
+  if (v==="mcp"){ S.screen = "settings"; S.setPane = "mcp"; S.mcptab = "activity"; S.mcp = "running"; S.mcpprop = ""; }
   if (v==="protoff"||v==="linked"){ S.screen = "settings"; S.setPane = "clusters"; }
   if (v==="githosts"){ S.screen = "settings"; S.setPane = "githosts"; }
   _closeOverlayBase(); render(); prodAfterRender();
@@ -8892,7 +8853,7 @@ Object.assign(W40_ACTS, { w40recheck2: () => toast("Checked again: the Cost sour
 /* ---------- 4. Workload actions: CronJob Trigger now, Suspend and Resume; Set image on Deployments, StatefulSets, DaemonSets ----------
    The existing confirmation (context, namespace, kind, name, effect, server dry run, ownership warning). On a protected context
    (A11) Trigger now is not offered (it creates an object Git does not hold, like Restart), and Suspend, Resume and Set image
-   become a pull request draft like Scale; none of them applies directly, so no typed name is reached there. */
+   end in the prepared-for-Git notice (openProdDraft); none of them applies directly, so no typed name is reached there. */
 const W40_KEYS = ["cj-trigger","cj-suspend","cj-resume","set-image"];
 const W40_CJ = {"ledger-export":{sched:"0 * * * *", conc:"Forbid", tpl:"registry.example.com/ledger-export:2.0.1"}, "cart-cleanup":{sched:"30 2 * * *", conc:"Allow", tpl:"registry.example.com/cart-cleanup:1.4.0"}};
 const W40_REV = {"payments-gateway":15};
@@ -8954,25 +8915,21 @@ function w40El(key){
   else { const i = g?.kind==="cronjobs" ? +g.key : key==="cj-resume" ? 1 : 0, r = KINDS.cronjobs.rows[i]; name = r[0]; ns = r[1]; }
   return {dataset:{name, ns, kind}};
 }
-/* the A11 pull request draft for the changes Git holds (Suspend, Resume, Set image); the dialog shell is the Scale one with this target */
-function openProdPr40(key, d){
-  const cx = byCtx("prod-payments"), img = key==="set-image", name = d.name, from = w40Ctrs(d.kind||"Deployment", name)[0][1], to = w40NewImg(name, w40Ctrs(d.kind||"Deployment", name)[0][0], from, true);
-  const job = img ? {title:`Set image of ${name} to ${to.split(":")[1]}`, branch:`kubecortex/set-image-${name}-${to.split(":")[1]}`, body:`Changes the image of ${name} from ${from.split(":")[1]} to ${to.split(":")[1]} in ${cx.name}.\n\nRequested from KubeCortex AI at 14:21:05. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.`,
-      argo:{app:`${name}-prod`, repo:"git.example.com/platform/payments-deploy", path:"envs/prod-payments/values.yaml", rev:"3f9a1c2"}, argoLines:[["gateway:","c"],[`-  image: ${from}`,"del"],[`+  image: ${to}`,"add"],["  replicas: 3","c"]]}
-    : {title:`${key==="cj-suspend"?"Suspend":"Resume"} CronJob ${name}`, branch:`kubecortex/${key==="cj-suspend"?"suspend":"resume"}-${name}`, body:`Sets spec.suspend to ${key==="cj-suspend"}.\n\nRequested from KubeCortex AI at 14:21:05. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.`,
-      argo:{app:"ledger-sync-prod", repo:"git.example.com/platform/ledger-deploy", path:`envs/prod-payments/cronjobs/${name}.yaml`, rev:"b27e9d4"}, argoLines:[["spec:","c"],[`-  suspend: ${key!=="cj-suspend"}`,"del"],[`+  suspend: ${key==="cj-suspend"}`,"add"],["  schedule: \"0 * * * *\"","c"]]};
-  const pb = prodBody(job, "argo", null, true);
-  S.pending = {key, ctx:cx.id, name, ns:d.ns, prod:true};
-  const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>${d.kind||"CronJob"} ${d.ns}/${name}</dd><dt>Change</dt><dd>${img?`Image ${from.split(":")[1]} to ${to.split(":")[1]}`:`spec.suspend ${key!=="cj-suspend"} to ${key==="cj-suspend"}`}</dd></dl>`;
-  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. KubeCortex AI does not apply this change; it prepares it for Git.</div></div></div>
-    <div class="dialog-b">${target}${pb.body}</div><div class="dialog-f prf">${pb.acts}<div class="prf-end"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div></div>`;
-  $("#scrim").classList.add("open");
+/* Suspend, Resume and Set image on production: the prepared-for-Git notice, as the app draws it (openProdDraft). */
+function openProdDraft40(key, d){
+  const img = key==="set-image", kind = d.kind || (img ? "Deployment" : "CronJob"), name = d.name;
+  let changes, title;
+  if (img){ const cs = w40Ctrs(kind, name);
+    changes = cs.map(([c,from],i)=>[c, from, w40NewImg(name, c, from, i===0)]).filter(x=>x[1]!==x[2]).map(([c,from,to])=>`Change: image of ${c} from ${from} to ${to}`);
+    title = `Set image of ${kind} ${name}`; }
+  else { const up = key==="cj-suspend"; changes = [`Change: spec.suspend ${!up} to ${up}`]; title = `${up?"Suspend":"Resume"} CronJob ${name}`; }
+  openProdDraft({key, ctx:"prod-payments", kind, ns:d.ns, name, title, changes, src:prodSrcPicked(), app:`${img?name:d.ns}-prod`});
 }
 const _openConfirm40 = openConfirm;
 openConfirm = function(key, el){
   if (!W40_KEYS.includes(key)) return _openConfirm40(key, el);
   const cx = el?.dataset?.cx ? byCtx(el.dataset.cx) : ctx(), d = el?.dataset || {};
-  if (isProd(cx)){ if (key==="cj-trigger"){ toast(PROD_NO); return; } openProdPr40(key, d); return; }
+  if (isProd(cx)){ if (key==="cj-trigger"){ toast(PROD_NO); return; } openProdDraft40(key, d); return; }
   CONFIRMS[key] = w40Confirm(key, el);
   _openConfirm40(key, el);
   if (key==="cj-trigger" && S.pending) S.pending.job = `${d.name}-manual-1407`;
@@ -8989,7 +8946,7 @@ function w40Form(el){
 }
 document.addEventListener("input", e => { const k = e.target.dataset?.w40img; if (k) S.w40imgs[k] = e.target.value.trim(); });
 Object.assign(W40_ACTS, {
-  w40setimg: el => { if (isProd(ctx())){ const d = el.dataset; openProdPr40("set-image", d); return; } w40Form(el); },
+  w40setimg: el => w40Form(el),
   w40imgnext: el => { const d = el.dataset, cs = w40Ctrs(d.kind, d.name);
     if (cs.every(([c,img],i)=>w40NewImg(d.name, c, img, i===0)===img)){ toast("No image was changed"); return; }
     if (cs.some(([c,img],i)=>/\s/.test(w40NewImg(d.name, c, img, i===0)))){ toast("An image reference has no spaces"); return; }

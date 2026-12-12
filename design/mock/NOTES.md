@@ -562,51 +562,60 @@ Open questions for the owner:
 Owner decision, 2026-11-30 (rule A11 in `docs/engineering-rules.md`). A protected context (`protected:
 true`, the existing production flag) gets no direct write from KubeCortex AI. Every write to it (scale, a
 proposal from the MCP client) becomes a pull request draft against the Git source that
-owns the object. Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
+owns the object. Since 2026-12-12 there is no pull-request flow: the change is only prepared for Git (below). Rules: A4 (a write is confirmed), A10 (the MCP server only proposes), A11. Fictional
 names only: `git.example.com`, `platform/cluster-config`, `platform/payments-deploy`, `payments-gateway-prod`.
 
-What changes on a protected context:
+### No pull-request flow (2026-12-12)
 
-- **Scale** opens the PR draft dialog, not the direct confirmation. Restart, roll back, delete, cordon,
-  uncordon, drain, evict, pod and node shell, the AI CLI handoff and "Apply directly" are not offered.
-  On Pods, "Delete selected" is drawn disabled with the reason, and the hint bar drops `Del` and `S`.
-  Each disabled control gives its reason in place (for example "Not offered on production: restart,
-  evict, delete and shell"). Delete and the other blocked writes show a toast if reached from the palette.
-- **Source lookup**, in order: the Argo CD Application or Flux Kustomization that tracks the object (the
-  "Found by" line names it and its tracking label); then a linked repository for the context (Settings >
-  Clusters, "Linked repositories", order matters, one repository can serve several contexts); otherwise
-  "No Git source", which has no apply fallback. Copy patch sends nothing; Create branch and commit works
-  against a local clone; Open pull request is enabled once GitHub is connected (Settings > Git hosts:
-  token, Connect; until then it says it needs a host).
-- **Multiple matches** (a linked repository has a Deployment in `clusters/` and a Kustomize patch in
-  `overlays/`): KubeCortex AI does not choose. The dialog lists both files and the change applies to the one
-  picked. Found-by lines show the repository, the local clone path and the clean commit it was read at.
-- **MCP proposals** go through the same dialog with the line "Proposed by editor through MCP"; Later
-  keeps it waiting, Decline tells the client.
-- **Turn off production** (Settings > Clusters, the protected checkbox): the name is typed, the change
-  is recorded in Audit, and the dialog says that turning it off removes the pull request requirement;
-  "That is the owner's call; KubeCortex AI does not make it for you." The mock does not change the protected
-  flag in other states.
+The owner chose no pull-request flow: KubeCortex AI opens no pull request, creates no branch, makes no commit
+and shows no file diff. A production change ends in the prepared-for-Git notice the app draws (its
+`Stage::Drafted`, `crates/kubecortex-app/src/confirm/ops_w40_view.rs`), and the mock now draws exactly that. The
+old pull request dialog was removed from the mock: its file diff, the "Several files match" picker, the
+Branch, Pull request title and Pull request body fields, Copy patch, Create branch and commit (and its git
+commands), Open pull request and Push and open pull request, the "Connect a Git host" hints and the Link a
+repository button inside it, with the `openProdPr`, `openProdPr40`, `prodBody` code, the `PR_JOB` data and the
+`prodpick` key. Settings > Git hosts and Settings > Clusters > Linked repositories stay (the app has them);
+the Git hosts intro lost its sentence about Copy patch and Create branch and commit, and the Link a repository
+form's hint no longer mentions a commit.
+
+What each production write draws now:
+
+- **Suspend, Resume and Set image** (`openProdDraft`, shared, as in the app): title "Production changes go
+  through a pull request", subtitle "<context> is protected. KubeCortex AI does not apply this change; it
+  prepares it for Git.", the target (context, namespace, kind, name), an info notice with "Title: ..." and
+  one "Change: ..." line per field, an info notice with where it goes ("Goes to Git through Argo CD
+  Application ... (found by <label>=<value>).", or "Goes to <repo url>, file <path>, against <branch>.", or
+  "Several places could take this change; KubeCortex AI does not choose one:" with one line per candidate),
+  and the muted line "Nothing is applied to <context/namespace/name>. ...". With no Git source it is one bad
+  notice with the engine's reason. The only button is Close. Set image shows its form first, as the app does.
+- **Scale**: the app drafts nothing for Scale. The Scale confirmation is refused by the engine before any dry
+  run ("Scale deployment?", "This cannot be confirmed.", the A11 refusal in a bad notice, "Nothing was
+  changed."), with Cancel and the Scale button off.
+- **A proposal from an MCP client** on a production context never reaches a dialog: it is kept as a draft
+  and Settings > MCP > Activity shows "Kept as a pull request draft (production); never run here".
+- Restart, roll back, delete, cordon, uncordon, drain, evict, pod and node shell, the AI CLI handoff and
+  "Apply directly" are not offered, as before. **Turn off production** (Settings > Clusters) is unchanged.
 
 Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock states" panel as
 "Production", plus the Git hosts pane and Linked repositories section of Settings.
 
 | State | What it shows | Deep link |
 | --- | --- | --- |
-| prod-01-scale-argo | Scale on prod-payments: PR draft dialog, Found by Argo CD app, file `envs/prod-payments/values.yaml`, branch, title, body, Create branch and commit, Push and open | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale` |
-| prod-02-scale-linked | Same dialog, found by a linked repository (cluster-config, matched kind and name), local clone path and clean commit | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale-linked` |
-| prod-03-scale-pick | Two files match in the linked repository: picker, no default, Push disabled until one is chosen | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale-pick` |
-| prod-04-no-source | No Git source owns the object: "No Git source" error, no apply fallback, Link a repository offered | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=nosource` |
-| prod-05-mcp-proposal | Editor's proposal through MCP in the PR dialog, Later and Decline | `#screen=pods&ctx=prod-payments&prodpr=mcp&mcp=running&mcpprop=waiting` |
+| prod-01-draft-argo | Set image of payments-gateway on prod-payments: prepared for Git, Argo CD Application source | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=draft` |
+| prod-02-draft-linked | The same, found by the linked repository cluster-config | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=draft-linked` |
+| prod-03-draft-pick | Several places could take it: the candidates listed, none chosen | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=draft-pick` |
+| prod-04-no-source | No Git source: one bad notice with the reason, Close | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=nosource` |
+| prod-05-scale | Scale on prod-payments, refused before the dry run | `#screen=deployments&ctx=prod-payments&gsel=deployments:2&prodpr=scale` |
+| prod-06-mcp-proposal | An MCP proposal on prod-payments kept as a draft, in Settings > MCP > Activity | `#prodpr=mcp` |
 | prod-08-pod-actions | Pod side pane on prod: Shell disabled, Evict and Delete hidden, reasons shown, handoff disabled | `#screen=pods&ctx=prod-payments&sel=5` |
 | prod-09-node-actions | Node pane on prod: Cordon and Drain disabled with reasons, Node shell not offered | `#screen=nodes&ctx=prod-payments&gsel=nodes:2` |
 | prod-10-turn-off-flag | Settings > Clusters: turn off production, typed name, Audit note, owner's-call warning | `#screen=settings&setPane=clusters&prodpr=protoff` |
 | prod-11-linked-repos | Settings > Clusters: Linked repositories table (order, context, repository, path rules) and Link a repository form | `#screen=settings&setPane=clusters&prodpr=linked` |
-| prod-12-git-hosts | Settings > Git hosts: GitHub not connected (token field, Connect) or connected (`&ghost=connected`); Open pull request needs it | `#screen=settings&setPane=githosts` |
+| prod-12-git-hosts | Settings > Git hosts: GitHub not connected (token field, Connect) or connected (`&ghost=connected`) | `#screen=settings&setPane=githosts` |
 
-The `prodpr` values are `scale`, `scale-linked`, `scale-pick`, `nosource`, `mcp` (with `mcpprop=waiting`),
-`protoff`, `linked` and `githosts`. `prodpick` holds the picker's choice
-(`&prodpick=0` or `1`). Every deep link above was checked with a headless DOM dump.
+The `prodpr` values are `draft`, `draft-linked`, `draft-pick`, `nosource`, `scale`, `mcp`, `protoff`, `linked`
+and `githosts`. The source variants also apply to `#confirm=cj-suspend|cj-resume|set-image` on prod-payments.
+Old values (`scale-linked`, `scale-pick`, `prodpick`) are ignored. Every deep link above was checked headlessly.
 
 Open questions for the owner:
 
@@ -1685,8 +1694,8 @@ Scale, Pause and Sync already carry inside the dialog (the "no amber boxes" rule
 - Dry run refused (Mock states "W40 Workload action dry run"): quota for Trigger now, RBAC for Suspend, an admission webhook for Set image.
   The button is disabled and the reason is in the dialog.
 - **Protected contexts follow A11, so no direct write and no typed name is reached (decided 2026-12-12):** Trigger now is not offered (button disabled with the
-  standard reason, like Restart: it creates an object Git does not hold); Suspend, Resume and Set image open the pull request draft dialog
-  (same Argo CD source lookup as Scale). Decided in the plan.
+  standard reason, like Restart: it creates an object Git does not hold); Suspend, Resume and Set image end in the prepared-for-Git
+  notice (`openProdDraft`, see "No pull-request flow (2026-12-12)"; Set image after its form). Decided in the plan.
 
 | State | Hash |
 | --- | --- |
@@ -1699,7 +1708,7 @@ Scale, Pause and Sync already carry inside the dialog (the "no amber boxes" rule
 | Set image, owned by Flux (checkout-api); by Argo CD and Helm (payments-gateway); by Helm (edge-proxy); unowned (fraud-score) | `#confirm=set-image&screen=deployments&gsel=deployments:0`, `...gsel=deployments:2`, `...gsel=deployments:4`, `#confirm=set-image&screen=statefulsets&gsel=statefulsets:0` |
 | Set image, dry run refused | `#confirm=set-image&w40dry=refused&screen=deployments&gsel=deployments:0` |
 | Protected: Trigger now disabled | `#screen=cronjobs&gsel=cronjobs:0&ctx=prod-payments` |
-| Protected: Suspend and Set image as a pull request draft | `#confirm=cj-suspend&ctx=prod-payments`, `#confirm=set-image&ctx=prod-payments&screen=deployments&gsel=deployments:2` |
+| Protected: Suspend and Set image prepared for Git | `#confirm=cj-suspend&ctx=prod-payments`, `#confirm=set-image&ctx=prod-payments&screen=deployments&gsel=deployments:2` |
 
 ## Limitations of the mock
 
