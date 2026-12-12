@@ -203,7 +203,9 @@ impl Running {
                 // Its bar is drawn from its own chips (`keys::sre_chips`).
                 | Screen::SreAgent
                 | Screen::UpgradeCheck
-                | Screen::BestPractice,
+                | Screen::BestPractice
+                | Screen::Vulnerabilities
+                | Screen::Cost,
                 _,
             ) => HintOn::Home,
         }

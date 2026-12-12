@@ -38,6 +38,10 @@ pub enum NavItem {
     UpgradeCheck,
     /// Cluster > Best practice (Wave 39).
     BestPractice,
+    /// Insights > Vulnerabilities (Wave 40).
+    Vulnerabilities,
+    /// Insights > Cost (Wave 40).
+    Cost,
     /// Workloads > Pods.
     Pods,
     /// Workloads > Deployments.
@@ -132,6 +136,8 @@ impl NavItem {
             Self::Problems => "Problems",
             Self::UpgradeCheck => "Upgrade check",
             Self::BestPractice => "Best practice",
+            Self::Vulnerabilities => "Vulnerabilities",
+            Self::Cost => "Cost",
             Self::Pods => "Pods",
             Self::Deployments => "Deployments",
             Self::StatefulSets => "StatefulSets",
@@ -180,6 +186,8 @@ impl NavItem {
             Self::Problems => icons::WARNING,
             Self::UpgradeCheck => egui_phosphor::regular::ARROW_CIRCLE_UP,
             Self::BestPractice => egui_phosphor::regular::LIST_CHECKS,
+            Self::Vulnerabilities => egui_phosphor::regular::BUG,
+            Self::Cost => egui_phosphor::regular::COINS,
             Self::Pods => icons::CUBE,
             Self::Deployments => icons::STACK,
             Self::StatefulSets => icons::STACK_SIMPLE,
@@ -229,6 +237,8 @@ impl NavItem {
             Self::Problems => Screen::Problems,
             Self::UpgradeCheck => Screen::UpgradeCheck,
             Self::BestPractice => Screen::BestPractice,
+            Self::Vulnerabilities => Screen::Vulnerabilities,
+            Self::Cost => Screen::Cost,
             Self::StatefulSets => Screen::Kind(KindList::StatefulSets),
             Self::DaemonSets => Screen::Kind(KindList::DaemonSets),
             Self::Jobs => Screen::Kind(KindList::Jobs),
@@ -284,6 +294,10 @@ pub enum Screen {
     UpgradeCheck,
     /// Cluster > Best practice (Wave 39).
     BestPractice,
+    /// Insights > Vulnerabilities (Wave 40).
+    Vulnerabilities,
+    /// Insights > Cost (Wave 40).
+    Cost,
     /// The cluster overview (a placeholder until its task lands).
     Overview,
     /// One of the fourteen generic lists, from `StatefulSets` to Roles.
@@ -384,6 +398,7 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
             NavItem::Rollouts,
         ],
     ),
+    ("Insights", &[NavItem::Vulnerabilities, NavItem::Cost]),
     ("Custom resources", &[NavItem::CustomResources]),
     (
         "Tools",
@@ -760,6 +775,8 @@ mod tests {
                 NavItem::ArgoApps,
                 NavItem::FluxResources,
                 NavItem::Rollouts,
+                NavItem::Vulnerabilities,
+                NavItem::Cost,
                 NavItem::CustomResources,
                 NavItem::Topology,
                 NavItem::Terminals,
@@ -771,7 +788,13 @@ mod tests {
         // derived: design/mock/index.html NAV has 38 entries (counted by hand) and two splices
         // after them (`g.splice(... "upgrade" ...)` and `... "checks" ...`, Cluster group): 40.
         // Wave 36 builds Toolbox and App log, Wave 39 the two spliced entries: all 40 are drawn
-        // and each opens a screen.
-        assert_eq!(total, 40, "the mock's NAV has 40 entries");
+        // and each opens a screen. Wave 40's block (index.html, "Wave 40 gaps") pushes five more:
+        // Timeline after Events, Permissions last under Access, Compare after Topology, and
+        // Vulnerabilities and Cost in a new Insights group before Custom resources (45). Each area
+        // adds its own; the insights area adds Vulnerabilities and Cost: 42.
+        assert_eq!(
+            total, 42,
+            "the mock's 40 entries before Wave 40, Vulnerabilities and Cost"
+        );
     }
 }

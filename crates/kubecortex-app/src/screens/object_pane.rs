@@ -33,7 +33,9 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => {}
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost => {}
         }
     }
 
@@ -59,7 +61,9 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => None,
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost => None,
         }
     }
 
@@ -85,7 +89,9 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => {}
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost => {}
         }
     }
 }

@@ -95,9 +95,13 @@ impl Running {
                 view: self.api.metrics_source(&v.id),
             })
             .collect();
+        let cost = views
+            .iter()
+            .map(|v| (v.id.clone(), self.api.cost_source(&v.id)))
+            .collect();
         Frame {
             theme: current_theme(ui),
-            settings: self.settings_data(names, metrics),
+            settings: self.settings_data(names, metrics, cost),
         }
     }
 
@@ -265,6 +269,7 @@ impl Running {
         &self,
         contexts: Vec<String>,
         metrics: Vec<ContextMetrics>,
+        cost: Vec<(kubecortex_core::ContextId, kubecortex_api::CostSourceView)>,
     ) -> Option<SettingsData> {
         self.w7.settings.as_ref()?;
         let store = self.api.settings_store();
@@ -275,6 +280,7 @@ impl Running {
             contexts,
             note: self.w7.note.clone(),
             metrics,
+            cost,
             zone: self.zone,
             ai: Some(self.ai_data()),
             sre: self.sre_settings_data(),
@@ -294,6 +300,7 @@ impl Running {
                     self.turn_off_production(&context, &typed);
                 }
                 Action::MetricsCheck(context) => self.api.metrics_check(&context),
+                Action::CostCheck(context) => self.api.cost_check(&context),
                 Action::MetricsSource(context, source) => {
                     let saved = self.api.set_metrics_source(&context, source);
                     self.metrics_saved(saved);

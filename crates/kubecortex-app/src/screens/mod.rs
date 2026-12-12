@@ -18,6 +18,7 @@ mod events;
 mod forwards;
 mod helm;
 pub(crate) mod history_tab;
+mod insights;
 pub(crate) mod path_tab;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
@@ -259,6 +260,8 @@ pub struct Screens {
     toolbox: toolbox::State,
     upgrade: upgrade::State,
     best_practice: best_practice::State,
+    vulns: insights::vulns::State,
+    cost: insights::cost::State,
     sre: sre::State,
     requests: Vec<Request>,
 }
@@ -343,7 +346,9 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => None,
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost => None,
         }
     }
 
@@ -371,7 +376,9 @@ impl Screens {
             | crate::shell::Screen::Toolbox
             | crate::shell::Screen::AppLog
             | crate::shell::Screen::UpgradeCheck
-            | crate::shell::Screen::BestPractice => {}
+            | crate::shell::Screen::BestPractice
+            | crate::shell::Screen::Vulnerabilities
+            | crate::shell::Screen::Cost => {}
         }
     }
 
@@ -697,6 +704,16 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         best_practice::show(ui, ctx, &mut self.best_practice, feeds);
+    }
+
+    /// Draws the Vulnerabilities screen's body (Wave 40).
+    pub(crate) fn show_vulns(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        insights::vulns::show(ui, ctx, &mut self.vulns, feeds, &mut self.requests);
+    }
+
+    /// Draws the Cost screen's body (Wave 40).
+    pub(crate) fn show_cost(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        insights::cost::show(ui, ctx, &mut self.cost, feeds, &mut self.requests);
     }
 
     /// Draws the Upgrade check screen's body (Wave 39).
