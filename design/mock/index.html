@@ -1706,14 +1706,14 @@ SCREENS.crds = () => header("Custom resources", "Discovered when the context ope
    Wave 1 details. */
 const SECRETS = [["payments-gateway-db","payments","Opaque",3,"240d"],["checkout-api-tls","checkout","kubernetes.io/tls",2,"60d"],["registry-pull","checkout","kubernetes.io/dockerconfigjson",1,"300d"],
   ["payments-gateway-tls","payments","kubernetes.io/tls",2,"31d"],["fraud-score-model-key","payments","Opaque",1,"90d"],["payments-webhook-signing","payments","Opaque",1,"52d"],
-  ["orders-queue","checkout","Opaque",3,"120d"],["cart-worker-env","checkout","Opaque",4,"120d"],["ledger-sync-db","ledger-sync","Opaque",3,"14d"],
+  ["orders-queue","checkout","Opaque",4,"120d"],["cart-worker-env","checkout","Opaque",4,"120d"],["ledger-sync-db","ledger-sync","Opaque",4,"14d"],
   ["checkout-api-oauth","checkout","Opaque",2,"75d"],["edge-proxy-tls","ingress","kubernetes.io/tls",2,"60d"],["metrics-relay-token","monitoring","kubernetes.io/service-account-token",3,"55d"],
   ["metrics-relay-basic-auth","monitoring","kubernetes.io/basic-auth",2,"55d"],["legacy-batch-env","batch","Opaque",4,"400d"]];
 const SECRET_META = {
   "payments-gateway-tls":{used:"Ingress payments"}, "edge-proxy-tls":{used:"Ingress shop"},
   "fraud-score-model-key":{keys:["model-key"], used:"StatefulSet fraud-score"}, "payments-webhook-signing":{keys:["signing-key"], used:"Deployment payments-gateway"},
-  "orders-queue":{keys:["host","user","password"], used:"TriggerAuthentication orders-queue-auth"}, "cart-worker-env":{keys:["QUEUE_URL","QUEUE_USER","QUEUE_PASSWORD","LOG_LEVEL"], used:"Deployment cart-worker"},
-  "ledger-sync-db":{used:"Deployment ledger-sync-api"}, "checkout-api-oauth":{keys:["client-id","client-secret"], used:"Deployment checkout-api"},
+  "orders-queue":{keys:["host","user","password","vhost"], used:"TriggerAuthentication orders-queue-auth"}, "cart-worker-env":{keys:["QUEUE_URL","QUEUE_USER","QUEUE_PASSWORD","LOG_LEVEL"], used:"Deployment cart-worker"},
+  "ledger-sync-db":{keys:["host","user","password","pool-size"], used:"Deployment ledger-sync-api"}, "checkout-api-oauth":{keys:["client-id","client-secret"], used:"Deployment checkout-api"},
   "metrics-relay-token":{used:"ServiceAccount metrics-relay"}, "metrics-relay-basic-auth":{used:"Deployment metrics-relay"},
   "legacy-batch-env":{keys:["DB_HOST","DB_USER","DB_PASSWORD","REPORT_BUCKET"], used:"CronJob legacy-batch"},
 };
@@ -3274,7 +3274,7 @@ function replicaHistory(){
     <text x="${X(58)+6}" y="${Y(5)+4}" class="lbl">desired 5</text><text x="${X(58)+6}" y="${Y(2)+4}" class="lbl">ready 2</text>
     ${ticks.map(([m,t])=>`<text x="${X(m)}" y="214" text-anchor="middle">${t}</text>`).join("")}</svg>`;
   const log = [["13:10:04","Observing starts: desired 2, ready 2","context opened"],["13:31:40","Nothing observed until 13:44:12","app closed: unknown"],["13:44:12","Desired 2, ready 2","context opened again"],["13:57:20","Desired 2 to 5","HPA keda-hpa-orders-worker status; event SuccessfulRescale: New size: 5; reason: external metric s0-rabbitmq-orders above target"],["13:57:21","3 pods created, all Pending","ReplicaSet orders-worker-6d5f8b7c9"],["14:02:10","Nothing observed until 14:06:00","watch dropped: unknown"],["14:06:00","Desired 5, ready 2","watch reconnected"]];
-  return `<div class="dsec"><div class="notice" style="margin:0 0 12px"><div><div class="tt">Observed by this app while it was open</div>Kept in memory for this session only. This is not a metrics history: no Prometheus is read in this wave. The two hatched gaps are unknown, not zero and not flat.</div></div>
+  return `<div class="dsec"><div class="notice" style="margin:0 0 12px"><div><div class="tt">Observed by this app while it was open</div>Saved on this computer for 7 days, in the same store as Timeline. This is not a metrics history: no Prometheus is read in this wave. The two hatched gaps are unknown, not zero and not flat.</div></div>
     <div class="w11-key" style="margin-bottom:6px"><span><i style="width:18px;height:2px;background:var(--info)"></i>Desired (HPA status)</span><span><i style="width:18px;height:0;border-top:2px dashed var(--ink-2)"></i>Ready (Deployment status)</span><span><i style="width:14px;height:10px;background:repeating-linear-gradient(45deg,var(--line-2) 0 2px,var(--sheet-2) 2px 5px)"></i>Unknown</span><span>Max 20 is above the chart.</span></div>${svg}</div>
     <div class="dsec"><h3>What was observed</h3><table class="t"><thead><tr><th>Time</th><th>Observed</th><th>From</th></tr></thead><tbody>${log.map(([t,w,f])=>`<tr style="cursor:default"><td class="mono">${t}</td><td style="white-space:normal">${w}</td><td style="white-space:normal" class="${f.includes("unknown")?"muted":""}">${f}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -6799,7 +6799,7 @@ G_BODY.history = (kind, key) => {
   const start = `<tr class="gstart" style="cursor:default"><td class="gw">${rec}</td><td class="gk">${gChip("idle","Started")}</td><td colspan="2">Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.</td></tr>`;
   const table = !all ? `<div class="empty" style="padding:24px;margin-top:4px"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing changed</h2>No spec or status change since ${rec}, and the API server has no events for ${h.name}.</div>`
     : `<table class="t ghist"><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By ${w29Info("The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")||`<tr><td colspan="4" class="muted">Nothing matches this filter.</td></tr>`}${f==="warn"?"":start}</tbody></table>`;
-  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Kept in memory for this session${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
+  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Saved on this computer for 7 days${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
 };
 Object.assign(G_ACTS, {ghf: el => { S.ghf = el.dataset.k; render(); }});
 G_BAR.push(["ghist","Gaps History",[["","recorded since 13:02"],["fresh","opened 14:01 (before unknown)"],["denied","events forbidden"],["empty","nothing changed"]]]);
@@ -8407,6 +8407,648 @@ act = function(a, el){
   if (A[a]) return A[a](el);
   return _actSre(a, el);
 };
+
+/* =====================================================================
+   Wave 40 gaps (2026-12-12): four areas the owner approved for the mock on 2026-12-12.
+     1. Cluster timeline (Cluster > Timeline) and Compare (Tools > Compare, also Pods ticks and Compare with... on a pane)
+     2. Permissions (Access > Permissions): who has access, and My permissions
+     3. Vulnerabilities and Cost (Insights): read only when the tool is installed, else one "Not installed" line
+     4. Workload actions: CronJob Trigger now, Suspend and Resume; Set image on Deployments, StatefulSets and DaemonSets
+   Everything is added by wrapping existing functions; no earlier line was edited. Mock-only state keys start with "w40"
+   and are strings, so the deep-link parser reads them. All names, CVE ids and prices are fictional.
+   Deep links are listed in NOTES.md ("Wave 40 gaps").
+   ===================================================================== */
+Object.assign(S, {w40st:"", w40tl:"", w40tr:"1h", w40tns:"", w40tk:"", w40tw:"", w40tx:"pg-spec",
+  w40cmp:"deploys", w40a:"", w40b:"", w40noise:"", w40only:"",
+  w40pm:"who", w40ps:"sa-deploy-bot", w40perm:"", w40pns:"payments",
+  w40v:"ok", w40c:"ok", w40cw:"7d", w40cb:"ns", w40dry:""});
+Object.assign(TITLES, {timeline:"Timeline", compare:"Compare", perms:"Permissions", vulns:"Vulnerabilities", cost:"Cost"});
+Object.assign(ICONS, {timeline:"clock-counter-clockwise", compare:"git-diff", perms:"shield-check", vulns:"bug", cost:"coins"});
+{ const cl = NAV.find(g=>g[0]==="Cluster")[1]; cl.splice(cl.findIndex(x=>x[0]==="events")+1, 0, ["timeline","Timeline"]);
+  const ac = NAV.find(g=>g[0]==="Access")[1]; ac.push(["perms","Permissions"]);
+  const tl = NAV.find(g=>g[0]==="Tools")[1]; tl.splice(tl.findIndex(x=>x[0]==="topology")+1, 0, ["compare","Compare"]);
+  NAV.splice(NAV.findIndex(g=>g[0]==="Custom resources"), 0, ["Insights", [["vulns","Vulnerabilities",()=>S.w40v==="notinst"?"":W40_IMG.filter(i=>i.c>0).length||"", ()=>S.w40v!=="notinst"&&W40_IMG.some(i=>i.c>0)],["cost","Cost"]]]);
+  NAV_GROUPS.add("Insights"); }
+const w40Fix = s => s.replace(/ ·.*/,"");
+const w40Min = t => { const [h,m] = t.split(":"); return +h*60 + +m; };
+const w40Snap = (what) => `~Snapshot 14:06:44. ${what} are read once, not watched; F5 reads them again.`;
+const w40Cur = c => `$${Math.floor(c/100).toLocaleString("en-US")}.${String(c%100).padStart(2,"0")}`;
+const w40Open = (kind, name) => { const m = {Deployment:"deployments", StatefulSet:"statefulsets", DaemonSet:"daemonsets", Job:"jobs", CronJob:"cronjobs", ConfigMap:"configmaps", Service:"services", Node:"nodes"}[kind];
+  if (kind==="Pod") return {list:"pods", name};
+  if (kind==="Secret") return {list:"secrets", key:String(SECRETS.findIndex(x=>x[0]===name))};
+  const i = m==="nodes" ? NODES.findIndex(n=>n.name===name) : m==="deployments" ? DEPLOYS.findIndex(d=>d.name===name) : KINDS[m].rows.findIndex(r=>r[0]===name);
+  return {list:m, key:String(i)}; };
+document.head.insertAdjacentHTML("beforeend", `<style id="w40css">
+.w40tl td{vertical-align:top} .w40tl td.tw{white-space:nowrap;width:76px} .w40tl td.tk{width:84px} .w40tl .tsum{white-space:normal} .w40tl .tby{color:var(--ink-2);font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+.w40tl .tobj{white-space:normal;overflow-wrap:anywhere} .w40tl tr.tdiff td{background:var(--sheet-2);cursor:default;padding-top:2px} .w40tl tr.tdiff pre.code{margin:2px 0 6px;border:1px solid var(--line);border-radius:var(--r-m)}
+.w40tl .tx{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2);font-size:12.5px;cursor:pointer;background:none;border:0;padding:0;margin-top:3px} .w40tl .tx .ph{transition:transform .1s} .w40tl .tx[aria-expanded=true] .ph{transform:rotate(90deg)}
+.w40sel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)} .w40sel select{margin-top:0;max-width:340px}
+.w40slots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0 0 10px} .w40slot{border:1px solid var(--line);border-radius:var(--r-l);padding:8px 10px;background:var(--sheet)}
+.w40slot .lb{font-size:11.5px;color:var(--ink-3);margin-bottom:4px} .w40slot .row{display:flex;gap:6px} .w40slot select{margin-top:0;min-width:0;flex:1}
+.w40dd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden}
+.w40dd .hd{padding:6px 12px;background:var(--sheet-2);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--ink-2);overflow-wrap:anywhere} .w40dd .hd + .hd{border-left:1px solid var(--line)}
+.w40dd pre.code{margin:0;border:0;border-radius:0;overflow:auto} .w40dd pre.code + pre.code{border-left:1px solid var(--line)} .w40dd .l.nl:empty::after{content:"\\00a0"}
+.w40fl{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)} .w40fl:first-child{border-top:0} .w40fl .why{flex:1;min-width:240px;color:var(--ink-2);font-size:12.5px}
+.w40ch{display:inline-block;padding:0 6px;border-radius:9px;background:var(--sheet-3);font-family:var(--mono);font-size:11.5px;margin:1px 2px 1px 0;color:var(--ink-2)}
+.w40pick .cand{display:flex;justify-content:space-between;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--sheet);margin-bottom:6px;cursor:pointer;font:inherit;color:inherit}
+.w40pick .cand:hover{background:var(--sheet-2);border-color:var(--line-2)}
+.w40img{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;align-items:center;margin:6px 0 10px} .w40img .typename{margin-top:0}
+.w40bar{height:8px;border-radius:4px;background:var(--sheet-3);overflow:hidden;position:relative} .w40bar i{display:block;height:100%;background:var(--info)}
+</style>`);
+const w40Sel = (key, opts, cur, label) => `<label class="w40sel">${label?label+" ":""}<select class="typename" data-w40sel="${key}" aria-label="${label||key}">${opts.map(([v,l])=>`<option value="${v}" ${String(cur)===String(v)?"selected":""}>${l}</option>`).join("")}</select></label>`;
+const w40Seg = (act, opts, cur, label) => `<div class="seg" role="group" aria-label="${label}">${opts.map(([v,l])=>`<button data-act="${act}" data-k="${v}" aria-pressed="${cur===v}">${l}</button>`).join("")}</div>`;
+document.addEventListener("change", e => { const d = e.target.dataset?.w40sel; if (!d) return; const v = e.target.value;
+  if (d==="tl-ns") S.w40tns = v; else if (d==="tl-kind") S.w40tk = v; else if (d==="ps") S.w40ps = v; else if (d==="pns") S.w40pns = v;
+  else if (/^[ab]-(kind|name)$/.test(d)){ const side = d[0], part = d.slice(2); if (S.w40cmp!=="custom"){ [S.w40a, S.w40b] = w40Ab(); S.w40cmp = "custom"; }
+    const cur = S[side==="a"?"w40a":"w40b"], kind = part==="kind" ? v : (cur||":").split(":")[0];
+    S[side==="a"?"w40a":"w40b"] = kind ? `${kind}:${part==="kind" ? (W40_CK[kind]?.names()[0]||"") : v}` : ""; }
+  render(); });
+
+/* ---------- 1a. Cluster timeline: Kubernetes events and the changes KubeCortex AI saw this session, newest first ----------
+   Events come from the API server (about the last hour). Spec and status changes are what the app saw while it watched since
+   13:02; they are written to a capped local store per context (7 days, 50 MiB, oldest dropped first) and survive closing the app. Same
+   store as the History tab. Stored diffs never hold Secret values or sensitive ConfigMap values (D7): Secret changes keep key names and sizes. */
+const W40_STORE = {days:7, capMiB:50, usedMiB:3.4, since:"2026-12-06", path:"~/.local/share/kubecortex/history/staging-eu.db", schema:3};
+const W40_NOW = "14:07:10", W40_REC = "13:02", W40_DENIED = ["ledger-sync","monitoring"];
+const W40_BY = {BackOff:"kubelet", Failed:"kubelet", FailedScheduling:"default-scheduler", NodeNotReady:"node-controller", ScalingReplicaSet:"deployment-controller", Pulled:"kubelet", SuccessfulCreate:"job-controller", NodeSchedulingDisabled:"kubelet"};
+const W40_TL = [
+  ...EVENTS.map((e,i)=>({id:"e"+i, t:e.t, k:"Event", warn:e.type==="Warning", obj:e.obj, ns:e.ns, sum:`<b>${e.reason}</b> ${e.msg}${e.n>1?` <span class="muted">×${e.n}</span>`:""}`, by:W40_BY[e.reason]||"controller"})),
+  ...gPG.rows.filter(r=>r.k!=="Event").map(r=>({...r, id:"pg-"+r.k.toLowerCase(), obj:"Deployment/payments-gateway", ns:"payments", mark:undefined, open:undefined})),
+  ...gFS.rows.filter(r=>r.k!=="Event").map(r=>({...r, id:"fs-"+r.k.toLowerCase(), obj:"StatefulSet/fraud-score", ns:"payments", mark:undefined, open:undefined})),
+  {id:"co-status", t:"13:40:05", k:"Status", obj:"Deployment/checkout-api", ns:"checkout", sum:"Observed generation caught up with generation 12", by:"kube-controller-manager", diff:[["status","c"],["-   observedGeneration: 11","del"],["+   observedGeneration: 12","add"]]},
+  {id:"cm-spec", t:"13:33:20", k:"Spec", obj:"ConfigMap/checkout-flags", ns:"checkout", sum:"data key CART_BATCH_SIZE changed", by:"kubectl-edit", diff:[["data","c"],["-   CART_BATCH_SIZE: \"25\"","del"],["+   CART_BATCH_SIZE: \"50\"","add"]]},
+  {id:"sc-spec", t:"13:48:10", k:"Spec", obj:"Secret/orders-queue", ns:"checkout", sum:"key vhost added, key password changed (values are not stored)", by:"kubectl-edit", diff:[["data (key names and sizes only)","c"],["+   vhost: 8 bytes","add"],["-   password: 24 bytes","del"],["+   password: 32 bytes","add"]]},
+  {id:"nd-status", t:"14:04:29", k:"Status", obj:"Node/ip-10-4-1-90.example.internal", ns:"", sum:"Ready: True to Unknown, kubelet stopped posting status", by:"node-controller", diff:[["status.conditions[Ready]","c"],["-   status: \"True\"","del"],["+   status: \"Unknown\"","add"],["+   reason: NodeStatusUnknown","add"]]},
+].sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);
+const W40_RANGE = {"15m":15,"1h":60,"6h":360}, W40_RLAB = {"15m":"15 minutes","1h":"1 hour","6h":"6 hours"};
+const w40ObjKey = o => { const [k,n] = o.split(/\/(.+)/); return `${{Deployment:"deployments",StatefulSet:"statefulsets",Pod:"pods",Node:"nodes",Job:"jobs",ConfigMap:"configmaps",Secret:"secrets"}[k]}.${n}`; };
+const W40_KTONE = {Event:"idle", Spec:"info", Status:"idle", Revision:"info", Created:"idle"};
+function w40Rows(){
+  if (S.w40tl==="empty") return {all:[], rows:[], cut:0};
+  const lim = w40Min(W40_NOW) - W40_RANGE[S.w40tr];
+  let all = W40_TL.filter(r => w40Min(r.t) >= lim);
+  let cut = 0;
+  if (S.w40st) all = all.filter(r => r.k==="Event");
+  if (S.w40tl==="partial"){ const n = all.length; all = all.filter(r => !(r.k==="Event" && W40_DENIED.includes(r.ns))); cut = n - all.length; }
+  const rows = all.filter(r => (!S.w40tns || r.ns===S.w40tns) && (!S.w40tk || r.obj.startsWith(S.w40tk+"/")) && (!S.w40tw || r.warn));
+  return {all, rows, cut};
+}
+SCREENS.timeline = () => {
+  const {all, rows, cut} = w40Rows(), r6 = S.w40tr==="6h", empty = S.w40tl==="empty" || !all.length;
+  const kinds = [...new Set(W40_TL.map(r=>r.obj.split("/")[0]))].sort();
+  const bar = `<div class="toolbar" role="group" aria-label="Timeline filters">
+    ${w40Sel("tl-ns", [["","All namespaces"],...NAMESPACES.map(n=>[n,n])], S.w40tns, "Namespace")}${w40Sel("tl-kind", [["","All kinds"],...kinds.map(k=>[k,k])], S.w40tk, "Kind")}
+    <div class="seg" role="group" aria-label="Show"><button data-act="w40tw" data-k="" aria-pressed="${!S.w40tw}">All</button><button data-act="w40tw" data-k="1" aria-pressed="${!!S.w40tw}">Warnings only</button></div>
+    ${w40Seg("w40tr", [["15m","15 min"],["1h","1 hour"],["6h","6 hours"]], S.w40tr, "Time range")}</div>`;
+  const cov = gLine("clock-counter-clockwise", `Events are what the API server still holds, about the last hour. Spec and status changes are what KubeCortex AI saw while it was open; they are kept on this computer, in the app's data folder, for ${W40_STORE.days} days (${W40_STORE.usedMiB} MiB of ${W40_STORE.capMiB} MiB for ${ctx().name}). Newest first.`)
+    + (S.w40st ? gLine("database", S.w40st==="schema" ? `Saved changes were written by an older version (schema 2, this build reads ${W40_STORE.schema}), so they are not shown. Events are. Nothing was changed.` : `Saved changes could not be read: the history file for ${ctx().name} failed its integrity check, so only events are shown. Nothing was deleted.`, "warn",
+        S.w40st==="schema" ? `KubeCortex AI does not rewrite a file it cannot read, and it does not guess. <span class="mono">${W40_STORE.path}</span> is untouched. Clear history for this context starts a new store; changes seen from now on are saved to it. <a class="cite" data-act="w40costset">${ic("gear")}Settings</a>`
+          : `The store answered <span class="mono">database disk image is malformed</span> on open. <span class="mono">${W40_STORE.path}</span> is untouched. Clear history for this context starts a new store; changes seen from now on are saved to it. <a class="cite" data-act="w40costset">${ic("gear")}Settings</a>`) : "")
+    + (r6 ? gLine("info", `Nothing is known before ${W40_REC} for changes or before 13:07 for events, so 6 hours adds only saved changes, and the first of those was saved at ${W40_REC}.`) : "")
+    + (S.w40tl==="partial" ? `<div class="w29line warn">${ic("lock-simple")}<span>Events: no access in ${W40_DENIED.length} namespaces (${W40_DENIED.join(", ")}), so ${cut} ${cut===1?"event is":"events are"} missing; changes there are still shown. <a class="cite" data-gsel="timeline:_read">Details</a></span></div>` : "");
+  const tr = r => { const okey = w40ObjKey(r.obj), gk = `${okey}~${r.id}`, open = S.w40tx===r.id;
+    return `<tr data-gsel="timeline:${gk}" aria-selected="${isSel("timeline",gk)}"><td class="tw"><div class="muted">${r.t}</div><div style="margin-top:3px">${gChip(r.warn?"warn":W40_KTONE[r.k], r.k)}</div></td>
+      <td class="tobj"><span style="font-weight:500">${r.obj.split("/")[1]}</span><div class="sub">${r.obj.split("/")[0]}${r.ns?`, ${r.ns}`:", cluster-scoped"}</div></td>
+      <td class="tsum">${r.sum}${r.diff?`<div><button class="tx" data-act="w40tx" data-k="${r.id}" aria-expanded="${open}">${ic("caret-right")}Diff</button></div>`:""}<div class="tby" style="margin-top:2px">${r.by}</div></td></tr>`
+      + (r.diff && open ? `<tr class="tdiff"><td></td><td colspan="2"><pre class="code wrap">${r.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre></td></tr>` : ""); };
+  const body = empty ? `<div class="empty"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing in the last ${W40_RLAB[S.w40tr]}</h2>The API server holds no events and KubeCortex AI has no saved spec or status change in ${ctx().name}. This is the cluster, not a filter: events reach back about an hour and saved changes begin at ${W40_REC}.</div>`
+    : !rows.length ? noMatch("timeline entries", all.length)
+    : `<table class="t w40tl"><thead><tr><th>When</th><th>Object</th><th>What, and by ${w29Info("The component that wrote the event, or the field manager that wrote the change (from managedFields). Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>`;
+  const what = empty ? "0 entries" : `${rows.length} of ${all.length} entries`;
+  const hd = header("Timeline", "Cluster", what);
+  const main = `<div class="vb-main">${bar}${cov}${body}</div>`;
+  if (S.gsel && S.gsel.kind==="timeline") return hd + (S.pane==="expanded" ? `<div class="vb"><div class="expanded-page"><div class="in">${PANE_DETAIL.timeline(S.gsel.key,"expanded")}</div></div></div>` : `<div class="vb">${splitHtml(main, PANE_DETAIL.timeline(S.gsel.key,"open"))}</div>`);
+  return hd + `<div class="vb">${main}</div>`;
+};
+PANE_DETAIL.timeline = (key, mode) => {
+  if (key==="_read"){
+    return `${paneBar(mode,"What was not read")}${paneHead("lock-simple","Timeline reads","","Events in 2 namespaces",`<span class="st warn">Partial</span>`,"")}
+    <div class="dsec"><table class="t"><thead><tr><th>Namespace</th><th>Events</th><th>Spec and status changes</th></tr></thead><tbody>
+      ${NAMESPACES.map(n=>`<tr style="cursor:default"><td class="nm">${n}</td><td>${W40_DENIED.includes(n)?`<span class="st bad">No access (403)</span>`:`<span class="st ok">Read</span>`}</td><td><span class="st ok">Read</span></td></tr>`).join("")}</tbody></table></div>
+    <div class="dsec"><h3>Why</h3><div class="muted" style="font-size:12.5px">The API server answered 403 for <span class="mono">list events</span> in ${W40_DENIED.join(" and ")}. Nothing is shown for those events, and they are not counted as zero. Spec and status changes come from each object's own watch, which your account can read there. A cluster admin can grant events with a Role in each namespace:</div>
+      <pre class="msnip">- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["list", "watch"]</pre></div>`;
+  }
+  const [okey, rid] = key.split("~"), [list, ...rest] = okey.split("."), name = rest.join("."), row = W40_TL.find(r=>r.id===rid) || W40_TL[0];
+  const kind = {deployments:"Deployment",statefulsets:"StatefulSet",pods:"Pod",nodes:"Node",jobs:"Job",configmaps:"ConfigMap",secrets:"Secret"}[list], ns = row.ns, mine = W40_TL.filter(r=>w40ObjKey(r.obj)===okey && (S.w40tl!=="partial"||!(r.k==="Event"&&W40_DENIED.includes(r.ns))));
+  const st = list==="deployments" ? (d=>d?`<span class="st ${d.bad?"bad":"ok"}">${d.ready} ready</span>`:"")(DEPLOYS.find(d=>d.name===name)) : list==="pods" ? (p=>p?`<span class="st ${stClass(p.st)}">${p.st}</span>`:"")(PODS.find(p=>p.name===name)) : list==="nodes" ? (n=>n?`<span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span>`:"")(NODES.find(n=>n.name===name)) : "";
+  const o = w40Open(kind, name);
+  return `${paneBar(mode,kind)}${paneHead(ICONS[list]||"cube",kind,ns,name,st,`<button class="btn" data-act="w40open" data-k="${o.list}|${o.key??o.name}">${ic("arrow-square-out")}Open in ${TITLES[o.list]}</button>`)}
+    <div class="dsec"><h3>In this timeline</h3><table class="t"><thead><tr><th>When</th><th>Kind</th><th>What</th></tr></thead><tbody>${mine.map(r=>`<tr style="cursor:default"><td class="muted">${r.t}</td><td>${gChip(r.warn?"warn":W40_KTONE[r.k], r.k)}</td><td style="white-space:normal">${r.sum}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:6px">${list==="pods"||list==="jobs"?"Events only: ":""}Saved changes are kept for 7 days; none are saved from before ${W40_REC}. The object's own History tab shows the same entries with its diffs.</div></div>`;
+};
+const W40_ACTS = {
+  w40tw: el => { S.w40tw = el.dataset.k; render(); },
+  w40tr: el => { S.w40tr = el.dataset.k; render(); },
+  w40tx: el => { S.w40tx = S.w40tx===el.dataset.k ? "" : el.dataset.k; render(); },
+  w40open: el => { const [l, k] = el.dataset.k.split("|"); if (l==="pods"){ openPod(k); return; } if (l==="namespaces"){ S.ns = [k]; go("namespaces"); return; } go(l); S.gsel = {kind:l, key:k}; S.pane = "open"; render(); },
+};
+
+/* Settings > Context: the Timeline store (retention, size, Clear history for this context) */
+function w40StoreRow(){
+  const c = ctx().name, st = S.w40st, o = W40_STORE;
+  const line = st ? `<span class="st warn">${st==="schema"?"Older schema":"Unreadable"}</span> ${st==="schema"?`The file was written by an older version (schema 2; this build reads ${o.schema}). It is not read or changed.`:`The file failed its integrity check. It is not read or changed.`}`
+    : `<span class="st ok">Readable</span> ${o.usedMiB} MiB of ${o.capMiB} MiB, since ${o.since}`;
+  return `<div class="set-row"><div>Saved history<div class="hint">Spec and status changes KubeCortex AI saw in ${c}, for the Timeline and each object's History tab. Kept on this computer only. Events are not stored: they stay with the API server. Secret changes keep key names and sizes, never values.</div></div>
+    <div><dl class="facts"><dt>Retention</dt><dd>${o.days} days, or ${o.capMiB} MiB for this context, whichever comes first; the oldest changes go first</dd><dt>Store</dt><dd>${line}</dd><dt>File</dt><dd class="mono">${o.path}</dd></dl>
+    <div style="margin-top:8px"><button class="btn" data-act="w40clearhist">${ic("trash")}Clear history for ${c}</button></div></div></div>`;
+}
+Object.assign(W40_ACTS, { w40clearhist: () => {
+  S.pending = {key:"w40clearhist", ctx:S.ctx};
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ch-t"><div class="dialog-h"><div><h2 id="ch-t" style="font-size:16px">Clear history for ${ctx().name}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
+    <div class="dialog-b"><div class="facts-box" style="padding:0 0 10px"><dl class="facts"><dt>Context</dt><dd>${ctx().name}</dd><dt>Store</dt><dd class="mono">${W40_STORE.path}</dd></dl></div>
+      Deletes the saved spec and status changes for this context (${W40_STORE.usedMiB} MiB since ${W40_STORE.since}) from this computer. The Timeline and every History tab start empty and fill again from now on. Nothing in the cluster changes, and events are not affected. This cannot be undone.</div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger" data-act="w40clearok">Clear history</button></div></div>`;
+  $("#scrim").classList.add("open"); },
+  w40clearok: () => { S.w40st = ""; _closeOverlayBase(); toast("Saved history for "+ctx().name+" cleared"); render(); } });
+
+/* ---------- 1b. Compare: two objects of the same kind, side by side. Managed and noisy fields are hidden behind a toggle.
+   Secrets are refused (D7: values are never read for this view). The refusal for different kinds arises from the two pickers. ---------- */
+const W40_CK = {deployments:{label:"Deployment", names:()=>DEPLOYS.map(d=>d.name)}, pods:{label:"Pod", names:()=>PODS.map(p=>p.name)},
+  services:{label:"Service", names:()=>KINDS.services.rows.map(r=>r[0])}, configmaps:{label:"ConfigMap", names:()=>KINDS.configmaps.rows.map(r=>r[0])}, secrets:{label:"Secret", names:()=>SECRETS.map(s=>s[0])}};
+const W40_PRE = {deploys:["deployments:checkout-api","deployments:cart-worker"], pods:["pods:checkout-api-7d9f8c6b5-2xkqp","pods:checkout-api-7d9f8c6b5-k7c2n"],
+  kinds:["deployments:checkout-api","services:checkout-api"], secret:["secrets:ledger-sync-db","secrets:orders-queue"], none:["",""], one:["deployments:checkout-api",""]};
+const w40Ab = () => S.w40cmp==="custom" ? [S.w40a, S.w40b] : (W40_PRE[S.w40cmp] || W40_PRE.deploys);
+const w40P = v => { if (!v) return null; const [k, ...n] = v.split(":"); return W40_CK[k] ? {k, kind:W40_CK[k].label, name:n.join(":")} : null; };
+const w40Uid = s => { let h = 7; for (const ch of s) h = (h*31 + ch.charCodeAt(0)) % 0xfffffff; return `${h.toString(16).padStart(7,"0")}1-0b4e-4c1d-9a7e-2f6c81d05b3a`; };
+const W40_DEP = {
+  "checkout-api":{team:"checkout", rev:12, mu:"0", ms:"25%", ctrs:[{n:"api", img:"registry.example.com/checkout-api:4.12.0", port:8080, rq:["250m","384Mi"], lm:["1","512Mi"], env:[["LOG_LEVEL","info"],["CART_API","http://cart-worker.checkout.svc:8080"],["OAUTH_CLIENT_SECRET",null,"checkout-api-oauth","client-secret"]]},
+    {n:"envoy", img:"registry.example.com/envoy-sidecar:1.31.2", port:9901, rq:["50m","64Mi"], lm:["200m","128Mi"], env:[]}]},
+  "cart-worker":{team:"checkout", rev:7, mu:"1", ms:"0", ctrs:[{n:"worker", img:"registry.example.com/cart-worker:2.3.1", port:0, rq:["100m","192Mi"], lm:["500m","256Mi"], env:[["LOG_LEVEL","debug"],["QUEUE_URL","amqp://orders-queue.checkout.svc:5672"],["QUEUE_PASSWORD",null,"cart-worker-env","QUEUE_PASSWORD"]]}]},
+};
+const W40_CM = {"gateway-config":[["LEDGER_URL","http://ledger-sync-api.ledger-sync.svc:8080"],["LISTEN_ADDR","0.0.0.0:8080"],["RETRY_MAX","5"],["TIMEOUT_MS","3000"]],
+  "checkout-flags":[["CART_BATCH_SIZE","50"],["NEW_FLOW","true"],["RETRY_MAX","3"],["TIMEOUT_MS","3000"]], "kube-root-ca.crt":[["ca.crt","(public certificate, not shown)"]]};
+const w40ImgOf = o => DEPLOYS.find(d=>d.name===o)?.img || `registry.example.com/${o}:2.1.0`;
+/* One list of {p: path, t: text, n: noisy} per object. Paths are what the two sides are lined up on. */
+function w40Yaml(k, name){
+  const out = [], L = (i, t, p, n) => out.push({p, t:" ".repeat(i)+t, n:!!n});
+  const meta = (ns, extra) => { L(0,"metadata:","m"); L(2,`name: ${name}`,"m.name"); if (ns) L(2,`namespace: ${ns}`,"m.ns"); L(2,`uid: ${w40Uid(k+name)}`,"m.uid",1); L(2,`resourceVersion: "${884000+(name.length*37)%900}"`,"m.rv",1); L(2,`creationTimestamp: "2026-0${1+name.length%8}-1${name.length%9}T09:14:2${name.length%9}Z"`,"m.ct",1); extra?.(); };
+  const mf = (mgr) => { L(2,"managedFields:","m.mf",1); L(2,`- manager: ${mgr}`,"m.mf.0",1); L(4,"operation: Apply","m.mf.1",1); L(4,"apiVersion: apps/v1","m.mf.2",1); L(4,"fieldsType: FieldsV1","m.mf.3",1); };
+  if (k==="deployments"){ const d = DEPLOYS.find(x=>x.name===name) || DEPLOYS[0], c = W40_DEP[name] || {team:"platform", rev:3, mu:"1", ms:"25%", ctrs:[{n:name, img:d.img, port:8080, rq:["100m","128Mi"], lm:["500m","256Mi"], env:[["LOG_LEVEL","info"]]}]}, rep = d.ready.split("/")[1];
+    L(0,"apiVersion: apps/v1","av"); L(0,"kind: Deployment","kd"); meta(d.ns, () => { L(2,"labels:","m.l"); L(4,`app: ${name}`,"m.l.app"); L(4,`team: ${c.team}`,"m.l.team"); L(2,"annotations:","m.a"); L(4,`deployment.kubernetes.io/revision: "${c.rev}"`,"m.a.rev"); mf(c.team==="checkout"?"flux":"kubecortex"); });
+    L(0,"spec:","s"); L(2,`replicas: ${rep}`,"s.rep"); L(2,"strategy:","s.st"); L(4,"type: RollingUpdate","s.st.t"); L(4,"rollingUpdate:","s.st.r"); L(6,`maxUnavailable: ${c.mu}`,"s.st.mu"); L(6,`maxSurge: ${c.ms}`,"s.st.ms");
+    L(2,"selector:","s.sel"); L(4,"matchLabels:","s.sel.m"); L(6,`app: ${name}`,"s.sel.app"); L(2,"template:","s.t"); L(4,"metadata:","s.t.m"); L(6,"labels:","s.t.l"); L(8,`app: ${name}`,"s.t.l.app"); L(4,"spec:","s.t.s"); L(6,"containers:","s.t.s.c");
+    c.ctrs.forEach(x => { const q = `c[${x.n}]`; L(6,`- name: ${x.n}`,q); L(8,`image: ${x.img}`,q+".img"); if (x.port) { L(8,"ports:",q+".ports"); L(10,`- containerPort: ${x.port}`,q+".port"); }
+      if (x.env.length){ L(8,"env:",q+".env"); x.env.forEach(e => { L(10,`- name: ${e[0]}`,`${q}.env.${e[0]}`); if (e[1]!==null) L(12,`value: "${e[1]}"`,`${q}.env.${e[0]}.v`); else { L(12,"valueFrom:",`${q}.env.${e[0]}.vf`); L(14,"secretKeyRef:",`${q}.env.${e[0]}.sk`); L(16,`name: ${e[2]}`,`${q}.env.${e[0]}.skn`); L(16,`key: ${e[3]}`,`${q}.env.${e[0]}.skk`); } }); }
+      L(8,"resources:",q+".res"); L(10,"requests:",q+".rq"); L(12,`cpu: ${x.rq[0]}`,q+".rq.c"); L(12,`memory: ${x.rq[1]}`,q+".rq.m"); L(10,"limits:",q+".lm"); L(12,`cpu: ${x.lm[0]}`,q+".lm.c"); L(12,`memory: ${x.lm[1]}`,q+".lm.m"); });
+    L(0,"status:","st",1); L(2,`replicas: ${rep}`,"st.r",1); L(2,`readyReplicas: ${d.ready.split("/")[0]}`,"st.rr",1); L(2,`observedGeneration: ${c.rev}`,"st.og",1); L(2,"conditions:","st.c",1); L(2,`- type: Available`,"st.c0",1); L(4,`status: "${d.bad?"False":"True"}"`,"st.c1",1);
+  } else if (k==="pods"){ const p = PODS.find(x=>x.name===name) || PODS[0], img = w40ImgOf(p.owner), rs = p.name.replace(/-[a-z0-9]+$/,"");
+    L(0,"apiVersion: v1","av"); L(0,"kind: Pod","kd"); meta(p.ns, () => { L(2,"labels:","m.l"); L(4,`app: ${p.owner}`,"m.l.app"); L(4,`pod-template-hash: ${rs.split("-").pop()}`,"m.l.h"); L(2,"ownerReferences:","m.o"); L(2,`- kind: ${/^fraud-score|^node-exporter/.test(p.owner)?(p.owner==="fraud-score"?"StatefulSet":"DaemonSet"):"ReplicaSet"}`,"m.o.k"); L(4,`name: ${p.owner==="fraud-score"||p.owner==="node-exporter"?p.owner:rs}`,"m.o.n"); mf("kubelet"); });
+    L(0,"spec:","s"); L(2,`nodeName: ${p.node==null?"(not scheduled)":NODES[p.node].name.split(".")[0]}`,"s.node"); L(2,"containers:","s.c"); L(2,`- name: ${p.owner}`,"s.c0"); L(4,`image: ${img}`,"s.c0.img");
+    L(0,"status:","st",1); L(2,`phase: ${p.st}`,"st.ph",1); L(2,`ready: "${p.ready}"`,"st.rd",1); L(2,`restartCount: ${p.rs}`,"st.rc",1); L(2,`startTime: "${p.age} ago"`,"st.t",1);
+  } else if (k==="services"){ const r = KINDS.services.rows.find(x=>x[0]===name) || KINDS.services.rows[0];
+    L(0,"apiVersion: v1","av"); L(0,"kind: Service","kd"); meta(r[1], () => { L(2,"labels:","m.l"); L(4,`app: ${name}`,"m.l.app"); mf("kubecortex"); });
+    L(0,"spec:","s"); L(2,`type: ${r[2]==="Headless"?"ClusterIP":r[2]}`,"s.t"); L(2,`clusterIP: ${r[3]}`,"s.ip"); L(2,"ports:","s.p"); r[4].split(", ").forEach(p => { L(2,`- port: ${p.split("/")[0]}`,"s.p."+p); L(4,`protocol: ${p.split("/")[1]}`,"s.p."+p+".pr"); });
+    L(2,"selector:","s.sel"); L(4,`app: ${name.replace("-headless","")}`,"s.sel.app"); L(0,"status:","st",1); L(2,"loadBalancer:","st.lb",1); L(4,r[2]==="LoadBalancer"?"ingress: [{ip: 10.4.0.50}]":"{}","st.lb.i",1);
+  } else if (k==="configmaps"){ const r = KINDS.configmaps.rows.find(x=>x[0]===name) || KINDS.configmaps.rows[0];
+    L(0,"apiVersion: v1","av"); L(0,"kind: ConfigMap","kd"); meta(r[1], () => { mf("kubecortex"); }); L(0,"data:","d"); (W40_CM[name]||[]).forEach(([a,b]) => L(2,`${a}: "${b}"`,"d."+a));
+  }
+  return out;
+}
+const W40_SZ = {"ledger-sync-db":{host:41,user:12,password:24,"pool-size":2}, "orders-queue":{host:38,user:12,password:32,vhost:8}};
+const w40SecKeys = name => { const sec = SECRETS.find(x=>x[0]===name); if (!sec) return [];
+  return secretKeys(sec).map(k => { let h = 5; for (const ch of name+k) h = (h*33 + ch.charCodeAt(0)) % 9973;
+    return [k, W40_SZ[name]?.[k] ?? 8 + h%40, k==="user" && /-db$|queue$/.test(name) ? "shared-user" : name+"/"+k]; }); };
+function w40Align(A, B){
+  const ai = new Map(A.map(x=>[x.p,x])), bi = new Map(B.map(x=>[x.p,x])), order = A.map(x=>x.p); let cur = -1;
+  B.forEach(x => { if (ai.has(x.p)) cur = order.indexOf(x.p); else { order.splice(cur+1, 0, x.p); cur++; } });
+  return order.map(p => { const a = ai.get(p)||null, b = bi.get(p)||null; return {a, b, s: a&&b ? (a.t===b.t?"same":"chg") : a ? "del" : "add", n:!!((a&&a.n)||(b&&b.n))}; });
+}
+SCREENS.compare = () => {
+  const [a, b] = w40Ab(), pa = w40P(a), pb = w40P(b);
+  const slot = (side, v, p) => `<div class="w40slot"><div class="lb">Object ${side.toUpperCase()}</div><div class="row">
+    <select class="typename" data-w40sel="${side}-kind" aria-label="Kind of object ${side.toUpperCase()}"><option value="">Kind…</option>${Object.entries(W40_CK).map(([k,x])=>`<option value="${k}" ${p?.k===k?"selected":""}>${x.label}</option>`).join("")}</select>
+    <select class="typename" data-w40sel="${side}-name" aria-label="Name of object ${side.toUpperCase()}" ${p?"":"disabled"}>${p?W40_CK[p.k].names().map(n=>`<option ${n===p.name?"selected":""}>${n}</option>`).join(""):"<option>Pick a kind first</option>"}</select></div></div>`;
+  const slots = `<div class="w40slots">${slot("a", a, pa)}${slot("b", b, pb)}</div>`;
+  const hd = header("Compare", "Tools", pa&&pb ? `${pa.name} and ${pb.name}` : "pick two objects", pa&&pb ? `<button class="btn" data-act="w40swap">${ic("arrows-left-right")}Swap</button>` : "");
+  const refuse = (icon, h, txt, btn="") => `<div class="empty"><div class="eic">${ic(icon)}</div><h2>${h}</h2>${txt}${btn?`<div style="margin-top:12px;display:flex;gap:6px;justify-content:center">${btn}</div>`:""}</div>`;
+  let body;
+  if (!pa || !pb) body = refuse("git-diff", "Pick two objects of the same kind", `Tick two pods in Pods and press Compare, use Compare with… on a Deployment, Service or ConfigMap, or pick them above. ${pa?`Object A is ${pa.kind} ${pa.name}; pick B.`:""}`);
+  else if (pa.k!==pb.k) body = refuse("prohibit", "Different kinds cannot be compared", `${pa.kind} ${pa.name} and ${pb.kind} ${pb.name} have different fields, so lining them up would show noise, not differences. Change one side so both are the same kind. Nothing was read.`, `<button class="btn" data-act="w40fix" data-k="b">${ic("arrows-clockwise")}Make B a ${pa.kind}</button><button class="btn" data-act="w40fix" data-k="a">Make A a ${pb.kind}</button>`);
+  else if (a===b) body = refuse("equals", "Both sides are the same object", `${pa.kind} ${pa.name} is on both sides. Change B to compare it with another ${pa.kind}.`);
+  else if (pa.k==="secrets"){
+    const A = w40SecKeys(pa.name), B = w40SecKeys(pb.name), names = [...new Set([...A.map(x=>x[0]), ...B.map(x=>x[0])])].sort();
+    const row = n => { const x = A.find(q=>q[0]===n), y = B.find(q=>q[0]===n), st = x&&y ? (x[2]===y[2]?"same":"changed") : x ? "removed" : "added";
+      return {n, x, y, st}; }, rs = names.map(row), cnt = t => rs.filter(r=>r.st===t).length, sz = v => v ? `${v[1]} bytes` : `<span class="muted">not present</span>`;
+    const tone = {added:"ok", removed:"bad", changed:"warn", same:"idle"};
+    body = gLine("lock-simple", `<b>Key names and sizes only.</b> Values were compared in memory to tell which keys changed, and are not shown or kept (rule D7). ${cnt("added")} added, ${cnt("removed")} removed, ${cnt("changed")} changed, ${cnt("same")} the same.`)
+      + `<table class="t"><thead><tr><th>Key</th><th class="num">Secret ${pa.name}</th><th class="num">Secret ${pb.name}</th><th>Result</th></tr></thead><tbody>${rs.map(r=>`<tr style="cursor:default"><td class="nm mono">${r.n}</td><td class="num mono">${sz(r.x)}</td><td class="num mono">${sz(r.y)}</td><td>${gChip(tone[r.st], r.st[0].toUpperCase()+r.st.slice(1))}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">A key can be changed with the same size, and a different size always means changed. Type, labels and annotations are not compared here. To read one value, reveal that key in the Secret's own pane.</div>`;
+  }
+  else {
+    const rows = w40Align(w40Yaml(pa.k, pa.name), w40Yaml(pb.k, pb.name)), shownN = S.w40noise ? rows : rows.filter(r=>!r.n), hidden = rows.length - shownN.length;
+    const list = S.w40only ? shownN.filter(r=>r.s!=="same") : shownN, diffs = shownN.filter(r=>r.s!=="same").length;
+    const left = list.map(r => `<span class="l ${r.a ? (r.s==="same"?"c":r.s==="add"?"nl":"del") : "nl"}">${r.a ? r.a.t.replace(/</g,"&lt;") : ""}</span>`).join("");
+    const right = list.map(r => `<span class="l ${r.b ? (r.s==="same"?"c":r.s==="del"?"nl":"add") : "nl"}">${r.b ? r.b.t.replace(/</g,"&lt;") : ""}</span>`).join("");
+    const ctl = `<div class="gtop">${w40Seg("w40only", [["","All lines"],["1","Differences only"]], S.w40only, "Lines shown")}
+      <button class="btn" data-act="w40noise" aria-pressed="${!!S.w40noise}">${ic(S.w40noise?"eye-slash":"eye")}${S.w40noise?"Hide":"Show"} managed and noisy fields</button></div>`;
+    const sum = gLine(diffs?"git-diff":"equals", diffs ? `<b>${diffs} ${diffs===1?"line differs":"lines differ"}</b> between ${pa.kind} ${pa.name} and ${pb.name}.${S.w40noise?"":` ${hidden} lines are hidden.`}` : `<b>No visible differences</b> between ${pa.name} and ${pb.name}.${S.w40noise?"":` ${hidden} lines are hidden.`}`)
+      + (S.w40noise ? "" : gLine("eye-slash", `Hidden: <span class="mono">status</span>, <span class="mono">metadata.managedFields</span>, <span class="mono">resourceVersion</span>, <span class="mono">uid</span> and <span class="mono">creationTimestamp</span>. They differ between any two objects and say little about intent.`));
+    body = `${ctl}${sum}<div class="w40dd"><div class="hd">${pa.kind} ${pa.name}</div><div class="hd">${pb.kind} ${pb.name}</div><pre class="code">${left}</pre><pre class="code">${right}</pre></div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Both objects were read from the live watch at 14:06:50. Unknown fields are kept, not dropped (rule A9). Nothing here is written to the cluster.</div>`;
+  }
+  return hd + `<div class="vb"><div class="vb-main">${slots}${body}</div></div>`;
+};
+Object.assign(W40_ACTS, {
+  w40noise: () => { S.w40noise = S.w40noise ? "" : "1"; render(); },
+  w40only: el => { S.w40only = el.dataset.k; render(); },
+  w40swap: () => { const [a,b] = w40Ab(); S.w40a = b; S.w40b = a; S.w40cmp = "custom"; render(); },
+  w40fix: el => { const [a,b] = w40Ab(), keep = w40P(el.dataset.k==="b"?a:b); if (!keep) return; const other = W40_CK[keep.k].names().find(n=>n!==keep.name)||keep.name;
+    S.w40a = el.dataset.k==="b" ? a : `${keep.k}:${other}`; S.w40b = el.dataset.k==="b" ? `${keep.k}:${other}` : b; S.w40cmp = "custom"; render(); },
+  w40openlist: el => go(el.dataset.k),
+  w40cmpgo: el => { S.w40a = el.dataset.a; S.w40b = el.dataset.b; S.w40cmp = "custom"; _closeOverlayBase(); go("compare"); },
+  w40podcmp: () => { if (S.chk.length!==2){ toast(S.chk.length<2 ? "Tick two pods to compare them" : "Compare takes exactly two pods; untick the others"); return; } S.w40a = "pods:"+S.chk[0]; S.w40b = "pods:"+S.chk[1]; S.w40cmp = "custom"; go("compare"); },
+  w40pick: el => { const k = el.dataset.k, n = el.dataset.name, cands = W40_CK[k].names().filter(x=>x!==n);
+    S.pending = {key:"w40pick", ctx:S.ctx};
+    $("#scrim").innerHTML = `<div class="dialog w40pick" role="dialog" aria-modal="true" aria-labelledby="pk-t"><div class="dialog-h"><div><h2 id="pk-t" style="font-size:16px">Compare ${n} with…</h2><div class="muted" style="font-size:12px">Only ${W40_CK[k].label}s are listed: the two objects must be the same kind.</div></div></div>
+      <div class="dialog-b">${cands.map(x=>`<button class="cand" data-act="w40cmpgo" data-a="${k}:${n}" data-b="${k}:${x}"><span class="mono">${x}</span><span class="muted">${k==="deployments"?DEPLOYS.find(d=>d.name===x).ns:k==="services"?KINDS.services.rows.find(r=>r[0]===x)[1]:KINDS.configmaps.rows.find(r=>r[0]===x)?.[1]||""}</span></button>`).join("")}</div>
+      <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div>`;
+    $("#scrim").classList.add("open"); },
+});
+/* Pods: Compare beside Delete selected. Exactly two ticks; anything else explains itself instead of being disabled. */
+const _toolbar40 = toolbar;
+toolbar = function(kind){
+  const h = _toolbar40(kind); if (kind!=="pods") return h;
+  const n = S.chk.length;
+  return h.replace('<span style="flex:1"></span>', `<span style="flex:1"></span><button class="btn" data-act="w40podcmp" title="${n===2?"Compare the two ticked pods side by side":"Tick exactly two pods to compare them"}">${ic("git-diff")}Compare${n?` (${n})`:""}</button>`);
+};
+
+/* ---------- 2. Permissions: who has access (bindings, merged rules, broad-access flags) and My permissions ----------
+   Who has access is computed from the RoleBindings and ClusterRoleBindings the app can list, and from the rules of the roles
+   they name. It does not know what a webhook or node authorizer adds, and the cluster does not know which groups a user
+   belongs to (the identity provider does), so a user's groups are not added. My permissions asks the API server
+   (SelfSubjectRulesReview) for one namespace at a time; that answer can be incomplete, and the screen says so. */
+const W40_SUBJ = [
+  ["sa-payments-gateway","ServiceAccount","payments/payments-gateway"], ["sa-checkout-api","ServiceAccount","checkout/checkout-api"], ["sa-deploy-bot","ServiceAccount","kube-system/deploy-bot"],
+  ["grp-payments-oncall","Group","payments-oncall"], ["grp-checkout-devs","Group","checkout-devs"], ["grp-security-audit","Group","security-audit"], ["usr-dev","User","dev@example.com"]];
+const W40_BIND = [
+  {n:"payments-gateway-config", k:"RoleBinding", ns:"payments", role:"gateway-config-reader", rk:"Role", who:["sa-payments-gateway"]},
+  {n:"payments-gateway-view", k:"RoleBinding", ns:"payments", role:"view", rk:"ClusterRole", who:["sa-payments-gateway"]},
+  {n:"checkout-api-flags", k:"RoleBinding", ns:"checkout", role:"flags-reader", rk:"Role", who:["sa-checkout-api"]},
+  {n:"deploy-bot-admin", k:"ClusterRoleBinding", ns:"", role:"cluster-admin", rk:"ClusterRole", who:["sa-deploy-bot"]},
+  {n:"deploy-bot-ingress", k:"RoleBinding", ns:"ingress", role:"edit", rk:"ClusterRole", who:["sa-deploy-bot"]},
+  {n:"deploy-bot-leases", k:"RoleBinding", ns:"kube-system", role:"leader-election", rk:"Role", who:["sa-deploy-bot"]},
+  {n:"payments-readers", k:"RoleBinding", ns:"payments", role:"view", rk:"ClusterRole", who:["grp-payments-oncall"]},
+  {n:"checkout-edit", k:"RoleBinding", ns:"checkout", role:"edit", rk:"ClusterRole", who:["grp-checkout-devs"]},
+  {n:"security-audit", k:"ClusterRoleBinding", ns:"", role:"security-audit", rk:"ClusterRole", who:["grp-security-audit"]},
+  {n:"dev-readonly", k:"ClusterRoleBinding", ns:"", role:"view", rk:"ClusterRole", who:["usr-dev"]},
+];
+const W40_RO = ["get","list","watch"];
+const W40_VIEW = [["","pods","pods/log","services","endpoints","configmaps","namespaces","persistentvolumeclaims","events"],["apps","deployments","statefulsets","daemonsets","replicasets"],["batch","jobs","cronjobs"],["networking.k8s.io","ingresses"],["ledger.example.com","syncs"]];
+const w40Rules = (groups, v) => groups.flatMap(([g,...rs]) => rs.map(r=>({g, r, v})));
+const W40_ROLE = {
+  "cluster-admin":{rules:[{g:"*",r:"*",v:["*"]}], urls:[{u:"*",v:["*"]}]},
+  "view":{agg:{label:"aggregate-to-view", from:[["view","base rules, not labelled"],["system:aggregate-to-view","built in"],["ledger-crds-view","adds ledger.example.com syncs, labelled by the ledger-sync chart"],["metrics-view","adds metrics.k8s.io, labelled by the metrics adapter"]]}, rules:[...w40Rules(W40_VIEW, W40_RO), {g:"metrics.k8s.io", r:"pods", v:W40_RO}]},
+  "edit":{agg:{label:"aggregate-to-edit", from:[["edit","base rules, not labelled"],["system:aggregate-to-edit","built in"],["ledger-crds-edit","adds ledger.example.com syncs, labelled by the ledger-sync chart"],["view","edit aggregates view's rules too"]]},
+    rules:[...w40Rules(W40_VIEW, W40_RO), {g:"", r:"secrets", v:[...W40_RO,"create","update","patch","delete"]}, {g:"", r:"pods/exec", v:["create"]}, {g:"", r:"pods/portforward", v:["create"]}, {g:"apps", r:"deployments", v:["create","update","patch","delete"]}, {g:"batch", r:"jobs", v:["create","update","patch","delete"]}]},
+  "gateway-config-reader":{ns:"payments", rules:[{g:"", r:"configmaps", v:W40_RO, names:["gateway-config"]}]},
+  "flags-reader":{ns:"checkout", rules:[{g:"", r:"configmaps", v:W40_RO, names:["checkout-flags"]}]},
+  "leader-election":{ns:"kube-system", rules:[{g:"coordination.k8s.io", r:"leases", v:[...W40_RO,"create","update"]}, {g:"", r:"events", v:["create","patch"]}]},
+  "security-audit":{rules:[{g:"", r:"secrets", v:W40_RO}, {g:"", r:"pods", v:W40_RO}, {g:"", r:"users", v:["impersonate"]}, {g:"", r:"groups", v:["impersonate"]}, {g:"", r:"nodes/proxy", v:["get"]}]},
+};
+/* Effective rules: every rule of every role the subjects are bound to, merged per resource and scope. ns: limit to one namespace (My permissions). */
+function w40Effective(subjects, ns){
+  const map = new Map(), bs = W40_BIND.filter(b => b.who.some(w=>subjects.includes(w)) && (!ns || !b.ns || b.ns===ns));
+  bs.forEach(b => (W40_ROLE[b.role].rules || []).forEach(r => { const scope = b.ns || "cluster-wide", key = `${r.g}|${r.r}|${scope}|${(r.names||[]).join(",")}`;
+    const x = map.get(key) || {g:r.g, r:r.r, scope, names:r.names||[], v:new Set(), via:new Set()}; r.v.forEach(v=>x.v.add(v)); x.via.add(b.n); map.set(key, x); }));
+  const rows = [...map.values()].map(x=>({...x, v:["get","list","watch","create","update","patch","delete","impersonate","*"].filter(v=>x.v.has(v)), via:[...x.via]}))
+    .sort((a,b)=>(a.scope==="cluster-wide"?0:1)-(b.scope==="cluster-wide"?0:1) || (a.g+a.r).localeCompare(b.g+b.r));
+  const urls = bs.flatMap(b => (W40_ROLE[b.role].urls||[]).map(u=>({...u, scope:b.ns||"cluster-wide", via:b.n})));
+  return {bs, rows, urls};
+}
+const w40Res = x => `${x.g?`<span class="muted">${x.g}/</span>`:""}${x.r==="*"?"* (every resource)":x.r}`;
+/* Flags for broad access. A rule covers a resource when it names it or uses a wildcard; wildcard coverage is marked "via wildcard". */
+function w40Flags(rows){
+  const cov = (res, verbs, scopeOnly) => rows.filter(x => (x.r==="*"||res.includes(x.r)) && (!scopeOnly || x.scope==="cluster-wide") && (x.v.includes("*") || verbs.some(v=>x.v.includes(v))));
+  const via = xs => xs.every(x=>x.r==="*"||x.v.includes("*")) ? " via wildcard" : "";
+  const scopes = xs => xs.some(x=>x.scope==="cluster-wide") ? "every namespace" : [...new Set(xs.map(x=>`namespace ${x.scope}`))].join(", ");
+  const f = [], wild = rows.filter(x=>x.r==="*"||x.v.includes("*")||x.g==="*");
+  if (wild.length) f.push(["Wildcard", `${wild.some(x=>x.r==="*")?"Every resource":""}${wild.some(x=>x.r==="*")&&wild.some(x=>x.v.includes("*"))?" and ":""}${wild.some(x=>x.v.includes("*"))?(wild.some(x=>x.r==="*")?"every verb":"Every verb"):""} in ${scopes(wild)}. New resource types are covered the moment they exist.`, "bad"]);
+  const sec = cov(["secrets"], W40_RO, true); if (sec.length) f.push([`Reads Secrets cluster-wide${via(sec)}`, "Can read every Secret in every namespace, including service account tokens and registry credentials. Values are not shown here.", "bad"]);
+  const ex = cov(["pods/exec"], ["create","get"]); if (ex.length) f.push([`pods/exec${via(ex)}`, `Can run commands inside pods in ${scopes(ex)}. That reaches whatever the pod's service account and mounted Secrets allow.`, "warn"]);
+  const esc = cov(["roles","clusterroles"], ["escalate","bind"]); if (esc.length) f.push([`escalate or bind${via(esc)}`, `Can grant itself permissions it does not hold, in ${scopes(esc)}.`, "bad"]);
+  const imp = cov(["users","groups","serviceaccounts"], ["impersonate"]); if (imp.length) f.push([`impersonate${via(imp)}`, `Can act as another user, group or service account, with that identity's permissions, in ${scopes(imp)}.`, "bad"]);
+  const np = cov(["nodes/proxy"], ["get","create","update","patch","delete"]); if (np.length) f.push([`nodes/proxy${via(np)}`, "Reaches the kubelet API on any node, including exec and logs of every pod on it, which the API server authorizes as nodes/proxy.", "bad"]);
+  return f;
+}
+const w40FlagHtml = f => f.length ? `<div class="panel" style="margin-bottom:12px"><h2>Broad access ${gChip("warn", `${f.length} found`)}</h2>${f.map(([t,why,tone])=>`<div class="w40fl">${gChip(tone, t)}<span class="why">${why}</span></div>`).join("")}<div class="muted" style="font-size:12px;margin-top:6px">Flags describe what the rules allow. They do not say the access is wrong.</div></div>`
+  : `<div class="panel" style="margin-bottom:12px"><h2>Broad access ${gChip("ok","None found")}</h2><div class="muted">No wildcard verbs or resources, no cluster-wide read of Secrets, and no pods/exec, escalate, bind, impersonate or nodes/proxy in these rules.</div></div>`;
+const w40Verbs = v => v.map(x=>`<span class="w40ch">${x}</span>`).join("");
+const w40RulesTbl = (rows, urls=[]) => `<table class="t"><thead><tr><th>Resource</th><th>Verbs</th><th>Where</th><th class="opt">From</th></tr></thead><tbody>${rows.map(x=>`<tr style="cursor:default"><td class="nm">${w40Res(x)}${x.names.length?`<div class="sub">only ${x.names.join(", ")}</div>`:""}</td><td style="white-space:normal">${w40Verbs(x.v)}</td><td>${x.scope==="cluster-wide"?"cluster-wide":`namespace ${x.scope}`}</td><td class="opt mono muted" style="white-space:normal">${x.via.join(", ")}</td></tr>`).join("")}
+  ${urls.map(u=>`<tr style="cursor:default"><td class="nm"><span class="muted">URL </span>${u.u}</td><td>${w40Verbs(u.v)}</td><td>${u.scope}</td><td class="opt mono muted">${u.via}</td></tr>`).join("")}</tbody></table>`;
+SCREENS.perms = () => {
+  const me = S.w40pm==="me", forbid = S.w40perm==="forbid", inc = S.w40perm==="incomplete";
+  const seg = w40Seg("w40pm", [["who","Who has access"],["me","My permissions"]], S.w40pm, "View");
+  const hd = header("Permissions", "Access", w40Snap("Bindings and reviews"), seg);
+  if (me){
+    const ns = S.w40pns, mine = ["usr-dev","grp-payments-oncall"], e = w40Effective(mine, ns), f = w40Flags(e.rows);
+    const incLine = inc ? gLine("question", `The API server marked this answer <b>incomplete</b>: an authorizer could not list its rules, so rows may be missing. A missing row does not mean denied.`, "warn", `evaluationError: <span class="mono">webhook authorizer "authz.example.com" does not support listing rules</span>. Ask the API server about one specific action to get an exact answer (the same SelfSubjectAccessReview KubeCortex AI uses before it offers Reveal).`) : "";
+    return hd + `<div class="vb"><div class="vb-main">
+      <div class="toolbar">${w40Sel("pns", NAMESPACES.map(n=>[n,n]), ns, "Namespace")}<span class="muted" style="font-size:12.5px">as <span class="mono">dev@example.com</span>, groups <span class="mono">payments-oncall</span>, <span class="mono">system:authenticated</span> on ${ctx().name}</span>${inc?gChip("warn","Incomplete"):gChip("ok","Complete")}</div>
+      ${gLine("info", `Asked the API server what this account may do in <b>${ns}</b> (SelfSubjectRulesReview, 14:06:44). It answers for one namespace at a time, and it can be incomplete: webhook and some other authorizers cannot list their rules. Cluster-scoped resources are not part of a namespace's answer.`)}${incLine}
+      ${w40FlagHtml(f)}<div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">Rules in ${ns} ${inc?gChip("warn","may be missing some"):""}</h2></div>${e.rows.length?w40RulesTbl(e.rows.map(x=>({...x, scope:x.scope==="cluster-wide"?"cluster-wide":x.scope})), []):`<div class="muted" style="padding:12px 16px">The API server returned no resource rules for this account in ${ns}. That is the answer it gave, not a failed read.</div>`}</div>
+      <div class="muted" style="margin-top:10px">Non-resource URLs: <span class="mono">/api, /api/*, /apis, /apis/*, /healthz, /livez, /readyz, /version</span> (get), from system:discovery and system:public-info-viewer.</div></div></div>`;
+  }
+  if (forbid) return hd + `<div class="vb"><div class="vb-main">
+    ${gLine("lock-simple", `Bindings: no access, so who has access cannot be shown. This is not "nobody".`, "warn", `Your account may not <code>list rolebindings</code> or <code>clusterrolebindings</code> (the API server answered 403). A cluster admin can grant read of both with a ClusterRole:<pre class="msnip">- apiGroups: ["rbac.authorization.k8s.io"]
+  resources: ["rolebindings", "clusterrolebindings", "roles", "clusterroles"]
+  verbs: ["get", "list", "watch"]</pre>`)}
+    <div class="muted" style="margin-top:6px"><a class="cite" data-act="w40pm" data-k="me">${ic("user")}My permissions</a> still works: it asks the API server about your own account only.</div></div></div>`;
+  const sub = W40_SUBJ.find(s=>s[0]===S.w40ps) || W40_SUBJ[2], e = w40Effective([sub[0]]), f = w40Flags(e.rows);
+  const picker = `<div class="toolbar">${w40Sel("ps", W40_SUBJ.map(s=>[s[0],`${s[1]} ${s[2]}`]), S.w40ps, "Subject")}<span class="muted" style="font-size:12.5px">${sub[1]==="User"?"A user's groups come from the identity provider, which the cluster does not ask; they are not added here.":sub[1]==="Group"?"Members of a group are not known to the cluster either.":"A ServiceAccount's groups (system:serviceaccounts, its namespace's group) are added by the API server and are not shown as subjects."}</span></div>`;
+  const aggBind = e.bs.find(b => W40_ROLE[b.role].agg);
+  const tbl = `<div class="panel" style="padding:0;margin-bottom:12px"><div style="padding:16px 16px 6px"><h2 style="margin:0">Bindings ${gChip("idle", String(e.bs.length))}</h2></div><table class="t"><thead><tr><th>Binding</th><th>Kind</th><th>Namespace</th><th>Role</th></tr></thead><tbody>
+    ${e.bs.map(b=>`<tr data-gsel="perms:bind.${b.n}" aria-selected="${isSel("perms","bind."+b.n)}"><td class="nm">${b.n}</td><td>${b.k}</td><td>${b.ns||'<span class="muted">cluster-wide</span>'}</td><td>${b.rk} ${b.role}${W40_ROLE[b.role].agg?` ${gChip("info","Aggregated")}`:""}</td></tr>`).join("")}</tbody></table></div>`;
+  const rules = `<div class="panel" style="padding:0"><div style="padding:16px 16px 6px"><h2 style="margin:0">Effective rules</h2><div class="muted" style="font-size:12.5px;margin-top:2px">Merged per resource and scope: the verbs of every binding that reaches it.</div></div>${w40RulesTbl(e.rows, e.urls)}</div>`;
+  const lim = gLine("info", `Computed from RoleBindings, ClusterRoleBindings and the roles they name, read 14:06:44. A webhook or node authorizer can add more; ${aggBind?`${aggBind.role} is aggregated (see its pane). `:""}Whether the account may do one thing is exact only when asked of the API server (My permissions).`);
+  const main = `<div class="vb-main">${picker}${lim}${w40FlagHtml(f)}${tbl}${rules}</div>`;
+  if (S.gsel && S.gsel.kind==="perms") return hd + (S.pane==="expanded" ? `<div class="vb"><div class="expanded-page"><div class="in">${PANE_DETAIL.perms(S.gsel.key,"expanded")}</div></div></div>` : `<div class="vb">${splitHtml(main, PANE_DETAIL.perms(S.gsel.key,"open"))}</div>`);
+  return hd + `<div class="vb">${main}</div>`;
+};
+PANE_DETAIL.perms = (key, mode) => {
+  const [t, ...r] = key.split("."), nm = r.join("."), b = t==="bind" ? W40_BIND.find(x=>x.n===nm) : null, role = b ? b.role : nm, def = W40_ROLE[role] || W40_ROLE.view;
+  const rk = b ? b.rk : (def.ns ? "Role" : "ClusterRole"), rows = def.rules.map(x=>({g:x.g, r:x.r, names:x.names||[], scope:def.ns||"cluster-wide", v:x.v, via:[]}));
+  const agg = def.agg ? `<div class="dsec"><h3>Aggregated from ${def.agg.from.length} ClusterRoles</h3><div class="muted" style="font-size:12.5px;margin-bottom:6px">Its <span class="mono">aggregationRule</span> selects ClusterRoles labelled <span class="mono">rbac.authorization.k8s.io/${def.agg.label}=true</span>. The control plane copies their rules into this role's <span class="mono">rules</span>, which is what is enforced and what is shown below. Add or remove a labelled role and the rules here change.</div>
+    <table class="t"><tbody>${def.agg.from.map(([n,why])=>`<tr style="cursor:default"><td class="nm">${n}</td><td class="muted" style="white-space:normal">${why}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const who = b ? `<div class="dsec"><dl class="facts"><dt>Kind</dt><dd>${b.k}</dd><dt>Namespace</dt><dd>${b.ns||"cluster-wide"}</dd><dt>Role</dt><dd><a class="cite" data-gsel="perms:role.${b.role}">${b.rk} ${b.role}</a></dd><dt>Subjects</dt><dd style="white-space:normal">${b.who.map(w=>{const s=W40_SUBJ.find(x=>x[0]===w); return `${s[1]} <span class="mono">${s[2]}</span>`;}).join("<br>")}</dd></dl></div>` : "";
+  return `${paneBar(mode, b ? b.k : rk)}${paneHead(b?"link":"identification-card", b ? b.k : rk, b?.ns||def.ns||"", b ? b.n : role, `${b?`<span class="badge">${rk} ${role}</span>`:""}${def.agg?gChip("info","Aggregated"):""}`, `<button class="btn" data-go="yaml">Edit</button>`)}${who}${agg}
+    <div class="dsec"><h3>Rules of ${rk} ${role}</h3>${w40RulesTbl(rows, (def.urls||[]).map(u=>({...u, scope:"cluster-wide", via:""})))}</div>`;
+};
+Object.assign(W40_ACTS, { w40pm: el => { S.w40pm = el.dataset.k; S.gsel = null; render(); } });
+
+/* ---------- 3a. Vulnerabilities: read from Trivy Operator's VulnerabilityReport objects, only when they exist ----------
+   KubeCortex AI scans nothing itself. Per image: Critical and High counts, the workloads running it, the report's age and the
+   CVE list with the fixed version. "No report" is never drawn as zero. All CVE ids (CVE-2099-...) and packages are made up. */
+const W40_POOL = [["libexpat","2.5.0-r0"],["zlib","1.2.13-r0"],["openssl-libs","3.1.4-r1"],["busybox","1.36.1-r2"],["curl","8.4.0-r0"],["glibc","2.38-4"],["libxml2","2.11.5-r0"],["sqlite-libs","3.43.2-r0"],["ncurses","6.4-r0"],["musl","1.2.4-r1"]];
+const w40Cves = (seed, c, h) => Array.from({length:c+h}, (_, i) => { const [pkg, ver] = W40_POOL[(seed+i)%W40_POOL.length], bump = ver.replace(/(\d+)(-r?\d+)?$/, (m,n,r)=>`${+n+1}${r?r:""}`);
+  return {id:`CVE-2099-${10000+seed*137+i*411}`, sev:i<c?"CRITICAL":"HIGH", pkg, ver, fix:(seed+i)%5===3?"":bump}; });
+const W40_IMG = [
+  {slug:"checkout-api", img:"registry.example.com/checkout-api:4.12.0", c:0, h:2, m:9, l:4, min:190, wl:[["Deployment","checkout","checkout-api"]]},
+  {slug:"cart-worker", img:"registry.example.com/cart-worker:2.3.1", c:1, h:4, m:11, l:2, min:190, wl:[["Deployment","checkout","cart-worker"]]},
+  {slug:"payments-gateway", img:"registry.example.com/payments-gateway:7.0.0", c:0, h:0, m:3, l:1, min:310, wl:[["Deployment","payments","payments-gateway"]]},
+  {slug:"edge-proxy", img:"registry.example.com/edge-proxy:1.27.3", c:2, h:5, m:14, l:6, min:22*60, wl:[["Deployment","ingress","edge-proxy"]]},
+  {slug:"fraud-score", img:"registry.example.com/fraud-score:3.1.0", c:1, h:3, m:7, l:0, min:240, wl:[["StatefulSet","payments","fraud-score"]]},
+  {slug:"ledger-export", img:"registry.example.com/ledger-export:2.0.1", c:0, h:1, m:2, l:0, min:95, wl:[["CronJob","ledger-sync","ledger-export"]]},
+  {slug:"metrics-relay", img:"registry.example.com/metrics-relay:0.8.4", c:0, h:1, m:5, l:3, min:420, wl:[["Deployment","monitoring","metrics-relay"]]},
+  {slug:"node-exporter", img:"registry.example.com/node-exporter:1.8.2", c:0, h:0, m:0, l:0, min:600, wl:[["DaemonSet","monitoring","node-exporter"]]},
+].map((x,i)=>({...x, cves:w40Cves(i+1, x.c, x.h)}));
+const W40_STALE = 24*60;
+const w40Age = m => m<60 ? `${m} min` : m<48*60 ? `${Math.round(m/60)} h` : `${Math.floor(m/1440)} d`;
+const w40VState = x => { if (S.w40v==="noreport" && x.slug==="metrics-relay") return {none:true}; const age = x.min + (S.w40v==="stale" ? 3*1440 : 0); return {age, stale:age>W40_STALE}; };
+SCREENS.vulns = () => {
+  const st = S.w40v, hd = header("Vulnerabilities", "Insights", w40Snap("Scan reports"));
+  if (st==="notinst") return hd + `<div class="vb"><div class="vb-main">${gLine("minus-circle", `Not installed: <code>vulnerabilityreports.aquasecurity.github.io</code> is not served in ${ctx().name}, so there are no scan reports to show.`, "", `KubeCortex AI does not scan images. It reads the reports that Trivy Operator writes, and shows this page only when the operator's CRDs are served. <a class="cite" data-act="w40recheck">Check again</a>`)}</div></div>`;
+  const rows = W40_IMG.map(x=>({x, s:w40VState(x)})), stale = rows.filter(r=>r.s.stale).length, none = rows.filter(r=>r.s.none).length, crit = rows.reduce((n,r)=>n+(r.s.none?0:r.x.c),0), high = rows.reduce((n,r)=>n+(r.s.none?0:r.x.h),0);
+  const notes = (st==="stale" ? gLine("clock-counter-clockwise", `${stale} of ${rows.length} reports are older than ${w40Age(W40_STALE)}, the operator's re-scan interval. Trivy Operator may be stopped; what was found or fixed since is not shown.`, "warn") : "")
+    + (none ? gLine("question", `${none} of ${rows.length} ${none===1?"image has":"images have"} no report. That is not zero vulnerabilities: nothing has been scanned for ${none===1?"it":"them"}.`, "warn") : "");
+  const tr = ({x, s}) => `<tr data-gsel="vulns:${x.slug}" aria-selected="${isSel("vulns",x.slug)}"><td><div class="nm mono" style="font-size:12.5px">${x.img.replace("registry.example.com/","")}</div></td>
+    ${s.none ? `<td colspan="2"><span class="st idle">No report</span> <span class="muted">not scanned yet</span></td>` : `<td class="num">${x.c?`<span class="st bad">${x.c}</span>`:`<span class="muted">0</span>`}</td><td class="num">${x.h?`<span class="st warn">${x.h}</span>`:`<span class="muted">0</span>`}</td>`}
+    <td style="white-space:normal">${x.wl.map(w=>`<span class="muted">${w[0]}</span> ${w[2]} <span class="sub" style="display:inline">${w[1]}</span>`).join(", ")}</td>
+    <td class="num">${s.none ? `<span class="muted">none</span>` : s.stale ? `<span class="st warn">Stale</span> ${w40Age(s.age)}` : `<span class="muted">${w40Age(s.age)}</span>`}</td></tr>`;
+  const main = `<div class="vb-main">${gLine("info", `Read from Trivy Operator 0.24 VulnerabilityReports at 14:06:44: ${rows.length} images in running containers, <b>${crit} Critical</b> and <b>${high} High</b> in ${rows.length-none} reports.`)}${notes}
+    <table class="t"><thead><tr><th>Image</th><th class="num">Critical</th><th class="num">High</th><th>Runs in</th><th class="num">Report age</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:8px">Only images of running containers are listed. Medium and low findings are counted in each report's pane, not listed. The CVE ids in this mock are made up.</div></div>`;
+  if (S.gsel && S.gsel.kind==="vulns") return hd + (S.pane==="expanded" ? `<div class="vb"><div class="expanded-page"><div class="in">${PANE_DETAIL.vulns(S.gsel.key,"expanded")}</div></div></div>` : `<div class="vb">${splitHtml(main, PANE_DETAIL.vulns(S.gsel.key,"open"))}</div>`);
+  return hd + `<div class="vb">${main}</div>`;
+};
+PANE_DETAIL.vulns = (key, mode) => {
+  const x = W40_IMG.find(i=>i.slug===key) || W40_IMG[0], s = w40VState(x);
+  const head = `${paneBar(mode,"Image")}${paneHead("bug","Image","",x.img.replace("registry.example.com/",""), s.none?`<span class="st idle">No report</span>`:`${x.c?`<span class="st bad">${x.c} Critical</span>`:""}${x.h?`<span class="st warn">${x.h} High</span>`:""}${!x.c&&!x.h?`<span class="st ok">No Critical or High</span>`:""}${s.stale?`<span class="st warn">Stale</span>`:""}`,"")}`;
+  const runs = `<div class="dsec"><h3>Runs in</h3>${x.wl.map(w=>`<div style="padding:2px 0"><span class="muted">${w[0]} in ${w[1]}</span> <a class="cite" data-act="w40open" data-k="${w40Open(w[0],w[2]).list}|${w40Open(w[0],w[2]).key}">${w[2]}</a></div>`).join("")}</div>`;
+  if (s.none) return head + `<div class="dsec"><div class="w29line">${ic("question")}<span>Trivy Operator has no VulnerabilityReport for this image. It has not scanned it, or its namespace is outside the operator's target namespaces. The counts are unknown, not zero.</span></div></div>` + runs;
+  const when = s.stale ? `${w40Age(s.age)} ago, older than the ${w40Age(W40_STALE)} re-scan interval` : `${w40Age(s.age)} ago`;
+  return head + `<div class="dsec"><dl class="facts"><dt>Report</dt><dd>VulnerabilityReport in ${x.wl[0][1]}, scanned ${when}</dd><dt>Scanner</dt><dd>Trivy 0.58, vulnerability database updated 14:00</dd><dt>Not listed</dt><dd>${x.m} Medium, ${x.l} Low</dd></dl>
+    ${s.stale?`<div class="w29line warn" style="margin-top:8px">${ic("clock-counter-clockwise")}<span>This report is stale. A CVE published or fixed since ${when.split(" ago")[0]} ago is not in it.</span></div>`:""}</div>${runs}
+    <div class="dsec"><h3>${x.cves.length?`Critical and High (${x.cves.length})`:"Critical and High"}</h3>${x.cves.length?`<table class="t"><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th></tr></thead><tbody>${x.cves.map(c=>`<tr style="cursor:default"><td class="nm mono">${c.id}</td><td>${c.sev==="CRITICAL"?`<span class="st bad">Critical</span>`:`<span class="st warn">High</span>`}</td><td class="mono">${c.pkg}</td><td class="mono">${c.ver}</td><td class="mono">${c.fix||'<span class="muted">No fix available</span>'}</td></tr>`).join("")}</tbody></table>`:`<div class="muted">The report lists no Critical or High finding for this image.</div>`}</div>`;
+};
+W40_ACTS.w40recheck = () => { toast("Checked again: the VulnerabilityReport CRD is still not served"); };
+
+/* ---------- 3b. Cost: OpenCost's allocation API, reached through the API server's service proxy like Prometheus ----------
+   Money is kept in integer cents (rule A8). Requests and usage are window averages. Settings > Context has the Cost source row. */
+const W40_CNS = [ /* name, cpu cents/24h, memory, storage, cpu req m, cpu used m, mem req MiB, mem used MiB */
+  ["payments", 710, 540, 210, 3200, 1640, 9216, 6020], ["checkout", 820, 610, 90, 4500, 1380, 12288, 5140], ["ledger-sync", 260, 230, 330, 1200, 310, 4096, 1880],
+  ["monitoring", 190, 270, 410, 1000, 640, 6144, 5030], ["ingress", 120, 90, 0, 800, 210, 1536, 760], ["kube-system", 150, 130, 0, 900, 520, 2560, 2110]];
+const W40_CWL = [ /* workload, namespace, kind, cpu, mem, pv cents/24h, cpu req m, used m, mem req MiB, used MiB */
+  ["fraud-score","payments","StatefulSet",360,330,210,2000,1180,6144,4410], ["payments-gateway","payments","Deployment",250,170,0,900,300,2560,1210], ["checkout-api","checkout","Deployment",430,320,0,2250,640,3456,1530],
+  ["cart-worker","checkout","Deployment",210,160,0,1000,270,3072,1120], ["orders-worker","checkout","Deployment",180,130,90,1250,470,5760,2490], ["ledger-cache","ledger-sync","StatefulSet",120,110,330,600,120,2048,1010],
+  ["ledger-sync-api","ledger-sync","Deployment",110,90,0,400,150,1024,520], ["metrics-relay","monitoring","Deployment",90,150,410,500,310,3072,2800], ["edge-proxy","ingress","Deployment",120,90,0,800,210,1536,760]];
+const W40_CMUL = {"24h":1, "7d":7, "30d":30}, W40_CLAB = {"24h":"last 24 hours","7d":"last 7 days","30d":"last 30 days"};
+const w40CostState = () => S.w40c==="unsupported" ? "ok" : S.w40c;
+/* OpenCost sends floats in JSON. The app parses each at the boundary into integer cents (rule A8); a value that is not finite is Unsupported, never $0.00 or NaN. */
+const w40Eff = (u, r) => r ? `${Math.floor(u*100/r)}%` : "";
+SCREENS.cost = () => {
+  const st = w40CostState(), w = S.w40cw, by = S.w40cb, mul = W40_CMUL[w];
+  const hd = header("Cost", "Insights", w40Snap("Allocations"), st==="ok" ? w40Seg("w40cw", [["24h","24 h"],["7d","7 days"],["30d","30 days"]], w, "Window") + w40Seg("w40cb", [["ns","By namespace"],["wl","By workload"]], by, "Group by") : "");
+  const link = `<a class="cite" data-act="w40costset">${ic("gear")}Cost source settings</a>`;
+  if (st==="notinst") return hd + `<div class="vb"><div class="vb-main">${gLine("minus-circle", `Not installed: no OpenCost Service was found in ${ctx().name}, so there are no cost figures.`, "", `KubeCortex AI looked for a Service labelled <span class="mono">app.kubernetes.io/name=opencost</span> in the namespaces you can list. It does not install anything and reads cost only through OpenCost's own API. ${link}`)}</div></div>`;
+  if (st==="forbidden") return hd + `<div class="vb"><div class="vb-main">${gLine("lock-simple", `No permission: your account may not use the service proxy in opencost, so cost cannot be read.`, "warn", `The API server answered 403 for <span class="mono">get services/proxy</span> on <span class="mono">opencost/opencost</span> port 9003. This is a permission, not a network problem. A cluster admin can grant it with a Role in opencost:<pre class="msnip">- apiGroups: [""]
+  resources: ["services/proxy"]
+  verbs: ["get"]</pre>${link}`)}</div></div>`;
+  if (st==="nodata") return hd + `<div class="vb"><div class="vb-main">${gLine("hourglass", `No data yet: OpenCost answered, but has no allocation for the ${W40_CLAB[w]}. These are unknown, not $0.00.`, "", `OpenCost needs about 10 minutes of Prometheus data after it starts. It started at 14:01 and has had none to report. ${link}`)}</div></div>`;
+  const nsR = W40_CNS.map(r=>({n:r[0], cpu:r[1]*mul, mem:r[2]*mul, pv:r[3]*mul, rc:r[4], uc:r[5], rm:r[6], um:r[7], key:"ns."+r[0], sub:""}));
+  const wlR = W40_CWL.map(r=>({n:r[0], sub:`${r[2]}, ${r[1]}`, cpu:r[3]*mul, mem:r[4]*mul, pv:r[5]*mul, rc:r[6], uc:r[7], rm:r[8], um:r[9], key:"wl."+r[0]})).sort((a,b)=>(b.cpu+b.mem+b.pv)-(a.cpu+a.mem+a.pv));
+  if (S.w40c==="unsupported") wlR.forEach(r => { if (r.n==="orders-worker") r.bad = "memory"; }), nsR.forEach(r => { if (r.n==="checkout") r.bad = "memory"; });
+  const rows = by==="ns" ? nsR : wlR, bad = rows.filter(r=>r.bad), total = rows.filter(r=>!r.bad).reduce((n,r)=>n+r.cpu+r.mem+r.pv, 0);
+  const tr = r => r.bad ? `<tr style="cursor:default"><td><div class="nm">${r.n}</div>${r.sub?`<div class="sub">${r.sub}</div>`:""}</td><td class="num"><span class="st warn">Unsupported</span></td><td class="num opt muted">unknown</td><td class="num opt"><span class="st warn">Unsupported</span></td><td class="num opt muted">unknown</td><td class="num muted">unknown</td><td class="num opt muted">unknown</td></tr>` : `<tr data-gsel="cost:${r.key}" aria-selected="${isSel("cost",r.key)}"><td><div class="nm">${r.n}</div>${r.sub?`<div class="sub">${r.sub}</div>`:""}</td><td class="num" style="font-weight:600">${w40Cur(r.cpu+r.mem+r.pv)}</td><td class="num opt">${w40Cur(r.cpu)}</td><td class="num opt">${w40Cur(r.mem)}</td><td class="num opt">${r.pv?w40Cur(r.pv):'<span class="muted">none</span>'}</td>
+    <td class="num mono" style="white-space:nowrap">${(r.rc/1000).toFixed(2)} / ${(r.uc/1000).toFixed(2)} <span class="muted">${w40Eff(r.uc,r.rc)}</span></td><td class="num mono opt" style="white-space:nowrap">${(r.rm/1024).toFixed(1)} / ${(r.um/1024).toFixed(1)} <span class="muted">${w40Eff(r.um,r.rm)}</span></td></tr>`;
+  const main = `<div class="vb-main">${gLine("info", `From OpenCost 1.113.0 at <span class="mono">opencost/opencost</span> port 9003, through the API server proxy, ${W40_CLAB[w]}. <b>${w40Cur(total)}</b> across ${rows.length-bad.length} ${by==="ns"?"namespaces":"workloads"}${bad.length?`, not counting ${bad.length} Unsupported`:""}. Prices are OpenCost's own estimates in USD, not a bill. ${link}`)}
+    ${bad.length ? gLine("warning-circle", `Unsupported: OpenCost returned a memory cost for ${bad.map(r=>r.n).join(", ")} that is not a finite number. That row has no cost, and is not counted as $0.00.`, "", `OpenCost's JSON carries floats. KubeCortex AI converts each to integer cents when it reads them, and a value that is NaN, infinite or out of range is refused there, not shown.`) : ""}<table class="t"><thead><tr><th>${by==="ns"?"Namespace":"Workload"}</th><th class="num">Cost</th><th class="num opt">CPU</th><th class="num opt">Memory</th><th class="num opt">Storage</th><th class="num">CPU cores<br><span class="muted" style="font-weight:400">requested / used</span></th><th class="num opt">Memory GiB<br><span class="muted" style="font-weight:400">requested / used</span></th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:8px">Requested is what pods asked for; used is the average over the window. A peak above the average is not shown. Cost is allocated by OpenCost from requests and usage, whichever is larger.</div></div>`;
+  if (S.gsel && S.gsel.kind==="cost") return hd + (S.pane==="expanded" ? `<div class="vb"><div class="expanded-page"><div class="in">${PANE_DETAIL.cost(S.gsel.key,"expanded")}</div></div></div>` : `<div class="vb">${splitHtml(main, PANE_DETAIL.cost(S.gsel.key,"open"))}</div>`);
+  return hd + `<div class="vb">${main}</div>`;
+};
+PANE_DETAIL.cost = (key, mode) => {
+  const [t, ...r] = key.split("."), n = r.join("."), mul = W40_CMUL[S.w40cw], isNs = t==="ns";
+  const x = isNs ? W40_CNS.find(a=>a[0]===n) || W40_CNS[0] : W40_CWL.find(a=>a[0]===n) || W40_CWL[0];
+  const d = isNs ? {cpu:x[1], mem:x[2], pv:x[3], rc:x[4], uc:x[5], rm:x[6], um:x[7]} : {cpu:x[3], mem:x[4], pv:x[5], rc:x[6], uc:x[7], rm:x[8], um:x[9]};
+  const bar = (u, r, lab, fmt) => `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${lab}</span><span class="mono">${fmt(u)} used of ${fmt(r)} requested <span class="muted">${w40Eff(u,r)}</span></span></div><div class="w40bar" role="img" aria-label="${lab}: ${w40Eff(u,r)} of requests used"><i style="width:${Math.min(100,Math.floor(u*100/r))}%"></i></div></div>`;
+  return `${paneBar(mode, isNs?"Namespace":x[2])}${paneHead(isNs?"folders":ICONS[{Deployment:"deployments",StatefulSet:"statefulsets"}[x[2]]]||"cube", isNs?"Namespace":x[2], isNs?"":x[1], x[0], `<span class="badge">${W40_CLAB[S.w40cw]}</span>`, (isNs||DEPLOYS.some(a=>a.name===x[0]) ? `<button class="btn" data-act="w40open" data-k="${isNs?"namespaces|"+x[0]:"deployments|"+DEPLOYS.findIndex(a=>a.name===x[0])}">${ic("arrow-square-out")}Open in ${isNs?"Namespaces":"Deployments"}</button>` : ""))}
+    <div class="dsec"><dl class="facts"><dt>Cost</dt><dd><b>${w40Cur((d.cpu+d.mem+d.pv)*mul)}</b></dd><dt>CPU</dt><dd>${w40Cur(d.cpu*mul)}</dd><dt>Memory</dt><dd>${w40Cur(d.mem*mul)}</dd><dt>Storage</dt><dd>${d.pv?w40Cur(d.pv*mul):'<span class="muted">none</span>'}</dd></dl></div>
+    <div class="dsec"><h3>Requests compared with usage</h3>${bar(d.uc, d.rc, "CPU", v=>`${(v/1000).toFixed(2)} cores`)}${bar(d.um, d.rm, "Memory", v=>`${(v/1024).toFixed(1)} GiB`)}
+      <div class="muted" style="font-size:12px;margin-top:6px">Averages over the ${W40_CLAB[S.w40cw]}, from OpenCost. A low share means pods asked for more than they used on average; KubeCortex AI shows the numbers and does not change any request.</div></div>`;
+};
+W40_ACTS.w40cw = el => { S.w40cw = el.dataset.k; S.gsel = null; render(); };
+W40_ACTS.w40cb = el => { S.w40cb = el.dataset.k; S.gsel = null; render(); };
+W40_ACTS.w40costset = () => { S.setPane = "context"; go("settings"); };
+/* Settings > Context: the Cost source row, under the Metrics source row (same card, same states as the Prometheus source) */
+const W40_OC = {ns:"opencost", n:"opencost", port:"9003 (http)"};
+function w40CostRow(){
+  const c = ctx().name, s = S.w40c, svc = `<span class="mono">${W40_OC.ns}/${W40_OC.n}</span> port ${W40_OC.port}`, checked = `<div class="muted" style="margin-top:8px">Checked 14:03:52.</div>`;
+  const card = (chip, title, body, acts="") => `<div class="msrc"><div class="msrc-h">${chip}<b>${title}</b></div><div class="msrc-b">${body}</div>${acts?`<div class="msrc-a">${acts}</div>`:""}</div>`;
+  const facts = rows => `<dl class="facts" style="margin-top:8px">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const c1 = s==="notinst" ? card(`<span class="st idle">Not installed</span>`, `No OpenCost found in ${c}`, `KubeCortex AI looked for a Service labelled <span class="mono">app.kubernetes.io/name=opencost</span> in the namespaces you can list. The Cost screen says so and shows nothing.${checked}`, `<button class="btn" data-act="w40recheck2">Check again</button>`)
+    : s==="forbidden" ? card(`<span class="st bad">No permission</span>`, `Your account may not use the service proxy in ${W40_OC.ns}`, `This is a permission, not a network problem. The API server answered 403 for <span class="mono">get services/proxy</span> on ${svc}, and a SelfSubjectAccessReview agrees. A cluster admin can grant it with a Role in ${W40_OC.ns}:
+        <pre class="msnip">- apiGroups: [""]
+  resources: ["services/proxy"]
+  verbs: ["get"]</pre>${checked}`, `<button class="btn" data-act="w40copyrule">Copy the rule</button><button class="btn" data-act="w40recheck2">Check again</button>`)
+    : s==="nodata" ? card(`<span class="st warn">No data yet</span>`, `OpenCost 1.113.0 is reachable but has no allocations`, `${facts([["Service", svc],["Transport","<b>via the API server proxy</b>"],["Reported",`<span class="mono">GET /allocation/compute?window=7d</span> returned an empty set`]])}OpenCost needs about 10 minutes of Prometheus data after it starts. It started at 14:01.${checked}`, `<button class="btn" data-act="w40recheck2">Check again</button>`)
+    : card(`<span class="st ok">Reachable</span>`, `OpenCost 1.113.0`, `${facts([["Service", svc],["Transport","<b>via the API server proxy</b>"],["Prices","OpenCost's own, in USD (custom pricing is read as OpenCost reports it)"],["Data","6 days, since 2026-12-06"]])}${checked}`, `<button class="btn" data-act="w40recheck2">Check again</button>`);
+  return `<div class="set-row"><div>Cost source<div class="hint">OpenCost, asked through the API server's service proxy like the metrics source. Read only: nothing is installed or changed. The Cost screen under Insights shows what it returns.</div></div><div>${c1}</div></div>`;
+}
+{ const _w16 = w16ContextPane; w16ContextPane = function(){ return _w16() + w40CostRow() + w40StoreRow(); }; }
+Object.assign(W40_ACTS, { w40recheck2: () => toast("Checked again: the Cost source answered as shown"), w40copyrule: () => toast("Rule copied. Nothing was sent anywhere") });
+
+/* ---------- 4. Workload actions: CronJob Trigger now, Suspend and Resume; Set image on Deployments, StatefulSets, DaemonSets ----------
+   The existing confirmation (context, namespace, kind, name, effect, server dry run, ownership warning). On a protected context
+   (A11) Trigger now is not offered (it creates an object Git does not hold, like Restart), and Suspend, Resume and Set image
+   become a pull request draft like Scale; none of them applies directly, so no typed name is reached there. */
+const W40_KEYS = ["cj-trigger","cj-suspend","cj-resume","set-image"];
+const W40_CJ = {"ledger-export":{sched:"0 * * * *", conc:"Forbid", tpl:"registry.example.com/ledger-export:2.0.1"}, "cart-cleanup":{sched:"30 2 * * *", conc:"Allow", tpl:"registry.example.com/cart-cleanup:1.4.0"}};
+const W40_REV = {"payments-gateway":15};
+const W40_DEPC = {"checkout-api":[["api","registry.example.com/checkout-api:4.12.0"],["envoy","registry.example.com/envoy-sidecar:1.31.2"]]};
+const w40Bump = img => img.replace(/^(.*:)(\d+)\.(\d+)\.(\d+)(.*)$/, (m,a,x,y,z,r)=>`${a}${x}.${y}.${+z+1}${r}`);
+function w40Ctrs(kind, name){
+  if (kind==="Deployment" && W40_DEPC[name]) return W40_DEPC[name];
+  if (kind==="Deployment") return [[name, DEPLOYS.find(d=>d.name===name)?.img || w40ImgOf(name)]];
+  return [[name, `registry.example.com/${name}:2.1.0`]];
+}
+const w40NewImg = (name, c, cur, first) => S.w40imgs?.[`${name}/${c}`] ?? (first ? w40Bump(cur) : cur);
+S.w40imgs = {};
+function w40Owners(kind, name){
+  const o = [], helm = h => o.push({type:"helm", h});
+  if (kind==="CronJob"){ if (name==="ledger-export") helm(HELM.find(h=>h.name==="ledger-sync")); else o.push({type:"flux", mg:FLUX_CHECKOUT}); return o; }
+  const mg = MANAGED[name]; if (mg) o.push({type:mg.tool==="Flux"?"flux":"argo", mg});
+  const h = HELM.find(x=>x.name===name); if (h) helm(h);
+  return o;
+}
+function w40OwnWarn(kind, name, what, helmWhat){
+  const o = w40Owners(kind, name); if (!o.length) return "";
+  const tools = o.map(x=>x.type==="helm"?"Helm":x.mg.tool);
+  const chips = o.map(x=>x.type==="helm" ? `<a class="badge info" style="cursor:pointer" data-act="ghelm" data-k="${x.h.name}" title="Open Helm release ${x.h.name}">${ic("package")}Managed by Helm: release ${x.h.name}</a>` : mgChip(x.mg)).join(" ");
+  const notes = o.map(x=>x.type==="helm" ? `<div style="margin-top:4px"><b>Helm.</b> Release ${x.h.name} is at revision ${x.h.rev} (chart ${x.h.chart}). ${helmWhat}</div>` : `<div style="margin-top:4px"><b>${x.mg.tool}.</b> ${x.mg.note}</div>`).join("");
+  return `<div class="notice warn" style="margin:8px 0"><div><div class="tt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">This ${kind.toLowerCase()} is managed by ${tools.join(" and ")} ${chips}</div>${what}${notes}</div></div>`;
+}
+const w40Dry = (obj, path) => `Server dry run: accepted. The patch of ${obj} (${path}, field manager kubecortex) passed validation and admission. It checks the request, not what the controller will do.`;
+function w40Confirm(key, el){
+  const d = el?.dataset || {}, name = d.name, ns = d.ns, ref = S.w40dry==="refused";
+  if (key==="cj-trigger"){ const job = `${name}-manual-1407`, j = W40_CJ[name] || W40_CJ["ledger-export"], susp = KINDS.cronjobs.rows.find(r=>r[0]===name)?.[3]==="Yes";
+    return {verb:"Trigger now", kind:"CronJob", write:true, block:ref,
+      effect:`Creates Job ${ns}/${job} from spec.jobTemplate of CronJob ${name}, the template its schedule (${j.sched}) uses. The Job is owned by the CronJob and carries the annotation cronjob.kubernetes.io/instantiate: manual, so it is removed with the CronJob. The CronJob's schedule, suspend setting and last run time do not change.`,
+      dry: ref ? `Dry run refused by the API server: jobs.batch "${job}" is forbidden: exceeded quota: ledger-sync-quota, requested: count/jobs.batch=1, used: count/jobs.batch=20, limited: count/jobs.batch=20. Nothing was created, and you cannot confirm until a dry run passes.` : `Server dry run: accepted. Job ${ns}/${job} passed validation and admission and would be created (field manager kubecortex). It checks the request, not whether the Job's pod will run.`,
+      extra:`<dl class="target" style="margin:8px 0"><dt>Creates</dt><dd>Job <span class="mono">${ns}/${job}</span></dd><dt>Runs</dt><dd class="mono" style="word-break:break-all">${j.tpl}</dd></dl>
+        <div class="muted" style="font-size:12.5px;margin:0 0 8px">${susp?`This CronJob is suspended. That stops scheduled runs only; the Job is created anyway and the CronJob stays suspended. `:""}concurrencyPolicy ${j.conc} applies to scheduled runs; this Job starts even if a scheduled one is still running.</div>
+        ${w40Owners("CronJob", name).length?`<div class="notice" style="margin:8px 0"><div><div class="tt">Created outside Git</div>The Job is not in ${w40Owners("CronJob", name)[0].type==="helm"?`Helm release ${w40Owners("CronJob", name)[0].h.name}'s manifest`:"the Flux source"}. It is owned by the CronJob, so nothing in Git or Helm changes and nothing there will remove it before the CronJob does.</div></div>`:""}`}; }
+  if (key==="cj-suspend" || key==="cj-resume"){ const up = key==="cj-suspend", j = W40_CJ[name] || W40_CJ["ledger-export"];
+    return {verb:up?"Suspend CronJob":"Resume CronJob", kind:"CronJob", write:true, block:ref,
+      effect: up ? `Sets spec.suspend to true on CronJob ${ns}/${name}. No Job is created on schedule (${j.sched}) until it is resumed. Jobs already running are not stopped. Reversible with Resume.`
+        : `Sets spec.suspend to false on CronJob ${ns}/${name}. It schedules from ${j.sched} again. It has no startingDeadlineSeconds, so Kubernetes may start one run for the most recent time missed while it was suspended, right after resuming.`,
+      dry: ref ? `Dry run refused by the API server: cronjobs.batch "${name}" is forbidden: User "dev@example.com" cannot patch resource "cronjobs" in API group "batch" in the namespace "${ns}". Nothing was changed, and you cannot confirm until a dry run passes. A cluster admin can grant patch on cronjobs.` : w40Dry(`CronJob ${ns}/${name}`, "spec.suspend"),
+      extra:w40OwnWarn("CronJob", name, up ? "Suspending here is a live change, not a Git or chart change. Whether it stays depends on the owner:" : "Resuming here is a live change, not a Git or chart change. Whether it stays depends on the owner:", `helm upgrade merges the chart's old and new manifests into the live object: a field the chart does not change keeps the value set here; one it changes is replaced.`)}; }
+  const kind = d.kind || "Deployment", cs = w40Ctrs(kind, name), ch = cs.map(([c,img],i)=>[c, img, w40NewImg(name, c, img, i===0)]).filter(x=>x[1]!==x[2]), ctl = {Deployment:"Deployment",StatefulSet:"StatefulSet",DaemonSet:"DaemonSet"}[kind], rev = (W40_REV[name]||12);
+  const roll = kind==="Deployment" ? `A new ReplicaSet (revision ${rev+1}) is created and the ${DEPLOYS.find(x=>x.name===name)?.ready.split("/")[1]||"3"} pods are replaced one by one (maxUnavailable ${W40_DEP[name]?.mu ?? "25%"}, maxSurge ${W40_DEP[name]?.ms ?? "25%"}). The old ReplicaSet (revision ${rev}) stays, so Roll back works. The image is pulled when each new pod starts: a wrong tag shows as ImagePullBackOff on the new pods while the old ones keep serving.`
+    : kind==="StatefulSet" ? `Pods are replaced one at a time from the highest ordinal down (${name}-1, then ${name}-0), and the next waits until the previous is Ready (RollingUpdate, partition 0). A new ControllerRevision is recorded. A pod that cannot pull the image stops the rollout there.`
+    : `Pods are replaced node by node (maxUnavailable 1). A new ControllerRevision is recorded. A node whose pod cannot pull the image keeps the rollout waiting.`;
+  return {verb:"Set image", kind:ctl, write:true, block:ref,
+    effect:`Changes the image of ${ch.length===1?"container "+ch[0][0]:ch.length+" containers"} in the pod template of ${ctl} ${ns}/${name}. The pod template changes, so the controller starts a rollout. Nothing else in the spec changes.`,
+    dry: ref ? `Dry run refused by the API server: admission webhook "images.policy.example.com" denied the request: images must come from registry.example.com/approved/. Nothing was changed, and you cannot confirm until a dry run passes.` : w40Dry(`${ctl} ${ns}/${name}`, "spec.template.spec.containers[].image") + " It does not check that the image exists or can be pulled.",
+    extra:`<table class="t" style="margin:8px 0"><thead><tr><th>Container</th><th>Current image</th><th>New image</th></tr></thead><tbody>${cs.map(([c,img],i)=>{ const n = w40NewImg(name, c, img, i===0); return `<tr style="cursor:default"><td class="nm">${c}</td><td class="mono" style="white-space:normal;word-break:break-all">${img.replace("registry.example.com/","")}</td><td class="mono" style="white-space:normal;word-break:break-all">${n===img?'<span class="muted">unchanged</span>':n.replace("registry.example.com/","")}</td></tr>`; }).join("")}</tbody></table>
+      <div class="notice" style="margin:8px 0"><div><div class="tt">The rollout it starts</div>${roll} KubeCortex AI patches and stops; the pane shows the rollout as the controller reports it.</div></div>
+      ${w40OwnWarn(ctl, name, "The image you set here is a live change, not a Git or chart change:", `The image comes from the chart's values. The next helm upgrade that changes it replaces yours, and helm rollback restores the stored revision's image.`)}`};
+}
+function w40El(key){
+  const g = S.gsel; let name = "ledger-export", ns = "ledger-sync", kind = "CronJob";
+  if (key==="set-image"){ kind = "Deployment"; name = "checkout-api"; ns = "checkout";
+    if (g?.kind==="deployments"){ const x = DEPLOYS[+g.key]; if (x){ name = x.name; ns = x.ns; } }
+    else if (g?.kind==="statefulsets" || g?.kind==="daemonsets"){ const r = KINDS[g.kind].rows[+g.key]; kind = KINDS[g.kind].kind; name = r[0]; ns = r[1]; } }
+  else { const i = g?.kind==="cronjobs" ? +g.key : key==="cj-resume" ? 1 : 0, r = KINDS.cronjobs.rows[i]; name = r[0]; ns = r[1]; }
+  return {dataset:{name, ns, kind}};
+}
+/* the A11 pull request draft for the changes Git holds (Suspend, Resume, Set image); the dialog shell is the Scale one with this target */
+function openProdPr40(key, d){
+  const cx = byCtx("prod-payments"), img = key==="set-image", name = d.name, from = w40Ctrs(d.kind||"Deployment", name)[0][1], to = w40NewImg(name, w40Ctrs(d.kind||"Deployment", name)[0][0], from, true);
+  const job = img ? {title:`Set image of ${name} to ${to.split(":")[1]}`, branch:`kubecortex/set-image-${name}-${to.split(":")[1]}`, body:`Changes the image of ${name} from ${from.split(":")[1]} to ${to.split(":")[1]} in ${cx.name}.\n\nRequested from KubeCortex AI at 14:21:05. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.`,
+      argo:{app:`${name}-prod`, repo:"git.example.com/platform/payments-deploy", path:"envs/prod-payments/values.yaml", rev:"3f9a1c2"}, argoLines:[["gateway:","c"],[`-  image: ${from}`,"del"],[`+  image: ${to}`,"add"],["  replicas: 3","c"]]}
+    : {title:`${key==="cj-suspend"?"Suspend":"Resume"} CronJob ${name}`, branch:`kubecortex/${key==="cj-suspend"?"suspend":"resume"}-${name}`, body:`Sets spec.suspend to ${key==="cj-suspend"}.\n\nRequested from KubeCortex AI at 14:21:05. Nothing was applied to the cluster; the merged change is applied by Argo CD at its next sync.`,
+      argo:{app:"ledger-sync-prod", repo:"git.example.com/platform/ledger-deploy", path:`envs/prod-payments/cronjobs/${name}.yaml`, rev:"b27e9d4"}, argoLines:[["spec:","c"],[`-  suspend: ${key!=="cj-suspend"}`,"del"],[`+  suspend: ${key==="cj-suspend"}`,"add"],["  schedule: \"0 * * * *\"","c"]]};
+  const pb = prodBody(job, "argo", null, true);
+  S.pending = {key, ctx:cx.id, name, ns:d.ns, prod:true};
+  const target = `<dl class="target"><dt>Context</dt><dd class="ctxline">${swatch(cx.id)}${cx.name} <span class="badge acc">${ic("lock-simple")}protected, production</span></dd><dt>Object</dt><dd>${d.kind||"CronJob"} ${d.ns}/${name}</dd><dt>Change</dt><dd>${img?`Image ${from.split(":")[1]} to ${to.split(":")[1]}`:`spec.suspend ${key!=="cj-suspend"} to ${key==="cj-suspend"}`}</dd></dl>`;
+  $("#scrim").innerHTML = `<div class="dialog ho" role="dialog" aria-modal="true" aria-labelledby="pr-t"><div class="dialog-h"><span class="dic" style="background:var(--accent-soft);color:var(--accent)">${ic("git-pull-request")}</span><div><h2 id="pr-t" style="font-size:16px">Production changes go through a pull request</h2><div class="muted" style="font-size:12px">${cx.name} is protected. KubeCortex AI does not apply this change; it prepares it for Git.</div></div></div>
+    <div class="dialog-b">${target}${pb.body}</div><div class="dialog-f prf">${pb.acts}<div class="prf-end"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button></div></div></div>`;
+  $("#scrim").classList.add("open");
+}
+const _openConfirm40 = openConfirm;
+openConfirm = function(key, el){
+  if (!W40_KEYS.includes(key)) return _openConfirm40(key, el);
+  const cx = el?.dataset?.cx ? byCtx(el.dataset.cx) : ctx(), d = el?.dataset || {};
+  if (isProd(cx)){ if (key==="cj-trigger"){ toast(PROD_NO); return; } openProdPr40(key, d); return; }
+  CONFIRMS[key] = w40Confirm(key, el);
+  _openConfirm40(key, el);
+  if (key==="cj-trigger" && S.pending) S.pending.job = `${d.name}-manual-1407`;
+};
+function w40Form(el){
+  const d = el.dataset, kind = d.kind, name = d.name, cs = w40Ctrs(kind, name), c = ctx();
+  S.pending = null;
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fm-t"><div class="dialog-h"><h2 id="fm-t" style="font-size:16px">Set image</h2></div>
+    <div class="dialog-b"><dl class="target"><dt>Context</dt><dd class="ctxline"><span class="swatch" style="width:10px;height:10px;border-radius:2px;background:${c.color}"></span>${c.name}</dd><dt>Namespace</dt><dd>${d.ns}</dd><dt>${kind}</dt><dd>${name}</dd></dl>
+      <div class="w40img">${cs.map(([cn,img],i)=>`<span class="nm">${cn}</span><div><div class="mono muted" style="font-size:12px;word-break:break-all">now ${img}</div><input class="typename" data-w40img="${name}/${cn}" value="${w40NewImg(name, cn, img, i===0)}" aria-label="New image of container ${cn}" autocomplete="off" spellcheck="false"></div>`).join("")}</div>
+      <div class="muted" style="margin-top:8px">Change the image of one or more containers. Next shows the confirmation with the server's dry run and the rollout the change starts. A container left as it is stays as it is.</div></div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="w40imgnext" data-name="${name}" data-ns="${d.ns}" data-kind="${kind}">Next</button></div></div>`;
+  $("#scrim").classList.add("open");
+}
+document.addEventListener("input", e => { const k = e.target.dataset?.w40img; if (k) S.w40imgs[k] = e.target.value.trim(); });
+Object.assign(W40_ACTS, {
+  w40setimg: el => { if (isProd(ctx())){ const d = el.dataset; openProdPr40("set-image", d); return; } w40Form(el); },
+  w40imgnext: el => { const d = el.dataset, cs = w40Ctrs(d.kind, d.name);
+    if (cs.every(([c,img],i)=>w40NewImg(d.name, c, img, i===0)===img)){ toast("No image was changed"); return; }
+    if (cs.some(([c,img],i)=>/\s/.test(w40NewImg(d.name, c, img, i===0)))){ toast("An image reference has no spaces"); return; }
+    openConfirm("set-image", {dataset:{name:d.name, ns:d.ns, kind:d.kind}}); },
+});
+const _act40 = act;
+act = function(a, el){
+  if (a==="confirmgo" && S.pending && W40_KEYS.includes(S.pending.key) && !S.pending.prod){
+    const p = S.pending, k = p.key; closeOverlay();
+    if (k==="cj-suspend" || k==="cj-resume"){ const r = KINDS.cronjobs.rows.find(x=>x[0]===p.name); if (r){ r[3] = k==="cj-suspend" ? "Yes" : "No"; r[5] = k==="cj-suspend" ? "suspended" : "in 19m"; } render(); }
+    toast({"cj-trigger":`Job ${p.job} created. The CronJob's schedule and last run time are unchanged; the Job shows under its runs when the controller reports it`,"cj-suspend":`Suspended ${p.name}. The CronJob shows it when the API server reports the new spec`,"cj-resume":`Resumed ${p.name}. It schedules again from its next time`,"set-image":`Image patched. The rollout is the controller's; the pane shows it as it reports`}[k]);
+    return;
+  }
+  if (W40_ACTS[a]) return W40_ACTS[a](el);
+  return _act40(a, el);
+};
+/* pane buttons: CronJob (Trigger now, Suspend/Resume replace the two inert buttons), Set image, Compare with..., View permissions */
+const _kd40 = kindDetail;
+kindDetail = function(kind, key, mode){
+  let h = _kd40(kind, key, mode);
+  const edit = '<button class="btn" data-go="yaml">Edit</button>';
+  if (kind==="cronjobs"){ const r = KINDS.cronjobs.rows[key], susp = r[3]==="Yes", at = `data-name="${r[0]}" data-ns="${r[1]}" data-kind="CronJob"`;
+    h = h.replace('<button class="btn">Run now</button>', P(`<button class="btn" data-confirm="cj-trigger" ${at}>${ic("play")}Trigger now</button>`, "Trigger now", "play"))
+         .replace(/<button class="btn">(Suspend|Resume)<\/button>/, `<button class="btn" data-confirm="${susp?"cj-resume":"cj-suspend"}" ${at}>${ic(susp?"play-circle":"pause-circle")}${susp?"Resume":"Suspend"}</button>`); }
+  else if (["deployments","statefulsets","daemonsets"].includes(kind)){ const r = kind==="deployments" ? null : KINDS[kind].rows[key], d = kind==="deployments" ? DEPLOYS[key] : null, name = d?d.name:r[0], ns = d?d.ns:r[1], kn = kind==="deployments"?"Deployment":KINDS[kind].kind;
+    h = h.replace(edit, `<button class="btn" data-act="w40setimg" data-name="${name}" data-ns="${ns}" data-kind="${kn}">${ic("image")}Set image…</button>${kind==="deployments"?`<button class="btn" data-act="w40pick" data-k="deployments" data-name="${name}">${ic("git-diff")}Compare with…</button>`:""}${edit}`); }
+  else if (kind==="services" || kind==="configmaps"){ const name = KINDS[kind].rows[key][0]; h = h.replace(edit, `<button class="btn" data-act="w40pick" data-k="${kind}" data-name="${name}">${ic("git-diff")}Compare with…</button>${edit}`); }
+  else if (kind==="sa"){ const r = KINDS.sa.rows[key], s = W40_SUBJ.find(x=>x[2]===`${r[1]}/${r[0]}`); if (s) h = h.replace(edit, `<button class="btn" data-act="w40perm" data-k="${s[0]}">${ic("shield-check")}View permissions</button>${edit}`); }
+  return h;
+};
+W40_ACTS.w40perm = el => { S.w40pm = "who"; S.w40ps = el.dataset.k; go("perms"); };
+/* #confirm=cj-trigger|cj-suspend|cj-resume|set-image opens the dialog on load (the shared loader only knows its own keys) */
+const _prodAfter40 = prodAfterRender;
+prodAfterRender = function(){
+  _prodAfter40();
+  const h = new URLSearchParams(location.hash.slice(1)), cf = h.get("confirm"), wf = h.get("w40form");
+  if (wf==="clear-history"){ S.screen = "settings"; S.setPane = "context"; render(); W40_ACTS.w40clearhist(); return; }
+  if (wf==="set-image" || wf==="compare-pick"){ if (!S.gsel || S.gsel.kind!=="deployments"){ S.screen = "deployments"; S.gsel = S.gsel?.kind==="deployments" ? S.gsel : {kind:"deployments", key:"0"}; render(); }
+    const x = DEPLOYS[+S.gsel.key]; if (wf==="set-image") w40Form({dataset:{name:x.name, ns:x.ns, kind:"Deployment"}}); else W40_ACTS.w40pick({dataset:{k:"deployments", name:x.name}}); return; }
+  if (!W40_KEYS.includes(cf)) return;
+  if (!h.get("screen")){ S.screen = cf==="set-image" ? "deployments" : "cronjobs"; if (!S.gsel) S.gsel = {kind:S.screen, key:cf==="cj-resume"?"1":"0"}; render(); }
+  openConfirm(cf, w40El(cf));
+};
+["timeline","compare","perms","vulns","cost"].forEach(k=>PAL_ITEMS.push({l:TITLES[k], kind:"Screen", go:k}));
+/* an image and the timeline read report are not cluster-scoped objects, so the pane head drops that words */
+{ const _v = PANE_DETAIL.vulns, _t = PANE_DETAIL.timeline; PANE_DETAIL.vulns = (k,m) => _v(k,m).replace(", cluster-scoped",""); PANE_DETAIL.timeline = (k,m) => k==="_read" ? _t(k,m).replace(", cluster-scoped","") : _t(k,m); }
+/* ---------- the Mock states panel: one select per state key, each moves to the screen it changes ---------- */
+G_BAR.push(
+  ["w40tl","W40 Timeline",[["","entries"],["empty","nothing in range"],["partial","events forbidden in 2 namespaces"]]],
+  ["w40st","W40 Timeline store",[["","readable"],["unreadable","could not be read"],["schema","older schema"]]],
+  ["w40cmp","W40 Compare",[["deploys","two Deployments"],["pods","two Pods"],["kinds","Deployment and Service (refused)"],["secret","two Secrets (key names and sizes)"],["one","only A picked"],["none","nothing picked"]]],
+  ["w40noise","W40 Compare fields",[["","managed and noisy hidden"],["1","shown"]]],
+  ["w40pm","W40 Permissions",[["who","who has access"],["me","my permissions"]]],
+  ["w40ps","W40 Permissions subject",W40_SUBJ.map(s=>[s[0],`${s[1]} ${s[2]}`])],
+  ["w40perm","W40 Permissions reads",[["","all read"],["forbid","bindings forbidden"],["incomplete","my review incomplete"]]],
+  ["w40v","W40 Vulnerabilities",[["ok","reports"],["notinst","not installed"],["stale","reports stale"],["noreport","an image has no report"]]],
+  ["w40c","W40 Cost",[["ok","OpenCost reachable"],["notinst","not installed"],["forbidden","proxy forbidden (403)"],["nodata","no data yet"],["unsupported","a value is not finite"]]],
+  ["w40dry","W40 Workload action dry run",[["","passed"],["refused","refused"]]]);
+Object.assign(G_SCREEN, {w40tl:"timeline", w40st:"timeline", w40cmp:"compare", w40noise:"compare", w40pm:"perms", w40ps:"perms", w40perm:"perms", w40v:"vulns", w40c:"cost"});
 
 /* mock-only deep link for review and screenshots: #screen=issue&iss=r1&agent=paused&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
