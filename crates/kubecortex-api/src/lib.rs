@@ -51,6 +51,7 @@ mod test_program;
 mod toolbox;
 mod topology;
 mod web;
+mod workload;
 mod workload_logs;
 
 pub use actions::{ActionPlan, Confirmation};
@@ -150,6 +151,7 @@ pub use web::updates::{RELEASE_FEED_URL, RELEASES_PAGE, UpdateFailure, UpdateOut
 pub use web::{HttpClient, WebAnswer, WebClient, WebError};
 
 pub use pods_usage::{NoUsage, PodsUsage};
+pub use workload::WorkloadPreview;
 pub use workload_logs::{
     LogPod, LogSource, MAX_LOG_CONTAINERS, WORKLOAD_TAIL, WorkloadLogStatus, WorkloadLogs,
 };

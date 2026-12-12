@@ -80,6 +80,7 @@ impl Api {
                 protected,
                 always_typed: namespace && op == ObjectOp::Delete,
                 kind,
+                view: None,
             }))
         })
     }
@@ -163,6 +164,7 @@ impl Api {
                 protected,
                 always_typed: false,
                 kind,
+                view: None,
             }))
         })
     }
@@ -255,6 +257,7 @@ impl Api {
                 protected,
                 always_typed: false,
                 kind,
+                view: None,
             }))
         })
     }
@@ -286,6 +289,11 @@ impl Api {
                         .await
                 }
                 Work::Upload(upload) => run_upload(backend.as_ref(), upload).await,
+                Work::Workload(action) => {
+                    backend
+                        .execute_workload_action(&action, &parts.target, &parts.resource_version)
+                        .await
+                }
             }
         })
     }

@@ -6,7 +6,9 @@
 use crate::menu::{self, Ask, Line};
 use crate::theme::Theme;
 use egui::{Button, CornerRadius, Id, RichText, Stroke, Ui, vec2};
-use egui_phosphor::regular::{ARROWS_CLOCKWISE, BUG, FILES, SCROLL, SLIDERS_HORIZONTAL, TRASH};
+use egui_phosphor::regular::{
+    ARROWS_CLOCKWISE, BUG, FILES, PACKAGE, PAUSE, PLAY, SCROLL, SLIDERS_HORIZONTAL, TRASH,
+};
 use kubecortex_core::{ObjectOp, ObjectRef, ResourceKind};
 
 /// One thing to do to an object. Closed (rule A3).
@@ -24,6 +26,14 @@ pub(crate) enum Job {
     Debug,
     /// Delete it.
     Delete,
+    /// Wave 40: create a Job from a `CronJob` now.
+    Trigger,
+    /// Wave 40: suspend a `CronJob`.
+    Suspend,
+    /// Wave 40: resume a suspended `CronJob`.
+    Resume,
+    /// Wave 40: set the image of containers of a workload.
+    SetImage,
 }
 
 impl Job {
@@ -36,6 +46,10 @@ impl Job {
             Self::CopyFiles => "Copy files\u{2026}",
             Self::Debug => "Debug container\u{2026}",
             Self::Delete => "Delete\u{2026}",
+            Self::Trigger => "Trigger now",
+            Self::Suspend => "Suspend",
+            Self::Resume => "Resume",
+            Self::SetImage => "Set image\u{2026}",
         }
     }
 
@@ -47,13 +61,18 @@ impl Job {
             Self::CopyFiles => FILES,
             Self::Debug => BUG,
             Self::Delete => TRASH,
+            Self::Trigger | Self::Resume => PLAY,
+            Self::Suspend => PAUSE,
+            Self::SetImage => PACKAGE,
         }
     }
 
     /// How the note on a production context names it; `None` for what stays offered there.
     fn change(self) -> Option<&'static str> {
         match self {
-            Self::Logs => None,
+            // Wave 40: Trigger, Suspend, Resume and Set image stay offered on production, as a
+            // pull request draft (A11) or, for Trigger, as a button whose press says why.
+            Self::Logs | Self::Trigger | Self::Suspend | Self::Resume | Self::SetImage => None,
             Self::Scale => Some("scale"),
             Self::Restart => Some("restart"),
             Self::CopyFiles => Some("copy files"),

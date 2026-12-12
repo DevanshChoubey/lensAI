@@ -55,6 +55,22 @@ pub enum McpChange {
         /// The full edited text, with the `resourceVersion` it was read at.
         yaml: String,
     },
+    /// Wave 40: set `spec.suspend` of a `CronJob`. Only ever a pull request draft on a production
+    /// context (rule A11); it is not a tool an MCP client can call.
+    SuspendCronJob {
+        /// The `CronJob`.
+        target: ObjectRef,
+        /// The new `spec.suspend`.
+        suspend: bool,
+    },
+    /// Wave 40: change container images in a workload's pod template. Only ever a pull request
+    /// draft on a production context (rule A11); not a tool an MCP client can call.
+    SetImage {
+        /// The Deployment, `StatefulSet` or `DaemonSet`.
+        target: ObjectRef,
+        /// The containers and their new images.
+        changes: Vec<crate::ImageChange>,
+    },
     /// Ask Argo CD to refresh an Application.
     ArgoRefresh {
         /// The Application.
@@ -118,6 +134,16 @@ impl fmt::Debug for McpChange {
                 .field("release", release)
                 .field("op", op)
                 .finish(),
+            Self::SuspendCronJob { target, suspend } => f
+                .debug_struct("SuspendCronJob")
+                .field("target", target)
+                .field("suspend", suspend)
+                .finish(),
+            Self::SetImage { target, changes } => f
+                .debug_struct("SetImage")
+                .field("target", target)
+                .field("containers", &changes.len())
+                .finish(),
             Self::ArgoRefresh { app, kind } => {
                 f.debug_tuple("ArgoRefresh").field(app).field(kind).finish()
             }
@@ -149,7 +175,10 @@ impl McpChange {
     /// The context the change is for. Review is refused on any other (rule A5).
     pub fn context(&self) -> &ContextId {
         match self {
-            Self::Cluster { target, .. } | Self::EditYaml { target, .. } => &target.context,
+            Self::Cluster { target, .. }
+            | Self::EditYaml { target, .. }
+            | Self::SuspendCronJob { target, .. }
+            | Self::SetImage { target, .. } => &target.context,
             Self::Helm { release, .. } => &release.context,
             Self::ArgoRefresh { app, .. } | Self::ArgoSync { app, .. } => &app.context,
             Self::FluxReconcile { object, .. }
@@ -162,9 +191,10 @@ impl McpChange {
     /// The namespace, when the target has one.
     pub fn namespace(&self) -> Option<&str> {
         match self {
-            Self::Cluster { target, .. } | Self::EditYaml { target, .. } => {
-                target.namespace.as_deref()
-            }
+            Self::Cluster { target, .. }
+            | Self::EditYaml { target, .. }
+            | Self::SuspendCronJob { target, .. }
+            | Self::SetImage { target, .. } => target.namespace.as_deref(),
             Self::Helm { release, .. } => Some(&release.namespace),
             Self::ArgoRefresh { app, .. } | Self::ArgoSync { app, .. } => Some(&app.namespace),
             Self::FluxReconcile { object, .. }
@@ -179,6 +209,9 @@ impl McpChange {
             Self::Cluster { action, .. } => action.verb(),
             Self::Helm { op, .. } => op.verb(),
             Self::EditYaml { .. } => "Edit YAML",
+            Self::SuspendCronJob { suspend: true, .. } => "Suspend CronJob",
+            Self::SuspendCronJob { suspend: false, .. } => "Resume CronJob",
+            Self::SetImage { .. } => "Set image",
             Self::ArgoRefresh { .. } => "Refresh",
             Self::ArgoSync { .. } => "Sync",
             Self::FluxReconcile { .. } => "Reconcile",
@@ -206,6 +239,13 @@ impl McpChange {
             },
             Self::EditYaml { target, .. } => {
                 format!("Edit YAML of {} {}", target.kind, one_line(&target.name))
+            }
+            Self::SuspendCronJob { target, suspend } => {
+                let how = if *suspend { "Suspend" } else { "Resume" };
+                format!("{how} CronJob {}", one_line(&target.name))
+            }
+            Self::SetImage { target, .. } => {
+                format!("Set image of {} {}", target.kind, one_line(&target.name))
             }
             Self::ArgoRefresh { app, kind } => {
                 let how = match kind {
@@ -315,12 +355,13 @@ impl PullRequestDraft {
     /// The draft of `change`, with the client's `reason`.
     pub fn of(change: McpChange, reason: String) -> Self {
         let target = match &change {
-            McpChange::Cluster { target, .. } | McpChange::EditYaml { target, .. } => {
-                match &target.namespace {
-                    Some(ns) => format!("{}/{ns}/{}", target.context, target.name),
-                    None => format!("{}/{}", target.context, target.name),
-                }
-            }
+            McpChange::Cluster { target, .. }
+            | McpChange::EditYaml { target, .. }
+            | McpChange::SuspendCronJob { target, .. }
+            | McpChange::SetImage { target, .. } => match &target.namespace {
+                Some(ns) => format!("{}/{ns}/{}", target.context, target.name),
+                None => format!("{}/{}", target.context, target.name),
+            },
             McpChange::Helm { release, .. } => {
                 format!("{}/{}/{}", release.context, release.namespace, release.name)
             }

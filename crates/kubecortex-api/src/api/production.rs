@@ -59,9 +59,10 @@ impl Api {
             ProductionVerdict::Unsupported { reason } => Some(reason),
         };
         let object = match &change {
-            McpChange::Cluster { target, .. } | McpChange::EditYaml { target, .. } => {
-                Some(target.clone())
-            }
+            McpChange::Cluster { target, .. }
+            | McpChange::EditYaml { target, .. }
+            | McpChange::SuspendCronJob { target, .. }
+            | McpChange::SetImage { target, .. } => Some(target.clone()),
             McpChange::Helm { .. }
             | McpChange::ArgoRefresh { .. }
             | McpChange::ArgoSync { .. }

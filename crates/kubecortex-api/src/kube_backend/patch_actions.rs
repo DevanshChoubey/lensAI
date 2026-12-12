@@ -41,6 +41,12 @@ pub(super) enum Change {
     Restart(String),
     /// `spec.unschedulable`.
     Unschedulable(bool),
+    /// `spec.suspend` of a `CronJob` (Wave 40).
+    Suspend(bool),
+    /// The image of named containers in the pod template (Wave 40), as `(container, image)`.
+    /// Sent as a strategic merge patch: a JSON merge patch would replace the whole container
+    /// list, and the containers merge by name only in a strategic one.
+    SetImage(Vec<(String, String)>),
 }
 
 impl Change {
@@ -76,6 +82,25 @@ impl Change {
             Self::Unschedulable(value) => {
                 json!({"metadata": metadata, "spec": {"unschedulable": value}})
             }
+            Self::Suspend(value) => json!({"metadata": metadata, "spec": {"suspend": value}}),
+            Self::SetImage(images) => {
+                let containers: Vec<Value> = images
+                    .iter()
+                    .map(|(name, image)| json!({"name": name, "image": image}))
+                    .collect();
+                json!({
+                    "metadata": metadata,
+                    "spec": {"template": {"spec": {"containers": containers}}}
+                })
+            }
+        }
+    }
+
+    /// Whether the patch must be sent as a strategic merge patch.
+    pub(super) fn is_strategic(&self) -> bool {
+        match self {
+            Self::SetImage(_) => true,
+            Self::Scale(_) | Self::Restart(_) | Self::Unschedulable(_) | Self::Suspend(_) => false,
         }
     }
 
@@ -88,6 +113,28 @@ impl Change {
                 RESTART_ANNOTATION.replace('/', "~1")
             ),
             Self::Unschedulable(_) => "/spec/unschedulable".to_owned(),
+            Self::Suspend(_) => "/spec/suspend".to_owned(),
+            Self::SetImage(_) => "/spec/template/spec/containers".to_owned(),
+        }
+    }
+
+    /// Whether the object the server answered a dry run with shows the change.
+    fn shown_in(&self, after: &Value) -> bool {
+        match self {
+            Self::SetImage(images) => {
+                let containers = after.pointer(&self.pointer()).and_then(Value::as_array);
+                images.iter().all(|(name, image)| {
+                    containers.is_some_and(|all| {
+                        all.iter().any(|c| {
+                            c.get("name").and_then(Value::as_str) == Some(name)
+                                && c.get("image").and_then(Value::as_str) == Some(image)
+                        })
+                    })
+                })
+            }
+            Self::Scale(_) | Self::Restart(_) | Self::Unschedulable(_) | Self::Suspend(_) => {
+                after.pointer(&self.pointer()) == Some(&self.expected())
+            }
         }
     }
 
@@ -95,7 +142,8 @@ impl Change {
         match self {
             Self::Scale(n) => json!(n),
             Self::Restart(stamp) => json!(stamp),
-            Self::Unschedulable(v) => json!(v),
+            Self::Unschedulable(v) | Self::Suspend(v) => json!(v),
+            Self::SetImage(_) => Value::Null,
         }
     }
 }
@@ -130,7 +178,7 @@ pub(super) fn dry_run_summary(
     after: &Value,
 ) -> Result<String, String> {
     let pointer = change.pointer();
-    if after.pointer(&pointer) != Some(&change.expected()) {
+    if !change.shown_in(after) {
         return Err(format!(
             "the server's dry run response does not show {what} {name} with the requested change"
         ));
@@ -158,6 +206,9 @@ pub(super) fn dry_run_summary(
         ),
         Change::Unschedulable(false) => {
             format!("Server dry run accepted: {what} {name} would be uncordoned")
+        }
+        Change::Suspend(_) | Change::SetImage(_) => {
+            super::workload_actions::accepted_words(change, what, name)
         }
     })
 }
@@ -221,6 +272,9 @@ fn done_summary(change: &Change, what: &str, name: &str) -> String {
         }
         Change::Restart(_) => {
             format!("Restart of {what} {name} accepted by the server; its pods are being replaced")
+        }
+        Change::Suspend(_) | Change::SetImage(_) => {
+            super::workload_actions::done_words(change, what, name)
         }
         Change::Unschedulable(true) => format!("Node {name} is cordoned"),
         Change::Unschedulable(false) => format!("Node {name} is uncordoned"),
@@ -302,7 +356,7 @@ where
     K: Resource + Clone + DeserializeOwned + Debug + Serialize,
 {
     let body = change.body(version);
-    let answer = call(api.patch(name, &patch_params(true), &Patch::Merge(&body))).await;
+    let answer = send(api, name, &patch_params(true), change, &body).await;
     match answer {
         Ok(after) => {
             let summary = dry_run_summary(change, what, name, before, &to_value(&after, shown)?);
@@ -312,6 +366,24 @@ where
             })
         }
         Err(error) => dry_run_result(shown, Err(error)),
+    }
+}
+
+/// Sends `body` as the kind of patch `change` needs.
+async fn send<K>(
+    api: &Api<K>,
+    name: &str,
+    params: &PatchParams,
+    change: &Change,
+    body: &Value,
+) -> Result<K, CallError>
+where
+    K: Resource + Clone + DeserializeOwned + Debug,
+{
+    if change.is_strategic() {
+        call(api.patch(name, params, &Patch::Strategic(body))).await
+    } else {
+        call(api.patch(name, params, &Patch::Merge(body))).await
     }
 }
 
@@ -328,7 +400,7 @@ where
     K: Resource + Clone + DeserializeOwned + Debug,
 {
     let body = change.body(version);
-    let result = call(api.patch(name, &patch_params(false), &Patch::Merge(&body)))
+    let result = send(&api, name, &patch_params(false), change, &body)
         .await
         .map(|_| ());
     patch_outcome(
@@ -374,6 +446,11 @@ pub(super) async fn prepare(
             )
             .await
         }
+        // Built only by the workload actions, never from an `Action` (`workload_actions`).
+        Change::Suspend(_) | Change::SetImage(_) => Err(Box::new(other(
+            &shown,
+            "this change is not an action of this kind; nothing was changed".into(),
+        ))),
     }
 }
 
@@ -417,6 +494,10 @@ pub(super) async fn execute(
             let api = Api::<Node>::all(client);
             execute_on(api, name, &shown, "node", resource_version, &change).await
         }
+        Change::Suspend(_) | Change::SetImage(_) => ActionOutcome::Failed(other(
+            &shown,
+            "this change is not an action of this kind; nothing was changed".into(),
+        )),
     }
 }
 

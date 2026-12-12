@@ -538,7 +538,9 @@ pub(super) fn notice(ui: &mut Ui, theme: &Theme, tone: Tone, lines: &[String]) {
                     .max_rect(column)
                     .layout(Layout::top_down(Align::Min));
                 ui.scope_builder(builder, |ui| {
+                    // Salted by its lines: two notices in one dialog keep their own scroll.
                     egui::ScrollArea::vertical()
+                        .id_salt(("notice", lines))
                         .max_height(NOTICE_MAX_HEIGHT)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
