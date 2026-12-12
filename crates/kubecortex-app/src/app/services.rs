@@ -24,6 +24,9 @@ pub struct Services {
     pub sre_triage: Option<Arc<kubecortex_api::sre::TriageService>>,
     /// Where the SRE agent's issues and state are kept. Without one nothing is kept.
     pub sre_dir: Option<std::path::PathBuf>,
+    /// Where each context's saved history (the Timeline, History tabs) is kept: the app's data
+    /// folder. Without one the history lives in memory until the app closes.
+    pub history_dir: Option<std::path::PathBuf>,
     /// What runs the Path tab's checks from this computer. Without one, the real network checks
     /// (tests and headless renders pass a scripted one, rule E4: nothing is sent).
     pub live_probe: Option<Arc<dyn kubecortex_api::LiveProbe>>,
@@ -51,6 +54,9 @@ impl Services {
         }
         if let Some(dir) = self.sre_dir {
             api = api.with_sre_dir(&dir);
+        }
+        if let Some(dir) = self.history_dir {
+            api = api.with_history_dir(&dir);
         }
         if let Some(probe) = self.live_probe {
             api.set_live_probe(probe);

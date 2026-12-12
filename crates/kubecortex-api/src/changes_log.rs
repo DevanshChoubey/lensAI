@@ -5,8 +5,10 @@
 //! no Secret (they are never read), masks values whose path names a credential, and is bounded per
 //! object and overall. Nothing here is persisted.
 
+use crate::history_store::StoredChange;
 use kubecortex_core::sre::{ChangeEvent, ChangeSource};
-use kubecortex_core::{ContextId, ObjectRef, ResourceKind};
+use kubecortex_core::{ContextId, ObjectRef, ResourceKind, SecretRow};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::SystemTime;
@@ -31,7 +33,7 @@ pub const RECORDED_KINDS: [ResourceKind; 8] = [
 ];
 
 /// What a recorded row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChangeKind {
     /// A change under `spec`.
     Spec,
@@ -42,7 +44,7 @@ pub enum ChangeKind {
 }
 
 /// One changed field.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiffLine {
     /// Where, with dots and `[name]` or `[index]` for lists.
     pub path: String,
@@ -85,6 +87,10 @@ struct ContextLog {
     rows: BTreeMap<ObjectRef, VecDeque<Recorded>>,
     seen_events: std::collections::BTreeSet<String>,
     events_note: Option<String>,
+    /// Each Secret's key names and value sizes at the last read; never a value (rule D7).
+    last_secrets: BTreeMap<ObjectRef, BTreeMap<String, u64>>,
+    /// Spec and status changes found since the last [`ChangeRecorder::take_fresh`].
+    fresh: Vec<StoredChange>,
 }
 
 /// The recorder, for all contexts.
@@ -133,6 +139,7 @@ fn segment(item: &Value, index: usize) -> String {
 
 fn walk(path: &str, old: Option<&Value>, new: Option<&Value>, out: &mut Vec<DiffLine>) {
     match (old, new) {
+        (None, None) => {}
         (Some(a), Some(b)) if a == b => {}
         (Some(Value::Object(a)), Some(Value::Object(b))) => {
             let mut keys: Vec<&String> = a.keys().chain(b.keys()).collect();
@@ -177,6 +184,8 @@ pub fn diff(old: &Value, new: &Value) -> (Vec<DiffLine>, Vec<DiffLine>) {
     let (mut spec, mut status) = (Vec::new(), Vec::new());
     walk("spec", old.get("spec"), new.get("spec"), &mut spec);
     walk("status", old.get("status"), new.get("status"), &mut status);
+    // A ConfigMap's keys are its spec; a value under a credential name is hidden by `walk`.
+    walk("data", old.get("data"), new.get("data"), &mut spec);
     (spec, status)
 }
 
@@ -240,12 +249,17 @@ pub fn manager_of(object: &Value, lines: &[DiffLine]) -> Option<String> {
     best.map(|(m, _)| m.to_owned())
 }
 
-fn trimmed(object: &Value) -> Value {
+fn trimmed(kind: ResourceKind, object: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for k in ["spec", "status"] {
         if let Some(v) = object.get(k) {
             out.insert(k.to_owned(), v.clone());
         }
+    }
+    if kind == ResourceKind::ConfigMap
+        && let Some(v) = object.get("data")
+    {
+        out.insert("data".to_owned(), v.clone());
     }
     if let Some(m) = object.get("metadata").and_then(|m| m.get("managedFields")) {
         out.insert(
@@ -277,7 +291,7 @@ impl ChangeRecorder {
             if of.kind == ResourceKind::Secret {
                 continue; // never read, never kept
             }
-            let now_copy = trimmed(&object);
+            let now_copy = trimmed(of.kind, &object);
             if let Some(before) = log.last.get(&of) {
                 let (spec, status) = diff(before, &now_copy);
                 for (kind, lines) in [(ChangeKind::Spec, spec), (ChangeKind::Status, status)] {
@@ -286,6 +300,8 @@ impl ChangeRecorder {
                     }
                     let by = manager_of(&now_copy, &lines);
                     let what = summary(&lines);
+                    log.fresh
+                        .push(stored(&of, now, kind, &what, &lines, by.clone()));
                     let q = log.rows.entry(of.clone()).or_default();
                     q.push_front(Recorded {
                         at: now,
@@ -301,6 +317,52 @@ impl ChangeRecorder {
                 log.last.insert(of, now_copy);
             }
         }
+    }
+
+    /// Records what changed in each Secret's key names and value sizes between the last read and
+    /// `rows`. A row holds no value (rule D7), so none can be recorded. A Secret seen for the
+    /// first time is remembered, not recorded. A value changed to another of the same size is not
+    /// seen: sizes are all that is read.
+    pub fn observe_secrets(&mut self, context: &ContextId, now: SystemTime, rows: &[SecretRow]) {
+        let log = self.contexts.entry(context.clone()).or_default();
+        log.started.get_or_insert(now);
+        let mut seen = BTreeMap::new();
+        for row in rows {
+            let of = ObjectRef {
+                context: context.clone(),
+                namespace: Some(row.namespace.clone()),
+                kind: ResourceKind::Secret,
+                name: row.name.clone(),
+            };
+            let sizes: BTreeMap<String, u64> =
+                row.keys.iter().map(|k| (k.name.clone(), k.bytes)).collect();
+            if let Some(before) = log.last_secrets.get(&of) {
+                let (lines, what) = secret_diff(before, &sizes);
+                if !lines.is_empty() {
+                    log.fresh
+                        .push(stored(&of, now, ChangeKind::Spec, &what, &lines, None));
+                    let q = log.rows.entry(of.clone()).or_default();
+                    q.push_front(Recorded {
+                        at: now,
+                        kind: ChangeKind::Spec,
+                        what,
+                        diff: lines,
+                        by: None,
+                    });
+                    q.truncate(PER_OBJECT);
+                }
+            }
+            seen.insert(of, sizes);
+        }
+        log.last_secrets = seen;
+    }
+
+    /// The spec and status changes found since the last call, oldest first, for the saved
+    /// history.
+    pub fn take_fresh(&mut self, context: &ContextId) -> Vec<StoredChange> {
+        self.contexts
+            .get_mut(context)
+            .map_or_else(Vec::new, |log| std::mem::take(&mut log.fresh))
     }
 
     /// Records Warning events (each `(object, key, reason, message, when the cluster says)`), once
@@ -374,6 +436,59 @@ impl ChangeRecorder {
         out.sort_by_key(|c| c.at);
         Some(out)
     }
+}
+
+fn stored(
+    of: &ObjectRef,
+    at: SystemTime,
+    change: ChangeKind,
+    what: &str,
+    diff: &[DiffLine],
+    by: Option<String>,
+) -> StoredChange {
+    StoredChange {
+        at_ms: at
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+        namespace: of.namespace.clone(),
+        kind: of.kind,
+        name: of.name.clone(),
+        change,
+        what: what.to_owned(),
+        diff: diff.to_vec(),
+        by,
+    }
+}
+
+/// The key-level difference of two Secret reads: names and sizes in bytes, never a value.
+fn secret_diff(
+    before: &BTreeMap<String, u64>,
+    after: &BTreeMap<String, u64>,
+) -> (Vec<DiffLine>, String) {
+    let bytes = |n: u64| format!("{n} bytes");
+    let (mut lines, mut words) = (Vec::new(), Vec::new());
+    let keys: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    for key in keys {
+        let (a, b) = (before.get(key), after.get(key));
+        let word = match (a, b) {
+            (Some(x), Some(y)) if x == y => continue,
+            (None, Some(_)) => "added",
+            (Some(_), None) => "removed",
+            (Some(_), Some(_)) | (None, None) => "changed size",
+        };
+        words.push(format!("key {key} {word}"));
+        lines.push(DiffLine {
+            path: format!("data[{key}]"),
+            before: a.map(|n| bytes(*n)),
+            after: b.map(|n| bytes(*n)),
+        });
+    }
+    let what = if words.is_empty() {
+        String::new()
+    } else {
+        format!("{} (values are not stored)", words.join(", "))
+    };
+    (lines, what)
 }
 
 fn summary(lines: &[DiffLine]) -> String {

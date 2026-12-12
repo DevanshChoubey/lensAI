@@ -42,6 +42,8 @@ pub(super) enum Event {
     Forward(ObjectRef),
     /// View permissions: open Permissions for this `ServiceAccount`.
     Permissions(ObjectRef),
+    /// Compare with...: open Compare with this object on side A (Service, `ConfigMap`).
+    Compare(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that object in the latest list, or `None` when the list
@@ -222,6 +224,14 @@ fn head(
                     }
                     if ui.add(button("Edit")).clicked() {
                         *event = Some(Event::Edit(target.clone()));
+                    }
+                    if matches!(target.kind, ResourceKind::Service | ResourceKind::ConfigMap)
+                        && ui
+                            .add(button("Compare with\u{2026}"))
+                            .on_hover_text("Lists only objects of the same kind")
+                            .clicked()
+                    {
+                        *event = Some(Event::Compare(target.clone()));
                     }
                     if target.kind == ResourceKind::Service
                         && ui

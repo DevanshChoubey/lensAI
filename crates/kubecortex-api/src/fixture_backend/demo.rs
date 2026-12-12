@@ -299,6 +299,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
     super::ops::add_demo(&mut scenario);
     super::workload::add_demo(&mut scenario);
     scenario.problems = super::problems::staging_eu();
+    super::compare_demo::add(&mut scenario);
     scenario
 }
 

@@ -14,6 +14,7 @@ mod assistant;
 mod cells;
 mod certs;
 mod checks;
+pub mod compare;
 mod context;
 mod context_display;
 mod custom;

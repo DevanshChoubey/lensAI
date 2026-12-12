@@ -521,6 +521,15 @@ impl Running {
                 self.go(item);
                 true
             }
+            Request::Compare { a, b } => {
+                self.shell.go(NavItem::Compare);
+                self.screens.start_compare(&a, b.as_ref());
+                true
+            }
+            Request::Notice(text) => {
+                self.confirm.toast(text, self.clock.now());
+                true
+            }
             Request::ReadKindDetail(target) => self.w4.read_detail(&self.api, target),
             Request::DropKindDetail => self.w4.drop_detail(),
             Request::Reveal { target, key } => self.confirm.request_reveal(&self.api, target, key),

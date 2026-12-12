@@ -11,6 +11,7 @@ pub(crate) mod connect;
 mod context_external;
 mod context_pane;
 mod cost_card;
+mod history_row;
 mod later;
 mod mcp_connect;
 mod mcp_pane;
@@ -33,6 +34,8 @@ mod tests_context;
 #[cfg(test)]
 mod tests_external;
 #[cfg(test)]
+mod tests_history;
+#[cfg(test)]
 mod tests_w19;
 #[cfg(test)]
 mod tests_web;
@@ -42,6 +45,7 @@ use crate::shell::ClockZone;
 use crate::theme::{self, Theme};
 pub(crate) use context_pane::ContextMetrics;
 use egui::{Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2};
+pub(crate) use history_row::ContextHistory;
 use kubecortex_core::{
     ContextId, Density, LockAfter, LockState, MetricsSource, PrometheusCandidate, ReduceMotion,
     Settings, SettingsIssue, TextSize, Theme as ThemeChoice,
@@ -223,6 +227,8 @@ pub(crate) enum Action {
     Ai(ai::AiAction),
     /// An action of Settings > SRE agent.
     Sre(sre_pane::SreSet),
+    /// Clear history for a context, after its confirmation (Wave 40).
+    ClearHistory(ContextId),
 }
 
 /// What the screen shows this frame, all from `kubecortex-api`, owned so the app can build it before
@@ -248,6 +254,8 @@ pub(crate) struct SettingsData {
     pub ai: Option<ai::AiData>,
     /// Settings > SRE agent's data.
     pub sre: Option<sre_pane::SreData>,
+    /// Each listed context's saved history (Settings > Context).
+    pub history: Vec<ContextHistory>,
 }
 
 impl SettingsData {
@@ -265,6 +273,7 @@ impl SettingsData {
             zone: self.zone,
             ai: self.ai.as_ref(),
             sre: self.sre.as_ref(),
+            history: &self.history,
         }
     }
 }
@@ -293,6 +302,8 @@ pub(crate) struct SettingsView<'a> {
     pub ai: Option<&'a ai::AiData>,
     /// Settings > SRE agent's data.
     pub sre: Option<&'a sre_pane::SreData>,
+    /// Each listed context's saved history (Settings > Context).
+    pub history: &'a [ContextHistory],
 }
 
 /// The open pane and the text being typed.
@@ -300,6 +311,8 @@ pub(crate) struct SettingsView<'a> {
 pub(crate) struct SettingsScreen {
     pane: Pane,
     turning_off: Option<production::TurnOff>,
+    /// The context whose Clear history confirmation is open.
+    clearing: Option<String>,
     /// The context Settings > Context shows (the first listed when `None`).
     context: Option<String>,
     /// The candidate ticked in the "Pick one" list, by index; none until the user picks.
@@ -348,6 +361,7 @@ impl SettingsScreen {
         Self {
             pane,
             turning_off: None,
+            clearing: None,
             context: None,
             picking: None,
             choosing: false,

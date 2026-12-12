@@ -56,6 +56,8 @@ pub(super) struct Spy {
     pub(super) live_pods: Arc<Mutex<Vec<ReadScope>>>,
     /// Counts of the Wave 5 calls the gate let through.
     pub(super) wave5: Wave5Calls,
+    /// How many times `get_yaml` was called (Wave 40: a refused Compare reads nothing).
+    pub(super) yaml_reads: AtomicUsize,
 }
 
 /// How many times each Wave 5 backend call was made.
@@ -232,6 +234,7 @@ impl ClusterBackend for Spy {
     }
 
     fn get_yaml(&self, target: &ObjectRef) -> BoxFuture<QueryResult<String>> {
+        self.yaml_reads.fetch_add(1, Ordering::SeqCst);
         self.inner.get_yaml(target)
     }
 
@@ -317,6 +320,7 @@ pub(super) fn api_with(behavior: &ActionBehavior, logs: Vec<LogStep>) -> (Api, A
         log_future_dropped: Arc::new(AtomicBool::new(false)),
         live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
+        yaml_reads: AtomicUsize::new(0),
     });
     (
         api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),
@@ -374,6 +378,7 @@ pub(super) fn api_with_secrets(reveal: &RevealBehavior) -> (Api, Arc<Spy>) {
         log_future_dropped: Arc::new(AtomicBool::new(false)),
         live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
+        yaml_reads: AtomicUsize::new(0),
     });
     (
         api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),
@@ -392,6 +397,7 @@ pub(super) fn api_over_fixture(inner: FixtureBackend) -> (Api, Arc<Spy>) {
         log_future_dropped: Arc::new(AtomicBool::new(false)),
         live_pods: Arc::default(),
         wave5: Wave5Calls::default(),
+        yaml_reads: AtomicUsize::new(0),
     });
     (
         api_over(Arc::clone(&backend) as Arc<dyn ClusterBackend>),

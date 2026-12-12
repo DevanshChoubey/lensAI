@@ -164,6 +164,12 @@ pub(crate) fn set_covers_list(ctx: &egui::Context, covers: bool) {
     ctx.data_mut(|d| d.insert_temp(narrow_id(), covers));
 }
 
+/// Where this frame's pane was drawn, for a layout test.
+#[cfg(test)]
+pub(crate) fn drawn_at(ctx: &egui::Context) -> Option<Rect> {
+    ctx.data(|d| d.get_temp::<Rect>(Id::new("lens-side-pane-rect")))
+}
+
 /// The header row of the pane whose content `ui` is drawing (`ui` is the pane's own scope).
 pub(crate) fn bar_rect(ui: &Ui) -> Rect {
     Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), BAR_HEIGHT))
@@ -321,6 +327,9 @@ impl Split {
                 .vline(x, self.pane.y_range(), Stroke::new(1.0 / ppp, p.line));
         }
         let mut event = None;
+        #[cfg(test)]
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(Id::new("lens-side-pane-rect"), self.pane));
         ui.scope_builder(UiBuilder::new().max_rect(self.pane), |ui| {
             event = self.bar(ui, theme, close_label);
             if self.second_click {

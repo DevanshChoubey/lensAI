@@ -216,6 +216,8 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::Terminals
         | Screen::Helm
         | Screen::Topology
+        | Screen::Timeline
+        | Screen::Compare
         | Screen::Ops(_)
         | Screen::Toolbox
         | Screen::AppLog
@@ -321,6 +323,8 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
@@ -358,6 +362,8 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
@@ -399,6 +405,8 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
@@ -476,6 +484,8 @@ impl Wave4 {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog

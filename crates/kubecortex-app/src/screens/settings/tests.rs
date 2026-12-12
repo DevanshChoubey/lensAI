@@ -30,6 +30,7 @@ pub(super) fn data() -> SettingsData {
         zone: crate::shell::ClockZone::Utc,
         ai: None,
         sre: None,
+        history: Vec::new(),
     }
 }
 

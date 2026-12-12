@@ -436,16 +436,23 @@ metadata:
   annotations:
     deployment.kubernetes.io/revision: \"12\"
   labels:
+    app: checkout-api
     kustomize.toolkit.fluxcd.io/name: checkout
     kustomize.toolkit.fluxcd.io/namespace: flux-system
 spec:
   replicas: 3
+  selector:
+    matchLabels:
+      app: checkout-api
   strategy:
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 25%
       maxSurge: 25%
   template:
+    metadata:
+      labels:
+        app: checkout-api
     spec:
       containers:
         - name: api

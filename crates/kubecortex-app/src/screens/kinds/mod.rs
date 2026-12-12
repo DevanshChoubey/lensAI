@@ -366,6 +366,7 @@ fn body(
                     }));
                 }
             }
+            Some(detail::Event::Compare(a)) => out.push(Request::Compare { a, b: None }),
             None => {}
         }
     });

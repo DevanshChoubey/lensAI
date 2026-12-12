@@ -32,6 +32,8 @@ pub enum NavItem {
     Namespaces,
     /// Cluster > Events.
     Events,
+    /// Cluster > Timeline (Wave 40): events and the changes the app saw, in one feed.
+    Timeline,
     /// Cluster > Problems.
     Problems,
     /// Cluster > Upgrade check (Wave 39).
@@ -104,6 +106,8 @@ pub enum NavItem {
     CustomResources,
     /// Tools > Topology.
     Topology,
+    /// Tools > Compare (Wave 40): two objects of one kind, side by side.
+    Compare,
     /// Tools > Terminals.
     Terminals,
     /// Tools > Toolbox.
@@ -135,6 +139,7 @@ impl NavItem {
             Self::Nodes => "Nodes",
             Self::Namespaces => "Namespaces",
             Self::Events => "Events",
+            Self::Timeline => "Timeline",
             Self::Problems => "Problems",
             Self::UpgradeCheck => "Upgrade check",
             Self::BestPractice => "Best practice",
@@ -172,6 +177,7 @@ impl NavItem {
             Self::Rollouts => "Rollouts",
             Self::CustomResources => "Custom resources",
             Self::Topology => "Topology",
+            Self::Compare => "Compare",
             Self::Terminals => "Terminals",
             Self::Toolbox => "Toolbox",
             Self::AppLog => "App log",
@@ -186,6 +192,7 @@ impl NavItem {
             Self::Nodes => icons::HARD_DRIVES,
             Self::Namespaces => icons::FOLDERS,
             Self::Events => icons::BELL,
+            Self::Timeline => egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
             Self::Problems => icons::WARNING,
             Self::UpgradeCheck => egui_phosphor::regular::ARROW_CIRCLE_UP,
             Self::BestPractice => egui_phosphor::regular::LIST_CHECKS,
@@ -222,6 +229,7 @@ impl NavItem {
             Self::Rollouts => egui_phosphor::regular::STAIRS,
             Self::CustomResources => icons::BRACKETS_CURLY,
             Self::Topology => icons::GRAPH,
+            Self::Compare => egui_phosphor::regular::GIT_DIFF,
             Self::Terminals => icons::TERMINAL_WINDOW,
             Self::Toolbox => icons::TOOLBOX,
             Self::AppLog => icons::SCROLL,
@@ -237,6 +245,7 @@ impl NavItem {
             Self::Deployments => Screen::Deployments,
             Self::Nodes => Screen::Nodes,
             Self::Events => Screen::Events,
+            Self::Timeline => Screen::Timeline,
             Self::Problems => Screen::Problems,
             Self::UpgradeCheck => Screen::UpgradeCheck,
             Self::BestPractice => Screen::BestPractice,
@@ -272,6 +281,7 @@ impl NavItem {
             Self::Karpenter => Screen::Ops(OpsScreen::Karpenter),
             Self::SecretSync => Screen::Ops(OpsScreen::SecretSync),
             Self::Topology => Screen::Topology,
+            Self::Compare => Screen::Compare,
             Self::Toolbox => Screen::Toolbox,
             Self::AppLog => Screen::AppLog,
             Self::SreAgent => Screen::SreAgent,
@@ -292,6 +302,8 @@ pub enum Screen {
     Nodes,
     /// The cluster's events.
     Events,
+    /// Events and saved changes in one feed (Wave 40).
+    Timeline,
     /// What is failing or stuck, worked out by the engine.
     Problems,
     /// Cluster > Upgrade check (Wave 39).
@@ -320,6 +332,8 @@ pub enum Screen {
     Helm,
     /// Tools > Topology (a placeholder until its tasks land).
     Topology,
+    /// Tools > Compare (Wave 40).
+    Compare,
     /// Delivery, Scaling and Secret sync (Waves 10 and 11).
     Ops(OpsScreen),
     /// Tools > Toolbox (Wave 36): the command-line tools and the auth plugins.
@@ -339,6 +353,7 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
             NavItem::Nodes,
             NavItem::Namespaces,
             NavItem::Events,
+            NavItem::Timeline,
             NavItem::Problems,
             NavItem::UpgradeCheck,
             NavItem::BestPractice,
@@ -414,6 +429,7 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
         "Tools",
         &[
             NavItem::Topology,
+            NavItem::Compare,
             NavItem::Terminals,
             NavItem::Toolbox,
             NavItem::AppLog,
@@ -754,6 +770,7 @@ mod tests {
                 NavItem::Nodes,
                 NavItem::Namespaces,
                 NavItem::Events,
+                NavItem::Timeline,
                 NavItem::Problems,
                 NavItem::UpgradeCheck,
                 NavItem::BestPractice,
@@ -790,6 +807,7 @@ mod tests {
                 NavItem::Cost,
                 NavItem::CustomResources,
                 NavItem::Topology,
+                NavItem::Compare,
                 NavItem::Terminals,
                 NavItem::Toolbox,
                 NavItem::AppLog,
@@ -801,11 +819,11 @@ mod tests {
         // Wave 36 builds Toolbox and App log, Wave 39 the two spliced entries: all 40 are drawn
         // and each opens a screen. Wave 40's block (index.html, "Wave 40 gaps") pushes five more:
         // Timeline after Events, Permissions last under Access, Compare after Topology, and
-        // Vulnerabilities and Cost in a new Insights group (45). Each area adds its own; with
-        // Permissions (Access) and Vulnerabilities and Cost (Insights) merged: 43.
+        // Wave 40 adds Timeline and Compare, Permissions (Access), and Vulnerabilities and Cost
+        // (a new Insights group): the mock's 45.
         assert_eq!(
-            total, 43,
-            "the mock's 40 entries before Wave 40, Permissions, Vulnerabilities and Cost"
+            total, 45,
+            "the mock's 40 entries before Wave 40, Timeline, Compare, Permissions, Vulnerabilities and Cost"
         );
     }
 }

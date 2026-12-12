@@ -177,7 +177,10 @@ fn the_declared_table_says_not_recorded_for_the_configmap() {
     let mut h = checkout();
     tab(&mut h, "Table");
     wait_until(&mut h, "the table", |h| shown(h, "old-flags"));
-    assert!(shown(&h, "not recorded"), "the ConfigMap's health");
+    // The health cell can land a frame after the name: wait for it rather than look once.
+    wait_until(&mut h, "the ConfigMap's health", |h| {
+        shown(h, "not recorded")
+    });
 }
 
 #[test]

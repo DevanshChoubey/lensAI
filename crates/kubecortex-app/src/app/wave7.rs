@@ -12,7 +12,7 @@ use super::wave4::Read;
 use super::{Running, current_theme};
 use crate::lock::{self, LockEvent};
 use crate::screens::settings::{
-    Action, Change, ContextMetrics, Pane, SettingsData, SettingsScreen,
+    Action, Change, ContextHistory, ContextMetrics, Pane, SettingsData, SettingsScreen,
 };
 use crate::shell::ContextView;
 use crate::theme::Theme;
@@ -272,6 +272,20 @@ impl Running {
         cost: Vec<(kubecortex_core::ContextId, kubecortex_api::CostSourceView)>,
     ) -> Option<SettingsData> {
         self.w7.settings.as_ref()?;
+        let history = metrics
+            .iter()
+            .map(|m| {
+                let info = self.api.history_info(&m.id);
+                if info.is_none() {
+                    // Reads the file on the runtime; the answer repaints the screen.
+                    drop(self.api.open_history(&m.id));
+                }
+                ContextHistory {
+                    id: m.id.clone(),
+                    info,
+                }
+            })
+            .collect();
         let store = self.api.settings_store();
         Some(SettingsData {
             settings: store.settings(),
@@ -284,6 +298,7 @@ impl Running {
             zone: self.zone,
             ai: Some(self.ai_data()),
             sre: self.sre_settings_data(),
+            history,
         })
     }
 
@@ -298,6 +313,11 @@ impl Running {
                 Action::GitHostRemove => self.git_host_remove(),
                 Action::TurnOffProduction { context, typed } => {
                     self.turn_off_production(&context, &typed);
+                }
+                Action::ClearHistory(context) => {
+                    // The answer is read back through `history_info` on the next frame; a
+                    // failure leaves the file as it was and the row still shows its state.
+                    drop(self.api.clear_history(&context));
                 }
                 Action::MetricsCheck(context) => self.api.metrics_check(&context),
                 Action::CostCheck(context) => self.api.cost_check(&context),

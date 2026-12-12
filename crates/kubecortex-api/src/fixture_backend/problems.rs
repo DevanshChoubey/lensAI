@@ -21,6 +21,9 @@ pub struct ProblemsScenario {
     pub snapshots: Vec<Vec<(ObjectRef, serde_json::Value)>>,
     /// Whether the recorder's read could not list Warning events (a refused namespace).
     pub snapshot_events_denied: bool,
+    /// What the saved history reads of the Secrets (key names and sizes), one list per read; the
+    /// last repeats. Empty: unsupported.
+    pub secret_snapshots: Vec<Vec<kubecortex_core::SecretRow>>,
     /// Objects that exist in the cluster but that no demo list shows, as `(kind, namespace,
     /// name)`: what a pane's References section finds when a workload points at them.
     pub present: Vec<(ReferenceKind, String, String)>,
@@ -243,6 +246,7 @@ pub(super) fn staging_eu() -> ProblemsScenario {
     ProblemsScenario {
         snapshots: snapshots(),
         snapshot_events_denied: false,
+        secret_snapshots: secret_snapshots(),
         present: present(),
         controllers: Some(controllers()),
         references: Some(vec![
@@ -532,4 +536,31 @@ fn snapshots() -> Vec<Vec<(ObjectRef, serde_json::Value)>> {
         }),
     ));
     vec![first, second]
+}
+
+/// Two reads of the Secrets the history diffs: in the second, `orders-queue` gains a `vhost`
+/// key and its `password` grows from 24 to 32 bytes (the mock's Timeline row).
+fn secret_snapshots() -> Vec<Vec<kubecortex_core::SecretRow>> {
+    let row = |keys: &[(&str, u64)]| kubecortex_core::SecretRow {
+        name: "orders-queue".to_owned(),
+        namespace: "checkout".to_owned(),
+        type_: "Opaque".to_owned(),
+        keys: keys
+            .iter()
+            .map(|(n, b)| kubecortex_core::SecretKey {
+                name: (*n).to_owned(),
+                bytes: *b,
+            })
+            .collect(),
+        created: None,
+    };
+    vec![
+        vec![row(&[("host", 38), ("password", 24), ("user", 12)])],
+        vec![row(&[
+            ("host", 38),
+            ("password", 32),
+            ("user", 12),
+            ("vhost", 8),
+        ])],
+    ]
 }

@@ -84,6 +84,14 @@ pub(super) fn sheet(
     }
 }
 
+/// The Edit YAML screen takes the whole slot, as the pod detail does, and is drawn first: a pod
+/// detail may still be open behind it.
+fn edit_yaml(ui: &mut Ui, ctx: &mut ContentCtx<'_>, edit: &mut Editor, api: &Api) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(24, 0))
+        .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, api));
+}
+
 fn screen(
     ui: &mut Ui,
     ctx: &mut ContentCtx<'_>,
@@ -94,11 +102,7 @@ fn screen(
     open: Open<'_>,
 ) {
     if let Some(edit) = open.edit {
-        // The Edit YAML screen takes the whole slot, as the pod detail does, and is drawn first:
-        // a pod detail may still be open behind it.
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(24, 0))
-            .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, open.api));
+        edit_yaml(ui, ctx, edit, open.api);
         return;
     }
     if let Some((page, close)) = open.logs {
@@ -167,6 +171,8 @@ fn screen(
                 Screen::Terminals => screens.show_terminals(ui, ctx, results.feeds),
                 Screen::Helm => screens.show_helm(ui, ctx, results.feeds),
                 Screen::Topology => screens.show_topology(ui, ctx, results.feeds),
+                Screen::Timeline => screens.show_timeline(ui, ctx, results.feeds),
+                Screen::Compare => screens.show_compare(ui, ctx, results.feeds),
                 Screen::Ops(screen) => screens.show_ops(ui, ctx, screen, results.feeds),
                 Screen::Toolbox => screens.show_toolbox(ui, ctx, results.feeds),
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
