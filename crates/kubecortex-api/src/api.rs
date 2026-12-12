@@ -349,8 +349,10 @@ pub use problems_view::ProblemReads;
 mod certs;
 mod checks;
 mod hooks;
+mod permissions;
 mod upgrade;
 pub use certs::CertificateReads;
+pub use permissions::{AccessView, ReviewView};
 pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
@@ -450,6 +452,8 @@ mod tests_ops;
 mod tests_overview;
 #[cfg(test)]
 mod tests_path;
+#[cfg(test)]
+mod tests_permissions;
 #[cfg(test)]
 mod tests_production;
 #[cfg(test)]

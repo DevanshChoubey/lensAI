@@ -59,6 +59,7 @@ mod ops;
 mod certs;
 mod checks;
 mod problems;
+mod rbac;
 #[macro_use]
 mod scaling;
 mod helpers;
@@ -295,6 +296,10 @@ pub struct FixtureBackend {
     >,
     /// How many service-proxy calls were made: opening the tab must make none.
     proxy_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Scripted answers of the Permissions reads (Wave 40), when set, and how many reads were made.
+    rbac_script: std::sync::Arc<std::sync::Mutex<RbacScript>>,
+    /// Counts `rbac_objects`, `rules_review` and `self_identity` calls.
+    rbac_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Scripted answer of the Certificates read (Wave 39b), when set.
     tls_script: std::sync::Arc<std::sync::Mutex<Option<QueryResult<kubecortex_core::TlsSecrets>>>>,
     /// Scripted release hooks (Wave 39), by release and revision. A release the demo holds and
@@ -309,7 +314,42 @@ pub struct FixtureBackend {
     >,
 }
 
+/// What the Permissions reads answer instead of the demo's (Wave 40).
+#[derive(Debug, Default)]
+pub struct RbacScript {
+    /// The RBAC objects read.
+    pub objects: Option<QueryResult<kubecortex_core::RbacObjects>>,
+    /// Every rules review is marked incomplete, with the mock's evaluation error.
+    pub review_incomplete: bool,
+    /// The identity read.
+    pub identity: Option<QueryResult<kubecortex_core::Identity>>,
+}
+
 impl FixtureBackend {
+    /// Scripts the Permissions reads (Wave 40): a refused binding list, an incomplete review, an
+    /// identity the server does not serve. Fictional.
+    pub fn script_rbac(&self, change: impl FnOnce(&mut RbacScript)) {
+        change(
+            &mut self
+                .rbac_script
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+    }
+
+    /// The RBAC objects the demo's Permissions read answers with: for tests and renders that
+    /// script a variation of them (an unreadable list).
+    #[must_use]
+    pub fn demo_rbac_objects() -> kubecortex_core::RbacObjects {
+        rbac::objects()
+    }
+
+    /// How many Permissions reads were made (objects, rules reviews and identities).
+    #[must_use]
+    pub fn rbac_calls(&self) -> usize {
+        self.rbac_calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// Scripts what the Certificates read answers instead of the demo's three Secrets (Wave 39b):
     /// more Secrets, an unreadable one, a refused list. Fictional.
     pub fn script_tls_secrets(&self, answer: QueryResult<kubecortex_core::TlsSecrets>) {
@@ -414,6 +454,8 @@ impl FixtureBackend {
             proxy_script: std::sync::Arc::default(),
             proxy_calls: std::sync::Arc::default(),
             tls_script: std::sync::Arc::default(),
+            rbac_script: std::sync::Arc::default(),
+            rbac_calls: std::sync::Arc::default(),
             hook_script: std::sync::Arc::default(),
         }
     }
@@ -565,6 +607,17 @@ impl FixtureBackend {
             Some(scenario) => read(&scenario.net),
             None => QueryResult::Error(unknown_context_error(target(context, None, kind))),
         }
+    }
+
+    /// A complete snapshot of `value`, taken at the fixture epoch.
+    fn snapshot_of<T>(value: T) -> QueryResult<T> {
+        QueryResult::Value(kubecortex_core::Snapshot {
+            value,
+            freshness: kubecortex_core::Freshness::Snapshot {
+                at: fixture_epoch(),
+            },
+            scope: kubecortex_core::ResultScope::Complete,
+        })
     }
 
     fn scenario(&self, context: &ContextId) -> Option<&Scenario> {
@@ -1247,6 +1300,75 @@ impl ClusterBackend for FixtureBackend {
             None => QueryResult::Unsupported {
                 reason: "the fixture has no script for this read".to_owned(),
             },
+        };
+        Box::pin(async move { result })
+    }
+
+    fn rbac_objects(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RbacObjects>> {
+        self.rbac_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let scripted = self
+            .rbac_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .objects
+            .clone();
+        let result = match (scripted, self.scenario(context)) {
+            (Some(answer), _) => answer,
+            (None, Some(_)) => Self::snapshot_of(rbac::objects()),
+            (None, None) => {
+                QueryResult::Error(unknown_context_error(target(context, None, "rolebindings")))
+            }
+        };
+        Box::pin(async move { result })
+    }
+
+    fn rules_review(
+        &self,
+        context: &ContextId,
+        namespace: String,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RulesReview>> {
+        self.rbac_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let incomplete = self
+            .rbac_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .review_incomplete;
+        let result = match self.scenario(context) {
+            Some(_) => Self::snapshot_of(rbac::review(&namespace, incomplete)),
+            None => QueryResult::Error(unknown_context_error(target(
+                context,
+                Some(namespace.clone()),
+                "SelfSubjectRulesReview",
+            ))),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn self_identity(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::Identity>> {
+        self.rbac_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let scripted = self
+            .rbac_script
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .identity
+            .clone();
+        let result = match (scripted, self.scenario(context)) {
+            (Some(answer), _) => answer,
+            (None, Some(_)) => Self::snapshot_of(rbac::identity()),
+            (None, None) => QueryResult::Error(unknown_context_error(target(
+                context,
+                None,
+                "SelfSubjectReview",
+            ))),
         };
         Box::pin(async move { result })
     }

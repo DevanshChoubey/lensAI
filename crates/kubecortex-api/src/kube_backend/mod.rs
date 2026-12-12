@@ -57,6 +57,7 @@ mod problem_reads;
 mod prometheus;
 mod prometheus_external;
 mod raw_watch;
+mod rbac_reads;
 mod reads;
 pub(crate) mod references;
 mod replace;
@@ -740,6 +741,28 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<kubecortex_core::TlsSecrets>> {
         tls_reads::tls_certificates(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn rbac_objects(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RbacObjects>> {
+        rbac_reads::rbac_objects(Arc::clone(&self.cache), context.clone())
+    }
+
+    fn rules_review(
+        &self,
+        context: &ContextId,
+        namespace: String,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RulesReview>> {
+        rbac_reads::rules_review(Arc::clone(&self.cache), context.clone(), namespace)
+    }
+
+    fn self_identity(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::Identity>> {
+        rbac_reads::identity(Arc::clone(&self.cache), context.clone())
     }
 
     fn release_hooks(
