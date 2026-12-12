@@ -222,6 +222,8 @@ fn wanted_kinds(screen: Screen) -> Vec<KindList> {
         | Screen::SreAgent
         | Screen::UpgradeCheck
         | Screen::BestPractice
+        | Screen::Vulnerabilities
+        | Screen::Cost
         | Screen::Permissions => Vec::new(),
     }
 }
@@ -325,6 +327,8 @@ impl Wave4 {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => {}
         }
     }
@@ -360,6 +364,8 @@ impl Wave4 {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => None,
         };
         Latest {
@@ -399,6 +405,8 @@ impl Wave4 {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => None,
         };
         Wave4Feeds {
@@ -474,6 +482,8 @@ impl Wave4 {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => None,
         };
         let keep = match (&self.custom, &wanted) {

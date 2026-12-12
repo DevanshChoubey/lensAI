@@ -204,7 +204,9 @@ impl Running {
                 | Screen::SreAgent
                 | Screen::UpgradeCheck
                 | Screen::BestPractice
-| Screen::Permissions,
+                | Screen::Vulnerabilities
+                | Screen::Cost
+                | Screen::Permissions,
                 _,
             ) => HintOn::Home,
         }

@@ -181,6 +181,7 @@ pub(super) fn show(
             }
         },
     );
+    super::cost_card::show(ui, view, current, actions);
 }
 
 /// Whether External URL is the choice drawn: saved, or picked and not saved yet.

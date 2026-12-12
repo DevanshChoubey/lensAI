@@ -172,6 +172,8 @@ fn screen(
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
                 Screen::UpgradeCheck => screens.show_upgrade(ui, ctx, results.feeds),
                 Screen::BestPractice => screens.show_best_practice(ui, ctx, results.feeds),
+                Screen::Vulnerabilities => screens.show_vulns(ui, ctx, results.feeds),
+                Screen::Cost => screens.show_cost(ui, ctx, results.feeds),
                 Screen::Permissions => screens.show_permissions(ui, ctx, results.feeds),
                 // Drawn above, before the context checks.
                 Screen::SreAgent => {}

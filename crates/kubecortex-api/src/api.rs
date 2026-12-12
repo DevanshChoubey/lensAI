@@ -57,6 +57,8 @@ pub struct Api {
     production_repos: crate::production::LinkedRepos,
     /// Each context's metrics source (Wave 16).
     metrics_sources: metrics::MetricsSources,
+    /// Each context's cost source as last asked (Wave 40, Insights).
+    cost_sources: insights::CostSources,
     /// The history cache (Wave 17).
     metrics_cache: Arc<metrics_cache::RangeCache>,
     /// The keychain items of External URLs (Wave 36); the OS keychain, a map in tests.
@@ -109,6 +111,7 @@ impl Api {
             mcp: crate::mcp::state::McpState::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
+            cost_sources: insights::CostSources::default(),
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
@@ -349,6 +352,8 @@ pub use problems_view::ProblemReads;
 mod certs;
 mod checks;
 mod hooks;
+mod insights;
+pub use insights::CostSourceView;
 mod permissions;
 mod upgrade;
 pub use certs::CertificateReads;
@@ -429,6 +434,8 @@ mod tests_esync;
 mod tests_forwards;
 #[cfg(test)]
 mod tests_helm;
+#[cfg(test)]
+mod tests_insights;
 #[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]

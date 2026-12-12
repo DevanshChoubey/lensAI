@@ -139,6 +139,8 @@ impl Running {
             | Screen::AppLog
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => None,
         }
     }

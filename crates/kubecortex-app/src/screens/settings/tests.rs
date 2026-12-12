@@ -26,6 +26,7 @@ pub(super) fn data() -> SettingsData {
         contexts: vec!["staging-eu".to_owned(), "prod-payments".to_owned()],
         note: None,
         metrics: Vec::new(),
+        cost: Vec::new(),
         zone: crate::shell::ClockZone::Utc,
         ai: None,
         sre: None,

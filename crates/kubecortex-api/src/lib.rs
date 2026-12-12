@@ -61,14 +61,15 @@ pub use ai_cli::{
 };
 pub use api::{
     ATTENTION_AFTER, AccessView, AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened,
-    AiCliRequest, Api, ApiError, CertificateReads, CoverageGap, DeliveryPlan, DeliveryPrepareError,
-    ExternalSaveError, Fetched, KindSource, LiveTarget, MAX_IN_FLIGHT, MappedWatch, McpPlan,
-    McpPlanKind, McpReview, McpRevoked, McpToolInfo, NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS,
-    ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory,
-    PodsNotReady, ProblemReads, ProblemSources, ProposalReview, ReviewView, SreAgentStatus,
-    SreCoverage, SreMuteError, SreRun, TAB_QUERIES, TRAFFIC_TILES, Ticket, TicketPoll,
-    UPDATE_INTERVAL_SECS, UpgradeReads, WORKLOAD_CHARTS, Watch, event_warnings, needs_attention,
-    no_pod_owner_reason, nodes_not_ready, pods_not_ready, update_due,
+    AiCliRequest, Api, ApiError, CertificateReads, CostSourceView, CoverageGap, DeliveryPlan,
+    DeliveryPrepareError, ExternalSaveError, Fetched, KindSource, LiveTarget, MAX_IN_FLIGHT,
+    MappedWatch, McpPlan, McpPlanKind, McpReview, McpRevoked, McpToolInfo, NO_POD_FS,
+    NO_VOLUME_STATS, NODE_CHARTS, ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS,
+    POD_IO_CHARTS, PVC_CHARTS, PodHistory, PodsNotReady, ProblemReads, ProblemSources,
+    ProposalReview, ReviewView, SreAgentStatus, SreCoverage, SreMuteError, SreRun, TAB_QUERIES,
+    TRAFFIC_TILES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS, UpgradeReads, WORKLOAD_CHARTS, Watch,
+    event_warnings, needs_attention, no_pod_owner_reason, nodes_not_ready, pods_not_ready,
+    update_due,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
@@ -76,13 +77,13 @@ pub use esync::EsyncCreatePlan;
 pub use external::{ExternalSecret, OfflineGate};
 #[cfg(feature = "fixtures")]
 pub use fixture_backend::{
-    ActionBehavior, AppliedPatch, ApplyBehavior, CreatedExternalSecret, CreatedLog,
+    ActionBehavior, AppliedPatch, ApplyBehavior, CostScenario, CreatedExternalSecret, CreatedLog,
     DeliveryScenario, EsyncScenario, ExecScript, FIXTURE_RESOURCE_VERSION, FileScript,
     FixtureBackend, FixtureSeries, Gate, HelmAvailability, HelmRun, HelmScenario, LogStep,
     MOCK_FORWARDED_POD, MOCK_HELM_WEBHOOK_ERROR, MOCK_UNREADABLE_REASON, NamespaceFault,
     NetScenario, OpScenario, PromAnswer, PromScenario, Received, RevealBehavior, ScalingScenario,
-    Scenario, Step, StoredRelease, StoredRevision, crd_kind, demo_delivery, fixture_epoch,
-    mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
+    Scenario, Step, StoredRelease, StoredRevision, VulnScenario, crd_kind, demo_delivery,
+    fixture_epoch, mock_kube_prom, mock_prom_candidates, mock_scaling_inputs,
     topology_fixtures_pub as topology_fixtures,
 };
 pub use forward::{DEFAULT_FORWARD_RECHECK, Forward, MAX_FORWARD_CONNECTIONS};

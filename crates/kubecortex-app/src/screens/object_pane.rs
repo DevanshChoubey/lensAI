@@ -34,6 +34,8 @@ impl Screens {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => {}
         }
     }
@@ -61,6 +63,8 @@ impl Screens {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => None,
         }
     }
@@ -88,6 +92,8 @@ impl Screens {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => {}
         }
     }

@@ -196,6 +196,8 @@ impl Running {
             | Screen::SreAgent
             | Screen::UpgradeCheck
             | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
             | Screen::Permissions => false,
         }
     }

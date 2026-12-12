@@ -445,6 +445,43 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-W40-INS-1 (Wave 40, Vulnerabilities): Trivy Operator's `VulnerabilityReport` summaries
+    /// joined to the containers running now. Looks for the CRD `vulnerabilityreports.
+    /// aquasecurity.github.io` first (absent is [`kubecortex_core::VulnRead::NotInstalled`], a
+    /// refused list is `NotReadable`), then lists the reports reading only their summaries (the
+    /// findings array is skipped unparsed) and the pods' running containers reduced to workload,
+    /// image and digest (no environment, command or volume). Default: `Unsupported`.
+    fn vulnerability_reads(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::VulnRead>> {
+        not_wired()
+    }
+
+    /// IR-W40-INS-2 (Wave 40): one full `VulnerabilityReport`, read when its pane is opened: the
+    /// Critical and High findings with installed and fixed versions. Default: `Unsupported`.
+    fn vulnerability_report(
+        &self,
+        _context: &ContextId,
+        _report: kubecortex_core::ReportKey,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReportDetail>> {
+        not_wired()
+    }
+
+    /// IR-W40-INS-3 (Wave 40, Cost): `OpenCost`'s allocation for `window` grouped by `group`,
+    /// through the API server's service proxy (the Service labelled
+    /// `app.kubernetes.io/name=opencost`, port 9003). The answer says how the source answered
+    /// (not installed, forbidden with a `SelfSubjectAccessReview`, no data, reachable,
+    /// unreachable); money is parsed into integer cents at the boundary. Default: `Unsupported`.
+    fn cost_allocations(
+        &self,
+        _context: &ContextId,
+        _window: kubecortex_core::CostWindow,
+        _group: kubecortex_core::CostGroup,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CostReply>> {
+        not_wired()
+    }
+
     /// IR-16 (Wave 40, Permissions): the Roles, `ClusterRoles`, `RoleBindings`,
     /// `ClusterRoleBindings` and `ServiceAccounts` of the cluster, once. A list that cannot be read
     /// is named in `unread` and in a `Partial` scope; when neither binding list can be read the
