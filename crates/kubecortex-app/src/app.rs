@@ -804,6 +804,7 @@ mod tests_w39;
 mod tests_w39b;
 #[cfg(test)]
 mod tests_w40_actions;
+#[cfg(test)]
 mod tests_w40_perms;
 #[cfg(test)]
 mod tests_wave11;
