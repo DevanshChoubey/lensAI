@@ -8,6 +8,8 @@ pub(crate) mod geometry;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_axis;
+#[cfg(test)]
 mod tests_header;
 #[cfg(test)]
 mod tests_loading;
@@ -307,34 +309,89 @@ fn card(theme: &Theme) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(12, 10))
 }
 
-/// The legend: a swatch and the name of each drawn line. A dashed line's swatch is dashed.
+/// The legend: a swatch and the name of each drawn line. A dashed line's swatch is dashed. Entries
+/// wrap onto further rows inside the card (the mock's `.mleg{flex-wrap:wrap}`); a name wider than
+/// the card is cut with an ellipsis rather than pushed past its edge.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn legend(ui: &mut Ui, theme: &Theme, model: &ChartModel) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        for (index, line) in model.lines.iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let dashed = is_dashed(model, index);
-                let width = if dashed { 14.0 } else { 8.0 };
-                let (swatch, _) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
-                let colour = colour(theme, index);
-                if dashed {
-                    ui.painter().add(Shape::dashed_line(
-                        &[swatch.left_center(), swatch.right_center()],
-                        Stroke::new(2.0, colour),
-                        4.0,
-                        2.0,
-                    ));
-                } else {
-                    ui.painter().rect_filled(swatch, 2, colour);
-                }
-                ui.label(
-                    RichText::new(&line.name)
-                        .size(11.5)
-                        .color(theme.palette.ink_2),
-                );
-            });
+    const SWATCH_GAP: f32 = 4.0;
+    const ENTRY_GAP: f32 = 10.0;
+    let avail = ui.available_width();
+    let text_of = |name: &str| RichText::new(name).size(11.5).color(theme.palette.ink_2);
+    let swatch_of = |index: usize| if is_dashed(model, index) { 14.0 } else { 8.0 };
+    let widths: Vec<f32> = model
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let name = egui::WidgetText::from(text_of(&line.name))
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Body,
+                )
+                .size()
+                .x;
+            (swatch_of(index) + SWATCH_GAP + name).min(avail)
+        })
+        .collect();
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    let mut used = 0.0_f32;
+    for (index, width) in widths.iter().enumerate() {
+        let fits = used > 0.0 && used + ENTRY_GAP + width <= avail;
+        match rows.last_mut() {
+            Some(row) if fits => {
+                row.push(index);
+                used += ENTRY_GAP + width;
+            }
+            _ => {
+                rows.push(vec![index]);
+                used = *width;
+            }
         }
+    }
+    for row in rows {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SWATCH_GAP;
+            for index in row {
+                let budget = widths.get(index).copied().unwrap_or(avail);
+                let name = model.lines.get(index).map_or("", |l| l.name.as_str());
+                legend_entry(ui, theme, model, index, budget, text_of(name));
+                ui.add_space(ENTRY_GAP - SWATCH_GAP);
+            }
+        });
+    }
+}
+
+/// One legend entry in at most `budget` points: the swatch, then the name cut to what is left.
+#[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
+fn legend_entry(
+    ui: &mut Ui,
+    theme: &Theme,
+    model: &ChartModel,
+    index: usize,
+    budget: f32,
+    name: RichText,
+) {
+    let dashed = is_dashed(model, index);
+    let width = if dashed { 14.0 } else { 8.0 };
+    let (swatch, _) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
+    let colour = colour(theme, index);
+    if dashed {
+        ui.painter().add(Shape::dashed_line(
+            &[swatch.left_center(), swatch.right_center()],
+            Stroke::new(2.0, colour),
+            4.0,
+            2.0,
+        ));
+    } else {
+        ui.painter().rect_filled(swatch, 2, colour);
+    }
+    let room = (budget - width - ui.spacing().item_spacing.x).max(0.0);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        ui.add(egui::Label::new(name).truncate());
     });
 }
 
@@ -468,7 +525,9 @@ fn plot(ui: &mut Ui, theme: &Theme, spec: &ChartSpec<'_>, body: &ChartBody<'_>) 
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, &name));
 }
 
-/// The time ticks and their labels (first left-aligned, last right-aligned).
+/// The time ticks and their labels (first left-aligned, last right-aligned). Every tick is
+/// marked; a middle label that would touch the label before it, or the last one, is left out (the
+/// mock's SVG scales with the card, so its labels never meet; these are drawn at a fixed size).
 #[expect(clippy::float_arithmetic, reason = "layout in points (rule A8)")]
 fn time_ticks(
     painter: &egui::Painter,
@@ -479,8 +538,30 @@ fn time_ticks(
     outer: Rect,
     font: &FontId,
 ) {
+    const MIN_GAP: f32 = 6.0;
     let last = ticks.len().saturating_sub(1);
     let labels = tick_labels(ticks, spec.ticks, spec.zone);
+    let spans: Vec<(f32, f32)> = ticks
+        .iter()
+        .enumerate()
+        .zip(&labels)
+        .map(|((k, at), label)| {
+            let x = plot.x(*at);
+            let w = painter
+                .layout_no_wrap(label.clone(), font.clone(), theme.palette.ink_3)
+                .size()
+                .x;
+            if k == 0 {
+                (x, x + w)
+            } else if k == last {
+                (x - w, x)
+            } else {
+                (x - w / 2.0, x + w / 2.0)
+            }
+        })
+        .collect();
+    let mut kept_right = f32::NEG_INFINITY;
+    let last_left = spans.get(last).map_or(f32::INFINITY, |s| s.0);
     for ((k, at), label) in ticks.iter().enumerate().zip(labels) {
         let x = plot.x(*at);
         painter.line_segment(
@@ -490,6 +571,13 @@ fn time_ticks(
             ],
             Stroke::new(1.0, theme.palette.line_2),
         );
+        let (left, right) = spans.get(k).copied().unwrap_or((x, x));
+        let draw =
+            k == 0 || k == last || (left >= kept_right + MIN_GAP && right + MIN_GAP <= last_left);
+        if !draw {
+            continue;
+        }
+        kept_right = right;
         let align = if k == 0 {
             egui::Align2::LEFT_BOTTOM
         } else if k == last {
