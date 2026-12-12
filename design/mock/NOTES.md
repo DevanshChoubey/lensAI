@@ -574,9 +574,19 @@ old pull request dialog was removed from the mock: its file diff, the "Several f
 Branch, Pull request title and Pull request body fields, Copy patch, Create branch and commit (and its git
 commands), Open pull request and Push and open pull request, the "Connect a Git host" hints and the Link a
 repository button inside it, with the `openProdPr`, `openProdPr40`, `prodBody` code, the `PR_JOB` data and the
-`prodpick` key. Settings > Git hosts and Settings > Clusters > Linked repositories stay (the app has them);
-the Git hosts intro lost its sentence about Copy patch and Create branch and commit, and the Link a repository
-form's hint no longer mentions a commit.
+`prodpick` key. Settings > Clusters > Linked repositories stays (the app has it); the Link a repository
+form's hint no longer mentions a commit. Settings > Git hosts was removed too (below).
+
+### No Git hosts pane (2026-12-12)
+
+With no pull-request flow nothing would use a Git host token, so Settings > Git hosts is gone from the mock
+and the app: its `SET_PANES.githosts` entry and nav item (with its `git-pull-request` icon), `githostsPane()`,
+the `S.ghost` state with its `ghostconnect` and `ghostremove` acts, and the `githosts` value of the `prodpr`
+mock key. A stale `#setPane=githosts` link opens Appearance. Linked repositories (Settings > Clusters) stay:
+they name the Git source a change would go to and need no token. The production notice is unchanged:
+"Production changes go through a pull request", prepared for Git, "Nothing is applied to ...", and the
+delivery tool applies the change after a merge. An app whose settings still hold the old pane's `[git_hosts]`
+table removes its token from the system keychain at start, then drops the table.
 
 What each production write draws now:
 
@@ -597,7 +607,7 @@ What each production write draws now:
   "Apply directly" are not offered, as before. **Turn off production** (Settings > Clusters) is unchanged.
 
 Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock states" panel as
-"Production", plus the Git hosts pane and Linked repositories section of Settings.
+"Production", plus the Linked repositories section of Settings.
 
 | State | What it shows | Deep link |
 | --- | --- | --- |
@@ -611,10 +621,9 @@ Deep links (add `&theme=dark&mockmin=1` for screenshots). Also in the "Mock stat
 | prod-09-node-actions | Node pane on prod: Cordon and Drain disabled with reasons, Node shell not offered | `#screen=nodes&ctx=prod-payments&gsel=nodes:2` |
 | prod-10-turn-off-flag | Settings > Clusters: turn off production, typed name, Audit note, owner's-call warning | `#screen=settings&setPane=clusters&prodpr=protoff` |
 | prod-11-linked-repos | Settings > Clusters: Linked repositories table (order, context, repository, path rules) and Link a repository form | `#screen=settings&setPane=clusters&prodpr=linked` |
-| prod-12-git-hosts | Settings > Git hosts: GitHub not connected (token field, Connect) or connected (`&ghost=connected`) | `#screen=settings&setPane=githosts` |
 
-The `prodpr` values are `draft`, `draft-linked`, `draft-pick`, `nosource`, `scale`, `mcp`, `protoff`, `linked`
-and `githosts`. The source variants also apply to `#confirm=cj-suspend|cj-resume|set-image` on prod-payments.
+The `prodpr` values are `draft`, `draft-linked`, `draft-pick`, `nosource`, `scale`, `mcp`, `protoff` and
+`linked`. The source variants also apply to `#confirm=cj-suspend|cj-resume|set-image` on prod-payments.
 Old values (`scale-linked`, `scale-pick`, `prodpick`) are ignored. Every deep link above was checked headlessly.
 
 Open questions for the owner:
@@ -632,7 +641,8 @@ Open questions for the owner:
 - karp-protect and karp-unprotect are blocked on prod; the owner should confirm that is intended.
 - The protected flag in the mock is not changed by Turn off production; the owner decides whether the
   flag change itself needs a second approval.
-- Git host: GitHub (owner decision 2026-11-30). Since 2026-12-09 the Git hosts pane takes a token and shows Connected (F7).
+- Git host: none. The 2026-11-30 choice of GitHub and the 2026-12-09 Git hosts pane were dropped on 2026-12-12
+  with the pull-request flow; production changes end prepared for Git.
 
 ## Wave 16: Prometheus (phase 1)
 
@@ -1529,7 +1539,7 @@ Offline switch on; the note that the Offline switch blocks it.
 
 **Mock states** (selector, deep-link key): agent `running|paused|off`; triage `on|off|notset|limit|failed`;
 issue selector (r1 Needs attention, r4 Can wait, r7 Noise, r9 Not triaged, r6 production; deep link
-`gsel=sre:<id>&pane=expanded`); sent `|waiting|picked`; Git host `ghost=connected`; updates `updchk=weekly`; explain `|asking|none` (empty = one kept answer); `sretest` `|ok|fail`; `promext`, `extauth`
+`gsel=sre:<id>&pane=expanded`); sent `|waiting|picked`; updates `updchk=weekly`; explain `|asking|none` (empty = one kept answer); `sretest` `|ok|fail`; `promext`, `extauth`
 `none|bearer|basic|sigv4`, `sigv4src` `profile|keys`, `exttest` `|ok|refused|unreach|notprom|offline`;
 `mcp=auto`. Examples: `#screen=sre&gsel=sre:r1&pane=expanded&sent=picked`, `#screen=sre&triage=failed`,
 `#screen=sre&gsel=sre:r6&pane=expanded`, `#screen=settings&setPane=context&promext=set&extauth=sigv4&exttest=ok`.

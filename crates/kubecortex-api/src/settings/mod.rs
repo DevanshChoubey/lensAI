@@ -161,15 +161,7 @@ impl SettingsStore {
             *state = load(path);
         }
         if !state.readable {
-            let reason = state
-                .issues
-                .iter()
-                .find_map(|i| match i {
-                    SettingsIssue::Unreadable { reason } => Some(reason.clone()),
-                    SettingsIssue::UnknownValue { .. } => None,
-                })
-                .unwrap_or_default();
-            return Err(SettingsError::Unreadable { reason });
+            return Err(unreadable_error(&state));
         }
         let mut next = state.settings.clone();
         change(&mut next);
@@ -275,6 +267,19 @@ fn is_credential_name(name: &str) -> bool {
             .any(|suffix| n.ends_with(suffix))
 }
 
+/// The error a write gives on a file that could not be read at open.
+fn unreadable_error(state: &State) -> SettingsError {
+    let reason = state
+        .issues
+        .iter()
+        .find_map(|i| match i {
+            SettingsIssue::Unreadable { reason } => Some(reason.clone()),
+            SettingsIssue::UnknownValue { .. } => None,
+        })
+        .unwrap_or_default();
+    SettingsError::Unreadable { reason }
+}
+
 fn load(path: &Path) -> State {
     match std::fs::read_to_string(path) {
         Ok(text) => parse(&text),
@@ -316,7 +321,6 @@ fn parse(text: &str) -> State {
         check_skips::TABLE,
         sre_triage::TABLE,
         web::UPDATES,
-        web::GIT_HOSTS,
     ] {
         if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
             unknown(&mut issues, table, "", found);
@@ -367,7 +371,6 @@ fn parse(text: &str) -> State {
         sre_triage: sre_triage::read(&doc, &mut issues),
         update_check,
         update_last_checked,
-        git_host: web::read_git_host(&doc, &mut issues),
     };
     State {
         settings,

@@ -147,9 +147,7 @@ pub use toolbox::{
     ToolboxError, ToolboxHost, ToolboxReport,
 };
 pub use topology::{build_graph, layout, topology_view};
-pub use web::git_host::{
-    GITHUB_API, GitHostError, MemoryTokenStore, OsTokenStore, TokenStore, TokenStoreError,
-};
+pub use web::old_git_token::forget_git_host_token;
 pub use web::updates::{RELEASE_FEED_URL, RELEASES_PAGE, UpdateFailure, UpdateOutcome};
 pub use web::{HttpClient, WebAnswer, WebClient, WebError};
 

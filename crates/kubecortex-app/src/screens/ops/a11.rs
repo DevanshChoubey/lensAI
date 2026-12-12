@@ -1,7 +1,8 @@
 //! The production gate (rule A11) as the operator screens show it. The gate itself is in
 //! kubecortex-api (`Api::production_gate`, `Api::is_production`); this module only draws its verdict:
-//! an action control shows as usual, as a pull request (the PR draft panel's hook,
-//! [`crate::confirm::pr_draft_slot`], is called and draws nothing yet), or disabled with the
+//! an action control shows as usual, disabled with the pull-request reason (the refusal's hook,
+//! [`crate::confirm::pr_draft_slot`], is called and draws nothing: production changes end
+//! prepared for Git, and the delivery tool applies them after a merge), or disabled with the
 //! gate's Unsupported reason. Prepare and confirm still go through the Api, which refuses on its
 //! own on a protected context.
 

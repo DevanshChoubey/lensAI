@@ -1,13 +1,12 @@
 //! Renders the Wave 36 F7 screens to PNG, one file per state of the mock, for comparing with
 //! `design/mock/index.html`: `cargo run -p kubecortex-app --example f7_sweep`. Files go to the
-//! directory in `F7_OUT` (default `target/screens/`): `git-hosts-not-connected.png`,
-//! `git-hosts-connected.png`, `updates-off.png`, `updates-weekly.png`, `keda-resume.png` (the fixture's one `ScaledObject` is paused, so its button is Resume; the Pause dialog is covered by `app::tests_w36_f7`),
+//! directory in `F7_OUT` (default `target/screens/`): `updates-off.png`, `updates-weekly.png`, `keda-resume.png` (the fixture's one `ScaledObject` is paused, so its button is Resume; the Pause dialog is covered by `app::tests_w36_f7`),
 //! `secret-one-key.png`.
 //!
-//! Headless over `FixtureBackend` (fictional data). Nothing is sent anywhere: the connected state
-//! is a setting seeded in memory (no keychain), and Weekly is seeded as just checked, so the
-//! due check does not run. Rendered with `egui_kittest`'s wgpu renderer; it needs a wgpu
-//! adapter. No test and no gate uses it.
+//! Headless over `FixtureBackend` (fictional data). Nothing is sent anywhere: Weekly is seeded as
+//! just checked, so the due check does not run (Settings > Git hosts was removed on 2026-12-12).
+//! Rendered with `egui_kittest`'s wgpu renderer; it needs a wgpu adapter. No test and no gate
+//! uses it.
 
 #![expect(
     clippy::print_stdout,
@@ -23,7 +22,7 @@ use kubecortex_api::applog::{AppLog, LogLevel};
 use kubecortex_api::{FixtureBackend, InstallError, SearchPaths, SettingsStore, Tool, ToolboxHost};
 use kubecortex_app::app::{App, Services};
 use kubecortex_app::shell::ClockZone;
-use kubecortex_core::{GitHostLink, Settings, SystemClock, UpdateCheck};
+use kubecortex_core::{Settings, SystemClock, UpdateCheck};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -179,17 +178,6 @@ fn go(h: &mut H, screen: &str) {
 }
 
 fn main() -> Result<()> {
-    let mut h = settings_pane(Settings::default(), "Git hosts")?;
-    save(&mut h, "git-hosts-not-connected")?;
-    let connected = Settings {
-        git_host: Some(GitHostLink {
-            login: "example-user".to_owned(),
-            connected_at: 1_765_290_240,
-        }),
-        ..Settings::default()
-    };
-    let mut h = settings_pane(connected, "Git hosts")?;
-    save(&mut h, "git-hosts-connected")?;
     let mut h = settings_pane(Settings::default(), "Updates")?;
     save(&mut h, "updates-off")?;
     let weekly = Settings {

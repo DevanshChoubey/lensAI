@@ -14,12 +14,6 @@ impl Secret {
         Self(value.into())
     }
 
-    /// Whether there is nothing but spaces (a paste that missed).
-    #[must_use]
-    pub(crate) fn is_blank(&self) -> bool {
-        self.0.trim().is_empty()
-    }
-
     /// The value, for the one place that sends it.
     pub(crate) fn expose(&self) -> &str {
         &self.0

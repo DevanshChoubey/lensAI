@@ -63,8 +63,9 @@ kubecortex-api only. The kubecortex-app screens follow the mock (`design/mock`, 
   - Review refuses a draft.
   - `confirm_mcp` checks the live flag, so a context marked production after review still
     never runs: the answer is `Cancelled` and the proposal becomes a draft.
-  - The draft is data only. No Git host client and no PR creation exist yet. That waits for
-    the owner's choice of host.
+  - The draft is data only. There is no Git host client and no PR creation (owner decision
+    2026-12-12): production changes end prepared for Git, and the delivery tool applies them
+    after a merge.
   - "Production" is the existing protected flag: `clusters.protected` or `set_protected`.
 
 ## AI CLI handoff (P7)
@@ -98,7 +99,7 @@ kubecortex-api only. The kubecortex-app screens follow the mock (`design/mock`, 
   pending a re-read of the specification and a session against a real client.
 - The `mcpServers` client config layout is recalled from client docs and is pending in the
   same way.
-- A Git host client that would turn a `PullRequestDraft` into a pull request is waiting for
-  the owner's choice of host and approval to download.
+- No Git host client turns a `PullRequestDraft` into a pull request (owner decision 2026-12-12:
+  no pull-request flow; the change ends prepared for Git).
 - kubecortex-app screens: the settings pane, the proposal review card, the status-bar indicator and
   the AI CLI launcher.

@@ -1,12 +1,12 @@
-//! Settings > Updates and Git hosts (Wave 36, rule F7). Expected words are the mock's
-//! (`design/mock/index.html`: `SET_PANES.updates` and `githostsPane()`, read 2026-12-09); what
-//! the controls ask is the action the app turns into an API call.
+//! Settings > Updates (Wave 36, rule F7). Expected words are the mock's
+//! (`design/mock/index.html`: `SET_PANES.updates`, read 2026-12-09); what the controls ask is the
+//! action the app turns into an API call. Settings > Git hosts was removed on 2026-12-12.
 
 use super::tests::{H, data, disabled, open, shown};
 use super::{Action, Pane};
 use egui_kittest::kittest::Queryable;
 use kubecortex_api::{UpdateFailure, UpdateOutcome};
-use kubecortex_core::{GitHostLink, UpdateCheck};
+use kubecortex_core::UpdateCheck;
 
 fn actions(h: &mut H) -> Vec<Action> {
     std::mem::take(&mut h.state_mut().actions)
@@ -77,59 +77,12 @@ fn weekly_shows_what_it_sends_and_each_answer_in_words() {
 }
 
 #[test]
-fn git_hosts_not_connected_asks_for_a_token_and_connect_waits_for_one() {
-    // provenance: the mock's pane: "Not connected", a password field "Paste a token", Connect.
-    let mut h = open(Pane::GitHosts, data());
-    assert!(shown(&h, "Not connected"));
-    assert!(shown(
-        &h,
-        "Kept in the system keychain only, never shown again or logged."
-    ));
-    assert!(disabled(&h, "Connect"));
-    let node = h
-        .get_all_by_role(egui::accesskit::Role::PasswordInput)
-        .next()
-        .expect("the token box is drawn");
-    node.click();
-    node.type_text("ghp_exampletoken");
-    h.run_steps(3);
-    assert!(!disabled(&h, "Connect"));
-    h.get_by_label("Connect").click();
-    h.run_steps(3);
-    let asked = actions(&mut h);
-    assert_eq!(asked.len(), 1);
-    assert!(matches!(asked[0], Action::GitHostConnect(_)));
-    assert!(
-        !format!("{asked:?}").contains("ghp_"),
-        "a token never prints"
-    );
-    assert!(disabled(&h, "Connect"), "while GitHub is being asked");
-}
-
-#[test]
-fn git_hosts_connected_shows_who_and_remove_and_never_the_token() {
-    // provenance: the mock's connected state: "Connected as ..., 14:24", dots, Remove.
-    let mut d = data();
-    d.settings.git_host = Some(GitHostLink {
-        login: "example-user".to_owned(),
-        connected_at: 1_765_290_240,
-    });
-    let mut h = open(Pane::GitHosts, d);
-    assert!(shown(&h, "Connected as example-user, 14:24"));
-    assert!(h.query_by_label("Connect").is_none());
-    h.get_by_label("Remove").click();
-    h.run_steps(3);
-    assert_eq!(actions(&mut h), vec![Action::GitHostRemove]);
-}
-
-#[test]
-fn a_refused_connect_is_one_line_and_clears_the_box() {
-    // provenance: owner rule "no error banners": one compact line; and rule D7.
-    let mut h = open(Pane::GitHosts, data());
-    h.state_mut()
-        .screen
-        .web()
-        .connect_answered(Some(&kubecortex_api::GitHostError::Refused { status: 401 }));
-    h.run_steps(3);
-    assert!(shown(&h, "GitHub refused the token (HTTP 401)"));
+fn the_settings_nav_has_no_git_hosts_pane() {
+    // provenance: owner decision 2026-12-12 (no pull-request flow, so no Git host token) and the
+    // mock's `SET_PANES`, read 2026-12-12: Updates is listed, Git hosts is not.
+    let h = open(Pane::Updates, data());
+    assert!(shown(&h, "Updates"));
+    assert!(!shown(&h, "Git hosts"));
+    assert!(!shown(&h, "Paste a token"));
+    assert!(!Pane::ALL.iter().any(|pane| pane.title() == "Git hosts"));
 }

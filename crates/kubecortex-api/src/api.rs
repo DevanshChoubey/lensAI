@@ -69,7 +69,7 @@ pub struct Api {
     sre_triage: Arc<crate::sre::TriageService>,
     /// The SRE agent's state and store (Wave 34).
     sre_agent: sre_agent::SreAgent,
-    /// The update check and the Git host token (Wave 36).
+    /// The update check (Wave 36).
     web: web_hosts::WebState,
     live: Arc<dyn crate::live::LiveProbe>,
     /// The machine the Toolbox reads and installs on (Wave 36).

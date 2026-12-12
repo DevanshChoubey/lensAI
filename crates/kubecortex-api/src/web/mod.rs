@@ -1,17 +1,16 @@
-//! The two explicit-action network paths of Wave 36, both started by a user action in Settings
-//! (rule D6): the release feed ([`updates`]) and a Git host's token check ([`git_host`]). One GET
-//! helper serves both: no redirects (the token goes to the typed host and nowhere else), the 10 s
-//! limit, the 4 MiB body cap, and the Offline gate checked before anything is built or sent.
-//! Tests use a loopback server only (rule E4).
+//! The explicit-action network path of Wave 36, started by a user action in Settings (rule D6):
+//! the release feed ([`updates`]). Its GET helper follows no redirects, has the 10 s limit and the
+//! 4 MiB body cap, and checks the Offline gate before anything is built or sent. Tests use a
+//! loopback server only (rule E4). [`old_git_token`] removes the token the dropped Settings > Git
+//! hosts pane kept in the keychain; it sends nothing.
 
-pub(crate) mod git_host;
+pub(crate) mod old_git_token;
 pub(crate) mod updates;
 
 use crate::backend::BoxFuture;
 use crate::external::OfflineGate;
-use crate::external::secret::Secret;
 use kubecortex_kube::prometheus::{BODY_LIMIT, QUERY_TIMEOUT};
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderValue};
 
 /// What a host answered.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +30,7 @@ pub enum WebError {
     /// The host could not be reached or did not answer in time.
     #[error("{detail}")]
     CannotConnect {
-        /// What went wrong, without any credential.
+        /// What went wrong.
         detail: String,
     },
     /// The answer was larger than the limit.
@@ -40,20 +39,13 @@ pub enum WebError {
         /// The limit.
         limit: usize,
     },
-    /// The credential has a character an HTTP header cannot hold.
-    #[error("the token has a character that cannot be sent")]
-    BadCredential,
 }
 
 /// One GET that answers JSON. The real one is [`HttpClient`]; a headless render or an app test
 /// puts a fake in its place with `Api::with_web`.
 pub trait WebClient: Send + Sync {
-    /// GET `url`, with `bearer` as `Authorization: Bearer ...` when given.
-    fn get_json(
-        &self,
-        url: String,
-        bearer: Option<Secret>,
-    ) -> BoxFuture<Result<WebAnswer, WebError>>;
+    /// GET `url`, without credentials.
+    fn get_json(&self, url: String) -> BoxFuture<Result<WebAnswer, WebError>>;
 }
 
 /// The HTTP client of the app. The `reqwest` client is built per request, so it is made after
@@ -91,11 +83,7 @@ impl HttpClient {
 }
 
 impl WebClient for HttpClient {
-    fn get_json(
-        &self,
-        url: String,
-        bearer: Option<Secret>,
-    ) -> BoxFuture<Result<WebAnswer, WebError>> {
+    fn get_json(&self, url: String) -> BoxFuture<Result<WebAnswer, WebError>> {
         let this = self.clone();
         Box::pin(async move {
             if this.gate.is_on() {
@@ -104,27 +92,15 @@ impl WebClient for HttpClient {
             let http = this
                 .build()
                 .map_err(|detail| WebError::CannotConnect { detail })?;
-            let mut request = http.get(&url).header(
+            let request = http.get(&url).header(
                 ACCEPT,
                 HeaderValue::from_static("application/vnd.github+json"),
             );
-            if let Some(token) = &bearer {
-                let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
-                    .map_err(|_| WebError::BadCredential)?;
-                value.set_sensitive(true);
-                request = request.header(AUTHORIZATION, value);
-            }
-            let scrub = |text: String| match &bearer {
-                Some(token) if !token.expose().is_empty() => {
-                    text.replace(token.expose(), "<redacted>")
-                }
-                Some(_) | None => text,
-            };
             let mut response = request
                 .send()
                 .await
                 .map_err(|error| WebError::CannotConnect {
-                    detail: scrub(describe(&error)),
+                    detail: describe(&error),
                 })?;
             let status = response.status().as_u16();
             let mut body: Vec<u8> = Vec::new();
@@ -139,7 +115,7 @@ impl WebClient for HttpClient {
                     Ok(None) => break,
                     Err(error) => {
                         return Err(WebError::CannotConnect {
-                            detail: scrub(describe(&error)),
+                            detail: describe(&error),
                         });
                     }
                 }
@@ -152,7 +128,7 @@ impl WebClient for HttpClient {
     }
 }
 
-/// A transport error in words, without the address (which may be long) or any credential.
+/// A transport error in words, without the address (which may be long).
 fn describe(error: &reqwest::Error) -> String {
     if error.is_timeout() {
         return format!("timed out after {} s", QUERY_TIMEOUT.as_secs());
