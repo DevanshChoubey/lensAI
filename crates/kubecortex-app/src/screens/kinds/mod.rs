@@ -356,6 +356,16 @@ fn body(
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
+            Some(detail::Event::Permissions(target)) => {
+                // A ServiceAccount is always namespaced; one without a namespace is not asked about.
+                if target.namespace.is_some() {
+                    out.push(Request::Permissions(kubecortex_core::Subject {
+                        kind: kubecortex_core::SubjectKind::ServiceAccount,
+                        name: target.name,
+                        namespace: target.namespace,
+                    }));
+                }
+            }
             Some(detail::Event::Compare(a)) => out.push(Request::Compare { a, b: None }),
             None => {}
         }

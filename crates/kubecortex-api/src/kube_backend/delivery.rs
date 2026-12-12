@@ -226,7 +226,7 @@ pub(super) fn object_marks(
     })
 }
 
-async fn probe_one(
+pub(super) async fn probe_one(
     client: Client,
     context: &ContextId,
     probe: &KindProbe,

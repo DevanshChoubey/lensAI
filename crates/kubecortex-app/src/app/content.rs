@@ -73,11 +73,23 @@ pub(super) fn sheet(
     screens: &mut Screens,
     open: Open<'_>,
 ) {
+    // Permissions reads once per open: leaving it forgets what it read (Wave 40).
+    if !(ctx.has_tab() && ctx.nav.screen() == Screen::Permissions) {
+        screens.leave_permissions();
+    }
     if ctx.has_tab() {
         screen(ui, ctx, load, results, started, screens, open);
     } else {
         ctx.empty_sheet(ui);
     }
+}
+
+/// The Edit YAML screen takes the whole slot, as the pod detail does, and is drawn first: a pod
+/// detail may still be open behind it.
+fn edit_yaml(ui: &mut Ui, ctx: &mut ContentCtx<'_>, edit: &mut Editor, api: &Api) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(24, 0))
+        .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, api));
 }
 
 fn screen(
@@ -90,11 +102,7 @@ fn screen(
     open: Open<'_>,
 ) {
     if let Some(edit) = open.edit {
-        // The Edit YAML screen takes the whole slot, as the pod detail does, and is drawn first:
-        // a pod detail may still be open behind it.
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(24, 0))
-            .show(ui, |ui| crate::screens::yaml::show(ui, ctx, edit, open.api));
+        edit_yaml(ui, ctx, edit, open.api);
         return;
     }
     if let Some((page, close)) = open.logs {
@@ -170,6 +178,9 @@ fn screen(
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
                 Screen::UpgradeCheck => screens.show_upgrade(ui, ctx, results.feeds),
                 Screen::BestPractice => screens.show_best_practice(ui, ctx, results.feeds),
+                Screen::Vulnerabilities => screens.show_vulns(ui, ctx, results.feeds),
+                Screen::Cost => screens.show_cost(ui, ctx, results.feeds),
+                Screen::Permissions => screens.show_permissions(ui, ctx, results.feeds),
                 // Drawn above, before the context checks.
                 Screen::SreAgent => {}
             }

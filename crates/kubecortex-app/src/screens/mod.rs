@@ -18,6 +18,7 @@ mod events;
 mod forwards;
 mod helm;
 pub(crate) mod history_tab;
+mod insights;
 pub(crate) mod path_tab;
 pub(crate) use events::Target;
 pub(crate) use helm::{HelmDetailFeed, HelmRequest, RELEASES_EVERY};
@@ -32,7 +33,9 @@ mod nodes;
 pub(crate) mod notice;
 mod ns_cell;
 mod object_details;
+mod permissions;
 pub(crate) use object_details::read_again;
+pub(crate) use permissions::read_again as permissions_read_again;
 mod object_pane;
 pub(crate) mod ops;
 mod overview;
@@ -210,6 +213,8 @@ pub(crate) enum Request {
     /// Open the New forward dialog for this Service or pod (the detail panels' Forward button).
     /// Nothing is started: the dialog asks for the ports.
     Forward(ObjectRef),
+    /// Open Permissions for this subject (a `ServiceAccount` pane's View permissions button).
+    Permissions(kubecortex_core::Subject),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
     /// Open Compare with `a` on side A, and `b` on side B when it is known (Compare in Pods, and
@@ -271,6 +276,9 @@ pub struct Screens {
     toolbox: toolbox::State,
     upgrade: upgrade::State,
     best_practice: best_practice::State,
+    vulns: insights::vulns::State,
+    cost: insights::cost::State,
+    permissions: permissions::State,
     sre: sre::State,
     timeline: timeline::State,
     compare: compare::State,
@@ -359,7 +367,10 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => None,
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
+            | Screen::Permissions => None,
         }
     }
 
@@ -389,7 +400,10 @@ impl Screens {
             | crate::shell::Screen::Toolbox
             | crate::shell::Screen::AppLog
             | crate::shell::Screen::UpgradeCheck
-            | crate::shell::Screen::BestPractice => {}
+            | crate::shell::Screen::BestPractice
+            | crate::shell::Screen::Vulnerabilities
+            | crate::shell::Screen::Cost
+            | crate::shell::Screen::Permissions => {}
         }
     }
 
@@ -761,6 +775,36 @@ impl Screens {
         feeds: &Feeds<'_>,
     ) {
         best_practice::show(ui, ctx, &mut self.best_practice, feeds);
+    }
+
+    /// Draws the Vulnerabilities screen's body (Wave 40).
+    pub(crate) fn show_vulns(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        insights::vulns::show(ui, ctx, &mut self.vulns, feeds, &mut self.requests);
+    }
+
+    /// Draws the Cost screen's body (Wave 40).
+    pub(crate) fn show_cost(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
+        insights::cost::show(ui, ctx, &mut self.cost, feeds, &mut self.requests);
+    }
+
+    /// Draws the Permissions screen's body (Wave 40).
+    pub(crate) fn show_permissions(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        permissions::show(ui, ctx, &mut self.permissions, feeds);
+    }
+
+    /// The Permissions screen is not on show: its reads are forgotten, so the next open reads again.
+    pub(crate) fn leave_permissions(&mut self) {
+        self.permissions.leave();
+    }
+
+    /// Opens Who has access for `subject` (View permissions on a `ServiceAccount`'s pane).
+    pub(crate) fn show_permissions_for(&mut self, subject: kubecortex_core::Subject) {
+        self.permissions.show_subject(subject);
     }
 
     /// Draws the Upgrade check screen's body (Wave 39).

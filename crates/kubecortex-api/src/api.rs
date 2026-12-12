@@ -59,6 +59,8 @@ pub struct Api {
     production_repos: crate::production::LinkedRepos,
     /// Each context's metrics source (Wave 16).
     metrics_sources: metrics::MetricsSources,
+    /// Each context's cost source as last asked (Wave 40, Insights).
+    cost_sources: insights::CostSources,
     /// The history cache (Wave 17).
     metrics_cache: Arc<metrics_cache::RangeCache>,
     /// The keychain items of External URLs (Wave 36); the OS keychain, a map in tests.
@@ -112,6 +114,7 @@ impl Api {
             mcp: crate::mcp::state::McpState::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
+            cost_sources: insights::CostSources::default(),
             metrics_cache: Arc::default(),
             secret_items: Arc::new(crate::external::secrets::OsItems),
             sre_triage: Arc::new(crate::sre::TriageService::from_process()),
@@ -375,9 +378,13 @@ mod certs;
 mod checks;
 mod compare;
 mod hooks;
+mod insights;
+pub use insights::CostSourceView;
+mod permissions;
 mod upgrade;
 pub use certs::CertificateReads;
 pub use compare::{CompareAnswer, CompareError};
+pub use permissions::{AccessView, ReviewView};
 pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
@@ -390,6 +397,7 @@ mod triage;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
+mod workload_actions;
 pub use wave7::ProposalReview;
 mod details;
 mod kinds;
@@ -454,6 +462,8 @@ mod tests_forwards;
 #[cfg(test)]
 mod tests_helm;
 #[cfg(test)]
+mod tests_insights;
+#[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]
 mod tests_mcp;
@@ -477,6 +487,8 @@ mod tests_ops;
 mod tests_overview;
 #[cfg(test)]
 mod tests_path;
+#[cfg(test)]
+mod tests_permissions;
 #[cfg(test)]
 mod tests_production;
 #[cfg(test)]
@@ -504,5 +516,7 @@ mod tests_upgrade;
 mod tests_wave7;
 #[cfg(test)]
 mod tests_wave7_cd;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_workload;
 #[cfg(test)]
 mod tests_workloads;

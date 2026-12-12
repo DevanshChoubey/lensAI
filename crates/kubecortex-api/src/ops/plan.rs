@@ -4,7 +4,9 @@ use super::copy::Upload;
 use super::debug::DebugRequest;
 use crate::actions::{Confirmation, ContextGate, gate_refusal_named};
 use crate::production::ChangeKind;
-use kubecortex_core::{ActionRisk, DryRun, GatedPatchTarget, ObjectOp, OpWords};
+use kubecortex_core::{
+    ActionRisk, DryRun, GatedPatchTarget, ObjectOp, OpWords, WorkloadAction, WorkloadView,
+};
 
 /// What the plan sends when it is confirmed.
 #[derive(Debug)]
@@ -15,6 +17,8 @@ pub(crate) enum Work {
     Debug { request: DebugRequest, name: String },
     /// Copy local files into a container.
     Upload(Upload),
+    /// A Wave 40 workload action: trigger, suspend, resume or set image.
+    Workload(WorkloadAction),
 }
 
 /// The inputs of [`OpPlan::new`].
@@ -33,6 +37,8 @@ pub(crate) struct Parts {
     /// The name must be typed whatever the context is (a namespace delete).
     pub(crate) always_typed: bool,
     pub(crate) kind: ChangeKind,
+    /// The table and rollout a Wave 40 confirmation shows besides the effect.
+    pub(crate) view: Option<WorkloadView>,
 }
 
 /// A change read, dry-run and ready to confirm. Opaque: only the `Api::prepare_*` methods make
@@ -93,11 +99,16 @@ impl OpPlan {
         self.parts.kind
     }
 
+    /// What a workload confirmation shows besides the effect: the rows, the images, the rollout.
+    pub fn view(&self) -> Option<&WorkloadView> {
+        self.parts.view.as_ref()
+    }
+
     /// The debug container this plan adds, when it is one.
     pub fn debug_container(&self) -> Option<&str> {
         match &self.parts.work {
             Work::Debug { name, .. } => Some(name),
-            Work::Object(_) | Work::Upload(_) => None,
+            Work::Object(_) | Work::Upload(_) | Work::Workload(_) => None,
         }
     }
 
@@ -131,7 +142,10 @@ impl OpPlan {
                 "the server's dry run rejected this change: {}",
                 error.message
             )),
-            (DryRun::NotOffered { reason }, Work::Object(_) | Work::Debug { .. }) => Some(format!(
+            (
+                DryRun::NotOffered { reason },
+                Work::Object(_) | Work::Debug { .. } | Work::Workload(_),
+            ) => Some(format!(
                 "this change must be dry-run first and no dry run was offered: {reason}"
             )),
         }

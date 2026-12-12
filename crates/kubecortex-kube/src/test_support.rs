@@ -16,6 +16,12 @@ pub struct Seen {
     pub query: String,
     /// The `Accept` header, which says whether a list asked for metadata only.
     pub accept: String,
+    /// The HTTP method, e.g. `PATCH`.
+    pub method: String,
+    /// The `Content-Type` header, which says what kind of patch a PATCH is.
+    pub content_type: String,
+    /// The request body as text; empty when there is none.
+    pub body: String,
 }
 
 /// A client whose API server answers requests with custom status codes and bodies.
@@ -46,19 +52,32 @@ where
     let requests = Arc::new(Mutex::new(Vec::new()));
     let recorded = requests.clone();
     let service = tower::service_fn(move |request: http::Request<kube::client::Body>| {
-        let seen = Seen {
-            path: request.uri().path().to_owned(),
-            query: request.uri().query().unwrap_or("").to_owned(),
-            accept: request
-                .headers()
-                .get(http::header::ACCEPT)
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or("")
-                .to_owned(),
-        };
-        let answer = respond(&seen);
-        recorded.lock().unwrap().push(seen);
+        let (respond, recorded) = (respond.clone(), recorded.clone());
         async move {
+            let (parts, body) = request.into_parts();
+            let header = |name| {
+                parts
+                    .headers
+                    .get(name)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            let mut seen = Seen {
+                path: parts.uri.path().to_owned(),
+                query: parts.uri.query().unwrap_or("").to_owned(),
+                accept: header(http::header::ACCEPT),
+                method: parts.method.to_string(),
+                content_type: header(http::header::CONTENT_TYPE),
+                body: String::new(),
+            };
+            let bytes = http_body_util::BodyExt::collect(body)
+                .await
+                .map(http_body_util::Collected::to_bytes)
+                .unwrap_or_default();
+            seen.body = String::from_utf8_lossy(&bytes).into_owned();
+            let answer = respond(&seen);
+            recorded.lock().unwrap().push(seen);
             let Some((status, body)) = answer else {
                 return std::future::pending().await;
             };

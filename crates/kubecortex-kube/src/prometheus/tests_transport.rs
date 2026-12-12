@@ -318,3 +318,41 @@ async fn an_empty_service_list_is_none_found() {
     });
     assert_eq!(super::discover(&client).await, Ok(vec![]));
 }
+
+#[test]
+fn a_raw_proxy_answer_hands_back_2xx_unparsed_and_classifies_the_rest_like_prometheus() {
+    // derived: Wave 40 (OpenCost): the body of a 2xx is not parsed here, so a number a float cannot
+    // hold (1e999) reaches the caller as text; a failing answer is classified as for Prometheus: a
+    // 403 `Status` is the API server (RBAC), a plain-text 403 is the service's own auth proxy, and
+    // another failing JSON body is Unexpected, whatever its shape.
+    use super::transport::classify_raw;
+    assert_eq!(
+        classify_raw(200, br#"{"code":200,"data":[{"a":{"cpuCost":1e999}}]}"#),
+        Ok(())
+    );
+    let forbidden = status(403, "Forbidden", "services \"oc:9003\" is forbidden");
+    assert!(matches!(
+        classify_raw(403, &forbidden),
+        Err(PrometheusError::Proxy(ProxyFailure::Forbidden { .. }))
+    ));
+    assert!(matches!(
+        classify_raw(403, b"denied"),
+        Err(PrometheusError::Proxy(ProxyFailure::BackendAuthRefused {
+            status: 403
+        }))
+    ));
+    assert!(matches!(
+        classify_raw(500, br#"{"code":500,"message":"boom"}"#),
+        Err(PrometheusError::Proxy(ProxyFailure::Unexpected {
+            status: 500,
+            ..
+        }))
+    ));
+    assert!(matches!(
+        classify_raw(500, br#"{"status":"success","data":{}}"#),
+        Err(PrometheusError::Proxy(ProxyFailure::Unexpected {
+            status: 500,
+            ..
+        }))
+    ));
+}

@@ -10,6 +10,7 @@ mod cli_pane;
 pub(crate) mod connect;
 mod context_external;
 mod context_pane;
+mod cost_card;
 mod history_row;
 mod later;
 mod mcp_connect;
@@ -186,6 +187,8 @@ pub(crate) enum Action {
     },
     /// "Check now" / "Check again" on a context's metrics source.
     MetricsCheck(ContextId),
+    /// "Check" on a context's cost source (Wave 40).
+    CostCheck(ContextId),
     /// The metrics source mode chosen for a context (Auto, Off, or back to Auto from a Service).
     MetricsSource(ContextId, MetricsSource),
     /// The user confirmed a found Prometheus Service for a context.
@@ -243,6 +246,8 @@ pub(crate) struct SettingsData {
     pub note: Option<String>,
     /// Each listed context's metrics source (Settings > Context).
     pub metrics: Vec<ContextMetrics>,
+    /// Each context's cost source as last asked (Settings > Context, Wave 40).
+    pub cost: Vec<(ContextId, kubecortex_api::CostSourceView)>,
     /// The zone times are shown in.
     pub zone: ClockZone,
     /// The AI tools panes' data (MCP server, CLI tools).
@@ -264,6 +269,7 @@ impl SettingsData {
             contexts: &self.contexts,
             note: self.note.as_deref(),
             metrics: &self.metrics,
+            cost: &self.cost,
             zone: self.zone,
             ai: self.ai.as_ref(),
             sre: self.sre.as_ref(),
@@ -288,6 +294,8 @@ pub(crate) struct SettingsView<'a> {
     pub note: Option<&'a str>,
     /// Each listed context's metrics source (Settings > Context).
     pub metrics: &'a [ContextMetrics],
+    /// Each context's cost source as last asked (Wave 40).
+    pub cost: &'a [(ContextId, kubecortex_api::CostSourceView)],
     /// The zone times are shown in.
     pub zone: ClockZone,
     /// The AI tools panes' data.

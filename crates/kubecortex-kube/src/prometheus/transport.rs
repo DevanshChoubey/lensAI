@@ -417,6 +417,65 @@ pub fn classify_response(status: u16, body: &[u8]) -> Result<Value, PrometheusEr
     }
 }
 
+/// Read a service-proxy response whose body is not Prometheus's (OpenCost, Wave 40): a 2xx body
+/// is handed back as bytes, unparsed, so the caller reads its numbers from their own text; any
+/// other answer is classified exactly as [`classify_response`] does (an API server `Status` is the
+/// API server speaking, a 401 or 403 that is not one came from the service's own auth proxy).
+///
+/// # Errors
+///
+/// [`PrometheusError::Proxy`] for an answer that is not the service's.
+pub fn classify_raw(status: u16, body: &[u8]) -> Result<(), PrometheusError> {
+    if (200..300).contains(&status) {
+        return Ok(());
+    }
+    match classify_response(status, body) {
+        Err(error) => Err(error),
+        // JSON with a Prometheus envelope on a failing code is still not the service's answer.
+        Ok(_) => Err(ProxyFailure::Unexpected {
+            status,
+            detail: quoted(String::from_utf8_lossy(body).trim()),
+        }
+        .into()),
+    }
+}
+
+/// GET `path` from the API server with the body cap and the timeout, and return a 2xx body
+/// unparsed (see [`classify_raw`]).
+pub async fn get_proxied_bytes(
+    client: &kube::Client,
+    path: &str,
+) -> Result<Vec<u8>, PrometheusError> {
+    let request = Request::get(path)
+        .body(kube::client::Body::empty())
+        .map_err(|e| PrometheusError::Request(e.to_string()))?;
+    let exchange = async {
+        let response = client
+            .send(request)
+            .await
+            .map_err(|e| PrometheusError::Transport(e.to_string()))?;
+        let status = response.status().as_u16();
+        let body = Limited::new(response.into_body(), BODY_LIMIT)
+            .collect()
+            .await
+            .map_err(|e| {
+                if e.downcast_ref::<LengthLimitError>().is_some() {
+                    PrometheusError::BodyTooLarge { limit: BODY_LIMIT }
+                } else {
+                    PrometheusError::Transport(e.to_string())
+                }
+            })?
+            .to_bytes();
+        classify_raw(status, &body)?;
+        Ok(body.to_vec())
+    };
+    tokio::time::timeout(QUERY_TIMEOUT, exchange)
+        .await
+        .map_err(|_| PrometheusError::Timeout {
+            seconds: QUERY_TIMEOUT.as_secs(),
+        })?
+}
+
 /// GET `path` from the API server, with the body cap and the timeout, and classify the answer.
 pub(super) async fn get_proxied(
     client: &kube::Client,

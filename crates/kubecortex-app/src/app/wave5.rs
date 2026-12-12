@@ -197,7 +197,10 @@ impl Running {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => false,
+            | Screen::BestPractice
+            | Screen::Vulnerabilities
+            | Screen::Cost
+            | Screen::Permissions => false,
         }
     }
 

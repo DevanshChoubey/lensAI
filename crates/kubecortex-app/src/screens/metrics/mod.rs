@@ -15,7 +15,8 @@ use kubecortex_core::{ContextId, PrometheusCandidate};
 /// What a Metrics tab asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MetricsEvent {
-    /// Open Settings > Context > Metrics source.
+    /// Open Settings > This context on this context: its Metrics source, and its Cost source
+    /// (the Cost screen's "Cost source settings" asks the same).
     Settings(ContextId),
     /// Use this detected candidate.
     UseCandidate {

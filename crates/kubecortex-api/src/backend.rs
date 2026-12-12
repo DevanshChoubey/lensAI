@@ -465,6 +465,74 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-W40-INS-1 (Wave 40, Vulnerabilities): Trivy Operator's `VulnerabilityReport` summaries
+    /// joined to the containers running now. Looks for the CRD `vulnerabilityreports.
+    /// aquasecurity.github.io` first (absent is [`kubecortex_core::VulnRead::NotInstalled`], a
+    /// refused list is `NotReadable`), then lists the reports reading only their summaries (the
+    /// findings array is skipped unparsed) and the pods' running containers reduced to workload,
+    /// image and digest (no environment, command or volume). Default: `Unsupported`.
+    fn vulnerability_reads(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::VulnRead>> {
+        not_wired()
+    }
+
+    /// IR-W40-INS-2 (Wave 40): one full `VulnerabilityReport`, read when its pane is opened: the
+    /// Critical and High findings with installed and fixed versions. Default: `Unsupported`.
+    fn vulnerability_report(
+        &self,
+        _context: &ContextId,
+        _report: kubecortex_core::ReportKey,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReportDetail>> {
+        not_wired()
+    }
+
+    /// IR-W40-INS-3 (Wave 40, Cost): `OpenCost`'s allocation for `window` grouped by `group`,
+    /// through the API server's service proxy (the Service labelled
+    /// `app.kubernetes.io/name=opencost`, port 9003). The answer says how the source answered
+    /// (not installed, forbidden with a `SelfSubjectAccessReview`, no data, reachable,
+    /// unreachable); money is parsed into integer cents at the boundary. Default: `Unsupported`.
+    fn cost_allocations(
+        &self,
+        _context: &ContextId,
+        _window: kubecortex_core::CostWindow,
+        _group: kubecortex_core::CostGroup,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CostReply>> {
+        not_wired()
+    }
+
+    /// IR-16 (Wave 40, Permissions): the Roles, `ClusterRoles`, `RoleBindings`,
+    /// `ClusterRoleBindings` and `ServiceAccounts` of the cluster, once. A list that cannot be read
+    /// is named in `unread` and in a `Partial` scope; when neither binding list can be read the
+    /// answer is an error that keeps its kind (403 is `Forbidden`), never an empty list (rule A1).
+    /// Default: `Unsupported`.
+    fn rbac_objects(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RbacObjects>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectRulesReview` for the current user in `namespace`, with the server's
+    /// `incomplete` and `evaluationError`. Default: `Unsupported`.
+    fn rules_review(
+        &self,
+        _context: &ContextId,
+        _namespace: String,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RulesReview>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectReview`, who the API server says the current user is (name and groups;
+    /// a server before Kubernetes 1.28 answers `NotServed`). Default: `Unsupported`.
+    fn self_identity(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::Identity>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(
@@ -629,6 +697,36 @@ pub trait ClusterBackend: Send + Sync + 'static {
         _target: &GatedPatchTarget,
         _resource_version: &str,
         _patch: &serde_json::Value,
+    ) -> BoxFuture<ActionOutcome> {
+        Box::pin(async {
+            ActionOutcome::Cancelled {
+                reason: "not wired yet".to_owned(),
+            }
+        })
+    }
+
+    /// Wave 40: reads `target` and asks the server for a dry run (`dryRun=All`) of a workload
+    /// action: a create of the Job for a trigger, a patch for the others. The preview carries the
+    /// version the dry run saw, which the real call is bound to (rule A5). A server that refuses
+    /// it is `Ok` with [`DryRun::Rejected`]; failing to reach it is the `Err`. Changes nothing.
+    /// Default: not wired, an error.
+    fn prepare_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        target: &GatedPatchTarget,
+    ) -> BoxFuture<Result<crate::workload::WorkloadPreview, QueryError>> {
+        let error = crate::workload::not_wired(target);
+        Box::pin(async move { Err(error) })
+    }
+
+    /// Wave 40: runs a workload action for real, as field manager `kubecortex`, bound to
+    /// `resource_version`. A moved object is [`ActionOutcome::Conflict`], never retried (rule
+    /// A5). `Api` calls it only after the gate passed. Default: `Cancelled`, nothing sent.
+    fn execute_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
     ) -> BoxFuture<ActionOutcome> {
         Box::pin(async {
             ActionOutcome::Cancelled {
