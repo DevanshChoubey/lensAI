@@ -1,15 +1,50 @@
-//! The demo's YAML for Compare (Wave 40): two Deployments, two Pods, two Services and two
+//! The demo's YAML for Compare (Wave 40): cart-worker (checkout-api's YAML is the workload
+//! actions'), two Pods, two Services and two
 //! `ConfigMap`s of `staging-eu`, each pair differing in the few fields the mock draws. Every name and
 //! value is fictional (rule E7); no Secret appears here, a Secret is never read as YAML (rule D7).
 
 use super::Scenario;
 use kubecortex_core::ResourceKind;
 
-fn deployment(name: &str, replicas: u32, image: &str, rv: &str, uid: &str) -> String {
-    format!(
-        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {name}\n  namespace: checkout\n  labels:\n    app: {name}\n  resourceVersion: \"{rv}\"\n  uid: {uid}\n  creationTimestamp: \"2026-08-16T09:00:00Z\"\nspec:\n  replicas: {replicas}\n  selector:\n    matchLabels:\n      app: {name}\n  template:\n    metadata:\n      labels:\n        app: {name}\n    spec:\n      containers:\n        - name: app\n          image: registry.example.com/{image}\n          resources:\n            requests:\n              cpu: 250m\n              memory: 256Mi\nstatus:\n  readyReplicas: {replicas}\n  availableReplicas: {replicas}\n"
-    )
-}
+/// cart-worker, side B of the mock's Deployment pair. Side A, checkout-api, is the workload
+/// actions' YAML (`workload::CHECKOUT_API`), so the demo has one checkout-api. The values follow the
+/// mock's `W40_DEP` (revision 7, maxUnavailable 1, maxSurge 0, one `worker` container).
+const CART_WORKER: &str = "apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart-worker
+  namespace: checkout
+  resourceVersion: \"88245\"
+  uid: d1a1-0002
+  creationTimestamp: \"2026-08-16T09:00:00Z\"
+  annotations:
+    deployment.kubernetes.io/revision: \"7\"
+  labels:
+    app: cart-worker
+    kustomize.toolkit.fluxcd.io/name: checkout
+    kustomize.toolkit.fluxcd.io/namespace: flux-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cart-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  template:
+    metadata:
+      labels:
+        app: cart-worker
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/cart-worker:2.3.1
+status:
+  readyReplicas: 1
+  availableReplicas: 1
+";
 
 fn pod(name: &str, node: &str, ip: &str, rv: &str, uid: &str) -> String {
     format!(
@@ -41,20 +76,8 @@ pub(super) fn add(scenario: &mut Scenario) {
     put(
         ResourceKind::Deployment,
         ns.clone(),
-        "checkout-api",
-        deployment(
-            "checkout-api",
-            2,
-            "checkout-api:4.12.0",
-            "88110",
-            "d1a1-0001",
-        ),
-    );
-    put(
-        ResourceKind::Deployment,
-        ns.clone(),
         "cart-worker",
-        deployment("cart-worker", 1, "cart-worker:2.3.1", "88245", "d1a1-0002"),
+        CART_WORKER.to_owned(),
     );
     put(
         ResourceKind::Service,

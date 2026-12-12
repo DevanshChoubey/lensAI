@@ -160,12 +160,17 @@ fn a_deployment_pane_compares_with_another_deployment() {
         has_label(h, "Name of object A: checkout/checkout-api")
     });
     pick(&mut h, "Name of object B", "checkout/cart-worker");
-    // derived: metadata.name, labels.app, spec.replicas (2 / 1), selector app, template label
-    // app and the container image differ: six visible lines.
+    // derived, from the two fixtures (`workload::CHECKOUT_API`, `compare_demo::CART_WORKER`) and
+    // `api::compare::yaml_lines` (one line per path, list items keyed by name):
+    //   changed: metadata.name; the revision annotation ("12" / "7"); labels.app; spec.replicas
+    //     (3 / 1); selector app; maxUnavailable (25% / 1); maxSurge (25% / 0); template label app = 8
+    //   only on A: containers[api] name and image, containers[envoy] name and image = 4
+    //   only on B: containers[worker] name and image = 2
+    // resourceVersion, uid, creationTimestamp and status are noisy and hidden: 14 visible lines.
     wait_until(&mut h, "the summary", |h| {
         has_label(
             h,
-            "6 lines differ between Deployment checkout-api and Deployment cart-worker",
+            "14 lines differ between Deployment checkout-api and Deployment cart-worker",
         )
     });
 }
