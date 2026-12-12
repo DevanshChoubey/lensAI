@@ -51,6 +51,8 @@ pub struct Api {
     scaling_history: Arc<Mutex<kubecortex_core::ReplicaRecorder>>,
     /// What the app saw objects change while it was open (Wave 37, the History tab).
     recorder: Arc<Mutex<crate::changes_log::ChangeRecorder>>,
+    /// The saved changes behind the Timeline and the History tab (Wave 40).
+    history: Arc<crate::history_store::HistoryStores>,
     /// The MCP server (P6); off until the user starts it.
     mcp: crate::mcp::state::McpState,
     /// Repositories linked to contexts for production pull requests (A11).
@@ -106,6 +108,7 @@ impl Api {
             w7: wave7::Wave7::new(),
             scaling_history: scaling::new_history(),
             recorder: Arc::default(),
+            history: Arc::default(),
             mcp: crate::mcp::state::McpState::default(),
             production_repos: crate::production::LinkedRepos::default(),
             metrics_sources: metrics::MetricsSources::default(),
@@ -118,6 +121,28 @@ impl Api {
             toolbox: Arc::new(crate::toolbox::SystemToolbox),
             app_log: crate::applog::global(),
         })
+    }
+
+    /// Keeps the saved history (the Timeline's changes and each History tab) in `dir`, one file
+    /// per context. Without it changes are kept in memory for the session only. The files are read
+    /// and written on the runtime when a context is recorded.
+    #[must_use]
+    pub fn with_history_dir(mut self, dir: &std::path::Path) -> Self {
+        self.history = Arc::new(crate::history_store::HistoryStores::new(
+            Some(dir.to_path_buf()),
+            self.history.limits(),
+        ));
+        self
+    }
+
+    /// Replaces the retention and size cap of the saved history (tests use small ones).
+    #[must_use]
+    pub fn with_history_limits(mut self, limits: crate::history_store::Limits) -> Self {
+        self.history = Arc::new(crate::history_store::HistoryStores::new(
+            self.history.dir(),
+            limits,
+        ));
+        self
     }
 
     /// An `Api` whose External URL secrets go to `items` (tests: a map, never the OS keychain).
@@ -348,9 +373,11 @@ mod problems_view;
 pub use problems_view::ProblemReads;
 mod certs;
 mod checks;
+mod compare;
 mod hooks;
 mod upgrade;
 pub use certs::CertificateReads;
+pub use compare::{CompareAnswer, CompareError};
 pub use upgrade::UpgradeReads;
 mod forwards;
 mod helm;
@@ -464,6 +491,8 @@ mod tests_sre_agent;
 mod tests_streams;
 #[cfg(test)]
 mod tests_terminals;
+#[cfg(test)]
+mod tests_timeline;
 #[cfg(all(test, feature = "fixtures"))]
 mod tests_traffic;
 #[cfg(test)]

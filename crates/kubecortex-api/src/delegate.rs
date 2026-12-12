@@ -49,6 +49,22 @@ macro_rules! delegate_wave4_reads {
             $s.$field.get_secret(target)
         }
 
+        fn secret_rows(
+            &$s,
+            context: &::kubecortex_core::ContextId,
+            scope: ::kubecortex_core::ReadScope,
+        ) -> $crate::BoxFuture<::kubecortex_core::QueryResult<Vec<::kubecortex_core::SecretRow>>> {
+            $s.$field.secret_rows(context, scope)
+        }
+
+        fn compare_secrets(
+            &$s,
+            a: &::kubecortex_core::ObjectRef,
+            b: &::kubecortex_core::ObjectRef,
+        ) -> $crate::BoxFuture<::kubecortex_core::QueryResult<::kubecortex_core::compare::SecretComparison>> {
+            $s.$field.compare_secrets(a, b)
+        }
+
         fn discover(
             &$s,
             context: &::kubecortex_core::ContextId,

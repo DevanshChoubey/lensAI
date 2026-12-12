@@ -1,6 +1,7 @@
 //! Secrets: the list and the detail read names and sizes only; the reveal is a separate gated
 //! read (rule D7: a value never appears in a row, a detail, a log line, an error or a `Debug`).
 
+mod compare;
 mod meta;
 mod reveal;
 
@@ -18,6 +19,7 @@ use kubecortex_kube::kube::Api;
 use meta::{SecretMeta, convert, secret_row};
 use std::sync::Arc;
 
+pub(in crate::kube_backend) use compare::{compare_secrets, secret_rows};
 pub(in crate::kube_backend) use reveal::{prepare_reveal, reveal_secret_key};
 
 /// Watches secrets in `scope`. Rows hold key names and sizes, never values.
@@ -53,7 +55,7 @@ pub(super) fn watch_secrets(
     })
 }
 
-fn not_namespaced(target: &ObjectRef) -> QueryError {
+pub(super) fn not_namespaced(target: &ObjectRef) -> QueryError {
     QueryError {
         kind: QueryErrorKind::Other,
         target: target_of(target),

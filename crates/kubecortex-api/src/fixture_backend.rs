@@ -25,6 +25,7 @@ pub use gate::Gate;
 mod delivery;
 #[macro_use]
 mod delivery_reads;
+mod compare_demo;
 mod delivery_data;
 mod demo;
 mod demo_detail;
@@ -59,6 +60,7 @@ mod ops;
 mod certs;
 mod checks;
 mod problems;
+mod timeline;
 #[macro_use]
 mod scaling;
 mod helpers;
@@ -285,6 +287,8 @@ pub struct FixtureBackend {
     /// How many times the History recorder read the objects (Wave 37): each read is the next
     /// scripted snapshot, the last one repeating.
     snapshot_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// How many times the saved history read the Secrets' key lists (Wave 40).
+    secret_snapshot_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Scripted Path reads (Wave 38), by `ns/kind/name|source`.
     path_script: std::sync::Arc<
         std::sync::Mutex<std::collections::BTreeMap<String, crate::path::PathInputs>>,
@@ -410,6 +414,7 @@ impl FixtureBackend {
             ops: ops::OpState::default(),
             external_test: std::sync::Arc::default(),
             snapshot_calls: std::sync::Arc::default(),
+            secret_snapshot_calls: std::sync::Arc::default(),
             path_script: std::sync::Arc::default(),
             proxy_script: std::sync::Arc::default(),
             proxy_calls: std::sync::Arc::default(),
@@ -928,6 +933,35 @@ impl ClusterBackend for FixtureBackend {
     fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>> {
         let result = match self.scenario_for(target) {
             Ok(scenario) => io_wave4::secret(scenario, target),
+            Err(error) => QueryResult::Error(*error),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn secret_rows(
+        &self,
+        context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<SecretRow>>> {
+        let step = self
+            .secret_snapshot_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = match self.scenario(context) {
+            Some(scenario) => timeline::secret_reads(scenario, step),
+            None => QueryResult::Unsupported {
+                reason: "the fixture has no script for this read".to_owned(),
+            },
+        };
+        Box::pin(async move { result })
+    }
+
+    fn compare_secrets(
+        &self,
+        a: &ObjectRef,
+        b: &ObjectRef,
+    ) -> BoxFuture<QueryResult<kubecortex_core::compare::SecretComparison>> {
+        let result = match self.scenario_for(a) {
+            Ok(scenario) => timeline::compare_secrets(scenario, a, b),
             Err(error) => QueryResult::Error(*error),
         };
         Box::pin(async move { result })

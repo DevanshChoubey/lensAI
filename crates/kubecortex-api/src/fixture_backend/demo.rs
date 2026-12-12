@@ -293,6 +293,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
     scenario.net = super::net_data::staging();
     super::ops::add_demo(&mut scenario);
     scenario.problems = super::problems::staging_eu();
+    super::compare_demo::add(&mut scenario);
     scenario
 }
 

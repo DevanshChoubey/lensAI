@@ -371,6 +371,22 @@ impl ClusterBackend for KubeBackend {
         secrets::get_secret(Arc::clone(&self.cache), target)
     }
 
+    fn secret_rows(
+        &self,
+        context: &ContextId,
+        scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<SecretRow>>> {
+        secrets::secret_rows(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn compare_secrets(
+        &self,
+        a: &ObjectRef,
+        b: &ObjectRef,
+    ) -> BoxFuture<QueryResult<kubecortex_core::compare::SecretComparison>> {
+        secrets::compare_secrets(Arc::clone(&self.cache), a, b)
+    }
+
     fn prepare_reveal(
         &self,
         target: &ObjectRef,

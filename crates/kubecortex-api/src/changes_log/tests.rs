@@ -191,3 +191,89 @@ fn spec_changes_become_wave_32_change_events_oldest_first() {
     assert_eq!(c[0].at, t(9));
     assert_eq!(c[0].subject, d);
 }
+
+#[test]
+fn a_secret_handed_to_observe_is_neither_kept_nor_shown_and_its_changes_come_from_key_sizes() {
+    // derived (Decision 2, rule D7): a full Secret object (values included) given to `observe`
+    // is skipped; nothing of it reaches the recorder's Debug, its rows or the fresh changes.
+    // Secret changes are recorded from key names and sizes (`observe_secrets`).
+    const SENTINEL: &str = "SENTINEL-hunter2-xyzzy";
+    const SENTINEL_B64: &str = "U0VOVElORUwtaHVudGVyMi14eXp6eQ==";
+    let secret = |size_note: &str| {
+        json!({"metadata": {"name": "orders-queue"},
+               "data": {"password": SENTINEL_B64, "note": size_note},
+               "stringData": {"password": SENTINEL},
+               "spec": {"password": SENTINEL}, "status": {"token": SENTINEL}})
+    };
+    let mut r = ChangeRecorder::default();
+    let c = ContextId("c".to_owned());
+    r.observe(
+        &c,
+        t(1),
+        &[ResourceKind::Secret],
+        vec![(of(ResourceKind::Secret, "orders-queue"), secret("a"))],
+    );
+    r.observe(
+        &c,
+        t(2),
+        &[ResourceKind::Secret],
+        vec![(of(ResourceKind::Secret, "orders-queue"), secret("b"))],
+    );
+    assert_eq!(r.take_fresh(&c), Vec::new());
+    let shown = format!("{r:?}");
+    assert!(
+        !shown.contains(SENTINEL) && !shown.contains(SENTINEL_B64),
+        "{shown}"
+    );
+    // From sizes: password 24 -> 32 bytes and a new key.
+    let row = |keys: &[(&str, u64)]| kubecortex_core::SecretRow {
+        name: "orders-queue".to_owned(),
+        namespace: "payments".to_owned(),
+        type_: "Opaque".to_owned(),
+        keys: keys
+            .iter()
+            .map(|(n, b)| kubecortex_core::SecretKey {
+                name: (*n).to_owned(),
+                bytes: *b,
+            })
+            .collect(),
+        created: None,
+    };
+    r.observe_secrets(&c, t(3), &[row(&[("password", 24)])]);
+    assert_eq!(
+        r.take_fresh(&c),
+        Vec::new(),
+        "the first read only starts the record"
+    );
+    r.observe_secrets(&c, t(4), &[row(&[("password", 32), ("vhost", 8)])]);
+    let fresh = r.take_fresh(&c);
+    assert_eq!(fresh.len(), 1);
+    assert_eq!(
+        fresh[0].what,
+        "key password changed size, key vhost added (values are not stored)"
+    );
+    assert_eq!(fresh[0].by, None);
+    // Equal sizes are not a change this read can see.
+    r.observe_secrets(&c, t(5), &[row(&[("password", 32), ("vhost", 8)])]);
+    assert_eq!(r.take_fresh(&c), Vec::new());
+}
+
+#[test]
+fn a_config_map_data_change_is_a_spec_change_and_a_credential_named_key_is_hidden() {
+    // derived: the mock's `cm-spec` row (data key CART_BATCH_SIZE "25" to "50"); a key whose name
+    // says password/token/secret is masked like any credential path (D7).
+    let cm = |batch: &str, pw: &str| json!({"metadata": {}, "data": {"CART_BATCH_SIZE": batch, "DB_PASSWORD": pw}});
+    let (spec, status) = diff(&cm("25", "one"), &cm("50", "two"));
+    assert_eq!(status, Vec::new());
+    let lines: Vec<(&str, Option<&str>, Option<&str>)> = spec
+        .iter()
+        .map(|l| (l.path.as_str(), l.before.as_deref(), l.after.as_deref()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("data.CART_BATCH_SIZE", Some("25"), Some("50")),
+            ("data.DB_PASSWORD", Some("(hidden)"), Some("(hidden)")),
+        ]
+    );
+}

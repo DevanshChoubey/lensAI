@@ -216,6 +216,26 @@ pub trait ClusterBackend: Send + Sync + 'static {
     /// Reads one secret's metadata: names, sizes and type, never values (rule D7).
     fn get_secret(&self, target: &ObjectRef) -> BoxFuture<QueryResult<SecretRow>>;
 
+    /// Wave 40, the saved history: every secret's key names and sizes in `scope`, never values
+    /// (rule D7). The default is `Unsupported`.
+    fn secret_rows(
+        &self,
+        _context: &ContextId,
+        _scope: ReadScope,
+    ) -> BoxFuture<QueryResult<Vec<SecretRow>>> {
+        not_wired()
+    }
+
+    /// Wave 40, Compare: two secrets key by key. The values are compared where they are read and
+    /// only names, sizes and a verdict per key come back (rule D7). The default is `Unsupported`.
+    fn compare_secrets(
+        &self,
+        _a: &ObjectRef,
+        _b: &ObjectRef,
+    ) -> BoxFuture<QueryResult<kubecortex_core::compare::SecretComparison>> {
+        not_wired()
+    }
+
     /// Reads a secret's resource version, whether `key` exists and its size, and asks the server
     /// (a `SelfSubjectAccessReview` for `get secrets` in the namespace) whether the user may
     /// read it. Reads no value. A missing key or secret is the `Err`.
