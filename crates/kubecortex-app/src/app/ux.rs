@@ -46,6 +46,7 @@ impl Running {
             crate::keymap::UxAction::ContextSwitcher => crate::shell::open_switcher(ctx),
             crate::keymap::UxAction::Refresh => {
                 crate::screens::read_again(ctx);
+                crate::screens::permissions_read_again(ctx);
                 self.refresh();
             }
             // The Topology screen takes its zoom keys itself (`Scope::Topology`).
@@ -61,6 +62,7 @@ impl Running {
     pub(super) fn ux_step(&mut self, ctx: &egui::Context) {
         if crate::shell::take_refresh_request(ctx) {
             crate::screens::read_again(ctx);
+            crate::screens::permissions_read_again(ctx);
             self.refresh();
         }
     }

@@ -73,6 +73,10 @@ pub(super) fn sheet(
     screens: &mut Screens,
     open: Open<'_>,
 ) {
+    // Permissions reads once per open: leaving it forgets what it read (Wave 40).
+    if !(ctx.has_tab() && ctx.nav.screen() == Screen::Permissions) {
+        screens.leave_permissions();
+    }
     if ctx.has_tab() {
         screen(ui, ctx, load, results, started, screens, open);
     } else {
@@ -168,6 +172,7 @@ fn screen(
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),
                 Screen::UpgradeCheck => screens.show_upgrade(ui, ctx, results.feeds),
                 Screen::BestPractice => screens.show_best_practice(ui, ctx, results.feeds),
+                Screen::Permissions => screens.show_permissions(ui, ctx, results.feeds),
                 // Drawn above, before the context checks.
                 Screen::SreAgent => {}
             }

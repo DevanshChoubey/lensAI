@@ -40,6 +40,8 @@ pub(super) enum Event {
     Edit(ObjectRef),
     /// Forward: open the New forward dialog for the Service.
     Forward(ObjectRef),
+    /// View permissions: open Permissions for this `ServiceAccount`.
+    Permissions(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that object in the latest list, or `None` when the list
@@ -139,6 +141,36 @@ fn heading(ui: &mut Ui, theme: &Theme, text: &str) {
     ui.add_space(10.0);
 }
 
+/// The kind's icon beside "Service in <ns> on <context>" and the object's name.
+fn title_row(ui: &mut Ui, ctx: &ContentCtx<'_>, list: KindList, key: &RowKey) {
+    let p = ctx.theme.palette;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(10), p.accent_soft);
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            nav_item(list).icon(),
+            egui::FontId::proportional(19.0),
+            p.accent,
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            crumb(ui, ctx, key);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&key.name)
+                        .font(theme::semibold_font(15.0))
+                        .color(p.ink),
+                )
+                .wrap(),
+            );
+        });
+    });
+}
+
 /// The kind's icon, "Service in <ns> on <context>", the name and the close button.
 fn head(
     ui: &mut Ui,
@@ -158,31 +190,7 @@ fn head(
         })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, egui::CornerRadius::same(10), p.accent_soft);
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    nav_item(list).icon(),
-                    egui::FontId::proportional(19.0),
-                    p.accent,
-                );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    crumb(ui, ctx, key);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&key.name)
-                                .font(theme::semibold_font(15.0))
-                                .color(p.ink),
-                        )
-                        .wrap(),
-                    );
-                });
-            });
+            title_row(ui, ctx, list, key);
             if let Some(target) = key.object() {
                 ui.add_space(12.0);
                 ui.horizontal_wrapped(|ui| {
@@ -202,6 +210,16 @@ fn head(
                             .corner_radius(egui::CornerRadius::same(theme.radii.m))
                             .min_size(vec2(0.0, theme.spacing.control_height))
                     };
+                    if target.kind == ResourceKind::ServiceAccount
+                        && ui
+                            .add(button("View permissions"))
+                            .on_hover_text(
+                                "Who has access: this account's bindings, rules and flags",
+                            )
+                            .clicked()
+                    {
+                        *event = Some(Event::Permissions(target.clone()));
+                    }
                     if ui.add(button("Edit")).clicked() {
                         *event = Some(Event::Edit(target.clone()));
                     }

@@ -445,6 +445,37 @@ pub trait ClusterBackend: Send + Sync + 'static {
         not_wired()
     }
 
+    /// IR-16 (Wave 40, Permissions): the Roles, `ClusterRoles`, `RoleBindings`,
+    /// `ClusterRoleBindings` and `ServiceAccounts` of the cluster, once. A list that cannot be read
+    /// is named in `unread` and in a `Partial` scope; when neither binding list can be read the
+    /// answer is an error that keeps its kind (403 is `Forbidden`), never an empty list (rule A1).
+    /// Default: `Unsupported`.
+    fn rbac_objects(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RbacObjects>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectRulesReview` for the current user in `namespace`, with the server's
+    /// `incomplete` and `evaluationError`. Default: `Unsupported`.
+    fn rules_review(
+        &self,
+        _context: &ContextId,
+        _namespace: String,
+    ) -> BoxFuture<QueryResult<kubecortex_core::RulesReview>> {
+        not_wired()
+    }
+
+    /// IR-16: `SelfSubjectReview`, who the API server says the current user is (name and groups;
+    /// a server before Kubernetes 1.28 answers `NotServed`). Default: `Unsupported`.
+    fn self_identity(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::Identity>> {
+        not_wired()
+    }
+
     /// IR-12 (Wave 39): each node's reported kubelet version, for the Upgrade check's skew.
     /// Default: `Unsupported`.
     fn kubelet_versions(

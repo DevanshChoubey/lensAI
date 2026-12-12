@@ -60,15 +60,15 @@ pub use ai_cli::{
     mcp_client_config, plan_launch, scoped_kubeconfig_text, starter_prompt,
 };
 pub use api::{
-    ATTENTION_AFTER, AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened, AiCliRequest,
-    Api, ApiError, CertificateReads, CoverageGap, DeliveryPlan, DeliveryPrepareError,
+    ATTENTION_AFTER, AccessView, AiCliDetection, AiCliFiles, AiCliFound, AiCliMcp, AiCliOpened,
+    AiCliRequest, Api, ApiError, CertificateReads, CoverageGap, DeliveryPlan, DeliveryPrepareError,
     ExternalSaveError, Fetched, KindSource, LiveTarget, MAX_IN_FLIGHT, MappedWatch, McpPlan,
     McpPlanKind, McpReview, McpRevoked, McpToolInfo, NO_POD_FS, NO_VOLUME_STATS, NODE_CHARTS,
     ObjectBody, ObjectHistory, OverviewSources, POD_CHARTS, POD_IO_CHARTS, PVC_CHARTS, PodHistory,
-    PodsNotReady, ProblemReads, ProblemSources, ProposalReview, SreAgentStatus, SreCoverage,
-    SreMuteError, SreRun, TAB_QUERIES, TRAFFIC_TILES, Ticket, TicketPoll, UPDATE_INTERVAL_SECS,
-    UpgradeReads, WORKLOAD_CHARTS, Watch, event_warnings, needs_attention, no_pod_owner_reason,
-    nodes_not_ready, pods_not_ready, update_due,
+    PodsNotReady, ProblemReads, ProblemSources, ProposalReview, ReviewView, SreAgentStatus,
+    SreCoverage, SreMuteError, SreRun, TAB_QUERIES, TRAFFIC_TILES, Ticket, TicketPoll,
+    UPDATE_INTERVAL_SECS, UpgradeReads, WORKLOAD_CHARTS, Watch, event_warnings, needs_attention,
+    no_pod_owner_reason, nodes_not_ready, pods_not_ready, update_due,
 };
 pub use apply::{ApplyPlan, ReplaceOutcome, ReplacePreview};
 pub use backend::{BackendError, BoxFuture, ClusterBackend, ForwardPod, Repaint, WatchSink};
