@@ -47,6 +47,7 @@ mod problems;
 mod quantity;
 mod query;
 mod rail_labels;
+mod rbac;
 mod rows;
 mod scaling;
 mod scope;
@@ -167,6 +168,12 @@ pub use query::{
     Target,
 };
 pub use rail_labels::{RailLabel, assign_rail_labels};
+pub use rbac::{
+    AggregatedFrom, BindingKind, Effective, Flag, FlagKind, FlagScope, GrantScope, Identity,
+    MergedRule, NonResourceRule, PolicyRule, RbacBinding, RbacKind, RbacObjects, ResourceRule,
+    RoleDef, RoleKind, RoleRef, RulesReview, ServiceAccountRef, Subject, SubjectKind, Unresolved,
+    UnresolvedWhy, UrlRule, aggregated_from, effective, find_role, flags, merge_review, role_rules,
+};
 pub use rows::{NamespacePhase, NamespaceRow, PodPhase, PodRow, ReadyCount};
 pub use scaling::*;
 pub use scope::{NamespaceScope, NamespaceSet, ReadScope, ScopeError};
