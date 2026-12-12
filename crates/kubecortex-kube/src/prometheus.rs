@@ -64,10 +64,11 @@ pub use parse::{
     SkipReason, Skipped,
 };
 pub use transport::{
-    classify_response, encode_query, escape_label_value, get_forwarded, instant_query_path,
-    instant_query_suffix, proxied_path, quote_meta, range_query_path, range_query_suffix,
-    PrometheusError, ProxyFailure, RangeError, RangeRequest, BODY_LIMIT, BUILDINFO_PATH,
-    MAX_POINTS, MAX_RANGE_SECONDS, MIN_RANGE_SECONDS, MIN_STEP_SECONDS, QUERY_TIMEOUT,
+    classify_raw, classify_response, encode_query, escape_label_value, get_forwarded,
+    get_proxied_bytes, instant_query_path, instant_query_suffix, proxied_path, quote_meta,
+    range_query_path, range_query_suffix, PrometheusError, ProxyFailure, RangeError, RangeRequest,
+    BODY_LIMIT, BUILDINFO_PATH, MAX_POINTS, MAX_RANGE_SECONDS, MIN_RANGE_SECONDS, MIN_STEP_SECONDS,
+    QUERY_TIMEOUT,
 };
 
 /// What is answering, when it can be told apart.

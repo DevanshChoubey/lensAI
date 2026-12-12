@@ -58,6 +58,8 @@ mod net;
 mod ops;
 mod certs;
 mod checks;
+mod insights;
+pub use insights::{CostScenario, VulnScenario};
 mod problems;
 #[macro_use]
 mod scaling;
@@ -295,6 +297,8 @@ pub struct FixtureBackend {
     >,
     /// How many service-proxy calls were made: opening the tab must make none.
     proxy_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// The Vulnerabilities and Cost scenarios (Wave 40).
+    insights: std::sync::Arc<insights::Scenarios>,
     /// Scripted answer of the Certificates read (Wave 39b), when set.
     tls_script: std::sync::Arc<std::sync::Mutex<Option<QueryResult<kubecortex_core::TlsSecrets>>>>,
     /// Scripted release hooks (Wave 39), by release and revision. A release the demo holds and
@@ -310,6 +314,16 @@ pub struct FixtureBackend {
 }
 
 impl FixtureBackend {
+    /// Picks which Vulnerabilities state the fixture answers with (Wave 40). Fictional.
+    pub fn script_vulnerabilities(&self, scenario: VulnScenario) {
+        self.insights.set_vulns(scenario);
+    }
+
+    /// Picks which Cost state the fixture answers with (Wave 40). Fictional.
+    pub fn script_cost(&self, scenario: CostScenario) {
+        self.insights.set_cost(scenario);
+    }
+
     /// Scripts what the Certificates read answers instead of the demo's three Secrets (Wave 39b):
     /// more Secrets, an unreadable one, a refused list. Fictional.
     pub fn script_tls_secrets(&self, answer: QueryResult<kubecortex_core::TlsSecrets>) {
@@ -413,6 +427,7 @@ impl FixtureBackend {
             path_script: std::sync::Arc::default(),
             proxy_script: std::sync::Arc::default(),
             proxy_calls: std::sync::Arc::default(),
+            insights: std::sync::Arc::default(),
             tls_script: std::sync::Arc::default(),
             hook_script: std::sync::Arc::default(),
         }
@@ -1249,6 +1264,45 @@ impl ClusterBackend for FixtureBackend {
             },
         };
         Box::pin(async move { result })
+    }
+
+    fn vulnerability_reads(
+        &self,
+        _context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::VulnRead>> {
+        let read = self.insights.vulnerability_read();
+        Box::pin(async move { insights::value(read) })
+    }
+
+    fn vulnerability_report(
+        &self,
+        context: &ContextId,
+        report: kubecortex_core::ReportKey,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReportDetail>> {
+        let result = match insights::vulnerability_detail(&report) {
+            Some(detail) => insights::value(detail),
+            None => QueryResult::Error(kubecortex_core::QueryError {
+                kind: kubecortex_core::QueryErrorKind::Other,
+                target: kubecortex_core::Target {
+                    context: context.clone(),
+                    namespace: Some(report.namespace),
+                    kind: "VulnerabilityReport".to_owned(),
+                    name: Some(report.name),
+                },
+                message: "the fixture has no such report".to_owned(),
+            }),
+        };
+        Box::pin(async move { result })
+    }
+
+    fn cost_allocations(
+        &self,
+        _context: &ContextId,
+        window: kubecortex_core::CostWindow,
+        group: kubecortex_core::CostGroup,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CostReply>> {
+        let reply = self.insights.cost_reply(window, group);
+        Box::pin(async move { insights::value(reply) })
     }
 
     fn tls_certificates(

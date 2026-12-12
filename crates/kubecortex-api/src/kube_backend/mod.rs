@@ -28,6 +28,7 @@ mod custom;
 #[macro_use]
 mod delivery;
 mod check_reads;
+mod cost_reads;
 mod deployments;
 pub(crate) mod details;
 mod drain;
@@ -38,6 +39,7 @@ mod evict;
 mod forwards;
 mod gateway;
 mod helm;
+mod insights_reads;
 mod kinds;
 mod kube_error;
 mod kubelets;
@@ -732,6 +734,30 @@ impl ClusterBackend for KubeBackend {
         scope: ReadScope,
     ) -> BoxFuture<QueryResult<kubecortex_core::CheckInputs>> {
         check_reads::check_inputs(Arc::clone(&self.cache), context.clone(), scope)
+    }
+
+    fn vulnerability_reads(
+        &self,
+        context: &ContextId,
+    ) -> BoxFuture<QueryResult<kubecortex_core::VulnRead>> {
+        insights_reads::vulnerability_reads(Arc::clone(&self.cache), context)
+    }
+
+    fn vulnerability_report(
+        &self,
+        context: &ContextId,
+        report: kubecortex_core::ReportKey,
+    ) -> BoxFuture<QueryResult<kubecortex_core::ReportDetail>> {
+        insights_reads::vulnerability_report(Arc::clone(&self.cache), context, report)
+    }
+
+    fn cost_allocations(
+        &self,
+        context: &ContextId,
+        window: kubecortex_core::CostWindow,
+        group: kubecortex_core::CostGroup,
+    ) -> BoxFuture<QueryResult<kubecortex_core::CostReply>> {
+        cost_reads::cost_allocations(Arc::clone(&self.cache), context, window, group)
     }
 
     fn tls_certificates(
