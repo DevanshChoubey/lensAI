@@ -356,6 +356,7 @@ fn body(
             Some(detail::Event::Open(target)) => out.push(Request::Open(target)),
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
             Some(detail::Event::Forward(target)) => out.push(Request::Forward(target)),
+            Some(detail::Event::Compare(a)) => out.push(Request::Compare { a, b: None }),
             None => {}
         }
     });

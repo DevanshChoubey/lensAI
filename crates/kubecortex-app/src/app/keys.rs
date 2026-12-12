@@ -135,6 +135,8 @@ impl Running {
             | Screen::PortForwards
             | Screen::Terminals
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Toolbox
             | Screen::AppLog
             | Screen::UpgradeCheck

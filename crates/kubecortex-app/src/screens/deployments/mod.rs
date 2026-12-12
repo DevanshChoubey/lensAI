@@ -271,6 +271,7 @@ fn body(
                 out.push(Request::Confirm { action, target });
             }
             Some(detail::Event::Edit(target)) => out.push(Request::Edit(target)),
+            Some(detail::Event::Compare(a)) => out.push(Request::Compare { a, b: None }),
             None => {}
         }
     });

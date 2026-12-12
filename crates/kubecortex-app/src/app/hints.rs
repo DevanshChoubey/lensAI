@@ -198,6 +198,8 @@ impl Running {
                 | Screen::Terminals
                 | Screen::Helm
                 | Screen::Topology
+                | Screen::Timeline
+                | Screen::Compare
                 | Screen::Toolbox
                 | Screen::AppLog
                 // Its bar is drawn from its own chips (`keys::sre_chips`).

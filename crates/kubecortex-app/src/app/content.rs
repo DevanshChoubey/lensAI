@@ -163,6 +163,8 @@ fn screen(
                 Screen::Terminals => screens.show_terminals(ui, ctx, results.feeds),
                 Screen::Helm => screens.show_helm(ui, ctx, results.feeds),
                 Screen::Topology => screens.show_topology(ui, ctx, results.feeds),
+                Screen::Timeline => screens.show_timeline(ui, ctx, results.feeds),
+                Screen::Compare => screens.show_compare(ui, ctx, results.feeds),
                 Screen::Ops(screen) => screens.show_ops(ui, ctx, screen, results.feeds),
                 Screen::Toolbox => screens.show_toolbox(ui, ctx, results.feeds),
                 Screen::AppLog => Screens::show_applog(ui, ctx, results.feeds),

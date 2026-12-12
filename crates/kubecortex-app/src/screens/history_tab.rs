@@ -10,6 +10,7 @@ use crate::theme::{self, Theme};
 use egui::{Id, RichText, Ui};
 use kubecortex_api::Api;
 use kubecortex_api::changes_log::{ChangeKind, RECORDED_KINDS, Recorded};
+use kubecortex_api::history_store::StoreStatus;
 use kubecortex_core::{ObjectRef, sanitize_log_text};
 
 /// Which rows are shown.
@@ -131,7 +132,14 @@ pub(crate) fn show(ui: &mut Ui, (theme, zone): (&Theme, ClockZone), api: &Api, o
         ui.selectable_value(&mut filter, Filter::All, "All");
         ui.selectable_value(&mut filter, Filter::Warnings, "Warnings");
         ui.selectable_value(&mut filter, Filter::Changes, "Spec and status");
-        ui.label(RichText::new("Kept in memory for this session, newest first").color(p.ink_3));
+        let words = match api.history_status(&of.context) {
+            Some(StoreStatus::Readable) => "Saved on this computer for 7 days, newest first",
+            Some(StoreStatus::Unreadable { .. } | StoreStatus::OtherSchema { .. }) => {
+                "Saved changes are not readable (Settings > Context > Saved history); this session's changes, newest first"
+            }
+            Some(StoreStatus::SessionOnly) | None => "Kept in memory for this session, newest first",
+        };
+        ui.label(RichText::new(words).color(p.ink_3));
     });
     ui.data_mut(|d| d.insert_temp(id, filter));
     if history.events_note.is_some() {

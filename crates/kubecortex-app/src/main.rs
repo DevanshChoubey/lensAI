@@ -188,10 +188,13 @@ fn services(demo: bool) -> Services {
     let audit = file.as_deref().map(kubecortex_api::open_audit_log);
     // The SRE agent's issues and state sit in the config directory beside `settings.toml`.
     let sre_dir = dirs::config_dir().map(|dir| dir.join("kubecortex").join("sre"));
+    // Saved changes (Timeline, History tabs) sit in the data folder, one file per context.
+    let history_dir = dirs::data_dir().map(|dir| dir.join("kubecortex").join("history"));
     Services {
         settings,
         audit,
         sre_dir,
+        history_dir,
         ..Services::default()
     }
 }
@@ -214,6 +217,7 @@ fn demo_services() -> Services {
         app_log: None,
         sre_triage: None,
         sre_dir: None,
+        history_dir: None,
         live_probe: None,
     }
 }

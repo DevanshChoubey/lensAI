@@ -28,6 +28,10 @@ pub(super) const OPTIONAL: [(usize, &str); 4] = [
 
 /// What the checkbox column, the Columns popover and the delete queue remember.
 #[derive(Debug, Clone, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent one-shot flags (delete, compare, popover, first read), each set and taken by its own button"
+)]
 pub(in crate::screens) struct Bulk {
     /// The ticked pods.
     pub(super) ticked: BTreeSet<PodKey>,
@@ -39,6 +43,8 @@ pub(in crate::screens) struct Bulk {
     pub(super) cols_open: bool,
     /// "Delete selected" was pressed; the app turns it into the queue.
     requested: bool,
+    /// "Compare" was pressed; the app opens Compare with the two ticked pods, or says why not.
+    compare: bool,
     /// Pods still to ask about.
     queue: VecDeque<PodKey>,
     /// The pod whose confirmation is open now.
@@ -90,6 +96,19 @@ impl Bulk {
             self.ticked.remove(pod);
         } else {
             self.queue.clear();
+        }
+    }
+
+    /// "Compare" was pressed since the last call: the two ticked pods, or how many are ticked
+    /// when that is not two (the app explains it in a toast; the button is never greyed).
+    pub(in crate::screens) fn take_compare(&mut self) -> Option<Result<(PodKey, PodKey), usize>> {
+        if !std::mem::take(&mut self.compare) {
+            return None;
+        }
+        let mut ticked = self.ticked.iter();
+        match (ticked.next(), ticked.next(), ticked.next()) {
+            (Some(a), Some(b), None) => Some(Ok((a.clone(), b.clone()))),
+            _ => Some(Err(self.ticked.len())),
         }
     }
 
@@ -232,6 +251,16 @@ fn bulk_bar(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk) {
             bulk.requested = true;
         }
     };
+    let compare = |ui: &mut Ui, bulk: &mut Bulk| {
+        let word = format!("{}  Compare", egui_phosphor::regular::GIT_DIFF);
+        let r = ui
+            .add(egui::Button::new(RichText::new(word).color(p.ink)))
+            .on_hover_text("Tick exactly two pods to compare them side by side");
+        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Compare selected"));
+        if r.clicked() {
+            bulk.compare = true;
+        }
+    };
     let said = |ui: &mut Ui| {
         ui.label(
             RichText::new(format!("{count} selected"))
@@ -242,9 +271,11 @@ fn bulk_bar(ui: &mut Ui, theme: &Theme, bulk: &mut Bulk) {
     if right_to_left {
         clear(ui, bulk);
         delete(ui, bulk);
+        compare(ui, bulk);
         said(ui);
     } else {
         said(ui);
+        compare(ui, bulk);
         delete(ui, bulk);
         clear(ui, bulk);
     }

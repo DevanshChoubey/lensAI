@@ -181,6 +181,7 @@ pub(super) fn show(
             }
         },
     );
+    super::history_row::show(screen, ui, view, (&current.id, &current.name), actions);
 }
 
 /// Whether External URL is the choice drawn: saved, or picked and not saved yet.

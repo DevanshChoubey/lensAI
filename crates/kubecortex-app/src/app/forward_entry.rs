@@ -5,7 +5,7 @@
 //! types the ports and presses Start forward (rule A4's spirit: a forward is the user's call).
 
 use super::Running;
-use crate::screens::PodDetailEvent;
+use crate::screens::{PodDetailEvent, Request};
 use crate::shell::NavItem;
 use kubecortex_api::{ChangeKind, ProductionVerdict};
 use kubecortex_core::{Action as CoreAction, ObjectRef};
@@ -41,6 +41,17 @@ impl Running {
             && self.current.as_ref() == Some(&pod.context)
         {
             self.screens.pods_bulk_ended(&pod, done);
+        }
+        if let Some(context) = self.current.clone()
+            && let Some(asked) = self.screens.pods_compare_take(&context)
+        {
+            let request = match asked {
+                Ok((a, b)) => Request::Compare { a, b: Some(b) },
+                Err(n) => Request::Notice(format!(
+                    "Tick exactly two pods to compare them ({n} ticked)."
+                )),
+            };
+            self.apply_request(request);
         }
         if self.confirm.is_open() {
             return;

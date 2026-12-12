@@ -28,6 +28,8 @@ pub(super) enum Event {
     Confirm(Action, ObjectRef),
     /// Edit: open the Edit YAML screen for it.
     Edit(ObjectRef),
+    /// Compare with...: open Compare with this deployment on side A.
+    Compare(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that deployment in the latest list, or `None` when the
@@ -181,6 +183,12 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                 }
                 if ui.add(action_button(theme, "Edit")).clicked() {
                     *event = Some(Event::Edit(target.clone()));
+                }
+                if ui
+                    .add(action_button(theme, "Compare with\u{2026}"))
+                    .clicked()
+                {
+                    *event = Some(Event::Compare(target.clone()));
                 }
                 jobs::ai_button(ui, theme, &target, false, false);
                 jobs::buttons(ui, theme, &target, &[Job::Delete]);

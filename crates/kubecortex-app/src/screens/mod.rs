@@ -41,6 +41,7 @@ mod pod_detail;
 mod pods;
 mod problems;
 pub(crate) use problems::set_issues as set_problem_issues;
+mod compare;
 mod secrets;
 pub(crate) mod settings;
 pub(crate) mod side_pane;
@@ -48,6 +49,7 @@ pub(crate) mod sre;
 mod states;
 pub(crate) mod table;
 mod terminals;
+mod timeline;
 mod toolbox;
 mod topology;
 mod upgrade;
@@ -210,6 +212,16 @@ pub(crate) enum Request {
     Forward(ObjectRef),
     /// Go to an object a row links to: a pod's detail, or the list screen of its kind.
     Open(Target),
+    /// Open Compare with `a` on side A, and `b` on side B when it is known (Compare in Pods, and
+    /// Compare with... on a pane). Nothing is read until both sides are picked.
+    Compare {
+        /// Side A.
+        a: ObjectRef,
+        /// Side B, if already chosen.
+        b: Option<ObjectRef>,
+    },
+    /// Say something short in the toast.
+    Notice(String),
     /// Read the detail of a row of a generic list (`Api::get_kind_detail`). The app answers it
     /// through `Feeds::kind_detail`; asking again for the object already being read does
     /// nothing.
@@ -260,6 +272,8 @@ pub struct Screens {
     upgrade: upgrade::State,
     best_practice: best_practice::State,
     sre: sre::State,
+    timeline: timeline::State,
+    compare: compare::State,
     requests: Vec<Request>,
 }
 
@@ -338,6 +352,8 @@ impl Screens {
             | Screen::Terminals
             | Screen::Helm
             | Screen::Topology
+            | Screen::Timeline
+            | Screen::Compare
             | Screen::Ops(_)
             | Screen::Toolbox
             | Screen::AppLog
@@ -368,6 +384,8 @@ impl Screens {
             | crate::shell::Screen::PortForwards
             | crate::shell::Screen::Terminals
             | crate::shell::Screen::Topology
+            | crate::shell::Screen::Timeline
+            | crate::shell::Screen::Compare
             | crate::shell::Screen::Toolbox
             | crate::shell::Screen::AppLog
             | crate::shell::Screen::UpgradeCheck
@@ -454,6 +472,31 @@ impl Screens {
             kind: ResourceKind::Pod,
             name,
         })
+    }
+
+    /// "Compare" in the Pods list's bulk bar was pressed: the two ticked pods, or how many are
+    /// ticked when that is not two.
+    pub fn pods_compare_take(
+        &mut self,
+        context: &ContextId,
+    ) -> Option<Result<(ObjectRef, ObjectRef), usize>> {
+        let pod = |(namespace, name): (String, String)| ObjectRef {
+            context: context.clone(),
+            namespace: Some(namespace),
+            kind: ResourceKind::Pod,
+            name,
+        };
+        Some(
+            self.pods
+                .bulk
+                .take_compare()?
+                .map(|(a, b)| (pod(a), pod(b))),
+        )
+    }
+
+    /// Opens Compare with `a` on side A and `b` on side B (when given).
+    pub(crate) fn start_compare(&mut self, a: &ObjectRef, b: Option<&ObjectRef>) {
+        self.compare.start(a, b);
     }
 
     /// Why the open context does not offer a pod delete (the production gate's words, rule A11),
@@ -599,6 +642,27 @@ impl Screens {
     pub(crate) fn show_events(&mut self, ui: &mut Ui, ctx: &mut ContentCtx<'_>, feeds: &Feeds<'_>) {
         ctx.set_reading_again(feeds.events.reading_again);
         events::show(ui, ctx, &mut self.events, feeds, &mut self.requests);
+    }
+
+    /// Draws the Timeline screen's body (Wave 40).
+    pub(crate) fn show_timeline(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        ctx.set_reading_again(feeds.events.reading_again);
+        timeline::show(ui, ctx, &mut self.timeline, feeds, &mut self.requests);
+    }
+
+    /// Draws the Compare screen's body (Wave 40).
+    pub(crate) fn show_compare(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut ContentCtx<'_>,
+        feeds: &Feeds<'_>,
+    ) {
+        compare::show(ui, ctx, &mut self.compare, feeds);
     }
 
     /// Draws the Problems screen's body.
