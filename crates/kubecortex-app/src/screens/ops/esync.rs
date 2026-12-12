@@ -394,7 +394,6 @@ fn pane(
             let icon = egui_phosphor::regular::ARROWS_CLOCKWISE;
             let action = a11::Action {
                 kind: ChangeKind::ExternalSecretForceSync,
-                target: (Some(&es.namespace), "ExternalSecret", &es.name),
                 button: (icon, "Force refresh"),
                 primary: true,
             };

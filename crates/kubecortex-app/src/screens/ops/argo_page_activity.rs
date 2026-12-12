@@ -368,7 +368,6 @@ fn action_cell(
         (Outcome::Running, _) if entry.pinned => {
             let terminate = a11::Action {
                 kind: ChangeKind::ArgoTerminate,
-                target: (Some(ns), "Application", app.name.as_str()),
                 button: (egui_phosphor::regular::STOP, "Terminate"),
                 primary: false,
             };
@@ -388,7 +387,6 @@ fn action_cell(
             } else {
                 let rollback = a11::Action {
                     kind: ChangeKind::ArgoRollback,
-                    target: (Some(ns), "Application", app.name.as_str()),
                     button,
                     primary: false,
                 };

@@ -241,7 +241,6 @@ fn object_pane(
                 };
                 let action = a11::Action {
                     kind: ChangeKind::ScaledObjectPause,
-                    target: (Some(&o.namespace), "ScaledObject", &o.name),
                     button: (icon, label),
                     primary: false,
                 };
