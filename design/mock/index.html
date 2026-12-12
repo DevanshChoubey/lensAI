@@ -8684,7 +8684,7 @@ const w40Res = x => `${x.g?`<span class="muted">${x.g}/</span>`:""}${x.r==="*"?"
 function w40Flags(rows){
   const cov = (res, verbs, scopeOnly) => rows.filter(x => (x.r==="*"||res.includes(x.r)) && (!scopeOnly || x.scope==="cluster-wide") && (x.v.includes("*") || verbs.some(v=>x.v.includes(v))));
   const via = xs => xs.every(x=>x.r==="*"||x.v.includes("*")) ? " via wildcard" : "";
-  const scopes = xs => [...new Set(xs.map(x=>x.scope==="cluster-wide"?"every namespace":`namespace ${x.scope}`))].join(", ");
+  const scopes = xs => xs.some(x=>x.scope==="cluster-wide") ? "every namespace" : [...new Set(xs.map(x=>`namespace ${x.scope}`))].join(", ");
   const f = [], wild = rows.filter(x=>x.r==="*"||x.v.includes("*")||x.g==="*");
   if (wild.length) f.push(["Wildcard", `${wild.some(x=>x.r==="*")?"Every resource":""}${wild.some(x=>x.r==="*")&&wild.some(x=>x.v.includes("*"))?" and ":""}${wild.some(x=>x.v.includes("*"))?(wild.some(x=>x.r==="*")?"every verb":"Every verb"):""} in ${scopes(wild)}. New resource types are covered the moment they exist.`, "bad"]);
   const sec = cov(["secrets"], W40_RO, true); if (sec.length) f.push([`Reads Secrets cluster-wide${via(sec)}`, "Can read every Secret in every namespace, including service account tokens and registry credentials. Values are not shown here.", "bad"]);
