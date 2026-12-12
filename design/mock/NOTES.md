@@ -1573,7 +1573,7 @@ dialog (`prodBody`) for the workload actions; `access_review.rs` (SelfSubjectAcc
 ### Timeline (Cluster > Timeline)
 
 Newest first. Events come from the API server (about the last hour); spec and status changes are what the app saw since 13:02
-and are session-only, gone when the app closes (stated on screen, as in History). Each row: time and kind chip, object (kind,
+and are saved locally (decided 2026-12-12): a capped store per context, 7 days or 50 MiB, oldest dropped first, in the app's data folder; the screen says where and for how long. Events are not stored. Each row: time and kind chip, object (kind,
 namespace), what, and who wrote it (component or field manager, never a person). A change row has a Diff toggle. Clicking a row opens
 that object in the side pane (its rows in this timeline, Open in its list). 6 hours says it knows no more than 1 hour does.
 Partial: events forbidden in two namespaces are named in one compact line, whose Details open a pane listing each namespace with its
@@ -1586,15 +1586,22 @@ rule to grant; their changes still show. Empty: says it is the cluster, not a fi
 | Filters | `&w40tns=checkout`, `&w40tk=Pod`, `&w40tw=1` (warnings only), `&w40tr=15m` or `6h`, `&w40tx=<row id>` (diff open: `pg-spec`, `pg-status`, `fs-spec`, `co-status`, `cm-spec`, `nd-status`) |
 | Empty | `#screen=timeline&w40tl=empty` |
 | Partial (events forbidden in ledger-sync and monitoring), details pane | `#screen=timeline&w40tl=partial&gsel=timeline:_read` |
+| Saved changes could not be read (one compact line, events still shown) | `#screen=timeline&w40st=unreadable` |
+| Saved changes from an older schema | `#screen=timeline&w40st=schema` |
+| A Secret change: key names and sizes only (D7) | `#screen=timeline&w40tx=sc-spec` |
+| Settings > Context > Saved history (retention, size, Clear history); the Clear history dialog | `#screen=settings&setPane=context` (+ `&w40st=unreadable`), `#w40form=clear-history` |
+
+Stored diffs never hold Secret values or sensitive ConfigMap values (D7); Secret changes keep key names and value sizes. The per-object History tab
+reads the same store (its text now says "Saved on this computer for 7 days"). The 50 MiB cap per context is our choice, not measured; open to change.
 
 ### Compare (Tools > Compare)
 
-Two pickers (kind, name) for A and B. Different kinds are refused in words; Secrets are refused (rule D7: values would be
-on screen; the choice is refuse, not key names only). Managed and noisy fields (`status`, `metadata.managedFields`,
+Two pickers (kind, name) for A and B. Different kinds are refused in words; two Secrets compare by key name only (decided 2026-12-12): each key is
+Added, Removed, Changed or Same, with the value size in bytes, never a value (rule D7). Managed and noisy fields (`status`, `metadata.managedFields`,
 `resourceVersion`, `uid`, `creationTimestamp`) are hidden and counted, behind Show managed and noisy fields. Lines can be All or
 Differences only. Entry points: tick exactly two pods in Pods and press Compare (any other count explains itself by toast, the button is
 not greyed); Compare with... on a Deployment, Service or ConfigMap pane (lists only the same kind, so the refusal comes from the
-pickers on this screen). Kinds drawn: Deployment, Pod, Service, ConfigMap, Secret (refused).
+pickers on this screen). Kinds drawn: Deployment, Pod, Service, ConfigMap, Secret (key names and sizes).
 
 | State | Hash |
 | --- | --- |
@@ -1603,7 +1610,7 @@ pickers on this screen). Kinds drawn: Deployment, Pod, Service, ConfigMap, Secre
 | Two Pods | `#screen=compare&w40cmp=pods` |
 | Two ConfigMaps (custom pick) | `#screen=compare&w40cmp=custom&w40a=configmaps:gateway-config&w40b=configmaps:checkout-flags` |
 | Different kinds refused | `#screen=compare&w40cmp=kinds` |
-| Secrets refused | `#screen=compare&w40cmp=secret` |
+| Two Secrets: key names and sizes only | `#screen=compare&w40cmp=secret` |
 | Only A picked; nothing picked | `#screen=compare&w40cmp=one`, `#screen=compare&w40cmp=none` |
 | Pods with two rows ticked | `#screen=pods&chk=2,3` |
 | Compare with... picker | `#w40form=compare-pick` |
@@ -1648,14 +1655,15 @@ version ("No fix available" when the report has none). Stale = older than 24 h, 
 
 Cost (OpenCost `allocation/compute`, through the API server service proxy like Prometheus): window 24 h, 7 days or 30 days;
 by namespace or by workload; cost split into CPU, memory and storage; CPU cores and memory GiB requested against used (window
-averages). The pane draws the two comparisons as bars and says it changes no request. Money is integer cents in the mock
-(rule A8). Settings > Context gets a **Cost source** row under Metrics source with the same card: reachable, not installed, no
+averages). The pane draws the two comparisons as bars and says it changes no request. Money is integer cents (rule A8): OpenCost's float JSON is parsed once at the boundary into a typed amount, and a value that is
+not finite is Unsupported (decided 2026-12-12). Settings > Context gets a **Cost source** row under Metrics source with the same card: reachable, not installed, no
 permission (403 with the `services/proxy` rule to add, Copy the rule), no data yet.
 
 | State | Hash |
 | --- | --- |
 | By namespace, 7 days; namespace pane | `#screen=cost`, `#screen=cost&gsel=cost:ns.payments` |
 | By workload, 30 days; workload pane | `#screen=cost&w40cb=wl&w40cw=30d&gsel=cost:wl.fraud-score` |
+| A value OpenCost sent is not finite: that row is Unsupported, not $0.00 | `#screen=cost&w40c=unsupported&w40cb=wl` |
 | Not installed | `#screen=cost&w40c=notinst` |
 | Proxy forbidden (403) | `#screen=cost&w40c=forbidden` |
 | No data yet | `#screen=cost&w40c=nodata` |
@@ -1676,9 +1684,9 @@ Scale, Pause and Sync already carry inside the dialog (the "no amber boxes" rule
   Roll back, order of replacement per kind, a wrong tag shows as ImagePullBackOff). The dry run line says it does not check that the image exists.
 - Dry run refused (Mock states "W40 Workload action dry run"): quota for Trigger now, RBAC for Suspend, an admission webhook for Set image.
   The button is disabled and the reason is in the dialog.
-- **Protected contexts follow A11, so no direct write and no typed name is reached:** Trigger now is not offered (button disabled with the
+- **Protected contexts follow A11, so no direct write and no typed name is reached (decided 2026-12-12):** Trigger now is not offered (button disabled with the
   standard reason, like Restart: it creates an object Git does not hold); Suspend, Resume and Set image open the pull request draft dialog
-  (same Argo CD source lookup as Scale). Owner question 1 in the plan.
+  (same Argo CD source lookup as Scale). Decided in the plan.
 
 | State | Hash |
 | --- | --- |

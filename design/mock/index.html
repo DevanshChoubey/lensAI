@@ -1706,14 +1706,14 @@ SCREENS.crds = () => header("Custom resources", "Discovered when the context ope
    Wave 1 details. */
 const SECRETS = [["payments-gateway-db","payments","Opaque",3,"240d"],["checkout-api-tls","checkout","kubernetes.io/tls",2,"60d"],["registry-pull","checkout","kubernetes.io/dockerconfigjson",1,"300d"],
   ["payments-gateway-tls","payments","kubernetes.io/tls",2,"31d"],["fraud-score-model-key","payments","Opaque",1,"90d"],["payments-webhook-signing","payments","Opaque",1,"52d"],
-  ["orders-queue","checkout","Opaque",3,"120d"],["cart-worker-env","checkout","Opaque",4,"120d"],["ledger-sync-db","ledger-sync","Opaque",3,"14d"],
+  ["orders-queue","checkout","Opaque",4,"120d"],["cart-worker-env","checkout","Opaque",4,"120d"],["ledger-sync-db","ledger-sync","Opaque",4,"14d"],
   ["checkout-api-oauth","checkout","Opaque",2,"75d"],["edge-proxy-tls","ingress","kubernetes.io/tls",2,"60d"],["metrics-relay-token","monitoring","kubernetes.io/service-account-token",3,"55d"],
   ["metrics-relay-basic-auth","monitoring","kubernetes.io/basic-auth",2,"55d"],["legacy-batch-env","batch","Opaque",4,"400d"]];
 const SECRET_META = {
   "payments-gateway-tls":{used:"Ingress payments"}, "edge-proxy-tls":{used:"Ingress shop"},
   "fraud-score-model-key":{keys:["model-key"], used:"StatefulSet fraud-score"}, "payments-webhook-signing":{keys:["signing-key"], used:"Deployment payments-gateway"},
-  "orders-queue":{keys:["host","user","password"], used:"TriggerAuthentication orders-queue-auth"}, "cart-worker-env":{keys:["QUEUE_URL","QUEUE_USER","QUEUE_PASSWORD","LOG_LEVEL"], used:"Deployment cart-worker"},
-  "ledger-sync-db":{used:"Deployment ledger-sync-api"}, "checkout-api-oauth":{keys:["client-id","client-secret"], used:"Deployment checkout-api"},
+  "orders-queue":{keys:["host","user","password","vhost"], used:"TriggerAuthentication orders-queue-auth"}, "cart-worker-env":{keys:["QUEUE_URL","QUEUE_USER","QUEUE_PASSWORD","LOG_LEVEL"], used:"Deployment cart-worker"},
+  "ledger-sync-db":{keys:["host","user","password","pool-size"], used:"Deployment ledger-sync-api"}, "checkout-api-oauth":{keys:["client-id","client-secret"], used:"Deployment checkout-api"},
   "metrics-relay-token":{used:"ServiceAccount metrics-relay"}, "metrics-relay-basic-auth":{used:"Deployment metrics-relay"},
   "legacy-batch-env":{keys:["DB_HOST","DB_USER","DB_PASSWORD","REPORT_BUCKET"], used:"CronJob legacy-batch"},
 };
@@ -3274,7 +3274,7 @@ function replicaHistory(){
     <text x="${X(58)+6}" y="${Y(5)+4}" class="lbl">desired 5</text><text x="${X(58)+6}" y="${Y(2)+4}" class="lbl">ready 2</text>
     ${ticks.map(([m,t])=>`<text x="${X(m)}" y="214" text-anchor="middle">${t}</text>`).join("")}</svg>`;
   const log = [["13:10:04","Observing starts: desired 2, ready 2","context opened"],["13:31:40","Nothing observed until 13:44:12","app closed: unknown"],["13:44:12","Desired 2, ready 2","context opened again"],["13:57:20","Desired 2 to 5","HPA keda-hpa-orders-worker status; event SuccessfulRescale: New size: 5; reason: external metric s0-rabbitmq-orders above target"],["13:57:21","3 pods created, all Pending","ReplicaSet orders-worker-6d5f8b7c9"],["14:02:10","Nothing observed until 14:06:00","watch dropped: unknown"],["14:06:00","Desired 5, ready 2","watch reconnected"]];
-  return `<div class="dsec"><div class="notice" style="margin:0 0 12px"><div><div class="tt">Observed by this app while it was open</div>Kept in memory for this session only. This is not a metrics history: no Prometheus is read in this wave. The two hatched gaps are unknown, not zero and not flat.</div></div>
+  return `<div class="dsec"><div class="notice" style="margin:0 0 12px"><div><div class="tt">Observed by this app while it was open</div>Saved on this computer for 7 days, in the same store as Timeline. This is not a metrics history: no Prometheus is read in this wave. The two hatched gaps are unknown, not zero and not flat.</div></div>
     <div class="w11-key" style="margin-bottom:6px"><span><i style="width:18px;height:2px;background:var(--info)"></i>Desired (HPA status)</span><span><i style="width:18px;height:0;border-top:2px dashed var(--ink-2)"></i>Ready (Deployment status)</span><span><i style="width:14px;height:10px;background:repeating-linear-gradient(45deg,var(--line-2) 0 2px,var(--sheet-2) 2px 5px)"></i>Unknown</span><span>Max 20 is above the chart.</span></div>${svg}</div>
     <div class="dsec"><h3>What was observed</h3><table class="t"><thead><tr><th>Time</th><th>Observed</th><th>From</th></tr></thead><tbody>${log.map(([t,w,f])=>`<tr style="cursor:default"><td class="mono">${t}</td><td style="white-space:normal">${w}</td><td style="white-space:normal" class="${f.includes("unknown")?"muted":""}">${f}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -6799,7 +6799,7 @@ G_BODY.history = (kind, key) => {
   const start = `<tr class="gstart" style="cursor:default"><td class="gw">${rec}</td><td class="gk">${gChip("idle","Started")}</td><td colspan="2">Recording started: KubeCortex AI opened this context. Spec and status changes before this are not known.</td></tr>`;
   const table = !all ? `<div class="empty" style="padding:24px;margin-top:4px"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing changed</h2>No spec or status change since ${rec}, and the API server has no events for ${h.name}.</div>`
     : `<table class="t ghist"><thead><tr><th>When</th><th>Kind</th><th>What</th><th>By ${w29Info("The field manager that wrote the change (from managedFields), or the component that wrote the event. Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")||`<tr><td colspan="4" class="muted">Nothing matches this filter.</td></tr>`}${f==="warn"?"":start}</tbody></table>`;
-  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Kept in memory for this session${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
+  return `<div class="dsec" style="border-bottom:0"><div class="gtop">${seg}<span class="muted" style="font-size:12px">Saved on this computer for 7 days${S.ghist==="empty"?"":`, newest first`}</span></div>${cov}${sum}${table}</div>`;
 };
 Object.assign(G_ACTS, {ghf: el => { S.ghf = el.dataset.k; render(); }});
 G_BAR.push(["ghist","Gaps History",[["","recorded since 13:02"],["fresh","opened 14:01 (before unknown)"],["denied","events forbidden"],["empty","nothing changed"]]]);
@@ -8418,7 +8418,7 @@ act = function(a, el){
    and are strings, so the deep-link parser reads them. All names, CVE ids and prices are fictional.
    Deep links are listed in NOTES.md ("Wave 40 gaps").
    ===================================================================== */
-Object.assign(S, {w40tl:"", w40tr:"1h", w40tns:"", w40tk:"", w40tw:"", w40tx:"pg-spec",
+Object.assign(S, {w40st:"", w40tl:"", w40tr:"1h", w40tns:"", w40tk:"", w40tw:"", w40tx:"pg-spec",
   w40cmp:"deploys", w40a:"", w40b:"", w40noise:"", w40only:"",
   w40pm:"who", w40ps:"sa-deploy-bot", w40perm:"", w40pns:"payments",
   w40v:"ok", w40c:"ok", w40cw:"7d", w40cb:"ns", w40dry:""});
@@ -8435,6 +8435,7 @@ const w40Snap = (what) => `~Snapshot 14:06:44. ${what} are read once, not watche
 const w40Cur = c => `$${Math.floor(c/100).toLocaleString("en-US")}.${String(c%100).padStart(2,"0")}`;
 const w40Open = (kind, name) => { const m = {Deployment:"deployments", StatefulSet:"statefulsets", DaemonSet:"daemonsets", Job:"jobs", CronJob:"cronjobs", ConfigMap:"configmaps", Service:"services", Node:"nodes"}[kind];
   if (kind==="Pod") return {list:"pods", name};
+  if (kind==="Secret") return {list:"secrets", key:String(SECRETS.findIndex(x=>x[0]===name))};
   const i = m==="nodes" ? NODES.findIndex(n=>n.name===name) : m==="deployments" ? DEPLOYS.findIndex(d=>d.name===name) : KINDS[m].rows.findIndex(r=>r[0]===name);
   return {list:m, key:String(i)}; };
 document.head.insertAdjacentHTML("beforeend", `<style id="w40css">
@@ -8465,7 +8466,9 @@ document.addEventListener("change", e => { const d = e.target.dataset?.w40sel; i
 
 /* ---------- 1a. Cluster timeline: Kubernetes events and the changes KubeCortex AI saw this session, newest first ----------
    Events come from the API server (about the last hour). Spec and status changes are what the app saw while it watched since
-   13:02; they are kept in memory for the session only and are gone when the app closes. Same data as the History tab. */
+   13:02; they are written to a capped local store per context (7 days, 50 MiB, oldest dropped first) and survive closing the app. Same
+   store as the History tab. Stored diffs never hold Secret values or sensitive ConfigMap values (D7): Secret changes keep key names and sizes. */
+const W40_STORE = {days:7, capMiB:50, usedMiB:3.4, since:"2026-12-06", path:"~/.local/share/kubecortex/history/staging-eu.db", schema:3};
 const W40_NOW = "14:07:10", W40_REC = "13:02", W40_DENIED = ["ledger-sync","monitoring"];
 const W40_BY = {BackOff:"kubelet", Failed:"kubelet", FailedScheduling:"default-scheduler", NodeNotReady:"node-controller", ScalingReplicaSet:"deployment-controller", Pulled:"kubelet", SuccessfulCreate:"job-controller", NodeSchedulingDisabled:"kubelet"};
 const W40_TL = [
@@ -8474,16 +8477,18 @@ const W40_TL = [
   ...gFS.rows.filter(r=>r.k!=="Event").map(r=>({...r, id:"fs-"+r.k.toLowerCase(), obj:"StatefulSet/fraud-score", ns:"payments", mark:undefined, open:undefined})),
   {id:"co-status", t:"13:40:05", k:"Status", obj:"Deployment/checkout-api", ns:"checkout", sum:"Observed generation caught up with generation 12", by:"kube-controller-manager", diff:[["status","c"],["-   observedGeneration: 11","del"],["+   observedGeneration: 12","add"]]},
   {id:"cm-spec", t:"13:33:20", k:"Spec", obj:"ConfigMap/checkout-flags", ns:"checkout", sum:"data key CART_BATCH_SIZE changed", by:"kubectl-edit", diff:[["data","c"],["-   CART_BATCH_SIZE: \"25\"","del"],["+   CART_BATCH_SIZE: \"50\"","add"]]},
+  {id:"sc-spec", t:"13:48:10", k:"Spec", obj:"Secret/orders-queue", ns:"checkout", sum:"key vhost added, key password changed (values are not stored)", by:"kubectl-edit", diff:[["data (key names and sizes only)","c"],["+   vhost: 8 bytes","add"],["-   password: 24 bytes","del"],["+   password: 32 bytes","add"]]},
   {id:"nd-status", t:"14:04:29", k:"Status", obj:"Node/ip-10-4-1-90.example.internal", ns:"", sum:"Ready: True to Unknown, kubelet stopped posting status", by:"node-controller", diff:[["status.conditions[Ready]","c"],["-   status: \"True\"","del"],["+   status: \"Unknown\"","add"],["+   reason: NodeStatusUnknown","add"]]},
 ].sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);
 const W40_RANGE = {"15m":15,"1h":60,"6h":360}, W40_RLAB = {"15m":"15 minutes","1h":"1 hour","6h":"6 hours"};
-const w40ObjKey = o => { const [k,n] = o.split(/\/(.+)/); return `${{Deployment:"deployments",StatefulSet:"statefulsets",Pod:"pods",Node:"nodes",Job:"jobs",ConfigMap:"configmaps"}[k]}.${n}`; };
+const w40ObjKey = o => { const [k,n] = o.split(/\/(.+)/); return `${{Deployment:"deployments",StatefulSet:"statefulsets",Pod:"pods",Node:"nodes",Job:"jobs",ConfigMap:"configmaps",Secret:"secrets"}[k]}.${n}`; };
 const W40_KTONE = {Event:"idle", Spec:"info", Status:"idle", Revision:"info", Created:"idle"};
 function w40Rows(){
   if (S.w40tl==="empty") return {all:[], rows:[], cut:0};
   const lim = w40Min(W40_NOW) - W40_RANGE[S.w40tr];
   let all = W40_TL.filter(r => w40Min(r.t) >= lim);
   let cut = 0;
+  if (S.w40st) all = all.filter(r => r.k==="Event");
   if (S.w40tl==="partial"){ const n = all.length; all = all.filter(r => !(r.k==="Event" && W40_DENIED.includes(r.ns))); cut = n - all.length; }
   const rows = all.filter(r => (!S.w40tns || r.ns===S.w40tns) && (!S.w40tk || r.obj.startsWith(S.w40tk+"/")) && (!S.w40tw || r.warn));
   return {all, rows, cut};
@@ -8495,15 +8500,18 @@ SCREENS.timeline = () => {
     ${w40Sel("tl-ns", [["","All namespaces"],...NAMESPACES.map(n=>[n,n])], S.w40tns, "Namespace")}${w40Sel("tl-kind", [["","All kinds"],...kinds.map(k=>[k,k])], S.w40tk, "Kind")}
     <div class="seg" role="group" aria-label="Show"><button data-act="w40tw" data-k="" aria-pressed="${!S.w40tw}">All</button><button data-act="w40tw" data-k="1" aria-pressed="${!!S.w40tw}">Warnings only</button></div>
     ${w40Seg("w40tr", [["15m","15 min"],["1h","1 hour"],["6h","6 hours"]], S.w40tr, "Time range")}</div>`;
-  const cov = gLine("clock-counter-clockwise", `Events are what the API server still holds, about the last hour. Spec and status changes are what KubeCortex AI saw since ${W40_REC} in this session; they are kept in memory and gone when the app closes. Newest first.`)
-    + (r6 ? gLine("info", `Nothing is known before ${W40_REC} for changes or before 13:07 for events, so 6 hours shows no more than 1 hour does.`) : "")
+  const cov = gLine("clock-counter-clockwise", `Events are what the API server still holds, about the last hour. Spec and status changes are what KubeCortex AI saw since ${W40_REC}; they are kept on this computer, in the app's data folder, for ${W40_STORE.days} days (${W40_STORE.usedMiB} MiB of ${W40_STORE.capMiB} MiB for ${ctx().name}). Newest first.`)
+    + (S.w40st ? gLine("database", S.w40st==="schema" ? `Saved changes were written by an older version (schema 2, this build reads ${W40_STORE.schema}), so they are not shown. Events are. Nothing was changed.` : `Saved changes could not be read: the history file for ${ctx().name} failed its integrity check, so only events are shown. Nothing was deleted.`, "warn",
+        S.w40st==="schema" ? `KubeCortex AI does not rewrite a file it cannot read, and it does not guess. <span class="mono">${W40_STORE.path}</span> is untouched. Clear history for this context starts a new store; changes seen from now on are saved to it. <a class="cite" data-act="w40costset">${ic("gear")}Settings</a>`
+          : `The store answered <span class="mono">database disk image is malformed</span> on open. <span class="mono">${W40_STORE.path}</span> is untouched. Clear history for this context starts a new store; changes seen from now on are saved to it. <a class="cite" data-act="w40costset">${ic("gear")}Settings</a>`) : "")
+    + (r6 ? gLine("info", `Nothing is known before ${W40_REC} for changes or before 13:07 for events, so 6 hours adds only saved changes, and the first of those was saved at ${W40_REC}.`) : "")
     + (S.w40tl==="partial" ? `<div class="w29line warn">${ic("lock-simple")}<span>Events: no access in ${W40_DENIED.length} namespaces (${W40_DENIED.join(", ")}), so ${cut} ${cut===1?"event is":"events are"} missing; changes there are still shown. <a class="cite" data-gsel="timeline:_read">Details</a></span></div>` : "");
   const tr = r => { const okey = w40ObjKey(r.obj), gk = `${okey}~${r.id}`, open = S.w40tx===r.id;
     return `<tr data-gsel="timeline:${gk}" aria-selected="${isSel("timeline",gk)}"><td class="tw"><div class="muted">${r.t}</div><div style="margin-top:3px">${gChip(r.warn?"warn":W40_KTONE[r.k], r.k)}</div></td>
       <td class="tobj"><span style="font-weight:500">${r.obj.split("/")[1]}</span><div class="sub">${r.obj.split("/")[0]}${r.ns?`, ${r.ns}`:", cluster-scoped"}</div></td>
       <td class="tsum">${r.sum}${r.diff?`<div><button class="tx" data-act="w40tx" data-k="${r.id}" aria-expanded="${open}">${ic("caret-right")}Diff</button></div>`:""}<div class="tby" style="margin-top:2px">${r.by}</div></td></tr>`
       + (r.diff && open ? `<tr class="tdiff"><td></td><td colspan="2"><pre class="code wrap">${r.diff.map(([t,c])=>`<span class="l ${c}">${t}</span>`).join("")}</pre></td></tr>` : ""); };
-  const body = empty ? `<div class="empty"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing in the last ${W40_RLAB[S.w40tr]}</h2>The API server holds no events and KubeCortex AI saw no spec or status change in ${ctx().name}. This is the cluster, not a filter: events reach back about an hour and recording started at ${W40_REC}.</div>`
+  const body = empty ? `<div class="empty"><div class="eic">${ic("clock-counter-clockwise")}</div><h2>Nothing in the last ${W40_RLAB[S.w40tr]}</h2>The API server holds no events and KubeCortex AI has no saved spec or status change in ${ctx().name}. This is the cluster, not a filter: events reach back about an hour and saved changes begin at ${W40_REC}.</div>`
     : !rows.length ? noMatch("timeline entries", all.length)
     : `<table class="t w40tl"><thead><tr><th>When</th><th>Object</th><th>What, and by ${w29Info("The component that wrote the event, or the field manager that wrote the change (from managedFields). Not a person.")}</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>`;
   const what = empty ? "0 entries" : `${rows.length} of ${all.length} entries`;
@@ -8523,12 +8531,12 @@ PANE_DETAIL.timeline = (key, mode) => {
   verbs: ["list", "watch"]</pre></div>`;
   }
   const [okey, rid] = key.split("~"), [list, ...rest] = okey.split("."), name = rest.join("."), row = W40_TL.find(r=>r.id===rid) || W40_TL[0];
-  const kind = {deployments:"Deployment",statefulsets:"StatefulSet",pods:"Pod",nodes:"Node",jobs:"Job",configmaps:"ConfigMap"}[list], ns = row.ns, mine = W40_TL.filter(r=>w40ObjKey(r.obj)===okey && (S.w40tl!=="partial"||!(r.k==="Event"&&W40_DENIED.includes(r.ns))));
+  const kind = {deployments:"Deployment",statefulsets:"StatefulSet",pods:"Pod",nodes:"Node",jobs:"Job",configmaps:"ConfigMap",secrets:"Secret"}[list], ns = row.ns, mine = W40_TL.filter(r=>w40ObjKey(r.obj)===okey && (S.w40tl!=="partial"||!(r.k==="Event"&&W40_DENIED.includes(r.ns))));
   const st = list==="deployments" ? (d=>d?`<span class="st ${d.bad?"bad":"ok"}">${d.ready} ready</span>`:"")(DEPLOYS.find(d=>d.name===name)) : list==="pods" ? (p=>p?`<span class="st ${stClass(p.st)}">${p.st}</span>`:"")(PODS.find(p=>p.name===name)) : list==="nodes" ? (n=>n?`<span class="st ${stClass(n.status)}">${n.status.replace(",SchedulingDisabled",", cordoned")}</span>`:"")(NODES.find(n=>n.name===name)) : "";
   const o = w40Open(kind, name);
   return `${paneBar(mode,kind)}${paneHead(ICONS[list]||"cube",kind,ns,name,st,`<button class="btn" data-act="w40open" data-k="${o.list}|${o.key??o.name}">${ic("arrow-square-out")}Open in ${TITLES[o.list]}</button>`)}
     <div class="dsec"><h3>In this timeline</h3><table class="t"><thead><tr><th>When</th><th>Kind</th><th>What</th></tr></thead><tbody>${mine.map(r=>`<tr style="cursor:default"><td class="muted">${r.t}</td><td>${gChip(r.warn?"warn":W40_KTONE[r.k], r.k)}</td><td style="white-space:normal">${r.sum}</td></tr>`).join("")}</tbody></table>
-      <div class="muted" style="font-size:12px;margin-top:6px">${list==="pods"||list==="jobs"?"Events only: ":""}Kept in memory for this session; changes before ${W40_REC} are not known. The object's own History tab shows the same entries with its diffs.</div></div>`;
+      <div class="muted" style="font-size:12px;margin-top:6px">${list==="pods"||list==="jobs"?"Events only: ":""}Saved changes are kept for 7 days; none are saved from before ${W40_REC}. The object's own History tab shows the same entries with its diffs.</div></div>`;
 };
 const W40_ACTS = {
   w40tw: el => { S.w40tw = el.dataset.k; render(); },
@@ -8537,12 +8545,30 @@ const W40_ACTS = {
   w40open: el => { const [l, k] = el.dataset.k.split("|"); if (l==="pods"){ openPod(k); return; } if (l==="namespaces"){ S.ns = [k]; go("namespaces"); return; } go(l); S.gsel = {kind:l, key:k}; S.pane = "open"; render(); },
 };
 
+/* Settings > Context: the Timeline store (retention, size, Clear history for this context) */
+function w40StoreRow(){
+  const c = ctx().name, st = S.w40st, o = W40_STORE;
+  const line = st ? `<span class="st warn">${st==="schema"?"Older schema":"Unreadable"}</span> ${st==="schema"?`The file was written by an older version (schema 2; this build reads ${o.schema}). It is not read or changed.`:`The file failed its integrity check. It is not read or changed.`}`
+    : `<span class="st ok">Readable</span> ${o.usedMiB} MiB of ${o.capMiB} MiB, since ${o.since}`;
+  return `<div class="set-row"><div>Saved history<div class="hint">Spec and status changes KubeCortex AI saw in ${c}, for the Timeline and each object's History tab. Kept on this computer only. Events are not stored: they stay with the API server. Secret changes keep key names and sizes, never values.</div></div>
+    <div><dl class="facts"><dt>Retention</dt><dd>${o.days} days, or ${o.capMiB} MiB for this context, whichever comes first; the oldest changes go first</dd><dt>Store</dt><dd>${line}</dd><dt>File</dt><dd class="mono">${o.path}</dd></dl>
+    <div style="margin-top:8px"><button class="btn" data-act="w40clearhist">${ic("trash")}Clear history for ${c}</button></div></div></div>`;
+}
+Object.assign(W40_ACTS, { w40clearhist: () => {
+  S.pending = {key:"w40clearhist", ctx:S.ctx};
+  $("#scrim").innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ch-t"><div class="dialog-h"><div><h2 id="ch-t" style="font-size:16px">Clear history for ${ctx().name}?</h2><div class="muted" style="font-size:12px">Check the target before you confirm.</div></div></div>
+    <div class="dialog-b"><div class="facts-box" style="padding:0 0 10px"><dl class="facts"><dt>Context</dt><dd>${ctx().name}</dd><dt>Store</dt><dd class="mono">${W40_STORE.path}</dd></dl></div>
+      Deletes the saved spec and status changes for this context (${W40_STORE.usedMiB} MiB since ${W40_STORE.since}) from this computer. The Timeline and every History tab start empty and fill again from now on. Nothing in the cluster changes, and events are not affected. This cannot be undone.</div>
+    <div class="dialog-f"><button class="btn" data-act="cancel">Cancel <kbd>Esc</kbd></button><button class="btn danger" data-act="w40clearok">Clear history</button></div></div>`;
+  $("#scrim").classList.add("open"); },
+  w40clearok: () => { S.w40st = ""; _closeOverlayBase(); toast("Saved history for "+ctx().name+" cleared"); render(); } });
+
 /* ---------- 1b. Compare: two objects of the same kind, side by side. Managed and noisy fields are hidden behind a toggle.
    Secrets are refused (D7: values are never read for this view). The refusal for different kinds arises from the two pickers. ---------- */
 const W40_CK = {deployments:{label:"Deployment", names:()=>DEPLOYS.map(d=>d.name)}, pods:{label:"Pod", names:()=>PODS.map(p=>p.name)},
   services:{label:"Service", names:()=>KINDS.services.rows.map(r=>r[0])}, configmaps:{label:"ConfigMap", names:()=>KINDS.configmaps.rows.map(r=>r[0])}, secrets:{label:"Secret", names:()=>SECRETS.map(s=>s[0])}};
 const W40_PRE = {deploys:["deployments:checkout-api","deployments:cart-worker"], pods:["pods:checkout-api-7d9f8c6b5-2xkqp","pods:checkout-api-7d9f8c6b5-k7c2n"],
-  kinds:["deployments:checkout-api","services:checkout-api"], secret:["secrets:payments-gateway-db","secrets:cart-worker-env"], none:["",""], one:["deployments:checkout-api",""]};
+  kinds:["deployments:checkout-api","services:checkout-api"], secret:["secrets:ledger-sync-db","secrets:orders-queue"], none:["",""], one:["deployments:checkout-api",""]};
 const w40Ab = () => S.w40cmp==="custom" ? [S.w40a, S.w40b] : (W40_PRE[S.w40cmp] || W40_PRE.deploys);
 const w40P = v => { if (!v) return null; const [k, ...n] = v.split(":"); return W40_CK[k] ? {k, kind:W40_CK[k].label, name:n.join(":")} : null; };
 const w40Uid = s => { let h = 7; for (const ch of s) h = (h*31 + ch.charCodeAt(0)) % 0xfffffff; return `${h.toString(16).padStart(7,"0")}1-0b4e-4c1d-9a7e-2f6c81d05b3a`; };
@@ -8580,6 +8606,10 @@ function w40Yaml(k, name){
   }
   return out;
 }
+const W40_SZ = {"ledger-sync-db":{host:41,user:12,password:24,"pool-size":2}, "orders-queue":{host:38,user:12,password:32,vhost:8}};
+const w40SecKeys = name => { const sec = SECRETS.find(x=>x[0]===name); if (!sec) return [];
+  return secretKeys(sec).map(k => { let h = 5; for (const ch of name+k) h = (h*33 + ch.charCodeAt(0)) % 9973;
+    return [k, W40_SZ[name]?.[k] ?? 8 + h%40, k==="user" && /-db$|queue$/.test(name) ? "shared-user" : name+"/"+k]; }); };
 function w40Align(A, B){
   const ai = new Map(A.map(x=>[x.p,x])), bi = new Map(B.map(x=>[x.p,x])), order = A.map(x=>x.p); let cur = -1;
   B.forEach(x => { if (ai.has(x.p)) cur = order.indexOf(x.p); else { order.splice(cur+1, 0, x.p); cur++; } });
@@ -8595,9 +8625,17 @@ SCREENS.compare = () => {
   const refuse = (icon, h, txt, btn="") => `<div class="empty"><div class="eic">${ic(icon)}</div><h2>${h}</h2>${txt}${btn?`<div style="margin-top:12px;display:flex;gap:6px;justify-content:center">${btn}</div>`:""}</div>`;
   let body;
   if (!pa || !pb) body = refuse("git-diff", "Pick two objects of the same kind", `Tick two pods in Pods and press Compare, use Compare with… on a Deployment, Service or ConfigMap, or pick them above. ${pa?`Object A is ${pa.kind} ${pa.name}; pick B.`:""}`);
-  else if (pa.k==="secrets" || pb.k==="secrets") body = refuse("lock-simple", "Secrets are not compared", `Comparing would put their values on screen, and Secret values stay hidden until one key is revealed (rule D7). Open each Secret to see its key names and sizes. Nothing was read.`, `<button class="btn" data-act="w40openlist" data-k="secrets">${ic("key")}Open Secrets</button>`);
   else if (pa.k!==pb.k) body = refuse("prohibit", "Different kinds cannot be compared", `${pa.kind} ${pa.name} and ${pb.kind} ${pb.name} have different fields, so lining them up would show noise, not differences. Change one side so both are the same kind. Nothing was read.`, `<button class="btn" data-act="w40fix" data-k="b">${ic("arrows-clockwise")}Make B a ${pa.kind}</button><button class="btn" data-act="w40fix" data-k="a">Make A a ${pb.kind}</button>`);
   else if (a===b) body = refuse("equals", "Both sides are the same object", `${pa.kind} ${pa.name} is on both sides. Change B to compare it with another ${pa.kind}.`);
+  else if (pa.k==="secrets"){
+    const A = w40SecKeys(pa.name), B = w40SecKeys(pb.name), names = [...new Set([...A.map(x=>x[0]), ...B.map(x=>x[0])])].sort();
+    const row = n => { const x = A.find(q=>q[0]===n), y = B.find(q=>q[0]===n), st = x&&y ? (x[2]===y[2]?"same":"changed") : x ? "removed" : "added";
+      return {n, x, y, st}; }, rs = names.map(row), cnt = t => rs.filter(r=>r.st===t).length, sz = v => v ? `${v[1]} bytes` : `<span class="muted">not present</span>`;
+    const tone = {added:"ok", removed:"bad", changed:"warn", same:"idle"};
+    body = gLine("lock-simple", `<b>Key names and sizes only.</b> Values were compared in memory to tell which keys changed, and are not shown or kept (rule D7). ${cnt("added")} added, ${cnt("removed")} removed, ${cnt("changed")} changed, ${cnt("same")} the same.`)
+      + `<table class="t"><thead><tr><th>Key</th><th class="num">Secret ${pa.name}</th><th class="num">Secret ${pb.name}</th><th>Result</th></tr></thead><tbody>${rs.map(r=>`<tr style="cursor:default"><td class="nm mono">${r.n}</td><td class="num mono">${sz(r.x)}</td><td class="num mono">${sz(r.y)}</td><td>${gChip(tone[r.st], r.st[0].toUpperCase()+r.st.slice(1))}</td></tr>`).join("")}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:8px">A key can be changed with the same size, and a different size always means changed. Type, labels and annotations are not compared here. To read one value, reveal that key in the Secret's own pane.</div>`;
+  }
   else {
     const rows = w40Align(w40Yaml(pa.k, pa.name), w40Yaml(pb.k, pb.name)), shownN = S.w40noise ? rows : rows.filter(r=>!r.n), hidden = rows.length - shownN.length;
     const list = S.w40only ? shownN.filter(r=>r.s!=="same") : shownN, diffs = shownN.filter(r=>r.s!=="same").length;
@@ -8796,7 +8834,8 @@ const W40_CWL = [ /* workload, namespace, kind, cpu, mem, pv cents/24h, cpu req 
   ["cart-worker","checkout","Deployment",210,160,0,1000,270,3072,1120], ["orders-worker","checkout","Deployment",180,130,90,1250,470,5760,2490], ["ledger-cache","ledger-sync","StatefulSet",120,110,330,600,120,2048,1010],
   ["ledger-sync-api","ledger-sync","Deployment",110,90,0,400,150,1024,520], ["metrics-relay","monitoring","Deployment",90,150,410,500,310,3072,2800], ["edge-proxy","ingress","Deployment",120,90,0,800,210,1536,760]];
 const W40_CMUL = {"24h":1, "7d":7, "30d":30}, W40_CLAB = {"24h":"last 24 hours","7d":"last 7 days","30d":"last 30 days"};
-const w40CostState = () => S.w40c;
+const w40CostState = () => S.w40c==="unsupported" ? "ok" : S.w40c;
+/* OpenCost sends floats in JSON. The app parses each at the boundary into integer cents (rule A8); a value that is not finite is Unsupported, never $0.00 or NaN. */
 const w40Eff = (u, r) => r ? `${Math.floor(u*100/r)}%` : "";
 SCREENS.cost = () => {
   const st = w40CostState(), w = S.w40cw, by = S.w40cb, mul = W40_CMUL[w];
@@ -8809,11 +8848,12 @@ SCREENS.cost = () => {
   if (st==="nodata") return hd + `<div class="vb"><div class="vb-main">${gLine("hourglass", `No data yet: OpenCost answered, but has no allocation for the ${W40_CLAB[w]}. These are unknown, not $0.00.`, "", `OpenCost needs about 10 minutes of Prometheus data after it starts. It started at 14:01 and has had none to report. ${link}`)}</div></div>`;
   const nsR = W40_CNS.map(r=>({n:r[0], cpu:r[1]*mul, mem:r[2]*mul, pv:r[3]*mul, rc:r[4], uc:r[5], rm:r[6], um:r[7], key:"ns."+r[0], sub:""}));
   const wlR = W40_CWL.map(r=>({n:r[0], sub:`${r[2]}, ${r[1]}`, cpu:r[3]*mul, mem:r[4]*mul, pv:r[5]*mul, rc:r[6], uc:r[7], rm:r[8], um:r[9], key:"wl."+r[0]})).sort((a,b)=>(b.cpu+b.mem+b.pv)-(a.cpu+a.mem+a.pv));
-  const rows = by==="ns" ? nsR : wlR, total = rows.reduce((n,r)=>n+r.cpu+r.mem+r.pv, 0);
-  const tr = r => `<tr data-gsel="cost:${r.key}" aria-selected="${isSel("cost",r.key)}"><td><div class="nm">${r.n}</div>${r.sub?`<div class="sub">${r.sub}</div>`:""}</td><td class="num" style="font-weight:600">${w40Cur(r.cpu+r.mem+r.pv)}</td><td class="num opt">${w40Cur(r.cpu)}</td><td class="num opt">${w40Cur(r.mem)}</td><td class="num opt">${r.pv?w40Cur(r.pv):'<span class="muted">none</span>'}</td>
+  if (S.w40c==="unsupported") wlR.forEach(r => { if (r.n==="orders-worker") r.bad = "memory"; }), nsR.forEach(r => { if (r.n==="checkout") r.bad = "memory"; });
+  const rows = by==="ns" ? nsR : wlR, bad = rows.filter(r=>r.bad), total = rows.filter(r=>!r.bad).reduce((n,r)=>n+r.cpu+r.mem+r.pv, 0);
+  const tr = r => r.bad ? `<tr style="cursor:default"><td><div class="nm">${r.n}</div>${r.sub?`<div class="sub">${r.sub}</div>`:""}</td><td class="num"><span class="st warn">Unsupported</span></td><td class="num opt muted">unknown</td><td class="num opt"><span class="st warn">Unsupported</span></td><td class="num opt muted">unknown</td><td class="num muted">unknown</td><td class="num opt muted">unknown</td></tr>` : `<tr data-gsel="cost:${r.key}" aria-selected="${isSel("cost",r.key)}"><td><div class="nm">${r.n}</div>${r.sub?`<div class="sub">${r.sub}</div>`:""}</td><td class="num" style="font-weight:600">${w40Cur(r.cpu+r.mem+r.pv)}</td><td class="num opt">${w40Cur(r.cpu)}</td><td class="num opt">${w40Cur(r.mem)}</td><td class="num opt">${r.pv?w40Cur(r.pv):'<span class="muted">none</span>'}</td>
     <td class="num mono" style="white-space:nowrap">${(r.rc/1000).toFixed(2)} / ${(r.uc/1000).toFixed(2)} <span class="muted">${w40Eff(r.uc,r.rc)}</span></td><td class="num mono opt" style="white-space:nowrap">${(r.rm/1024).toFixed(1)} / ${(r.um/1024).toFixed(1)} <span class="muted">${w40Eff(r.um,r.rm)}</span></td></tr>`;
-  const main = `<div class="vb-main">${gLine("info", `From OpenCost 1.113.0 at <span class="mono">opencost/opencost</span> port 9003, through the API server proxy, ${W40_CLAB[w]}. <b>${w40Cur(total)}</b> across ${rows.length} ${by==="ns"?"namespaces":"workloads"}. Prices are OpenCost's own estimates in USD, not a bill. ${link}`)}
-    <table class="t"><thead><tr><th>${by==="ns"?"Namespace":"Workload"}</th><th class="num">Cost</th><th class="num opt">CPU</th><th class="num opt">Memory</th><th class="num opt">Storage</th><th class="num">CPU cores<br><span class="muted" style="font-weight:400">requested / used</span></th><th class="num opt">Memory GiB<br><span class="muted" style="font-weight:400">requested / used</span></th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>
+  const main = `<div class="vb-main">${gLine("info", `From OpenCost 1.113.0 at <span class="mono">opencost/opencost</span> port 9003, through the API server proxy, ${W40_CLAB[w]}. <b>${w40Cur(total)}</b> across ${rows.length-bad.length} ${by==="ns"?"namespaces":"workloads"}${bad.length?`, not counting ${bad.length} Unsupported`:""}. Prices are OpenCost's own estimates in USD, not a bill. ${link}`)}
+    ${bad.length ? gLine("warning-circle", `Unsupported: OpenCost returned a memory cost for ${bad.map(r=>r.n).join(", ")} that is not a finite number. That row has no cost, and is not counted as $0.00.`, "", `OpenCost's JSON carries floats. KubeCortex AI converts each to integer cents when it reads them, and a value that is NaN, infinite or out of range is refused there, not shown.`) : ""}<table class="t"><thead><tr><th>${by==="ns"?"Namespace":"Workload"}</th><th class="num">Cost</th><th class="num opt">CPU</th><th class="num opt">Memory</th><th class="num opt">Storage</th><th class="num">CPU cores<br><span class="muted" style="font-weight:400">requested / used</span></th><th class="num opt">Memory GiB<br><span class="muted" style="font-weight:400">requested / used</span></th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>
     <div class="muted" style="font-size:12px;margin-top:8px">Requested is what pods asked for; used is the average over the window. A peak above the average is not shown. Cost is allocated by OpenCost from requests and usage, whichever is larger.</div></div>`;
   if (S.gsel && S.gsel.kind==="cost") return hd + (S.pane==="expanded" ? `<div class="vb"><div class="expanded-page"><div class="in">${PANE_DETAIL.cost(S.gsel.key,"expanded")}</div></div></div>` : `<div class="vb">${splitHtml(main, PANE_DETAIL.cost(S.gsel.key,"open"))}</div>`);
   return hd + `<div class="vb">${main}</div>`;
@@ -8846,7 +8886,7 @@ function w40CostRow(){
     : card(`<span class="st ok">Reachable</span>`, `OpenCost 1.113.0`, `${facts([["Service", svc],["Transport","<b>via the API server proxy</b>"],["Prices","OpenCost's own, in USD (custom pricing is read as OpenCost reports it)"],["Data","6 days, since 2026-12-06"]])}${checked}`, `<button class="btn" data-act="w40recheck2">Check again</button>`);
   return `<div class="set-row"><div>Cost source<div class="hint">OpenCost, asked through the API server's service proxy like the metrics source. Read only: nothing is installed or changed. The Cost screen under Insights shows what it returns.</div></div><div>${c1}</div></div>`;
 }
-{ const _w16 = w16ContextPane; w16ContextPane = function(){ return _w16() + w40CostRow(); }; }
+{ const _w16 = w16ContextPane; w16ContextPane = function(){ return _w16() + w40CostRow() + w40StoreRow(); }; }
 Object.assign(W40_ACTS, { w40recheck2: () => toast("Checked again: the Cost source answered as shown"), w40copyrule: () => toast("Rule copied. Nothing was sent anywhere") });
 
 /* ---------- 4. Workload actions: CronJob Trigger now, Suspend and Resume; Set image on Deployments, StatefulSets, DaemonSets ----------
@@ -8986,6 +9026,7 @@ const _prodAfter40 = prodAfterRender;
 prodAfterRender = function(){
   _prodAfter40();
   const h = new URLSearchParams(location.hash.slice(1)), cf = h.get("confirm"), wf = h.get("w40form");
+  if (wf==="clear-history"){ S.screen = "settings"; S.setPane = "context"; render(); W40_ACTS.w40clearhist(); return; }
   if (wf==="set-image" || wf==="compare-pick"){ if (!S.gsel || S.gsel.kind!=="deployments"){ S.screen = "deployments"; S.gsel = S.gsel?.kind==="deployments" ? S.gsel : {kind:"deployments", key:"0"}; render(); }
     const x = DEPLOYS[+S.gsel.key]; if (wf==="set-image") w40Form({dataset:{name:x.name, ns:x.ns, kind:"Deployment"}}); else W40_ACTS.w40pick({dataset:{k:"deployments", name:x.name}}); return; }
   if (!W40_KEYS.includes(cf)) return;
@@ -8998,15 +9039,16 @@ prodAfterRender = function(){
 /* ---------- the Mock states panel: one select per state key, each moves to the screen it changes ---------- */
 G_BAR.push(
   ["w40tl","W40 Timeline",[["","entries"],["empty","nothing in range"],["partial","events forbidden in 2 namespaces"]]],
-  ["w40cmp","W40 Compare",[["deploys","two Deployments"],["pods","two Pods"],["kinds","Deployment and Service (refused)"],["secret","two Secrets (refused)"],["one","only A picked"],["none","nothing picked"]]],
+  ["w40st","W40 Timeline store",[["","readable"],["unreadable","could not be read"],["schema","older schema"]]],
+  ["w40cmp","W40 Compare",[["deploys","two Deployments"],["pods","two Pods"],["kinds","Deployment and Service (refused)"],["secret","two Secrets (key names and sizes)"],["one","only A picked"],["none","nothing picked"]]],
   ["w40noise","W40 Compare fields",[["","managed and noisy hidden"],["1","shown"]]],
   ["w40pm","W40 Permissions",[["who","who has access"],["me","my permissions"]]],
   ["w40ps","W40 Permissions subject",W40_SUBJ.map(s=>[s[0],`${s[1]} ${s[2]}`])],
   ["w40perm","W40 Permissions reads",[["","all read"],["forbid","bindings forbidden"],["incomplete","my review incomplete"]]],
   ["w40v","W40 Vulnerabilities",[["ok","reports"],["notinst","not installed"],["stale","reports stale"],["noreport","an image has no report"]]],
-  ["w40c","W40 Cost",[["ok","OpenCost reachable"],["notinst","not installed"],["forbidden","proxy forbidden (403)"],["nodata","no data yet"]]],
+  ["w40c","W40 Cost",[["ok","OpenCost reachable"],["notinst","not installed"],["forbidden","proxy forbidden (403)"],["nodata","no data yet"],["unsupported","a value is not finite"]]],
   ["w40dry","W40 Workload action dry run",[["","passed"],["refused","refused"]]]);
-Object.assign(G_SCREEN, {w40tl:"timeline", w40cmp:"compare", w40noise:"compare", w40pm:"perms", w40ps:"perms", w40perm:"perms", w40v:"vulns", w40c:"cost"});
+Object.assign(G_SCREEN, {w40tl:"timeline", w40st:"timeline", w40cmp:"compare", w40noise:"compare", w40pm:"perms", w40ps:"perms", w40perm:"perms", w40v:"vulns", w40c:"cost"});
 
 /* mock-only deep link for review and screenshots: #screen=issue&iss=r1&agent=paused&theme=dark&ctx=staging-eu */
 try{ const h=new URLSearchParams(location.hash.slice(1)); for(const [k,v] of h){ if(k==="theme") document.documentElement.dataset.theme=v; else if(k==="screen") S.screen=v; else if(k==="ctx") S.ctx=v; else if(k==="mockmin") mockMin=(v==="1"); else if(k==="mockbar") mockMin=v==="0"; else if(k==="hsel") S.hsel=v; else if(k==="chk") S.chk=v.split(",").map(i=>PODS[+i]?.name).filter(Boolean); else if(k==="colsOpen") S.colsOpen=v==="1"; else if(k==="hideCols") v.split(",").forEach(c=>S.hideCols[c]=true); else if(k==="sel") S.sel=PODS[+v]?PODS[+v].name:v; else if(k==="gsel"){ const [a,b]=v.split(":"); S.gsel={kind:a,key:b}; } else if(k in S && typeof S[k]==="string") S[k]=v; } if(S.term==="noshell"){ S.dockTab=1; S.dock=true; } }catch(e){}
