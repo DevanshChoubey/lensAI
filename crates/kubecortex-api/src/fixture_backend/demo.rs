@@ -42,6 +42,11 @@ pub(super) fn contexts(drop_after: Duration) -> Vec<(ContextInfo, Scenario)> {
         if info.id.0 == "staging-eu" {
             scenario.scaling.inputs = Some(super::scaling::mock_inputs());
         }
+        // Wave 40: the protected context's CronJob and Argo CD owned objects (after `delivery`,
+        // which this sets marks in).
+        if info.id.0 == "prod-payments" {
+            super::workload::add_prod_demo(scenario);
+        }
     }
     all
 }
@@ -292,6 +297,7 @@ fn staging_eu(drop_after: Duration) -> Scenario {
     scenario.helm = super::HelmScenario::mock();
     scenario.net = super::net_data::staging();
     super::ops::add_demo(&mut scenario);
+    super::workload::add_demo(&mut scenario);
     scenario.problems = super::problems::staging_eu();
     scenario
 }
