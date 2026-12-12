@@ -27,6 +27,7 @@ mod gateway;
 mod helm;
 mod helm_history;
 mod helm_hooks;
+mod insights;
 mod json_log;
 mod kind_detail;
 mod kinds;
@@ -108,6 +109,14 @@ pub use helm::{
 };
 pub use helm_history::UnreadableRevisions;
 pub use helm_hooks::{HookPhase, ReleaseHook, ReleaseHooks};
+pub use insights::{
+    Cents, CostAmounts, CostGroup, CostParseError, CostReply, CostRow, CostRowValue,
+    CostSourceStatus, CostTotals, CostUsage, CostWindow, ImageRef, ImageRow, NumberError,
+    OpenCostService, ProxyAccess, ReportDetail, ReportKey, ReportSummary, RunningContainer,
+    STALE_AFTER, VulnCounts, VulnFinding, VulnOverview, VulnRead, VulnSeverity, WireError,
+    WorkloadName, age_words as vuln_age_words, cores_text, gib_text, parse_allocations,
+    parse_report, parse_summaries, scaled_from_json, used_percent, vulnerability_overview,
+};
 pub use json_log::{JsonLog, pretty_json, read_json_log};
 pub use kind_detail::{DetailSection, KindDetail, ObjectLink, SectionBody};
 pub use kinds::KindList;
