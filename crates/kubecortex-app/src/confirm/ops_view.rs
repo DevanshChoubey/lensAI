@@ -51,6 +51,18 @@ pub(super) fn words(d: &OpsDialog) -> Words {
     match &d.stage {
         Stage::Pin { .. } => plain("Choose the number of replicas, then check the dry run."),
         Stage::Preparing(_) => plain("Reading the object and asking the server for a dry run."),
+        Stage::Images(_) => Words {
+            title: d.verb.clone(),
+            ..plain("Type the new image, then check the dry run.")
+        },
+        Stage::Drafting(..) => plain("Looking up where this change would go."),
+        Stage::Drafted(..) => Words {
+            title: "Production changes go through a pull request".to_owned(),
+            ..plain(&format!(
+                "{} is protected. KubeCortex AI does not apply this change; it prepares it for Git.",
+                d.chip.name
+            ))
+        },
         Stage::Ready => plain("Check the target before you confirm."),
         Stage::Confirming(_) => plain("Sent. Waiting for the answer."),
         Stage::Unavailable(lines) => {
@@ -203,6 +215,8 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
                 }
             } else if matches!(d.stage, Stage::Pin { .. }) {
                 pin_field(ui, d, theme, &mut reaction);
+            } else if super::ops_w40_view::stage_body(ui, d, theme, &mut reaction) {
+                // The Set image form or a pull request draft (Wave 40).
             } else if let Some(facts) = d.facts.clone() {
                 ui.label(RichText::new(&facts.effect).color(p.ink));
                 let tone = if facts.dry_run.0 {
@@ -220,6 +234,7 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
                     ));
                 }
                 notice(ui, theme, tone, &lines);
+                super::ops_w40_view::view_block(ui, theme, facts.view.as_ref());
                 sync_options(ui, d, theme, &mut reaction);
                 for line in &d.early {
                     notice(ui, theme, Tone::Warn, std::slice::from_ref(line));
@@ -235,10 +250,7 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
             } else {
                 ui.label(RichText::new("Preparing...").color(p.ink_3));
             }
-            if matches!(
-                d.stage,
-                Stage::Ready | Stage::Preparing(_) | Stage::Pin { .. }
-            ) {
+            if d.stage.cancellable() {
                 ui.label(
                     RichText::new("Switching context or namespace cancels this confirmation.")
                         .size(12.0)
@@ -395,7 +407,11 @@ fn go_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction)
         return;
     }
     let p = theme.palette;
-    let pin = matches!(d.stage, Stage::Pin { .. });
+    let images = matches!(d.stage, Stage::Images(_));
+    let pin = matches!(d.stage, Stage::Pin { .. }) || images;
+    if matches!(d.stage, Stage::Drafting(..)) {
+        return;
+    }
     let (fill, ink) = match tone(d) {
         Tone::Bad => (p.bad, p.on_bad),
         Tone::Warn | Tone::Info => (p.accent, p.accent_ink),
@@ -406,7 +422,9 @@ fn go_button(ui: &mut Ui, d: &OpsDialog, theme: &Theme, reaction: &mut Reaction)
         .stroke(Stroke::new(1.0, fill))
         .corner_radius(CornerRadius::same(theme.radii.m))
         .min_size(vec2(0.0, theme.spacing.control_height));
-    let enabled = if pin {
+    let enabled = if images {
+        super::ops_w40_view::form_ready(d)
+    } else if pin {
         d.pin_number().is_some()
     } else {
         d.can_confirm()

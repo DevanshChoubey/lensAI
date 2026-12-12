@@ -16,6 +16,7 @@ pub mod applog_layer;
 pub mod confirm;
 mod dock;
 mod jobs;
+mod jobs_w40;
 pub mod keymap;
 mod lock;
 mod menu;

@@ -17,11 +17,12 @@ use super::ContextChip;
 use super::reveal::Failure;
 use kubecortex_api::TicketPoll;
 use kubecortex_api::{
-    Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, OpPlan, Ticket,
+    Api, Confirmation, DeliveryPlan, DeliveryPrepareError, MergePatchPlan, OpPlan, ProductionDraft,
+    Ticket,
 };
 use kubecortex_core::{
-    ActionOutcome, ActionRisk, ContextId, DryRun, ObjectOp, ObjectRef, QueryError, ScalingInputs,
-    SyncOptions, SyncResource, WorkloadRef,
+    ActionFacts, ActionOutcome, ActionRisk, ContextId, DryRun, McpChange, ObjectOp, ObjectRef,
+    QueryError, ScalingInputs, SyncOptions, SyncResource, WorkloadRef, WorkloadView,
 };
 use std::fmt;
 
@@ -35,6 +36,9 @@ pub enum OpsPrep {
     Object(Ticket<Result<OpPlan, QueryError>>),
     /// Scale a `StatefulSet`: what it asks for now, to start the field from.
     Replicas(ObjectRef, Ticket<Result<u32, QueryError>>),
+    /// Wave 40, Set image: the containers and images the workload has now, to start the form
+    /// from.
+    Images(ObjectRef, Ticket<Result<ActionFacts, QueryError>>),
 }
 
 /// How the dialog starts.
@@ -56,6 +60,9 @@ pub enum OpsStart {
     Refused(String),
     /// Wave 29: an Argo CD sync whose options the dialog offers; a change prepares it again.
     Sync(SyncChoice, OpsPrep),
+    /// Wave 40, a production context (rule A11): the change is a pull request draft, never
+    /// applied. The ticket looks up where it would go.
+    Draft(McpChange, Ticket<ProductionDraft>),
 }
 
 /// What an Argo CD sync asks for: the options, and the resources of a selective sync (empty
@@ -121,6 +128,8 @@ pub(super) struct Facts {
     pub(super) version: String,
     pub(super) kind: String,
     pub(super) patch: String,
+    /// Wave 40: the table, rows and rollout of a workload action.
+    pub(super) view: Option<WorkloadView>,
 }
 
 /// What the number on the Pin stage is for.
@@ -139,13 +148,36 @@ pub(super) enum Pin {
 
 /// Where the dialog is.
 pub(super) enum Stage {
-    Pin { what: Pin, field: String },
+    Pin {
+        what: Pin,
+        field: String,
+    },
     Preparing(OpsPrep),
+    /// Wave 40: the Set image form, one field per container.
+    Images(super::ops_w40::ImagesForm),
+    /// Wave 40: looking up where a production change would go.
+    Drafting(McpChange, Ticket<ProductionDraft>),
+    /// Wave 40: the pull request draft, or why there is none.
+    Drafted(McpChange, ProductionDraft),
     Ready,
     Unavailable(Vec<String>),
     Confirming(Ticket<ActionOutcome>),
     Stopped(Stopped),
     Unknown,
+}
+
+impl Stage {
+    /// Whether the dialog is still before the confirmation, so a context switch cancels it.
+    pub(super) fn cancellable(&self) -> bool {
+        matches!(
+            self,
+            Self::Ready
+                | Self::Preparing(_)
+                | Self::Pin { .. }
+                | Self::Images(_)
+                | Self::Drafting(..)
+        )
+    }
 }
 
 /// Why a confirmed write did not end in Done.
@@ -163,7 +195,7 @@ pub(super) enum Stopped {
 enum Plan {
     Delivery(DeliveryPlan),
     Patch(MergePatchPlan),
-    Object(OpPlan),
+    Object(Box<OpPlan>),
 }
 
 /// One operator confirmation.
@@ -220,6 +252,7 @@ impl OpsDialog {
                 field: current.to_string(),
             },
             OpsStart::Refused(reason) => Stage::Unavailable(vec![reason]),
+            OpsStart::Draft(change, ticket) => Stage::Drafting(change, ticket),
         };
         Self {
             context: open.context,
@@ -271,6 +304,9 @@ impl OpsDialog {
         match &self.stage {
             Stage::Pin { field, .. } => field.trim().parse().ok(),
             Stage::Preparing(_)
+            | Stage::Images(_)
+            | Stage::Drafting(..)
+            | Stage::Drafted(..)
             | Stage::Ready
             | Stage::Unavailable(_)
             | Stage::Confirming(_)
@@ -281,6 +317,10 @@ impl OpsDialog {
 
     /// Next on the Pin stage: prepares the pin with the typed number.
     pub(super) fn next(&mut self, api: &Api) {
+        if matches!(self.stage, Stage::Images(_)) {
+            self.images_next(api);
+            return;
+        }
         let Some(replicas) = self.pin_number() else {
             return;
         };
@@ -318,7 +358,7 @@ impl OpsDialog {
     pub(super) fn is_report(&self) -> bool {
         matches!(
             self.stage,
-            Stage::Unavailable(_) | Stage::Stopped(_) | Stage::Unknown
+            Stage::Unavailable(_) | Stage::Stopped(_) | Stage::Unknown | Stage::Drafted(..)
         )
     }
 
@@ -329,6 +369,9 @@ impl OpsDialog {
             Stage::Unavailable(lines) => lines.first().map(String::as_str)?,
             Stage::Pin { .. }
             | Stage::Preparing(_)
+            | Stage::Images(_)
+            | Stage::Drafting(..)
+            | Stage::Drafted(..)
             | Stage::Ready
             | Stage::Confirming(_)
             | Stage::Stopped(_)
@@ -374,7 +417,7 @@ impl OpsDialog {
                 TicketPoll::Ready(Ok(plan)) => {
                     self.facts = Some(facts_of_op(&plan));
                     plan.verb().clone_into(&mut self.verb);
-                    self.plan = Some(Plan::Object(plan));
+                    self.plan = Some(Plan::Object(Box::new(plan)));
                     Some(Stage::Ready)
                 }
                 TicketPoll::Ready(Err(error)) => Some(Stage::Unavailable(vec![error.message])),
@@ -386,6 +429,10 @@ impl OpsDialog {
                 // A number that could not be read is left for the user to type.
                 TicketPoll::Ready(Err(_)) | TicketPoll::Lost => Some(replicas_form(workload, None)),
             },
+            Stage::Preparing(OpsPrep::Images(workload, ticket)) => {
+                super::ops_w40::poll_images(workload, ticket)
+            }
+            Stage::Drafting(change, ticket) => super::ops_w40::poll_draft(change, ticket),
             Stage::Confirming(ticket) => match ticket.poll() {
                 TicketPoll::Pending => None,
                 TicketPoll::Ready(outcome) => match outcome {
@@ -406,6 +453,8 @@ impl OpsDialog {
                 TicketPoll::Lost => Some(Stage::Unknown),
             },
             Stage::Pin { .. }
+            | Stage::Images(_)
+            | Stage::Drafted(..)
             | Stage::Ready
             | Stage::Unavailable(_)
             | Stage::Stopped(_)
@@ -435,14 +484,14 @@ impl OpsDialog {
             Plan::Patch(plan) => api.confirm_merge_patch(plan, confirmation),
             Plan::Object(plan) => {
                 self.debug = plan.debug_container().map(str::to_owned);
-                api.confirm_op(plan, confirmation)
+                api.confirm_op(*plan, confirmation)
             }
         });
         self.focused = false;
     }
 }
 
-fn lost() -> String {
+pub(super) fn lost() -> String {
     "The request stopped before it answered.".to_owned()
 }
 
@@ -475,6 +524,7 @@ fn facts_of_op(plan: &OpPlan) -> Facts {
         version: plan.resource_version().to_owned(),
         kind: plan.target().kind.clone(),
         patch: String::new(),
+        view: plan.view().cloned(),
     }
 }
 
@@ -491,6 +541,7 @@ fn facts_of(plan: &MergePatchPlan, warnings: &[kubecortex_core::DeliveryWarning]
         version: plan.resource_version().to_owned(),
         kind: plan.target().kind.clone(),
         patch: plan.patch().to_string(),
+        view: None,
     }
 }
 
