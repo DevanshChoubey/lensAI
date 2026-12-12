@@ -219,7 +219,10 @@ fn money_and_requested_used_columns_line_up_on_the_right_as_in_the_mock() {
         let mut h = cost(CostScenario::Reachable);
         wait_until(&mut h, "the rows", |h| any(h, "across"));
         h.get_by_label(group).click();
-        h.run_steps(5);
+        // Regrouping is a new read; wait for its figures, not a fixed number of frames.
+        wait_until(&mut h, "the regrouped figures", |h| {
+            !column(h, "Cost").1.is_empty()
+        });
         for title in [
             "Cost",
             "CPU",
