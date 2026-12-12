@@ -64,7 +64,6 @@ pub(super) fn show(
             let pin = egui_phosphor::regular::PUSH_PIN;
             let action = a11::Action {
                 kind: ChangeKind::PinReplicas,
-                target: (Some(&w.namespace), w.kind.kind_name(), &w.name),
                 button: (pin, "Pin replicas"),
                 primary: expanded,
             };
@@ -84,7 +83,6 @@ pub(super) fn show(
                 let icon = egui_phosphor::regular::PAUSE;
                 let action = a11::Action {
                     kind: ChangeKind::ScaledObjectPause,
-                    target: (Some(&w.namespace), "ScaledObject", &s.name),
                     button: (icon, label),
                     primary: false,
                 };

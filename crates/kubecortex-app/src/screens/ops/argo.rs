@@ -759,8 +759,6 @@ fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks)
         1 => "Sync 1 application".to_owned(),
         n => format!("Sync {n} applications"),
     };
-    let name = format!("{n} applications");
-    let namespace = common_namespace(&ticks.apps);
     let mut asked = None;
     if n > 0 {
         let said = match ticks.hidden {
@@ -771,7 +769,6 @@ fn toolbar(ui: &mut Ui, ctx: &ContentCtx<'_>, feed: &OpsFeed<'_>, ticks: &Ticks)
     }
     let sync = a11::Action {
         kind: ChangeKind::ArgoSync,
-        target: (namespace, "Application", &name),
         button: (egui_phosphor::regular::ARROWS_CLOCKWISE, &label),
         primary: false,
     };
@@ -794,17 +791,6 @@ fn apply(bar: Option<Bar>, sub: &mut Sub, ticks: Ticks, out: &mut Vec<Out>) {
         Some(Bar::Clear) => sub.ticks.clear(),
         None => {}
     }
-}
-
-/// The namespace every ticked application shares, or words that say they differ (never `None`,
-/// which would read as cluster-scoped).
-fn common_namespace(apps: &[(String, String)]) -> Option<&str> {
-    let first = apps.first().map(|(ns, _)| ns.as_str())?;
-    Some(if apps.iter().all(|(ns, _)| ns == first) {
-        first
-    } else {
-        "several"
-    })
 }
 
 /// Draws the header filter and returns the objects it, the tile and the facets let through, in

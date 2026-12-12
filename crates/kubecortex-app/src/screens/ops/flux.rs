@@ -254,7 +254,6 @@ pub(super) fn pane(
         |ui| {
             let action = a11::Action {
                 kind: ChangeKind::FluxReconcile,
-                target: (Some(ns), r.kind.kind_name(), &r.name),
                 button: (ICON, "Reconcile now"),
                 primary: expanded,
             };

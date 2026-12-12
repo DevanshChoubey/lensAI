@@ -5,7 +5,7 @@
 //! primary button; a destructive one the red ones (the plan's risk decides).
 
 use super::fit::Fit;
-use super::ops::{OpsDialog, Pin, PrDraftHook, Stage, Stopped};
+use super::ops::{OpsDialog, Pin, Stage, Stopped};
 use super::reveal::Failure;
 use super::view::{
     Press, Reaction, Target, Tone, Words, header, notice, placement, target_grid_of,
@@ -21,11 +21,6 @@ use egui::{
 pub(crate) const TYPED_ID: &str = "ops-dialog-typed";
 /// The replicas field's id.
 pub(crate) const PIN_ID: &str = "ops-dialog-pin";
-
-/// The refusal's slot (rule A11). Called wherever the dialog shows a refusal, and draws nothing:
-/// the refusal's own words say why. There is no pull-request panel (owner decision 2026-12-12);
-/// production changes end prepared for Git, and the delivery tool applies them after a merge.
-pub(crate) fn pr_draft_slot(_ui: &mut Ui, _theme: &Theme, _hook: &PrDraftHook<'_>) {}
 
 fn tone(d: &OpsDialog) -> Tone {
     d.facts.as_ref().map_or(Tone::Info, |f| Tone::of(f.risk))
@@ -211,13 +206,10 @@ fn body(ui: &mut Ui, d: &mut OpsDialog, theme: &Theme, words: &Words) -> Reactio
             );
             if let Some((tone, lines)) = &words.banner {
                 notice(ui, theme, *tone, lines);
-                if let Some(hook) = d.pr_hook() {
-                    pr_draft_slot(ui, theme, &hook);
-                }
             } else if matches!(d.stage, Stage::Pin { .. }) {
                 pin_field(ui, d, theme, &mut reaction);
             } else if super::ops_w40_view::stage_body(ui, d, theme, &mut reaction) {
-                // The Set image form or a pull request draft (Wave 40).
+                // The Set image form or the prepared-for-Git notice (Wave 40).
             } else if let Some(facts) = d.facts.clone() {
                 ui.label(RichText::new(&facts.effect).color(p.ink));
                 let tone = if facts.dry_run.0 {

@@ -582,7 +582,6 @@ fn selective_sync(
         } else {
             let action = a11::Action {
                 kind: ChangeKind::ArgoSync,
-                target: (Some(ns), "Application", app.name.as_str()),
                 button,
                 primary: false,
             };

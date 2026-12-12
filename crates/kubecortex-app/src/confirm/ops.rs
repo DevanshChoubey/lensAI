@@ -11,7 +11,7 @@
 //! Flow: (`Pin`, for Pin replicas: the number first) -> `Preparing` -> `Ready` -> `Confirming`
 //! -> an end. Done closes the dialog with a toast. A refusal, a conflict, a failure and a lost
 //! answer stay on screen as a report; a conflict is never retried (rule A5). Where the gate
-//! refused, the report carries a [`PrDraftHook`]: the refusal's context, target and reason.
+//! refused, the report shows the gate's own words (rule A11).
 
 use super::ContextChip;
 use super::reveal::Failure;
@@ -102,22 +102,6 @@ pub enum OpsEnd {
     Dismissed,
 }
 
-/// What a production refusal names (rule A11: a production context refuses a direct write).
-/// `ops_view` hands it to `pr_draft_slot` wherever a refusal is shown. There is no pull-request
-/// flow (owner decision 2026-12-12): a production change ends prepared for Git (the Wave 40
-/// draft stage), and the delivery tool applies it after a merge.
-#[derive(Debug, Clone)]
-pub struct PrDraftHook<'a> {
-    /// The context that refused.
-    pub context: &'a ContextId,
-    /// The target, as the dialog names it.
-    pub target: (Option<&'a str>, &'a str, &'a str),
-    /// The patch that was not sent, as JSON text, when a plan was made.
-    pub patch: Option<&'a str>,
-    /// The gate's or engine's words.
-    pub reason: &'a str,
-}
-
 /// What the dialog shows about the plan, copied out when it is ready.
 #[derive(Debug, Clone)]
 pub(super) struct Facts {
@@ -128,7 +112,6 @@ pub(super) struct Facts {
     pub(super) needs_typed_name: bool,
     pub(super) version: String,
     pub(super) kind: String,
-    pub(super) patch: String,
     /// Wave 40: the table, rows and rollout of a workload action.
     pub(super) view: Option<WorkloadView>,
 }
@@ -363,29 +346,6 @@ impl OpsDialog {
         )
     }
 
-    /// The PR draft slot's inputs, where a refusal is shown.
-    pub(super) fn pr_hook(&self) -> Option<PrDraftHook<'_>> {
-        let reason = match &self.stage {
-            Stage::Stopped(Stopped::Refused(reason)) => reason.as_str(),
-            Stage::Unavailable(lines) => lines.first().map(String::as_str)?,
-            Stage::Pin { .. }
-            | Stage::Preparing(_)
-            | Stage::Images(_)
-            | Stage::Drafting(..)
-            | Stage::Drafted(..)
-            | Stage::Ready
-            | Stage::Confirming(_)
-            | Stage::Stopped(_)
-            | Stage::Unknown => return None,
-        };
-        Some(PrDraftHook {
-            context: &self.context,
-            target: (self.namespace.as_deref(), &self.kind, &self.name),
-            patch: self.facts.as_ref().map(|f| f.patch.as_str()),
-            reason,
-        })
-    }
-
     /// Moves a ticket that answered to its next stage; `Done` closes the dialog.
     pub(super) fn poll(&mut self) -> Option<String> {
         let next = match &mut self.stage {
@@ -524,7 +484,6 @@ fn facts_of_op(plan: &OpPlan) -> Facts {
         needs_typed_name: plan.needs_typed_name(),
         version: plan.resource_version().to_owned(),
         kind: plan.target().kind.clone(),
-        patch: String::new(),
         view: plan.view().cloned(),
     }
 }
@@ -541,7 +500,6 @@ fn facts_of(plan: &MergePatchPlan, warnings: &[kubecortex_core::DeliveryWarning]
         needs_typed_name: plan.needs_typed_name(),
         version: plan.resource_version().to_owned(),
         kind: plan.target().kind.clone(),
-        patch: plan.patch().to_string(),
         view: None,
     }
 }
@@ -560,11 +518,11 @@ fn replicas_form(workload: &ObjectRef, now: Option<u32>) -> Stage {
 #[cfg(test)]
 mod tests {
     //! provenance: derived from the W11 screens brief (A11: where the Api refuses, the dialog
-    //! shows its reason, and the refusal's hook is handed that reason and the target).
+    //! is a report that shows its reason and cannot be confirmed).
     use super::*;
 
     #[test]
-    fn a_refusal_is_a_report_with_the_pr_draft_hook() {
+    fn a_refusal_is_a_report() {
         let reason = "prod-payments is production (A11)".to_owned();
         let dialog = OpsDialog::open(
             OpsOpen {
@@ -583,11 +541,9 @@ mod tests {
         );
         assert!(dialog.is_report());
         assert!(!dialog.can_confirm());
-        let hook = dialog.pr_hook();
-        assert_eq!(hook.as_ref().map(|h| h.reason), Some(reason.as_str()));
-        assert_eq!(
-            hook.map(|h| h.target),
-            Some((Some("checkout"), "Deployment", "orders-worker"))
-        );
+        assert!(matches!(
+            &dialog.stage,
+            Stage::Unavailable(lines) if lines.first() == Some(&reason)
+        ));
     }
 }

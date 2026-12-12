@@ -313,7 +313,6 @@ fn pane(
             if paused {
                 let action = a11::Action {
                     kind: ChangeKind::RolloutPromote,
-                    target: (Some(ns), "Rollout", &r.name),
                     button: (promote, "Promote"),
                     primary: expanded,
                 };

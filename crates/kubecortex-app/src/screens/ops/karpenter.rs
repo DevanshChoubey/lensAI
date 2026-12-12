@@ -418,7 +418,6 @@ fn claim(
             };
             let action = a11::Action {
                 kind: ChangeKind::KarpenterProtect,
-                target: (None, target, name),
                 button: (egui_phosphor::regular::SHIELD, &label),
                 primary: false,
             };

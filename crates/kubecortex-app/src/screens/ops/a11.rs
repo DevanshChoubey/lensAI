@@ -1,14 +1,12 @@
 //! The production gate (rule A11) as the operator screens show it. The gate itself is in
 //! kubecortex-api (`Api::production_gate`, `Api::is_production`); this module only draws its verdict:
-//! an action control shows as usual, disabled with the pull-request reason (the refusal's hook,
-//! [`crate::confirm::pr_draft_slot`], is called and draws nothing: production changes end
+//! an action control shows as usual, disabled with the pull-request reason (production changes end
 //! prepared for Git, and the delivery tool applies them after a merge), or disabled with the
 //! gate's Unsupported reason. Prepare and confirm still go through the Api, which refuses on its
 //! own on a protected context.
 
 use super::OpsFeed;
 use super::common;
-use crate::confirm::PrDraftHook;
 use crate::shell::ContentCtx;
 use egui::{RichText, Ui};
 use kubecortex_api::{ChangeKind, ProductionVerdict};
@@ -17,8 +15,6 @@ use kubecortex_api::{ChangeKind, ProductionVerdict};
 pub(super) struct Action<'a> {
     /// The change, for the gate.
     pub(super) kind: ChangeKind,
-    /// The object: namespace, kind, name (as the confirmation names it).
-    pub(super) target: (Option<&'a str>, &'a str, &'a str),
     /// Icon and label.
     pub(super) button: (&'a str, &'a str),
     /// Drawn as the primary button.
@@ -45,16 +41,6 @@ pub(super) fn action(
                 action.button.1
             );
             disabled(ui, ctx, action, &reason);
-            crate::confirm::pr_draft_slot(
-                ui,
-                &theme,
-                &PrDraftHook {
-                    context,
-                    target: action.target,
-                    patch: None,
-                    reason: &reason,
-                },
-            );
             false
         }
         ProductionVerdict::Unsupported { reason } => {

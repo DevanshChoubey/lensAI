@@ -140,14 +140,9 @@ fn reads(
     app: &ArgoAppRow,
     out: &mut Vec<Out>,
 ) {
-    let (ns, target) = target_of(app);
+    let ns = app.namespace.clone().unwrap_or_default();
     let running = app.operation_phase == Reported::Value(OperationPhase::Running);
-    let refresh = action(
-        ChangeKind::ArgoRefresh,
-        target,
-        (ICON_REFRESH, "Refresh"),
-        false,
-    );
+    let refresh = action(ChangeKind::ArgoRefresh, (ICON_REFRESH, "Refresh"), false);
     send(ui, ctx, feed, &refresh, out, || OpsAsk::ArgoRefresh {
         namespace: ns.clone(),
         name: app.name.clone(),
@@ -155,7 +150,6 @@ fn reads(
     });
     let hard = action(
         ChangeKind::ArgoRefresh,
-        target,
         (egui_phosphor::regular::BROOM, "Hard refresh"),
         false,
     );
@@ -166,7 +160,6 @@ fn reads(
     });
     let terminate = action(
         ChangeKind::ArgoTerminate,
-        target,
         (egui_phosphor::regular::STOP, "Terminate"),
         false,
     );
@@ -190,7 +183,7 @@ fn writes(
     (app, expanded): (&ArgoAppRow, bool),
     out: &mut Vec<Out>,
 ) {
-    let (ns, target) = target_of(app);
+    let ns = app.namespace.clone().unwrap_or_default();
     let deleting = app.deleting.is_some();
     let auto = matches!(app.policy, AutoSync::Automated { .. });
     let (icon, label, on) = if auto {
@@ -198,7 +191,7 @@ fn writes(
     } else {
         (egui_phosphor::regular::PLAY, "Enable auto-sync", true)
     };
-    let policy = action(ChangeKind::ArgoAutoSync, target, (icon, label), false);
+    let policy = action(ChangeKind::ArgoAutoSync, (icon, label), false);
     if deleting {
         slot(ui, |ui| disabled(ui, ctx, policy.button, DELETING, true));
     } else {
@@ -208,7 +201,7 @@ fn writes(
             on,
         });
     }
-    let sync = action(ChangeKind::ArgoSync, target, (ICON_SYNC, "Sync"), expanded);
+    let sync = action(ChangeKind::ArgoSync, (ICON_SYNC, "Sync"), expanded);
     if deleting {
         slot(ui, |ui| disabled(ui, ctx, sync.button, DELETING, true));
     } else {
@@ -219,23 +212,10 @@ fn writes(
     }
 }
 
-/// The namespace (as an owned string) and the object an action on `app` names.
-fn target_of(app: &ArgoAppRow) -> (String, (Option<&str>, &str, &str)) {
-    let ns = app.namespace.clone().unwrap_or_default();
-    let target = (app.namespace.as_deref(), "Application", app.name.as_str());
-    (ns, target)
-}
-
 /// An action on the Application, with its button.
-fn action<'a>(
-    kind: ChangeKind,
-    target: (Option<&'a str>, &'a str, &'a str),
-    button: (&'a str, &'a str),
-    primary: bool,
-) -> a11::Action<'a> {
+fn action<'a>(kind: ChangeKind, button: (&'a str, &'a str), primary: bool) -> a11::Action<'a> {
     a11::Action {
         kind,
-        target,
         button,
         primary,
     }

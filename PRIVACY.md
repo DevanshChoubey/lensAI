@@ -17,8 +17,17 @@ KubeCortex AI uses the network only for the following, and only when you cause i
   client keys are never sent. The provider handles that data under its own privacy policy.
 - **Helm repositories you use.** Installing or upgrading a chart fetches it from the repository
   you chose.
+- **A metrics address you enter.** If you set a context's metrics source to an External URL, it
+  reads metrics from that address, with the credentials you chose for it (kept in your operating
+  system's keychain). The Offline switch stops it.
+- **The update check, if you turn it on.** It is off by default. With Settings > Updates set to
+  Weekly, once a week (and once when you turn it on) KubeCortex AI asks GitHub for the latest
+  release of this project, at `api.github.com/repos/DevanshChoubey/lensAI/releases/latest`. The
+  request is a plain read: it carries no version, machine or cluster detail, and nothing is
+  downloaded. A newer version is shown with a link. The Offline switch stops it. GitHub handles
+  the request under its own privacy policy.
 
-There is no update check. KubeCortex AI does not contact any server run by the project.
+KubeCortex AI does not contact any server run by the project.
 
 ## What KubeCortex AI stores
 
