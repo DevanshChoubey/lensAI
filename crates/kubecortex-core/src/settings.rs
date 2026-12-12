@@ -142,16 +142,6 @@ setting! {
     }
 }
 
-/// The Git host the user connected in Settings > Git hosts (GitHub first): who, and when. The
-/// token itself is in the OS keychain only and never in a setting (rule D7).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitHostLink {
-    /// The login the host named when the token was checked.
-    pub login: String,
-    /// When the token was checked and kept, in seconds since 1970 (UTC).
-    pub connected_at: i64,
-}
-
 setting! {
     /// Idle time before the window locks.
     LockAfter {
@@ -381,9 +371,6 @@ pub struct Settings {
     /// week and not at every start.
     #[serde(default)]
     pub update_last_checked: Option<i64>,
-    /// The connected Git host, if any (Wave 36).
-    #[serde(default)]
-    pub git_host: Option<GitHostLink>,
     /// When the user last looked at each context's Problems list, in seconds since 1970 (UTC)
     /// (Wave 37). A problem first seen after it is New.
     #[serde(default)]
@@ -427,7 +414,6 @@ impl Default for Settings {
             update_last_checked: None,
             problems_seen: BTreeMap::new(),
             check_skips: BTreeMap::new(),
-            git_host: None,
         }
     }
 }
@@ -614,5 +600,21 @@ mod tests {
             Settings::default().reduce_motion,
             ReduceMotion::FollowSystem
         );
+    }
+
+    #[test]
+    fn settings_with_the_old_git_host_field_still_read_and_drop_it_when_written() {
+        // provenance: derived from the owner decision of 2026-12-12 (no Git hosts pane): data
+        // written by a build that had `git_host` must still read (serde ignores an unknown field
+        // unless `deny_unknown_fields` is set, and it is not), and writing it again leaves it out.
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old.as_object_mut().unwrap().insert(
+            "git_host".to_owned(),
+            serde_json::json!({"login": "example-user", "connected_at": 1_765_284_100}),
+        );
+        let read: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(read, Settings::default());
+        let again = serde_json::to_value(&read).unwrap();
+        assert!(again.get("git_host").is_none(), "{again}");
     }
 }

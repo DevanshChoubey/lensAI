@@ -311,7 +311,8 @@ before list.
 
 - **F7 sweep:** Helm Install chart and Upgrade are removed from the mock (no plan covers them),
   as are Appearance > High contrast, Watch reconnect, Reveal all keys, and Scaling chain/Promote
-  where no data exists. Git host connect (GitHub), update checks and KEDA Pause are built.
+  where no data exists. Update checks and KEDA Pause are built. Git host connect (GitHub) was
+  built and then removed on 2026-12-12 with the pull-request flow.
 - History is kept for the app session only; live path checks are blocked while Offline is on.
 - **Names:** the mock says field manager `kubecortex` and branch prefix `kubecortex/`. Wave 36
   renamed the field manager (`docs/plans/wave-36-fm.md`): a conflict whose only manager is the old

@@ -1,11 +1,9 @@
-//! The release feed and the Git host check against a loopback server (rule E4: no real
-//! endpoint). Each case says where its expected value comes from.
+//! The release feed against a loopback server (rule E4: no real endpoint). Each case says where
+//! its expected value comes from.
 
-use super::git_host::{GitHostError, MemoryTokenStore, TokenStore, whose};
+use super::HttpClient;
 use super::updates::{RELEASES_PAGE, UpdateFailure, UpdateOutcome, check};
-use super::{HttpClient, WebClient};
 use crate::external::OfflineGate;
-use crate::external::secret::Secret;
 use crate::external::test_server::{answer, serve};
 
 fn client(gate: &OfflineGate) -> HttpClient {
@@ -161,99 +159,22 @@ async fn nothing_listening_is_a_failure_that_says_so() {
 }
 
 #[tokio::test]
-async fn the_token_is_checked_with_a_bearer_header_and_the_login_is_read() {
-    // provenance: derived from GitHub's REST docs for `GET /user` (bearer token; the answer has
-    // a `login`) and RFC 6750.
-    let (base, seen) = serve(vec![answer(
-        "200 OK",
-        "",
-        r#"{"login":"example-user","id":7}"#,
-    )])
-    .await;
-    let token = Secret::new("ghp_exampleexampleexample");
-    let login = whose(&client(&OfflineGate::new()), &base, &token)
-        .await
-        .unwrap();
-    assert_eq!(login, "example-user");
-    let request = seen.lock().unwrap()[0].clone();
-    assert!(request.starts_with("GET /user HTTP/1.1"), "{request}");
-    assert!(
-        request
-            .to_ascii_lowercase()
-            .contains("authorization: bearer ghp_exampleexampleexample"),
-        "{request}"
-    );
-}
-
-#[tokio::test]
-async fn a_refused_token_is_named_and_is_not_echoed() {
-    // provenance: derived from GitHub's docs: 401 is a bad credential; and rule D7.
-    let (base, _) = serve(vec![answer(
-        "401 Unauthorized",
-        "",
-        r#"{"message":"Bad credentials"}"#,
-    )])
-    .await;
-    let token = Secret::new("ghp_exampleexampleexample");
-    let error = whose(&client(&OfflineGate::new()), &base, &token)
-        .await
-        .unwrap_err();
-    assert_eq!(error, GitHostError::Refused { status: 401 });
-    assert!(!error.to_string().contains("ghp_"));
-}
-
-#[tokio::test]
-async fn an_answer_that_is_not_githubs_is_not_a_login() {
-    // provenance: derived from rule A1: no login, no connection.
-    for reply in [
-        answer("200 OK", "", "{}"),
-        answer("200 OK", "", r#"{"login":""}"#),
-        answer("500 Error", "", "{}"),
-    ] {
-        let (base, _) = serve(vec![reply]).await;
-        let error = whose(&client(&OfflineGate::new()), &base, &Secret::new("t"))
-            .await
-            .unwrap_err();
-        assert!(matches!(error, GitHostError::NotGitHub { .. }), "{error:?}");
-    }
-}
-
-#[tokio::test]
-async fn a_redirect_is_not_followed_so_the_token_goes_nowhere_else() {
-    // provenance: derived from rule D7 / RFC 6750 section 5.3 (a bearer token is for the host it
-    // was given to): the second server must see nothing.
-    let (other, other_seen) = serve(vec![answer("200 OK", "", r#"{"login":"x"}"#)]).await;
-    let redirect = answer("302 Found", &format!("Location: {other}/user\r\n"), "");
+async fn a_redirect_is_not_followed_so_only_the_feed_is_asked() {
+    // provenance: derived from rule D6 (only the host the user's choice names is contacted) and
+    // RFC 9110 section 15.4 (a 3xx answer names another place; following it is the client's
+    // choice): the second server must see nothing, and a 302 is not a release.
+    let (other, other_seen) = serve(vec![release("v9.0.0", "x")]).await;
+    let redirect = answer("302 Found", &format!("Location: {other}{LATEST}\r\n"), "");
     let (base, _) = serve(vec![redirect]).await;
-    let error = whose(&client(&OfflineGate::new()), &base, &Secret::new("t"))
-        .await
-        .unwrap_err();
-    assert!(matches!(error, GitHostError::NotGitHub { .. }), "{error:?}");
+    let got = check(
+        &client(&OfflineGate::new()),
+        &format!("{base}{LATEST}"),
+        "1.0.0",
+    )
+    .await;
+    assert_eq!(
+        got,
+        UpdateOutcome::Failed(UpdateFailure::Status { status: 302 })
+    );
     assert!(other_seen.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn a_transport_error_does_not_contain_the_token() {
-    // provenance: derived from rule D7.
-    let error = client(&OfflineGate::new())
-        .get_json(
-            "http://127.0.0.1:1/user".to_owned(),
-            Some(Secret::new("ghp_secretsecret")),
-        )
-        .await
-        .unwrap_err();
-    assert!(!format!("{error:?} {error}").contains("ghp_secretsecret"));
-}
-
-#[test]
-fn the_memory_keychain_keeps_and_forgets_and_never_prints() {
-    // provenance: derived from rule D7.
-    let store = MemoryTokenStore::default();
-    assert!(store.get().unwrap().is_none());
-    store.set(&Secret::new("ghp_x")).unwrap();
-    assert_eq!(store.get().unwrap().unwrap().expose(), "ghp_x");
-    assert!(!format!("{store:?}").contains("ghp_x"));
-    store.delete().unwrap();
-    store.delete().unwrap();
-    assert!(store.get().unwrap().is_none());
 }

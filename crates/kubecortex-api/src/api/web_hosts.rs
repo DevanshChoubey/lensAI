@@ -1,33 +1,27 @@
-//! Wave 36 on `Api`: the update check and the Git host token (rule F7). Both are explicit user
-//! actions (rule D6): the check runs when the user turns Weekly on and then at most once a week
-//! while it is on; the token is checked when the user presses Connect. Nothing else here sends.
+//! Wave 36 on `Api`: the update check (rule F7). It is an explicit user action (rule D6): the
+//! check runs when the user turns Weekly on and then at most once a week while it is on. Nothing
+//! else here sends.
 
 use super::{Api, Ticket};
-use crate::external::secret::Secret;
 use crate::web::WebClient;
-use crate::web::git_host::{self, GitHostError, TokenStore};
 use crate::web::updates::{self, UpdateOutcome};
-use kubecortex_core::{GitHostLink, UpdateCheck};
+use kubecortex_core::UpdateCheck;
 use std::sync::Arc;
 
 /// Seven days, in seconds: how often Weekly asks.
 pub const UPDATE_INTERVAL_SECS: i64 = 7 * 24 * 60 * 60;
 
-/// The clients and addresses the update check and the Git host use.
+/// The client and address the update check uses.
 pub(super) struct WebState {
     pub(super) client: Arc<dyn WebClient>,
-    pub(super) tokens: Arc<dyn TokenStore>,
     pub(super) feed: String,
-    pub(super) github_api: String,
 }
 
 impl WebState {
     pub(super) fn real() -> Self {
         Self {
             client: Arc::new(crate::web::HttpClient::new(crate::OfflineGate::new(), true)),
-            tokens: Arc::new(git_host::OsTokenStore),
             feed: updates::RELEASE_FEED_URL.to_owned(),
-            github_api: git_host::GITHUB_API.to_owned(),
         }
     }
 }
@@ -52,37 +46,15 @@ fn seconds(time: std::time::SystemTime) -> i64 {
 
 impl Api {
     /// [`Api::with_web`] on an `Api` that is already built (an app under test).
-    pub fn set_web(
-        &mut self,
-        client: Arc<dyn WebClient>,
-        tokens: Arc<dyn TokenStore>,
-        feed: String,
-        github_api: String,
-    ) {
-        self.web = WebState {
-            client,
-            tokens,
-            feed,
-            github_api,
-        };
+    pub fn set_web(&mut self, client: Arc<dyn WebClient>, feed: String) {
+        self.web = WebState { client, feed };
     }
 
-    /// The injection point of tests and headless renders: replaces the update feed, the GitHub API, the HTTP client and the token store (tests and
-    /// headless renders point them at a loopback server and a map).
+    /// The injection point of tests and headless renders: replaces the update feed and the HTTP
+    /// client (tests and headless renders point them at a loopback server).
     #[must_use]
-    pub fn with_web(
-        mut self,
-        client: Arc<dyn WebClient>,
-        tokens: Arc<dyn TokenStore>,
-        feed: String,
-        github_api: String,
-    ) -> Self {
-        self.web = WebState {
-            client,
-            tokens,
-            feed,
-            github_api,
-        };
+    pub fn with_web(mut self, client: Arc<dyn WebClient>, feed: String) -> Self {
+        self.web = WebState { client, feed };
         self
     }
 
@@ -99,46 +71,6 @@ impl Api {
                 tracing::warn!(%error, "the time of the update check was not saved");
             }
             outcome
-        })
-    }
-
-    /// Checks `token` with GitHub, and only when it names a login keeps it in the OS keychain and
-    /// the login in the settings. Nothing is kept when any step fails.
-    pub fn git_host_connect(&self, token: Secret) -> Ticket<Result<GitHostLink, GitHostError>> {
-        let (client, api) = (Arc::clone(&self.web.client), self.web.github_api.clone());
-        let (tokens, store) = (Arc::clone(&self.web.tokens), self.settings_store());
-        let now = seconds(self.now());
-        self.spawn_ticket(tracing::info_span!("git_host_connect"), async move {
-            if token.is_blank() {
-                return Err(GitHostError::Empty);
-            }
-            let login = git_host::whose(client.as_ref(), &api, &token).await?;
-            let kept = tokio::task::spawn_blocking(move || tokens.set(&token))
-                .await
-                .map_err(|_| GitHostError::Settings("saving was cancelled".to_owned()))?;
-            kept?;
-            let link = git_host::link(login, now);
-            let saved = link.clone();
-            store
-                .update(move |s| s.git_host = Some(saved))
-                .map_err(|e| GitHostError::Settings(e.to_string()))?;
-            Ok(link)
-        })
-    }
-
-    /// Remove: deletes the token from the keychain, then forgets the link. When the keychain
-    /// cannot delete, the link stays, so the pane never says "not connected" over a kept token.
-    pub fn git_host_remove(&self) -> Ticket<Result<(), GitHostError>> {
-        let (tokens, store) = (Arc::clone(&self.web.tokens), self.settings_store());
-        self.spawn_ticket(tracing::info_span!("git_host_remove"), async move {
-            let deleted = tokio::task::spawn_blocking(move || tokens.delete())
-                .await
-                .map_err(|_| GitHostError::Settings("removing was cancelled".to_owned()))?;
-            deleted?;
-            store
-                .update(|s| s.git_host = None)
-                .map(|_| ())
-                .map_err(|e| GitHostError::Settings(e.to_string()))
         })
     }
 }

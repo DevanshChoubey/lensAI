@@ -1949,7 +1949,6 @@ const SET_PANES = {
     <div class="set-row"><div>Protected contexts<div class="hint">Production changes there go through a pull request (A11). Turning the flag off needs the name typed and is recorded in Audit.</div></div><div>${CONTEXTS.map(c=>`<label style="display:flex;gap:8px;padding:2px 0"><input type="checkbox" ${c.protected?"checked":""} ${c.protected?`data-act="protoff" data-k="${c.id}"`:""}> ${c.name}</label>`).join("")}</div></div>
     ${linkedRepoSec()}`],
   context:["Context", () => w16ContextPane()],
-  githosts:["Git hosts", () => githostsPane()],
   mcp:["MCP server", () => mcpPane()],
   cli:["CLI tools", () => cliPane()],
   agent:["Agent access", `
@@ -1981,8 +1980,9 @@ const SET_PANES = {
     <div class="set-row"><div>Lock after idle<div class="hint">No keyboard or pointer input in the window.</div></div><div class="seg"><button aria-pressed="false" ${un?"disabled":""}>Never</button><button aria-pressed="${!un}" ${un?"disabled":""}>15 min</button><button aria-pressed="false" ${un?"disabled":""}>1 h</button></div></div>`; }],
   updates:["Updates", () => `<div class="set-row"><div>Check for updates<div class="hint">Only when you turn this on. Nothing else leaves your machine.</div></div><div><div class="seg"><button aria-pressed="${S.updchk!=='weekly'}" data-act="updchk" data-k="off">Off</button><button aria-pressed="${S.updchk==='weekly'}" data-act="updchk" data-k="weekly">Weekly</button></div><div class="ho-h">${S.updchk==='weekly'?"Once a week KubeCortex AI asks its release feed whether a newer version exists. It sends nothing about you or your clusters, and downloads nothing: a newer version is shown here with a link.":"Nothing is checked. Weekly asks the release feed once a week and downloads nothing."}</div></div></div>`],
 };
-SCREENS.settings = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
-  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="sre"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",context:"gauge",githosts:"git-pull-request",sre:"pulse",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
+SCREENS.settings = () => { if (!SET_PANES[S.setPane]) S.setPane = "appearance"; return settingsScreen(); };
+const settingsScreen = () => `<div class="vh"><div class="vh-top"><h1>Settings</h1></div></div><div class="vb"><div class="set-wrap">
+  <div class="set-nav">${Object.entries(SET_PANES).map(([k,[l]])=>`${k==="sre"?'<div class="set-grp">AI tools</div>':k==="workspaces"?'<div class="set-grp">App</div>':""}<a data-pane="${k}" aria-current="${S.setPane===k?"page":"false"}">${ic({appearance:"circle-half",clusters:"hard-drives",context:"gauge",sre:"pulse",mcp:"plugs-connected",cli:"terminal",agent:"sparkle",workspaces:"briefcase",collections:"folders",audit:"list-bullets",backup:"download-simple",security:"shield-check",updates:"arrows-clockwise"}[k])}${l}</a>`).join("")}</div>
   <div class="set-body"><h2 style="margin-bottom:4px">${SET_PANES[S.setPane][0]}</h2>${typeof SET_PANES[S.setPane][1]==="function"?SET_PANES[S.setPane][1]():SET_PANES[S.setPane][1]}</div></div></div>`;
 
 /* ---------- Wave 16: Prometheus phase 1. Settings > Context > Metrics source, and the pod Metrics tab.
@@ -2102,7 +2102,7 @@ function w16ContextPane(){
       ${ext?w16ExtCard():w16SourceCard()}</div></div>`;
 }
 /* ----- External URL (SRE agent design, section 8): URL, auth, Test, credentials in the keychain, blocked by Offline ----- */
-Object.assign(S, {promext:"", extauth:"none", exttest:"", sigv4src:"profile", updchk:"off", ghost:""});
+Object.assign(S, {promext:"", extauth:"none", exttest:"", sigv4src:"profile", updchk:"off"});
 function w16ExtCard(){
   const c = ctx().name, a = S.extauth, t = S.exttest, sig = a==="sigv4";
   const url = sig ? "https://prom-eu.example.com/workspaces/ws-01/" : "https://metrics.example.com/prometheus";
@@ -4506,7 +4506,7 @@ document.addEventListener("change", e=>{ const k = e.target.dataset?.mock; if (!
    Restart, cordon, drain, evict, shells and the AI CLI are not offered. Turning the flag off is in Settings > Clusters,
    with the name typed and an Audit entry.
    Deep links: prodpr=draft | draft-linked | draft-pick | nosource (Set image of payments-gateway on prod-payments)
-   | scale | mcp | protoff | linked | githosts. Mock key: prodpr.
+   | scale | mcp | protoff | linked. Mock key: prodpr.
    ===================================================================== */
 Object.assign(S, {prodpr:""});
 const PROD_NO = "Not offered on production: this changes the cluster outside Git, and production changes are PR-only.";
@@ -4598,14 +4598,6 @@ function linkedRepoSec(){
     <div style="margin-top:8px"><button class="btn" data-act="linkadd">${ic("plus")}Link a repository</button></div>
     ${S.prodpr==="linked"?linkForm():""}</div></div>`;
 }
-function githostsPane(){
-  const on = S.ghost==="connected";
-  return `<div class="muted" style="padding:8px 0">Production changes are proposed as pull requests on a Git host you connect here. KubeCortex AI never applies them to a production context.</div>
-    <div class="set-row"><div>Git host<div class="hint">Pull requests go to GitHub.</div></div><div><b>GitHub</b> <span class="st ${on?"ok":"idle"}" style="margin-left:6px">${on?"Connected as you, 14:24":"Not connected"}</span></div></div>
-    <div class="set-row"><div>Token<div class="hint">A token you create on GitHub, with access to the repositories below. Kept in the system keychain only, never shown again or logged.</div></div><div>${on?`<span class="mono">••••••••••••••••</span> <button class="btn" data-act="ghostremove" style="margin-left:6px">Remove</button>`:`<input class="typename" type="password" placeholder="Paste a token" aria-label="GitHub token" style="max-width:360px"> <div style="margin-top:8px"><button class="btn primary" data-act="ghostconnect">Connect</button></div>`}</div></div>
-    <div class="set-row"><div>Branch prefix<div class="hint">Branches KubeCortex AI creates start with this.</div></div><div><span class="mono">kubecortex/</span></div></div>
-    <div class="set-row"><div>Repositories a pull request may target<div class="hint">Only repositories with a link.</div></div><div class="muted">${on?"The repositories linked under Clusters > Linked repositories.":"None until a host is connected."}</div></div>`;
-}
 const PROD_ACTS = {
   linkadd: () => { S.prodpr = "linked"; render(); },
   linkcancel: () => { S.prodpr = ""; render(); },
@@ -4633,14 +4625,13 @@ const _mockbarProd = renderMockbar;
 renderMockbar = function(){
   _mockbarProd();
   const sel = (k,opts)=>`<select data-mock="${k}" aria-label="${k}">${opts.map(([v,l])=>`<option value="${v}" ${S[k]===v?"selected":""}>${l}</option>`).join("")}</select>`;
-  $("#mockbar").insertAdjacentHTML("beforeend", sel("prodpr",[["","Production: none"],["draft","Production: Set image, prepared for Git (Argo CD)"],["draft-linked","Production: Set image, linked repository"],["draft-pick","Production: Set image, several places"],["nosource","Production: Set image, no Git source"],["scale","Production: Scale (refused)"],["mcp","Production: MCP proposal kept as a draft"],["protoff","Production: turn the flag off"],["linked","Settings: linked repositories"],["githosts","Settings: Git hosts"]]));
+  $("#mockbar").insertAdjacentHTML("beforeend", sel("prodpr",[["","Production: none"],["draft","Production: Set image, prepared for Git (Argo CD)"],["draft-linked","Production: Set image, linked repository"],["draft-pick","Production: Set image, several places"],["nosource","Production: Set image, no Git source"],["scale","Production: Scale (refused)"],["mcp","Production: MCP proposal kept as a draft"],["protoff","Production: turn the flag off"],["linked","Settings: linked repositories"]]));
 };
 document.addEventListener("change", e=>{ if(e.target.dataset?.mock!=="prodpr") return;
   const v = e.target.value; S.prodpr = v;
   if (["scale","draft","draft-linked","draft-pick","nosource"].includes(v)){ S.screen = "deployments"; S.ctx = "prod-payments"; S.gsel = {kind:"deployments", key:"2"}; }
   if (v==="mcp"){ S.screen = "settings"; S.setPane = "mcp"; S.mcptab = "activity"; S.mcp = "running"; S.mcpprop = ""; }
   if (v==="protoff"||v==="linked"){ S.screen = "settings"; S.setPane = "clusters"; }
-  if (v==="githosts"){ S.screen = "settings"; S.setPane = "githosts"; }
   _closeOverlayBase(); render(); prodAfterRender();
 });
 
@@ -8361,8 +8352,6 @@ act = function(a, el){
     exttest: () => { S.exttest = S.exttest==="ok" ? "refused" : "ok"; render(); },
     updchk: () => { S.updchk = el.dataset.k; render(); },
     clidetectnone: () => toast("Add a CLI tool first: Detect looks for the programs your commands name"),
-    ghostconnect: () => { S.ghost = "connected"; render(); toast("Connected to GitHub. The token went to the system keychain"); },
-    ghostremove: () => { S.ghost = ""; render(); toast("Token removed from the keychain"); },
     extsave: () => toast(`Saved for ${ctx().name}. Credentials went to the system keychain; charts read from this URL from now on`),
   };
   if (A[a]) return A[a](el);

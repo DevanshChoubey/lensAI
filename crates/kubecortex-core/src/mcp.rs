@@ -339,8 +339,9 @@ pub enum McpProposalState {
     },
 }
 
-/// A change to a production context, kept as data for a pull request. Nothing creates the pull
-/// request yet: no Git host client exists (owner decision 2026-11-30).
+/// A change to a production context, kept as data for a pull request. KubeCortex AI opens no
+/// pull request (owner decisions 2026-11-30 and 2026-12-12): the change ends prepared for Git,
+/// and the delivery tool applies it after a merge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullRequestDraft {
     /// The object it is aimed at: `context/namespace/name`, or `context/name`.

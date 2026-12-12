@@ -15,9 +15,6 @@ KubeCortex AI uses the network only for the following, and only when you cause i
   question and the cluster details the assistant is given are sent to the AI provider you
   configured (for example Anthropic or OpenAI), with your own API key. Secret values, tokens and
   client keys are never sent. The provider handles that data under its own privacy policy.
-- **A Git host, when you open a pull request.** A change to a protected context ends in a pull
-  request draft against the Git repository that owns the object. Requests for it go to that
-  repository's host (for example GitHub) with your own credentials.
 - **Helm repositories you use.** Installing or upgrading a chart fetches it from the repository
   you chose.
 

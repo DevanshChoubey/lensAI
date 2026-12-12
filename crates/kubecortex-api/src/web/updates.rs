@@ -150,7 +150,7 @@ fn read_release(answer: &WebAnswer, current: &str) -> UpdateOutcome {
 
 /// Asks `feed` (through `web`) whether a version newer than `current` exists.
 pub(crate) async fn check(web: &dyn WebClient, feed: &str, current: &str) -> UpdateOutcome {
-    match web.get_json(feed.to_owned(), None).await {
+    match web.get_json(feed.to_owned()).await {
         Ok(answer) => read_release(&answer, current),
         Err(WebError::Offline) => UpdateOutcome::Failed(UpdateFailure::Offline),
         Err(error) => UpdateOutcome::Failed(UpdateFailure::CannotConnect {

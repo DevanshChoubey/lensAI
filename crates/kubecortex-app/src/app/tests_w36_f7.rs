@@ -175,9 +175,7 @@ fn point_web_at(h: &mut H, base: &str) {
             kubecortex_api::OfflineGate::new(),
             false,
         )),
-        std::sync::Arc::new(kubecortex_api::MemoryTokenStore::default()),
         format!("{base}/releases/latest"),
-        base.to_owned(),
     );
 }
 

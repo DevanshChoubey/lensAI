@@ -43,7 +43,7 @@ pub(super) struct Wave7 {
     unlock: Read<LockState>,
     /// The External URL form's open tickets (Wave 36).
     pub(super) external: super::external_url::ExternalTickets,
-    /// The update check and Git host tickets (Wave 36).
+    /// The update check ticket (Wave 36).
     pub(super) web: super::web_hosts::WebTickets,
     /// The time of the last keyboard or pointer input, on the app clock.
     last_input: Option<SystemTime>,
@@ -309,8 +309,6 @@ impl Running {
                 Action::Set(change) => self.apply_change(&change),
                 Action::Lock => self.lock_now(),
                 Action::UpdateChoose(choice) => self.update_choose(choice),
-                Action::GitHostConnect(token) => self.git_host_connect(token),
-                Action::GitHostRemove => self.git_host_remove(),
                 Action::TurnOffProduction { context, typed } => {
                     self.turn_off_production(&context, &typed);
                 }

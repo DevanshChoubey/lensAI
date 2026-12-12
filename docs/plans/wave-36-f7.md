@@ -1,5 +1,9 @@
 # Wave 36 (part): F7 sweep, no greyed-out "later" placeholders
 
+> 2026-12-12: Settings > Git hosts, built here, was removed (owner decision: no pull-request flow,
+> so no Git host token). The sections below on Git hosts are the record of this wave, not the app
+> now; a token it kept is deleted from the keychain at start.
+
 Rule F7 (`docs/engineering-rules.md`, design `docs/plans/2026-12-09-sre-agent-design.md` section 9):
 a control the app cannot perform yet is not shown; a control that cannot act right now says why next
 to it. Contract: `design/mock/NOTES.md` "F7: no greyed-out "later" placeholders (2026-12-09)" and

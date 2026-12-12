@@ -57,7 +57,6 @@ pub(crate) enum Pane {
     Appearance,
     Clusters,
     Context,
-    GitHosts,
     SreAgent,
     Mcp,
     Cli,
@@ -72,11 +71,10 @@ pub(crate) enum Pane {
 
 impl Pane {
     /// Every pane, in nav order.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Clusters,
         Self::Context,
-        Self::GitHosts,
         Self::SreAgent,
         Self::Mcp,
         Self::Cli,
@@ -95,7 +93,6 @@ impl Pane {
             Self::Appearance => "Appearance",
             Self::Clusters => "Clusters",
             Self::Context => "This context",
-            Self::GitHosts => "Git hosts",
             Self::SreAgent => "SRE agent",
             Self::Mcp => "MCP server",
             Self::Cli => "CLI tools",
@@ -116,7 +113,6 @@ impl Pane {
             Self::Appearance => ph::CIRCLE_HALF,
             Self::Clusters => ph::HARD_DRIVES,
             Self::Context => ph::SLIDERS_HORIZONTAL,
-            Self::GitHosts => ph::GIT_PULL_REQUEST,
             Self::SreAgent => ph::PULSE,
             Self::Mcp => ph::PLUGS_CONNECTED,
             Self::Cli => ph::TERMINAL,
@@ -136,7 +132,6 @@ impl Pane {
             Self::Appearance
             | Self::Clusters
             | Self::Context
-            | Self::GitHosts
             | Self::SreAgent
             | Self::Mcp
             | Self::Cli
@@ -173,10 +168,6 @@ pub(crate) enum Action {
     Lock,
     /// Off or Weekly, chosen in Updates (a standing choice: rule F6). Weekly asks the feed now.
     UpdateChoose(kubecortex_core::UpdateCheck),
-    /// Connect on Git hosts: the token as typed.
-    GitHostConnect(kubecortex_api::ExternalSecret),
-    /// Remove on Git hosts.
-    GitHostRemove,
     /// Turn production off for `context`, with the text the user typed as its name (rule A11).
     /// The API compares it with the name and records the change.
     TurnOffProduction {
@@ -337,7 +328,7 @@ pub(crate) struct SettingsScreen {
     mcp_revoke: Option<kubecortex_core::McpClientId>,
     /// The External URL forms of Settings > Context, by context (Wave 36).
     external: context_external::Forms,
-    /// The Updates and Git hosts forms (Wave 36).
+    /// The Updates form (Wave 36).
     web: web_panes::WebForms,
     /// The tool the Connect tab shows (Wave 34).
     connect_tool: connect::ConnectTool,
@@ -351,7 +342,7 @@ impl SettingsScreen {
         &mut self.external
     }
 
-    /// The Updates and Git hosts forms: the app puts the answers into them.
+    /// The Updates form: the app puts the update check's answers into it.
     pub(crate) fn web(&mut self) -> &mut web_panes::WebForms {
         &mut self.web
     }
@@ -469,7 +460,6 @@ impl SettingsScreen {
                         Pane::Appearance
                         | Pane::Clusters
                         | Pane::Context
-                        | Pane::GitHosts
                         | Pane::Mcp
                         | Pane::Cli
                         | Pane::Agent
@@ -518,7 +508,6 @@ impl SettingsScreen {
             Pane::Agent => panes::agent(ui, view),
             Pane::Security => panes::security(ui, view, actions),
             Pane::Updates => web_panes::updates(ui, view, &self.web, actions),
-            Pane::GitHosts => web_panes::git_hosts(ui, view, &mut self.web, actions),
             Pane::Mcp => {
                 let mut asked = Vec::new();
                 mcp_pane::show(self, ui, view, &mut asked);

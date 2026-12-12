@@ -396,7 +396,8 @@ pub enum ProductionDraft {
     /// The draft and where it would go. `source` is a Delivery or Linked source, or a `Pick`
     /// list the user chooses from; never `NoSource`.
     PullRequest {
-        /// The change as data. Nothing is created: no Git host client exists yet.
+        /// The change as data. Nothing is created: the change ends prepared for Git, and the
+        /// delivery tool applies it after a merge.
         draft: Box<kubecortex_core::PullRequestDraft>,
         /// Where the change would be made.
         source: GitSource,

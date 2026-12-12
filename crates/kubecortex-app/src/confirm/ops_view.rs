@@ -22,8 +22,9 @@ pub(crate) const TYPED_ID: &str = "ops-dialog-typed";
 /// The replicas field's id.
 pub(crate) const PIN_ID: &str = "ops-dialog-pin";
 
-/// The PR draft panel's slot (rule A11). Called wherever the dialog shows a refusal; it draws
-/// nothing until the PR draft panel's task plugs in here.
+/// The refusal's slot (rule A11). Called wherever the dialog shows a refusal, and draws nothing:
+/// the refusal's own words say why. There is no pull-request panel (owner decision 2026-12-12);
+/// production changes end prepared for Git, and the delivery tool applies them after a merge.
 pub(crate) fn pr_draft_slot(_ui: &mut Ui, _theme: &Theme, _hook: &PrDraftHook<'_>) {}
 
 fn tone(d: &OpsDialog) -> Tone {

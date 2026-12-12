@@ -11,7 +11,7 @@
 //! Flow: (`Pin`, for Pin replicas: the number first) -> `Preparing` -> `Ready` -> `Confirming`
 //! -> an end. Done closes the dialog with a toast. A refusal, a conflict, a failure and a lost
 //! answer stay on screen as a report; a conflict is never retried (rule A5). Where the gate
-//! refused, the report has the [`PrDraftHook`] slot the PR draft panel plugs into.
+//! refused, the report carries a [`PrDraftHook`]: the refusal's context, target and reason.
 
 use super::ContextChip;
 use super::reveal::Failure;
@@ -102,9 +102,10 @@ pub enum OpsEnd {
     Dismissed,
 }
 
-/// The slot the PR draft panel plugs into (rule A11: a production context refuses a direct write
-/// and offers a pull request instead). The panel is not drawn yet: `ops_view` calls
-/// `pr_draft_slot` with this wherever a refusal is shown, and the panel's task fills it in.
+/// What a production refusal names (rule A11: a production context refuses a direct write).
+/// `ops_view` hands it to `pr_draft_slot` wherever a refusal is shown. There is no pull-request
+/// flow (owner decision 2026-12-12): a production change ends prepared for Git (the Wave 40
+/// draft stage), and the delivery tool applies it after a merge.
 #[derive(Debug, Clone)]
 pub struct PrDraftHook<'a> {
     /// The context that refused.
@@ -559,7 +560,7 @@ fn replicas_form(workload: &ObjectRef, now: Option<u32>) -> Stage {
 #[cfg(test)]
 mod tests {
     //! provenance: derived from the W11 screens brief (A11: where the Api refuses, the dialog
-    //! shows its reason, and the PR draft panel's hook is handed that reason and the target).
+    //! shows its reason, and the refusal's hook is handed that reason and the target).
     use super::*;
 
     #[test]

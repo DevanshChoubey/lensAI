@@ -37,6 +37,14 @@ fn main() -> anyhow::Result<()> {
     let demo = std::env::args().any(|arg| arg == "--demo");
     if !demo {
         migrate_from_lensai();
+        // The GitHub token the dropped Settings > Git hosts pane kept: removed best effort, off
+        // the UI thread (the keychain may block). It logs its own outcome.
+        let spawned = std::thread::Builder::new()
+            .name("forget-git-host-token".to_owned())
+            .spawn(kubecortex_api::forget_git_host_token);
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "could not start removing the old Git host token");
+        }
     }
     let options = eframe::NativeOptions {
         viewport: viewport(),

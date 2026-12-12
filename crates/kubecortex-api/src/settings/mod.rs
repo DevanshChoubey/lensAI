@@ -316,7 +316,6 @@ fn parse(text: &str) -> State {
         check_skips::TABLE,
         sre_triage::TABLE,
         web::UPDATES,
-        web::GIT_HOSTS,
     ] {
         if let Some(found) = doc.get(table).filter(|i| i.as_table_like().is_none()) {
             unknown(&mut issues, table, "", found);
@@ -367,7 +366,6 @@ fn parse(text: &str) -> State {
         sre_triage: sre_triage::read(&doc, &mut issues),
         update_check,
         update_last_checked,
-        git_host: web::read_git_host(&doc, &mut issues),
     };
     State {
         settings,
