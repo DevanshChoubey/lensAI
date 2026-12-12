@@ -24,6 +24,11 @@ sent and picked up), and between desktop and EKS mode (see "SRE agent (2026-12-0
 | Namespaces | Cluster > Namespaces | Pods and failing pods per namespace; a row click scopes to it |
 | Events | `E` | Reason rail with counts (built from the listed events), All/Warnings switch (All by default), full messages |
 | Problems | `X` | Everything failing or stuck, worst first, with the backend's reason |
+| Timeline | Cluster > Timeline | One newest-first feed of Kubernetes events and the spec and status changes KubeCortex AI saw this session; filters namespace, kind, warnings only, 15 min / 1 hour / 6 hours; a change row opens its diff; an object opens its side pane. Wave 40 gaps, below |
+| Compare | Tools > Compare; Compare in Pods once two rows are ticked; Compare with... on a Deployment, Service or ConfigMap pane | Two objects of the same kind side by side; managed and noisy fields behind a toggle. Wave 40 gaps, below |
+| Permissions | Access > Permissions; View permissions on a ServiceAccount pane | Who has access (bindings, merged rules, broad-access flags) for a ServiceAccount, user or group, and My permissions for this context. Wave 40 gaps, below |
+| Vulnerabilities | Insights > Vulnerabilities | Trivy Operator reports per image, only when installed. Wave 40 gaps, below |
+| Cost | Insights > Cost; Settings > Context > Cost source | OpenCost allocation per namespace and workload, only when installed. Wave 40 gaps, below |
 | Pods | `P` | List with filter, status segments, columns (drop whole by priority when narrow, W19 U1), bulk delete once a row is ticked (Pods only; on a protected context no ticks and one muted line, W19 U10); row opens the detail panel |
 | Pod detail | Click a pod, or `↑`/`↓` on Pods | Overview, YAML, Events, Logs tabs; actions with keys; crash notice |
 | Deployments | `D` | Ready, up to date, image; row opens rollout state, ReplicaSets, pods, scale dialog |
@@ -1544,6 +1549,150 @@ token was hidden, Roll back on the current or a broken revision, Open pull reque
 bulk actions with nothing ticked, Diff on a new object, Edit YAML on a Secret, transport and port while the
 MCP server runs, Promote on a complete Rollout, New forward in web mode, Add file and Paste kubeconfig in web mode.
 
+## Wave 40 gaps: timeline and compare, permissions, vulnerabilities and cost, workload actions (2026-12-12)
+
+The owner approved mocking four feature areas on 2026-12-12. They came from a survey of a competing tool's public
+docs; the designs here are our own, in this app's existing components and wording (clean room, rule F5). Plan:
+`docs/plans/2026-12-12-wave-40-gaps.md` (API reads, open questions). One block of `index.html` ("Wave 40 gaps", just above
+the deep-link parser) wraps existing functions; no earlier line was edited. Mock-only state keys start with `w40`, are strings
+and appear in the Mock states panel as "W40 ...". All data is fictional (CVE ids are `CVE-2099-...`, prices are made up).
+
+**Sidebar placement (decided here, the owner may move them):** Timeline under Cluster, after Events (it is the cluster-wide
+sibling of Events). Permissions under Access, after Roles and bindings. Compare under Tools, after Topology (it is started from a
+selection or a pane, so it is a tool, not a kind). A new group **Insights** before Custom resources holds Vulnerabilities and Cost:
+both read an optional tool, so the entries always exist and the screen says "Not installed" in one line.
+
+**Reused, not duplicated:** the Roles and bindings and Service accounts lists (their rows are the bindings and subjects the
+Permissions screen resolves; deploy-bot has the 3 bindings its "Bound roles" column says); the History tab's data (`gPG`, `gFS`
+rows, diff markup, the session-only statement) feeds the Timeline; `EVENTS` feeds it too; the object side pane
+(`PANE_DETAIL`, `wrap` rules, Esc, arrows, expand); the Edit YAML conflict view's code block styling for Compare; the Prometheus
+ProxyForbidden card, rule snippet and transport wording for the Cost source; `gLine` for every compact partial or not-installed line;
+the confirmation dialog, `MANAGED`/`mgChip` ownership chips, `HELM`, the Scale form-then-confirm pattern and the A11 pull request
+dialog (`prodBody`) for the workload actions; `access_review.rs` (SelfSubjectAccessReview) is what My permissions points at for exact answers.
+
+### Timeline (Cluster > Timeline)
+
+Newest first. Events come from the API server (about the last hour); spec and status changes are what the app saw since 13:02
+and are session-only, gone when the app closes (stated on screen, as in History). Each row: time and kind chip, object (kind,
+namespace), what, and who wrote it (component or field manager, never a person). A change row has a Diff toggle. Clicking a row opens
+that object in the side pane (its rows in this timeline, Open in its list). 6 hours says it knows no more than 1 hour does.
+Partial: events forbidden in two namespaces are named in one compact line, whose Details open a pane listing each namespace with its
+rule to grant; their changes still show. Empty: says it is the cluster, not a filter.
+
+| State | Hash |
+| --- | --- |
+| Feed (1 hour, payments-gateway Spec diff open) | `#screen=timeline` |
+| Object pane (row); add `&pane=expanded` | `#screen=timeline&gsel=timeline:deployments.payments-gateway~pg-spec` |
+| Filters | `&w40tns=checkout`, `&w40tk=Pod`, `&w40tw=1` (warnings only), `&w40tr=15m` or `6h`, `&w40tx=<row id>` (diff open: `pg-spec`, `pg-status`, `fs-spec`, `co-status`, `cm-spec`, `nd-status`) |
+| Empty | `#screen=timeline&w40tl=empty` |
+| Partial (events forbidden in ledger-sync and monitoring), details pane | `#screen=timeline&w40tl=partial&gsel=timeline:_read` |
+
+### Compare (Tools > Compare)
+
+Two pickers (kind, name) for A and B. Different kinds are refused in words; Secrets are refused (rule D7: values would be
+on screen; the choice is refuse, not key names only). Managed and noisy fields (`status`, `metadata.managedFields`,
+`resourceVersion`, `uid`, `creationTimestamp`) are hidden and counted, behind Show managed and noisy fields. Lines can be All or
+Differences only. Entry points: tick exactly two pods in Pods and press Compare (any other count explains itself by toast, the button is
+not greyed); Compare with... on a Deployment, Service or ConfigMap pane (lists only the same kind, so the refusal comes from the
+pickers on this screen). Kinds drawn: Deployment, Pod, Service, ConfigMap, Secret (refused).
+
+| State | Hash |
+| --- | --- |
+| Two Deployments (default) | `#screen=compare` |
+| Managed and noisy fields shown; differences only | `#screen=compare&w40noise=1`, `#screen=compare&w40only=1` |
+| Two Pods | `#screen=compare&w40cmp=pods` |
+| Two ConfigMaps (custom pick) | `#screen=compare&w40cmp=custom&w40a=configmaps:gateway-config&w40b=configmaps:checkout-flags` |
+| Different kinds refused | `#screen=compare&w40cmp=kinds` |
+| Secrets refused | `#screen=compare&w40cmp=secret` |
+| Only A picked; nothing picked | `#screen=compare&w40cmp=one`, `#screen=compare&w40cmp=none` |
+| Pods with two rows ticked | `#screen=pods&chk=2,3` |
+| Compare with... picker | `#w40form=compare-pick` |
+
+### Permissions (Access > Permissions)
+
+Who has access: pick a subject; Broad access flags (wildcard verbs or resources, read of Secrets cluster-wide, pods/exec, escalate or
+bind, impersonate, nodes/proxy; a flag reached through a wildcard says so); Bindings (RoleBinding and ClusterRoleBinding, with the
+namespace; a row opens the binding and the rules of its role in the pane); Effective rules merged per resource and scope, with
+the bindings each came from. Stated on screen: computed from RBAC objects only (a webhook or node authorizer can add more), and a
+user's groups come from the identity provider, which the cluster does not ask, so they are not added. A flag describes what rules
+allow; it never says the access is wrong. My permissions: SelfSubjectRulesReview for one namespace at a time (picker), identity line,
+same flags and rules table; it can be incomplete and says so, and points at the exact per-action check the app already uses for
+Secret reveal. Aggregated ClusterRoles (view, edit) show the labelled ClusterRoles they aggregate from in the pane.
+
+| State | Hash |
+| --- | --- |
+| Who has access, deploy-bot (cluster-admin, all six flags) | `#screen=perms` |
+| Other subjects | `&w40ps=sa-payments-gateway`, `sa-checkout-api`, `grp-payments-oncall`, `grp-checkout-devs`, `grp-security-audit`, `usr-dev` |
+| Aggregated ClusterRole pane | `#screen=perms&w40ps=grp-payments-oncall&gsel=perms:role.view` |
+| Binding pane | `#screen=perms&gsel=perms:bind.deploy-bot-ingress` |
+| Forbidden to list bindings | `#screen=perms&w40perm=forbid` |
+| My permissions (namespace picker) | `#screen=perms&w40pm=me`, `&w40pns=checkout` |
+| My review reported incomplete | `#screen=perms&w40pm=me&w40perm=incomplete` |
+| View permissions from a ServiceAccount | `#screen=sa&gsel=sa:2` |
+
+### Vulnerabilities and Cost (Insights)
+
+Both draw "Not installed" as one compact line with Details, never a banner, and "No report" and "No data yet" are never drawn as 0 or
+$0.00. Both are snapshots (read once; F5 reads again).
+
+Vulnerabilities (Trivy Operator `VulnerabilityReport`): per image of a running container, Critical and High counts, the workloads
+running it, report age; the pane has report facts, Medium and Low counts (not listed) and the Critical and High CVE list with the fixed
+version ("No fix available" when the report has none). Stale = older than 24 h, the operator's default re-scan interval.
+
+| State | Hash |
+| --- | --- |
+| Reports; an image pane | `#screen=vulns`, `#screen=vulns&gsel=vulns:cart-worker` |
+| Not installed | `#screen=vulns&w40v=notinst` |
+| Stale (every report 3 days old) | `#screen=vulns&w40v=stale` |
+| An image with no report | `#screen=vulns&w40v=noreport&gsel=vulns:metrics-relay` |
+
+Cost (OpenCost `allocation/compute`, through the API server service proxy like Prometheus): window 24 h, 7 days or 30 days;
+by namespace or by workload; cost split into CPU, memory and storage; CPU cores and memory GiB requested against used (window
+averages). The pane draws the two comparisons as bars and says it changes no request. Money is integer cents in the mock
+(rule A8). Settings > Context gets a **Cost source** row under Metrics source with the same card: reachable, not installed, no
+permission (403 with the `services/proxy` rule to add, Copy the rule), no data yet.
+
+| State | Hash |
+| --- | --- |
+| By namespace, 7 days; namespace pane | `#screen=cost`, `#screen=cost&gsel=cost:ns.payments` |
+| By workload, 30 days; workload pane | `#screen=cost&w40cb=wl&w40cw=30d&gsel=cost:wl.fraud-score` |
+| Not installed | `#screen=cost&w40c=notinst` |
+| Proxy forbidden (403) | `#screen=cost&w40c=forbidden` |
+| No data yet | `#screen=cost&w40c=nodata` |
+| Cost source row | `#screen=settings&setPane=context` plus `&w40c=notinst`, `forbidden`, `nodata` |
+
+### Workload actions
+
+The existing confirmation (context, namespace, kind, name, effect, server dry run). Ownership warnings reuse the amber notice that
+Scale, Pause and Sync already carry inside the dialog (the "no amber boxes" rule is for screens and partial reads, not this).
+
+- **Trigger now** (CronJob pane, the old inert "Run now" is replaced): creates Job `<cronjob>-manual-<HHMM>` (the name is fixed before
+  the dry run, so the name shown is the name created) from `spec.jobTemplate`; says a suspended CronJob stays suspended and that
+  concurrencyPolicy applies to scheduled runs only. Ownership note is informational: the Job is created outside Git and owned by the CronJob.
+- **Suspend / Resume**: `spec.suspend`; Resume says a run may start for the most recent missed time when no startingDeadlineSeconds is set.
+  Owned by Flux, Argo CD or Helm: the warning says what each does with a live change.
+- **Set image** (Deployment, StatefulSet, DaemonSet panes): form per container with the current image and an input for the new one,
+  Next opens the confirmation with a current-to-new table and "The rollout it starts" (new ReplicaSet and revision, old one kept for
+  Roll back, order of replacement per kind, a wrong tag shows as ImagePullBackOff). The dry run line says it does not check that the image exists.
+- Dry run refused (Mock states "W40 Workload action dry run"): quota for Trigger now, RBAC for Suspend, an admission webhook for Set image.
+  The button is disabled and the reason is in the dialog.
+- **Protected contexts follow A11, so no direct write and no typed name is reached:** Trigger now is not offered (button disabled with the
+  standard reason, like Restart: it creates an object Git does not hold); Suspend, Resume and Set image open the pull request draft dialog
+  (same Argo CD source lookup as Scale). Owner question 1 in the plan.
+
+| State | Hash |
+| --- | --- |
+| CronJob pane with Trigger now and Suspend | `#screen=cronjobs&gsel=cronjobs:0` |
+| Trigger now (Helm-owned CronJob, passes) | `#confirm=cj-trigger` |
+| Trigger now, dry run refused | `#confirm=cj-trigger&w40dry=refused` |
+| Suspend, owned by Helm; Resume, owned by Flux | `#confirm=cj-suspend`, `#confirm=cj-resume` |
+| Suspend, dry run refused | `#confirm=cj-suspend&w40dry=refused` |
+| Set image form | `#w40form=set-image` (add `&screen=deployments&gsel=deployments:2` for another Deployment) |
+| Set image, owned by Flux (checkout-api); by Argo CD and Helm (payments-gateway); by Helm (edge-proxy); unowned (fraud-score) | `#confirm=set-image&screen=deployments&gsel=deployments:0`, `...gsel=deployments:2`, `...gsel=deployments:4`, `#confirm=set-image&screen=statefulsets&gsel=statefulsets:0` |
+| Set image, dry run refused | `#confirm=set-image&w40dry=refused&screen=deployments&gsel=deployments:0` |
+| Protected: Trigger now disabled | `#screen=cronjobs&gsel=cronjobs:0&ctx=prod-payments` |
+| Protected: Suspend and Set image as a pull request draft | `#confirm=cj-suspend&ctx=prod-payments`, `#confirm=set-image&ctx=prod-payments&screen=deployments&gsel=deployments:2` |
+
 ## Limitations of the mock
 
 - Buttons other than navigation, confirmations, dialogs and toggles do nothing. The "Mock states"
@@ -1565,3 +1714,6 @@ MCP server runs, Promote on a complete Rollout, New forward in web mode, Add fil
 - The Agent access rows were taken from `kubecortex_api::capabilities()` at upstream rev e46211d0 on
   2026-11-29. upstream marks `k8s.helmRollback` as a write (gated by its own consent step), while
   rule A4 calls rollback destructive; the mock's confirmation follows A4.
+- Wave 40 gaps: the Compare YAML is generated from the mock's rows (Deployment, Pod, Service, ConfigMap), not real manifests; the
+  timeline's diffs are the History tab's; CVE ids, packages, prices and request figures are made up; Trigger now, Suspend and
+  Set image change the CronJob rows' Suspended column or only toast, not other screens.
