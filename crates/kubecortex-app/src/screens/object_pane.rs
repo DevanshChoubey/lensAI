@@ -33,7 +33,8 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => {}
+            | Screen::BestPractice
+            | Screen::Permissions => {}
         }
     }
 
@@ -59,7 +60,8 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => None,
+            | Screen::BestPractice
+            | Screen::Permissions => None,
         }
     }
 
@@ -85,7 +87,8 @@ impl Screens {
             | Screen::AppLog
             | Screen::SreAgent
             | Screen::UpgradeCheck
-            | Screen::BestPractice => {}
+            | Screen::BestPractice
+            | Screen::Permissions => {}
         }
     }
 }

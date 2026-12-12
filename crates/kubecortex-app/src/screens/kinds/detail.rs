@@ -39,6 +39,8 @@ pub(super) enum Event {
     Edit(ObjectRef),
     /// Forward: open the New forward dialog for the Service.
     Forward(ObjectRef),
+    /// View permissions: open Permissions for this `ServiceAccount`.
+    Permissions(ObjectRef),
 }
 
 /// Draws the panel for `key`. `row` is that object in the latest list, or `None` when the list
@@ -194,6 +196,16 @@ fn head(
                             .corner_radius(egui::CornerRadius::same(theme.radii.m))
                             .min_size(vec2(0.0, theme.spacing.control_height))
                     };
+                    if target.kind == ResourceKind::ServiceAccount
+                        && ui
+                            .add(button("View permissions"))
+                            .on_hover_text(
+                                "Who has access: this account's bindings, rules and flags",
+                            )
+                            .clicked()
+                    {
+                        *event = Some(Event::Permissions(target.clone()));
+                    }
                     if ui.add(button("Edit")).clicked() {
                         *event = Some(Event::Edit(target.clone()));
                     }

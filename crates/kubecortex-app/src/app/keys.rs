@@ -138,7 +138,8 @@ impl Running {
             | Screen::Toolbox
             | Screen::AppLog
             | Screen::UpgradeCheck
-            | Screen::BestPractice => None,
+            | Screen::BestPractice
+            | Screen::Permissions => None,
         }
     }
 

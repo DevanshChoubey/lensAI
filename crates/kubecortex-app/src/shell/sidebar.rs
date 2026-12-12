@@ -84,6 +84,8 @@ pub enum NavItem {
     ServiceAccounts,
     /// Access > Roles and bindings.
     RolesAndBindings,
+    /// Access > Permissions (Wave 40).
+    Permissions,
     /// Packages > Helm releases.
     HelmReleases,
     /// Delivery > Delivery home.
@@ -156,6 +158,7 @@ impl NavItem {
             Self::StorageClasses => "Storage classes",
             Self::ServiceAccounts => "Service accounts",
             Self::RolesAndBindings => "Roles and bindings",
+            Self::Permissions => "Permissions",
             Self::HelmReleases => "Helm releases",
             Self::DeliveryHome => "Delivery",
             Self::ArgoApps => "GitOps applications",
@@ -188,7 +191,7 @@ impl NavItem {
             Self::CronJobs => icons::CLOCK_COUNTER_CLOCKWISE,
             Self::Services => icons::SHARE_NETWORK,
             Self::Ingresses => icons::GLOBE,
-            Self::NetworkPolicies => icons::SHIELD_CHECK,
+            Self::NetworkPolicies | Self::Permissions => icons::SHIELD_CHECK,
             Self::PortForwards => icons::PLUGS_CONNECTED,
             Self::ConfigMaps => icons::FILE_CODE,
             Self::Secrets => icons::KEY,
@@ -243,6 +246,7 @@ impl NavItem {
             Self::StorageClasses => Screen::Kind(KindList::StorageClasses),
             Self::ServiceAccounts => Screen::Kind(KindList::ServiceAccounts),
             Self::RolesAndBindings => Screen::Kind(KindList::Roles),
+            Self::Permissions => Screen::Permissions,
             Self::Secrets => Screen::Secrets,
             Self::CustomResources => Screen::CustomResources,
             Self::PortForwards => Screen::PortForwards,
@@ -284,6 +288,8 @@ pub enum Screen {
     UpgradeCheck,
     /// Cluster > Best practice (Wave 39).
     BestPractice,
+    /// Access > Permissions (Wave 40).
+    Permissions,
     /// The cluster overview (a placeholder until its task lands).
     Overview,
     /// One of the fourteen generic lists, from `StatefulSets` to Roles.
@@ -372,7 +378,11 @@ pub const NAV_GROUPS: &[(&str, &[NavItem])] = &[
     ),
     (
         "Access",
-        &[NavItem::ServiceAccounts, NavItem::RolesAndBindings],
+        &[
+            NavItem::ServiceAccounts,
+            NavItem::RolesAndBindings,
+            NavItem::Permissions,
+        ],
     ),
     ("Packages", &[NavItem::HelmReleases]),
     (
@@ -755,6 +765,7 @@ mod tests {
                 NavItem::StorageClasses,
                 NavItem::ServiceAccounts,
                 NavItem::RolesAndBindings,
+                NavItem::Permissions,
                 NavItem::HelmReleases,
                 NavItem::DeliveryHome,
                 NavItem::ArgoApps,
@@ -771,7 +782,13 @@ mod tests {
         // derived: design/mock/index.html NAV has 38 entries (counted by hand) and two splices
         // after them (`g.splice(... "upgrade" ...)` and `... "checks" ...`, Cluster group): 40.
         // Wave 36 builds Toolbox and App log, Wave 39 the two spliced entries: all 40 are drawn
-        // and each opens a screen.
-        assert_eq!(total, 40, "the mock's NAV has 40 entries");
+        // and each opens a screen. Wave 40's block (index.html, "Wave 40 gaps") pushes five more:
+        // Timeline after Events, Permissions last under Access, Compare after Topology, and
+        // Vulnerabilities and Cost in a new Insights group (45). Each area adds its own; the
+        // permissions area adds Permissions: 41.
+        assert_eq!(
+            total, 41,
+            "the mock's 40 entries before Wave 40, and Permissions"
+        );
     }
 }
