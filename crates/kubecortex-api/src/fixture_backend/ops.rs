@@ -220,7 +220,7 @@ fn error(shown: &Target, kind: QueryErrorKind, message: impl Into<String>) -> Qu
 }
 
 /// The scripted answer to a change: what the server would say to it, dry run or real.
-fn answer(
+pub(super) fn scripted_answer(
     behavior: &ActionBehavior,
     shown: &Target,
     version: &str,
@@ -241,7 +241,7 @@ fn answer(
     }
 }
 
-fn dry_run(scenario: &Scenario, shown: &Target, accepted: &str) -> DryRun {
+pub(super) fn scripted_dry_run(scenario: &Scenario, shown: &Target, accepted: &str) -> DryRun {
     match &scenario.actions {
         ActionBehavior::Accept | ActionBehavior::Conflict => DryRun::Accepted {
             summary: accepted.to_owned(),
@@ -273,7 +273,7 @@ pub(super) fn prepare(
     Ok(OpPreview {
         resource_version: FIXTURE_RESOURCE_VERSION.to_owned(),
         facts: facts.cloned().unwrap_or_default(),
-        dry_run: dry_run(scenario, &shown, accepted),
+        dry_run: scripted_dry_run(scenario, &shown, accepted),
     })
 }
 
@@ -288,7 +288,7 @@ pub(super) fn execute(
     let Some(scenario) = scenario else {
         return ActionOutcome::Failed(super::unknown_context_error(shown));
     };
-    if let Some(refused) = answer(&scenario.actions, &shown, version, &target.name) {
+    if let Some(refused) = scripted_answer(&scenario.actions, &shown, version, &target.name) {
         return refused;
     }
     state.lock().changes.push((op, target.clone()));
@@ -431,7 +431,8 @@ pub(super) fn add_debug(
     let shown = crate::actions::target_of(&request.pod);
     // A conflict is only met by the real call: the dry run ran at the version just read.
     let only_later = dry && scenario.actions == ActionBehavior::Conflict;
-    if !only_later && let Some(refused) = answer(&scenario.actions, &shown, version, name) {
+    if !only_later && let Some(refused) = scripted_answer(&scenario.actions, &shown, version, name)
+    {
         return refused;
     }
     if dry {

@@ -365,6 +365,7 @@ mod triage;
 pub use derived::ProblemSources;
 pub(crate) use derived::{ProblemResults, problems_of};
 mod wave7;
+mod workload_actions;
 pub use wave7::ProposalReview;
 mod details;
 mod kinds;
@@ -479,5 +480,7 @@ mod tests_upgrade;
 mod tests_wave7;
 #[cfg(test)]
 mod tests_wave7_cd;
+#[cfg(all(test, feature = "fixtures"))]
+mod tests_workload;
 #[cfg(test)]
 mod tests_workloads;

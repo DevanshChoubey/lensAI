@@ -49,7 +49,7 @@ pub(super) fn show(
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             match row {
                 Some(row) => {
-                    head(ui, ctx, row, &mut event);
+                    head(ui, ctx, row, api, &mut event);
                     pane_tabs(ui, &ctx.theme, tab, &WITH_HISTORY);
                     match tab {
                         ObjectTab::Overview => {
@@ -123,7 +123,13 @@ fn section(ui: &mut Ui, theme: &Theme, add: impl FnOnce(&mut Ui)) {
 }
 
 /// The icon, "Deployment in <ns> on <context>", the name, the close button and the actions.
-fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Option<Event>) {
+fn head(
+    ui: &mut Ui,
+    ctx: &ContentCtx<'_>,
+    row: &DeploymentRow,
+    api: &kubecortex_api::Api,
+    event: &mut Option<Event>,
+) {
     let theme = &ctx.theme;
     let p = theme.palette;
     Frame::new()
@@ -179,6 +185,7 @@ fn head(ui: &mut Ui, ctx: &ContentCtx<'_>, row: &DeploymentRow, event: &mut Opti
                 if allowed && ui.add(action_button(theme, "Restart")).clicked() {
                     *event = Some(Event::Confirm(Action::RestartDeployment, target.clone()));
                 }
+                crate::jobs_w40::buttons(ui, theme, api, &target, None);
                 if ui.add(action_button(theme, "Edit")).clicked() {
                     *event = Some(Event::Edit(target.clone()));
                 }

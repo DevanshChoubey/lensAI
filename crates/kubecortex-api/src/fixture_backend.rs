@@ -60,6 +60,7 @@ mod certs;
 mod checks;
 mod problems;
 mod rbac;
+mod workload;
 #[macro_use]
 mod scaling;
 mod helpers;
@@ -281,6 +282,7 @@ pub struct FixtureBackend {
     w6: wave6::Wave6,
     delivery: delivery::DeliveryState,
     ops: ops::OpState,
+    workload_log: workload::WorkloadLog,
     /// What the External URL Test button answers (Wave 36): scripted, `None` is "not wired".
     external_test: std::sync::Arc<std::sync::Mutex<Option<kubecortex_core::ExternalTest>>>,
     /// How many times the History recorder read the objects (Wave 37): each read is the next
@@ -448,6 +450,7 @@ impl FixtureBackend {
             w6,
             delivery,
             ops: ops::OpState::default(),
+            workload_log: workload::WorkloadLog::default(),
             external_test: std::sync::Arc::default(),
             snapshot_calls: std::sync::Arc::default(),
             path_script: std::sync::Arc::default(),
@@ -1056,6 +1059,7 @@ impl ClusterBackend for FixtureBackend {
     net_backend_methods!();
     scaling_fixture_methods!();
     op_fixture_methods!();
+    workload::workload_fixture_methods!();
     esync_fixture_methods!();
     fixture_delivery_methods!();
     fn watch_objects(

@@ -758,6 +758,11 @@ impl Api {
                 let t = self.prepare_apply(target, yaml);
                 Box::pin(async move { from_query(answer(t).await, McpPlanKind::Apply) })
             }
+            // A client has no tool for these (rule A10): they exist only as pull request drafts
+            // on a production context, so nothing here prepares them.
+            McpChange::SuspendCronJob { .. } | McpChange::SetImage { .. } => Box::pin(async {
+                Prepared::Refused("this change is made from the app, not over MCP".to_owned())
+            }),
             McpChange::ArgoRefresh { app, kind } => {
                 let t = self.prepare_argo_refresh(&app.context, &app.namespace, &app.name, kind);
                 Box::pin(async move { from_delivery(answer(t).await) })

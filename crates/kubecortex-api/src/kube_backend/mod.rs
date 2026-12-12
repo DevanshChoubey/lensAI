@@ -76,6 +76,7 @@ mod tests_prometheus_external;
 mod tls_reads;
 mod topology;
 mod watches;
+mod workload_actions;
 mod workload_owners;
 mod write_error;
 
@@ -415,6 +416,8 @@ impl ClusterBackend for KubeBackend {
     scaling_kube_methods!();
 
     ops::op_kube_methods!();
+
+    workload_actions::workload_kube_methods!();
 
     fn watch_objects(
         &self,

@@ -4,8 +4,9 @@
 //! the panel maps cells to widgets and links to clicks.
 //!
 //! Edit opens the Edit YAML screen, and a Service's Forward opens the New forward dialog for it.
-//! Logs, Scale, Restart and Delete are the engine's for the kind ([`crate::jobs`]). Left out, not
-//! faked: the mock's Run now and Suspend buttons, which are not in the action set yet.
+//! Logs, Scale, Restart and Delete are the engine's for the kind ([`crate::jobs`]). A `CronJob`'s
+//! Trigger now and Suspend or Resume, and a workload's Set image, are Wave 40's
+//! ([`crate::jobs_w40`]).
 
 use super::cell;
 use super::words::nav_item;
@@ -65,7 +66,7 @@ pub(super) fn show(
         .show(ui, |ui| {
             let spacing = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            head(ui, ctx, list, key, &mut event);
+            head(ui, ctx, (list, key), (api, row), &mut event);
             if row.is_none() {
                 gone(ui, &ctx.theme, key);
                 return;
@@ -144,8 +145,8 @@ fn heading(ui: &mut Ui, theme: &Theme, text: &str) {
 fn head(
     ui: &mut Ui,
     ctx: &ContentCtx<'_>,
-    list: KindList,
-    key: &RowKey,
+    (list, key): (KindList, &RowKey),
+    (api, row): (&kubecortex_api::Api, Option<&KindRow>),
     event: &mut Option<Event>,
 ) {
     let theme = &ctx.theme;
@@ -189,6 +190,13 @@ fn head(
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     jobs::buttons(ui, theme, &target, &[Job::Logs, Job::Scale, Job::Restart]);
+                    crate::jobs_w40::buttons(
+                        ui,
+                        theme,
+                        api,
+                        &target,
+                        row.and_then(crate::jobs_w40::suspended),
+                    );
                     let button = |label: &str| {
                         Button::new(RichText::new(label).color(p.ink))
                             .fill(p.sheet)

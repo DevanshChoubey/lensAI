@@ -59,6 +59,8 @@ mod topology;
 mod traffic;
 mod upgrade;
 mod vt;
+mod workload_action;
+mod workload_words;
 
 pub use action::{Action, ActionOutcome, DryRun, PodOwner};
 pub use admission::{
@@ -205,6 +207,13 @@ pub use upgrade::{
     SkewRow, SkewVerdict, UpgradeInputs, UpgradePart, UpgradeReport, VersionError, check_upgrade,
 };
 pub use vt::{DEFAULT_SCROLLBACK_LINES, TermAttrs, TermCell, TermColor, TermCursor, TermGrid};
+pub use workload_action::{
+    INSTANTIATE_ANNOTATION, ImageChange, JobNameError, JobShapeError, MAX_JOB_NAME, WorkloadAction,
+    job_from_cronjob, manual_job_name,
+};
+pub use workload_words::{
+    ActionFacts, ContainerImage, ImageRow, WorkloadView, WorkloadWords, workload_words,
+};
 
 /// How current a piece of cluster state is (rule A2). Part of every query result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

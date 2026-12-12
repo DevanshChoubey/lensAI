@@ -648,6 +648,36 @@ pub trait ClusterBackend: Send + Sync + 'static {
         })
     }
 
+    /// Wave 40: reads `target` and asks the server for a dry run (`dryRun=All`) of a workload
+    /// action: a create of the Job for a trigger, a patch for the others. The preview carries the
+    /// version the dry run saw, which the real call is bound to (rule A5). A server that refuses
+    /// it is `Ok` with [`DryRun::Rejected`]; failing to reach it is the `Err`. Changes nothing.
+    /// Default: not wired, an error.
+    fn prepare_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        target: &GatedPatchTarget,
+    ) -> BoxFuture<Result<crate::workload::WorkloadPreview, QueryError>> {
+        let error = crate::workload::not_wired(target);
+        Box::pin(async move { Err(error) })
+    }
+
+    /// Wave 40: runs a workload action for real, as field manager `kubecortex`, bound to
+    /// `resource_version`. A moved object is [`ActionOutcome::Conflict`], never retried (rule
+    /// A5). `Api` calls it only after the gate passed. Default: `Cancelled`, nothing sent.
+    fn execute_workload_action(
+        &self,
+        _action: &kubecortex_core::WorkloadAction,
+        _target: &GatedPatchTarget,
+        _resource_version: &str,
+    ) -> BoxFuture<ActionOutcome> {
+        Box::pin(async {
+            ActionOutcome::Cancelled {
+                reason: "not wired yet".to_owned(),
+            }
+        })
+    }
+
     /// Reads `target` and asks the server for a strict dry run of replacing it with `yaml`, sent
     /// with `resource_version` as the precondition (the version the editor opened). Changes
     /// nothing. A server that refuses the dry run, including with a conflict, is `Ok` with

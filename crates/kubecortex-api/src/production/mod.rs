@@ -117,6 +117,14 @@ pub enum ChangeKind {
     FileCopy,
     /// Add a debug container to a pod (Wave 24).
     DebugContainer,
+    /// Create a Job from a `CronJob` now (Wave 40): an object Git does not hold, so not offered.
+    CronJobTrigger,
+    /// Suspend a `CronJob` (Wave 40): `spec.suspend` is in Git, so a pull request draft.
+    CronJobSuspend,
+    /// Resume a `CronJob` (Wave 40): a pull request draft.
+    CronJobResume,
+    /// Set container images in a workload's pod template (Wave 40): a pull request draft.
+    SetImage,
 }
 
 /// What A11 does with a kind on a production context.
@@ -147,7 +155,11 @@ impl ChangeKind {
             | Self::FluxReconcile
             | Self::RolloutPromote
             | Self::RolloutAbort => ProductionClass::Allowed,
-            Self::Scale | Self::Apply => ProductionClass::PullRequest,
+            Self::Scale
+            | Self::Apply
+            | Self::CronJobSuspend
+            | Self::CronJobResume
+            | Self::SetImage => ProductionClass::PullRequest,
             Self::MergePatch
             | Self::PinReplicas
             | Self::ScaledObjectPause
@@ -180,6 +192,7 @@ impl ChangeKind {
             | Self::ObjectDelete
             | Self::FileCopy
             | Self::DebugContainer
+            | Self::CronJobTrigger
             | Self::ExternalSecretForceSync => ProductionClass::NotOffered,
         }
     }
@@ -231,6 +244,20 @@ impl ChangeKind {
             Self::ScaleStatefulSet => "a StatefulSet scale",
             Self::FileCopy => "a file copy",
             Self::DebugContainer => "a debug container",
+            Self::CronJobTrigger => "a CronJob trigger",
+            Self::CronJobSuspend => "a CronJob suspend",
+            Self::CronJobResume => "a CronJob resume",
+            Self::SetImage => "an image change",
+        }
+    }
+
+    /// The kind of a Wave 40 workload action.
+    pub fn of_workload(action: &kubecortex_core::WorkloadAction) -> Self {
+        match action {
+            kubecortex_core::WorkloadAction::TriggerCronJob { .. } => Self::CronJobTrigger,
+            kubecortex_core::WorkloadAction::SuspendCronJob => Self::CronJobSuspend,
+            kubecortex_core::WorkloadAction::ResumeCronJob => Self::CronJobResume,
+            kubecortex_core::WorkloadAction::SetImage { .. } => Self::SetImage,
         }
     }
 
@@ -273,6 +300,9 @@ impl ChangeKind {
             McpChange::Cluster { action, .. } => Self::of_action(*action),
             McpChange::Helm { op, .. } => Self::of_helm(*op),
             McpChange::EditYaml { .. } => Self::Apply,
+            McpChange::SuspendCronJob { suspend: true, .. } => Self::CronJobSuspend,
+            McpChange::SuspendCronJob { suspend: false, .. } => Self::CronJobResume,
+            McpChange::SetImage { .. } => Self::SetImage,
             McpChange::ArgoRefresh { .. } => Self::ArgoRefresh,
             McpChange::ArgoSync { .. } => Self::ArgoSync,
             McpChange::FluxReconcile { .. } => Self::FluxReconcile,
