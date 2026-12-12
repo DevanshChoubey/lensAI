@@ -183,3 +183,86 @@ fn settings_says_a_refused_proxy_is_a_permission_without_the_servers_text() {
     assert!(!any(&h, "cannot get resource"));
     assert!(!any(&h, "dev@example.com"));
 }
+
+/// The figures under `title` in the cost table: labels below its heading that overlap it across.
+fn column(h: &H, title: &str) -> (egui::Rect, Vec<egui::Rect>) {
+    // Content only: the sidebar's own "Cost" entry sits left of x = 300.
+    let head = h
+        .query_all_by_label(title)
+        .map(|n| n.rect())
+        .filter(|r| r.left() > 300.0)
+        .max_by(|a, b| a.top().total_cmp(&b.top()));
+    let Some(head) = head else {
+        return (egui::Rect::NOTHING, Vec::new());
+    };
+    let cells = h
+        .query_all_by_role(egui::accesskit::Role::Label)
+        .filter(|n| {
+            let r = n.rect();
+            let v = n.value().unwrap_or_default();
+            r.top() > head.bottom()
+                && r.left() < head.right()
+                && r.right() > head.left()
+                && (v.starts_with('$') || v.contains(" / ") || v == "none")
+        })
+        .map(|n| n.rect())
+        .collect();
+    (head, cells)
+}
+
+#[test]
+fn money_and_requested_used_columns_line_up_on_the_right_as_in_the_mock() {
+    // derived: the mock's cost table (`design/mock/index.html`, SCREENS.cost) puts
+    // `class="num"` on every heading and cell after the first column, and its CSS has
+    // `.num{text-align:right}`: each figure ends where its heading ends, so digits line up.
+    for group in ["By namespace", "By workload"] {
+        let mut h = cost(CostScenario::Reachable);
+        wait_until(&mut h, "the rows", |h| any(h, "across"));
+        h.get_by_label(group).click();
+        h.run_steps(5);
+        for title in [
+            "Cost",
+            "CPU",
+            "Memory",
+            "Storage",
+            "CPU cores req. / used",
+            "Memory GiB req. / used",
+        ] {
+            let (head, cells) = column(&h, title);
+            assert!(!cells.is_empty(), "{group}: no figures under {title}");
+            for c in cells {
+                assert!(
+                    (c.right() - head.right()).abs() <= 1.0,
+                    "{group}: a figure under {title} ends at {}, its heading at {}",
+                    c.right(),
+                    head.right()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cost_source_settings_opens_this_context_for_the_context_in_use() {
+    // derived: the mock's cost line ends with "Cost source settings" (`w40costset`), which opens
+    // Settings > This context; Settings starts on the first context listed (prod-payments), and
+    // the cost was read for staging-eu, so the link must name it, as a Metrics tab's does.
+    let mut h = cost(CostScenario::Reachable);
+    wait_until(&mut h, "the line", |h| any(h, "Cost source settings"));
+    h.get_by_label("Cost source settings").click();
+    wait_until(&mut h, "Settings", |h| has_label(h, "Context: staging-eu"));
+    let pane = super::tests_support::running(&mut h)
+        .w7
+        .settings
+        .as_ref()
+        .map(crate::screens::settings::SettingsScreen::pane);
+    assert_eq!(pane, Some(crate::screens::settings::Pane::Context));
+    for scenario in [
+        CostScenario::NotInstalled,
+        CostScenario::Forbidden,
+        CostScenario::NoData,
+    ] {
+        let mut h = cost(scenario);
+        wait_until(&mut h, "the link", |h| any(h, "Cost source settings"));
+    }
+}

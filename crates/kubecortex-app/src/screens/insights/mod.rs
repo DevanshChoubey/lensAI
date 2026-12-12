@@ -73,6 +73,19 @@ pub(super) fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
     );
 }
 
+/// A cell `width` points wide whose content ends at its right edge: the mock's `.num` columns,
+/// where figures line up by their last digit.
+pub(super) fn num_cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::top_down(egui::Align::Max),
+        |ui| {
+            ui.set_width(width);
+            add(ui);
+        },
+    );
+}
+
 /// Muted wrapped text.
 pub(super) fn muted(ui: &mut Ui, p: &Palette, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).size(12.5).color(p.ink_3)).wrap());

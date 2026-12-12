@@ -4,9 +4,10 @@
 //! row Unsupported and keeps it out of the total, never $0.00. Not installed, proxy forbidden
 //! and no data yet are each one compact line (never a banner).
 
-use super::{Kept, cell, muted, widths};
+use super::{Kept, cell, muted, num_cell, widths};
 use crate::screens::checks_ui::{LineTone, line};
 use crate::screens::logs::widgets::segment;
+use crate::screens::metrics::{MetricsEvent, words::settings_link};
 use crate::screens::pill::{PillTone, pill};
 use crate::screens::{Feeds, Request, Target, side_pane};
 use crate::shell::{ContentCtx, NavItem, format_hms};
@@ -313,11 +314,11 @@ fn row(
                         known_cells(ui, p, w, (amounts, usage));
                     }
                     CostRowValue::Unsupported { .. } => {
-                        cell(ui, w.get(1).copied().unwrap_or(80.0), |ui| {
+                        num_cell(ui, w.get(1).copied().unwrap_or(80.0), |ui| {
                             pill(ui, p, PillTone::Warn, "Unsupported");
                         });
                         for width in w.iter().skip(2) {
-                            cell(ui, *width, |ui| {
+                            num_cell(ui, *width, |ui| {
                                 ui.label(RichText::new("unknown").color(p.ink_3));
                             });
                         }
@@ -330,7 +331,7 @@ fn row(
 
 fn known_cells(ui: &mut Ui, p: &Palette, w: &[f32], (a, u): (&CostAmounts, &CostUsage)) {
     let at = |i: usize| w.get(i).copied().unwrap_or(80.0);
-    cell(ui, at(1), |ui| {
+    num_cell(ui, at(1), |ui| {
         ui.label(
             RichText::new(row_total(a))
                 .font(theme::semibold_font(13.0))
@@ -338,13 +339,13 @@ fn known_cells(ui: &mut Ui, p: &Palette, w: &[f32], (a, u): (&CostAmounts, &Cost
         );
     });
     if w.len() > 4 {
-        cell(ui, at(2), |ui| {
+        num_cell(ui, at(2), |ui| {
             ui.label(RichText::new(money(a.cpu)).color(p.ink_2));
         });
-        cell(ui, at(3), |ui| {
+        num_cell(ui, at(3), |ui| {
             ui.label(RichText::new(money(a.memory)).color(p.ink_2));
         });
-        cell(ui, at(4), |ui| {
+        num_cell(ui, at(4), |ui| {
             if a.storage.get() == 0 {
                 ui.label(RichText::new("none").color(p.ink_3));
             } else {
@@ -353,7 +354,7 @@ fn known_cells(ui: &mut Ui, p: &Palette, w: &[f32], (a, u): (&CostAmounts, &Cost
         });
     }
     let cpu = usage_text(u.cpu_used_millis, u.cpu_requested_millis, cores_text);
-    cell(
+    num_cell(
         ui,
         at(w.len().saturating_sub(if w.len() > 4 { 2 } else { 1 })),
         |ui| {
@@ -362,7 +363,7 @@ fn known_cells(ui: &mut Ui, p: &Palette, w: &[f32], (a, u): (&CostAmounts, &Cost
     );
     if w.len() > 4 {
         let mem = usage_text(u.memory_used_bytes, u.memory_requested_bytes, gib_text);
-        cell(ui, at(w.len() - 1), |ui| {
+        num_cell(ui, at(w.len() - 1), |ui| {
             ui.label(RichText::new(mem).monospace().size(12.0).color(p.ink_2));
         });
     }
@@ -386,9 +387,13 @@ fn header(ui: &mut Ui, p: &Palette, group: CostGroup, w: &[f32]) {
     ui.horizontal(|ui| {
         ui.add_space(12.0);
         ui.spacing_mut().item_spacing.x = 8.0;
-        for (title, width) in std::iter::once(&first).chain(rest.iter()).zip(w) {
-            cell(ui, *width, |ui| {
-                ui.label(RichText::new(*title).size(12.0).color(p.ink_3));
+        let head = |title: &str| RichText::new(title).size(12.0).color(p.ink_3);
+        cell(ui, w.first().copied().unwrap_or(120.0), |ui| {
+            ui.label(head(first));
+        });
+        for (title, width) in rest.iter().zip(w.iter().skip(1)) {
+            num_cell(ui, *width, |ui| {
+                ui.label(head(title));
             });
         }
     });
@@ -495,6 +500,16 @@ fn forbidden_line(
     rule_box(ui, &p);
 }
 
+/// The mock's "Cost source settings": Settings > This context for the context these figures came
+/// from, named, as a Metrics tab's settings link does (Settings would start on the first one).
+fn settings(ui: &mut Ui, ctx: &ContentCtx<'_>, out: &mut Vec<Request>) {
+    if let Some(context) = ctx.view.current
+        && settings_link(ui, &ctx.theme, "Cost source settings")
+    {
+        out.push(Request::Metrics(MetricsEvent::Settings(context.clone())));
+    }
+}
+
 fn warn(ui: &mut Ui, ctx: &ContentCtx<'_>, text: &str) {
     line(
         ui,
@@ -511,6 +526,7 @@ pub(crate) fn source_line(
     ctx: &ContentCtx<'_>,
     source: &CostSourceStatus,
     window: CostWindow,
+    out: &mut Vec<Request>,
 ) -> bool {
     let p = ctx.theme.palette;
     let context = ctx.view.current.map_or(String::new(), ToString::to_string);
@@ -531,7 +547,7 @@ pub(crate) fn source_line(
                 &p,
                 "KubeCortex AI looked for a Service labelled app.kubernetes.io/name=opencost in \
                  the namespaces you can list. It does not install anything and reads cost only \
-                 through OpenCost's own API. Settings > Context > Cost source says the same.",
+                 through OpenCost's own API.",
             );
         }
         CostSourceStatus::ProxyForbidden {
@@ -570,6 +586,7 @@ pub(crate) fn source_line(
             );
         }
     }
+    settings(ui, ctx, out);
     true
 }
 
@@ -595,6 +612,7 @@ fn summary(
     ctx: &ContentCtx<'_>,
     reply: &CostReply,
     at: Option<std::time::SystemTime>,
+    out: &mut Vec<Request>,
 ) {
     let CostSourceStatus::Reachable { service } = &reply.source else {
         return;
@@ -630,6 +648,7 @@ fn summary(
             t.counted
         ),
     );
+    settings(ui, ctx, out);
     if t.unsupported > 0 {
         ui.add_space(4.0);
         let names: Vec<&str> = reply
@@ -689,7 +708,7 @@ pub(crate) fn show(
     if matches!(reply.source, CostSourceStatus::Reachable { .. }) {
         toolbar(ui, ctx, state);
     }
-    if source_line(ui, ctx, &reply.source, reply.window) {
+    if source_line(ui, ctx, &reply.source, reply.window, out) {
         return;
     }
     muted(
@@ -698,7 +717,7 @@ pub(crate) fn show(
         "Allocations are read once, not watched; F5 reads them again.",
     );
     ui.add_space(4.0);
-    summary(ui, ctx, &reply, at);
+    summary(ui, ctx, &reply, at, out);
     ui.add_space(8.0);
     if let Some(k) = state.pane.key().cloned()
         && !reply.rows.iter().any(|r| key_of(reply.group, r) == k)
