@@ -59,6 +59,9 @@ fn go(h: &mut H, screen: &str) {
 
 /// Clicks the last widget labelled exactly `text` (a list row, drawn under any attention panel).
 fn row(h: &mut H, text: &str) {
+    crate::test_support::wait_still(h, text, |h| {
+        h.query_all_by_label(text).next_back().map(|n| n.rect())
+    });
     h.get_all_by_label(text)
         .next_back()
         .expect("the row")
@@ -68,6 +71,15 @@ fn row(h: &mut H, text: &str) {
 
 /// Clicks the last widget whose label ends with `text` (a pane's action button).
 fn press(h: &mut H, text: &str) {
+    crate::test_support::wait_still(h, text, |h| {
+        h.query_all_by_label_contains(text)
+            .rfind(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.ends_with(text))
+            })
+            .map(|n| n.rect())
+    });
     h.query_all_by_label_contains(text)
         .rfind(|n| {
             n.accesskit_node()
@@ -97,6 +109,11 @@ fn checkout() -> H {
 
 /// Clicks the page's tab or switch labelled exactly `text` (the last one, drawn in the pane).
 fn tab(h: &mut H, text: &str) {
+    // The pane's tab row can be drawn a frame after the pane, and slides in with it: wait until
+    // the tab is there and still, or the click lands where it was (Windows CI, PR 88).
+    crate::test_support::wait_still(h, text, |h| {
+        h.query_all_by_label(text).next_back().map(|n| n.rect())
+    });
     h.get_all_by_label(text)
         .next_back()
         .expect("the tab")
