@@ -1,8 +1,13 @@
 //! The GitHub token that Settings > Git hosts kept in the OS keychain in builds before 2026-12-12.
 //! The pane and its pull-request flow were dropped (owner decision 2026-12-12), so nothing reads
-//! the token any more; it is removed once at each start, best effort. A missing item is fine; a
-//! keychain that fails is one log line, and the app carries on. The token is never read, printed
-//! or logged here: only its keychain item is deleted.
+//! the token any more; it is removed at start, best effort.
+//!
+//! Only a user who connected has a token, and a successful Connect always wrote the pane's
+//! `[git_hosts]` table to `settings.toml`. So the keychain is touched only while that table is
+//! there (a locked keyring would otherwise prompt every user at each start), and the table is
+//! dropped only once the keychain answered "deleted" or "no such item". A keychain that fails is
+//! one log line; the table stays and the next start tries again. The token is never read,
+//! printed or logged here: only its keychain item is deleted.
 
 /// The keychain service the old pane used. Byte for byte what it wrote, or the item stays.
 const SERVICE: &str = "kubecortex-ai-git-host";
@@ -81,106 +86,50 @@ impl OldTokenItem for OsOldToken {
 /// What the start-up removal did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OldTokenCleanup {
-    /// The old token was in the keychain and is gone now.
+    /// The settings file has no old `[git_hosts]` table, so the keychain was not touched.
+    NoTable,
+    /// The old token was in the keychain and is gone now, and so is the table.
     Removed,
-    /// There was none (never connected, or already removed).
+    /// The keychain had none; the table is gone.
     NoneKept,
-    /// The keychain did not delete it; it is tried again at the next start.
+    /// The keychain did not answer; the table stays, so the next start tries again.
     Failed(KeychainError),
+    /// The keychain answered, but the table could not be removed; the next start tries again.
+    TableKept(crate::SettingsError),
 }
 
-/// Deletes the old token's item from `item`, logging one line when the keychain fails.
-pub(crate) fn forget(item: &dyn OldTokenItem) -> OldTokenCleanup {
-    match item.delete() {
-        Ok(true) => {
-            tracing::info!(
-                "removed the GitHub token an earlier build kept for Settings > Git hosts"
-            );
-            OldTokenCleanup::Removed
-        }
+/// Deletes the old token's item from `item` when `settings` still has the old table, then drops
+/// the table. Logs one line when the keychain or the settings write fails.
+pub(crate) fn forget(settings: &crate::SettingsStore, item: &dyn OldTokenItem) -> OldTokenCleanup {
+    if !settings.has_old_git_hosts() {
+        return OldTokenCleanup::NoTable;
+    }
+    let done = match item.delete() {
+        Ok(true) => OldTokenCleanup::Removed,
         Ok(false) => OldTokenCleanup::NoneKept,
         Err(error) => {
             tracing::warn!(%error, "could not remove the old Git host token from the keychain");
-            OldTokenCleanup::Failed(error)
+            return OldTokenCleanup::Failed(error);
         }
+    };
+    if let Err(error) = settings.drop_old_git_hosts() {
+        tracing::warn!(%error, "could not remove the old [git_hosts] table from the settings");
+        return OldTokenCleanup::TableKept(error);
     }
+    if done == OldTokenCleanup::Removed {
+        tracing::info!("removed the GitHub token an earlier build kept for Settings > Git hosts");
+    }
+    done
 }
 
 /// Removes, from the OS keychain, the GitHub token that Settings > Git hosts kept in builds before
-/// 2026-12-12. Best effort, once per start: a missing item is fine, a failure is one log line.
-/// It may block on the keychain, so the app calls it off the UI thread.
-pub fn forget_git_host_token() {
+/// 2026-12-12, when `settings` still has that pane's `[git_hosts]` table; then drops the table.
+/// Without the table the keychain is not touched. Best effort: a failure is one log line and the
+/// next start tries again. It may block on the keychain, so the app calls it off the UI thread.
+pub fn forget_git_host_token(settings: &crate::SettingsStore) {
     // The outcome is logged inside; the app has nothing to show for it.
-    let _logged = forget(&OsOldToken);
+    let _logged = forget(settings, &OsOldToken);
 }
 
 #[cfg(test)]
-mod tests {
-    //! Provenance: `derived` from the owner decision of 2026-12-12 (no Git hosts pane, so a kept
-    //! token must not outlive it) and rule D7 (a token never reaches a log). Never the OS
-    //! keychain (rule E4).
-    use super::{KeychainError, OldTokenCleanup, OldTokenItem, forget};
-    use std::sync::Mutex;
-
-    /// A keychain in memory holding at most the old item, or one that always fails.
-    struct Fake {
-        held: Mutex<Option<String>>,
-        fails: bool,
-    }
-
-    impl OldTokenItem for Fake {
-        fn delete(&self) -> Result<bool, KeychainError> {
-            if self.fails {
-                return Err(KeychainError::Unavailable {
-                    reason: "no secret service".to_owned(),
-                });
-            }
-            Ok(self.held.lock().unwrap().take().is_some())
-        }
-    }
-
-    #[test]
-    fn a_kept_token_is_removed_and_a_second_start_finds_none() {
-        let fake = Fake {
-            held: Mutex::new(Some("ghp_exampleexampleexample".to_owned())),
-            fails: false,
-        };
-        assert_eq!(forget(&fake), OldTokenCleanup::Removed);
-        assert!(fake.held.lock().unwrap().is_none());
-        assert_eq!(forget(&fake), OldTokenCleanup::NoneKept);
-    }
-
-    #[test]
-    fn no_token_is_fine() {
-        let fake = Fake {
-            held: Mutex::new(None),
-            fails: false,
-        };
-        assert_eq!(forget(&fake), OldTokenCleanup::NoneKept);
-    }
-
-    #[test]
-    fn a_failing_keychain_is_reported_and_nothing_panics() {
-        let fake = Fake {
-            held: Mutex::new(Some("ghp_exampleexampleexample".to_owned())),
-            fails: true,
-        };
-        let got = forget(&fake);
-        assert!(
-            matches!(
-                got,
-                OldTokenCleanup::Failed(KeychainError::Unavailable { .. })
-            ),
-            "{got:?}"
-        );
-        assert!(!format!("{got:?}").contains("ghp_"));
-    }
-
-    #[test]
-    fn the_item_is_the_one_the_old_pane_wrote() {
-        // derived: crates/kubecortex-api/src/web/git_host.rs as of 10b499d (2026-12-09), the
-        // only service and account that pane ever used.
-        assert_eq!(super::SERVICE, "kubecortex-ai-git-host");
-        assert_eq!(super::ACCOUNT, "github");
-    }
-}
+mod tests;

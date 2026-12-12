@@ -37,14 +37,6 @@ fn main() -> anyhow::Result<()> {
     let demo = std::env::args().any(|arg| arg == "--demo");
     if !demo {
         migrate_from_lensai();
-        // The GitHub token the dropped Settings > Git hosts pane kept: removed best effort, off
-        // the UI thread (the keychain may block). It logs its own outcome.
-        let spawned = std::thread::Builder::new()
-            .name("forget-git-host-token".to_owned())
-            .spawn(kubecortex_api::forget_git_host_token);
-        if let Err(error) = spawned {
-            tracing::warn!(%error, "could not start removing the old Git host token");
-        }
     }
     let options = eframe::NativeOptions {
         viewport: viewport(),
@@ -193,6 +185,9 @@ fn services(demo: bool) -> Services {
     let settings = file
         .as_deref()
         .map(|file| Arc::new(kubecortex_api::SettingsStore::open(file)));
+    if let Some(store) = &settings {
+        forget_old_git_host_token(Arc::clone(store));
+    }
     let audit = file.as_deref().map(kubecortex_api::open_audit_log);
     // The SRE agent's issues and state sit in the config directory beside `settings.toml`.
     let sre_dir = dirs::config_dir().map(|dir| dir.join("kubecortex").join("sre"));
@@ -204,6 +199,18 @@ fn services(demo: bool) -> Services {
         sre_dir,
         history_dir,
         ..Services::default()
+    }
+}
+
+/// The GitHub token the dropped Settings > Git hosts pane kept: removed best effort, off the UI
+/// thread (the keychain may block), and only when the settings still have that pane's table. It
+/// logs its own outcome.
+fn forget_old_git_host_token(store: Arc<kubecortex_api::SettingsStore>) {
+    let spawned = std::thread::Builder::new()
+        .name("forget-git-host-token".to_owned())
+        .spawn(move || kubecortex_api::forget_git_host_token(&store));
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "could not start removing the old Git host token");
     }
 }
 

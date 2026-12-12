@@ -585,8 +585,8 @@ the `S.ghost` state with its `ghostconnect` and `ghostremove` acts, and the `git
 mock key. A stale `#setPane=githosts` link opens Appearance. Linked repositories (Settings > Clusters) stay:
 they name the Git source a change would go to and need no token. The production notice is unchanged:
 "Production changes go through a pull request", prepared for Git, "Nothing is applied to ...", and the
-delivery tool applies the change after a merge. An app that had a token from the old pane removes it from
-the system keychain at start.
+delivery tool applies the change after a merge. An app whose settings still hold the old pane's `[git_hosts]`
+table removes its token from the system keychain at start, then drops the table.
 
 What each production write draws now:
 
