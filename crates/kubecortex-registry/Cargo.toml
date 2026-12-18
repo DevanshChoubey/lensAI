@@ -30,7 +30,7 @@ futures = "0.3"
 # float_roundtrip: the extension inventory is read, saved and read again; without it a
 # number in an app's settings or manifest moved a step on each save.
 serde_json = { version = "1", features = ["float_roundtrip"] }
-schemars = "0.8"
+schemars = "1.2"
 dirs = "7"
 # Blocking HTTP for toolbox downloads (run inside spawn_blocking). rustls with
 # NO auto crypto-provider: the workspace standardises on ring via kube-client;
