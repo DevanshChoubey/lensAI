@@ -21,7 +21,7 @@ schema = ["dep:schemars"]
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip, as kubecortex-plugin-host has it: `cpus` reads back exactly.
 serde_json = { version = "1", features = ["float_roundtrip"] }
-schemars = { version = "0.8", optional = true }
+schemars = { version = "1.2", optional = true }
 
 [dev-dependencies]
 # This crate's tests check the committed schema, so they need the `schema`
